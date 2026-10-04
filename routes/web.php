@@ -509,6 +509,7 @@ Route::middleware([
         Route::get('/offer', [MarketController::class, 'offers'])->name('offer');
         Route::get('/filter-options', [MarketController::class, 'filterOptions'])->name('filter.options');
         Route::get('/filter', [MarketController::class, 'filter'])->name('filter');
+        Route::get('/pricing-sheet', [MarketController::class, 'pricingSheet'])->name('pricing-sheet');
         Route::get('/{market}', [MarketController::class, 'show'])->name('show');
         Route::patch('/{market}', [MarketController::class, 'update'])->name('update');
         Route::delete('/{market}', [MarketController::class, 'destroy'])->name('destroy');

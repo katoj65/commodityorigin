@@ -67,6 +67,18 @@ class MarketController extends Controller
     }
 
     /**
+     * Display the commercial price build-up sheet. A standalone, pure
+     * static dossier view for now (same convention as Lot/Batch profile
+     * mockups) — not yet tied to a specific market/lot record.
+     */
+    public function pricingSheet(): Response
+    {
+        return Inertia::render('Market/PricingSheet', [
+            'markets' => $this->market->marketPageListing(),
+        ]);
+    }
+
+    /**
      * Display buyer coffee requests for the market to browse and respond to.
      */
     public function request(Request $request): Response

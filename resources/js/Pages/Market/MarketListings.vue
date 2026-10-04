@@ -62,15 +62,40 @@ const dummyBenchmarkPrices = [
     { name: 'Vietnam Robusta', dot: 'neutral', port: 'Ho Chi Minh (FOB)', grade: 'Grade 2, 5%', gradeTone: 'neutral', price: '$4.42', change: '+3.2%', changeTone: 'primary', vol: '620 MT', cta: 'View' },
 ];
 
-/* Real markets-table rows shaped to match the benchmark row layout, one
-   field at a time falling back to the matching dummy row wherever the
-   market record doesn't carry that data (no historical 24h change/volume
-   tracking exists yet, so those columns always fall back). */
+/* No historical price-tracking table exists yet, so a real "24h change"
+   can't be computed — instead this derives a genuine, data-backed
+   "vs type average" spread from the live markets batch itself (real
+   price_per_kg values grouped by real type), rather than showing a
+   fabricated 24h delta. Cosmetic-only fields (dot color, grade tag
+   tone) still cycle through the dummy palette since they're styling,
+   not factual claims. */
+const typeAveragePrice = computed(() => {
+    const sums = {};
+    const counts = {};
+    props.markets.forEach((market) => {
+        const key = (market.type || '').toLowerCase().trim();
+        if (!key || !market.price_per_kg) return;
+        sums[key] = (sums[key] || 0) + Number(market.price_per_kg);
+        counts[key] = (counts[key] || 0) + 1;
+    });
+    return Object.fromEntries(Object.keys(sums).map((key) => [key, sums[key] / counts[key]]));
+});
+
 const benchmarkPrices = computed(() => {
     if (!props.markets.length) return dummyBenchmarkPrices;
 
     return props.markets.map((market, i) => {
         const fallback = dummyBenchmarkPrices[i % dummyBenchmarkPrices.length];
+        const typeKey = (market.type || '').toLowerCase().trim();
+        const avgPrice = typeAveragePrice.value[typeKey];
+
+        let change = '—';
+        let changeTone = 'neutral';
+        if (avgPrice && market.price_per_kg) {
+            const pct = ((Number(market.price_per_kg) - avgPrice) / avgPrice) * 100;
+            change = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+            changeTone = pct >= 0 ? 'primary' : 'error';
+        }
 
         return {
             id: market.id,
@@ -80,8 +105,8 @@ const benchmarkPrices = computed(() => {
             grade: market.process || market.type || fallback.grade,
             gradeTone: fallback.gradeTone,
             price: market.price_per_kg ? `$${Number(market.price_per_kg).toFixed(2)}` : fallback.price,
-            change: fallback.change,
-            changeTone: fallback.changeTone,
+            change,
+            changeTone,
             vol: market.quantity ? `${market.quantity} ${market.unit || 'MT'}` : fallback.vol,
             cta: 'View',
         };
@@ -214,7 +239,6 @@ function placeholderAction(label) {
                 <div>
                     <div class="mkt-title-row">
                         <h1 class="dp-display-md">Coffee Market</h1>
-                        <span class="mkt-live-badge"><span class="mkt-dot"></span> Live Floor</span>
                     </div>
                     <p class="dp-body-md mkt-muted">Institutional coffee market intelligence, benchmark parity, and real-time physical lot execution.</p>
                 </div>
@@ -295,7 +319,7 @@ function placeholderAction(label) {
                 <div class="mkt-table-wrap">
                     <table class="mkt-table">
                         <thead>
-                            <tr><th>Commodity</th><th>Origin / Port</th><th>Grade</th><th>Spot ($/kg)</th><th>24h Chg</th><th>24h Volume</th><th class="mkt-right">Action</th></tr>
+                            <tr><th>Commodity</th><th>Origin / Port</th><th>Grade</th><th>Spot ($/kg)</th><th>vs Type Avg</th><th>Volume</th><th class="mkt-right">Action</th></tr>
                         </thead>
                         <tbody>
                             <tr v-if="!filteredBenchmarkPrices.length">
@@ -324,7 +348,7 @@ function placeholderAction(label) {
                 </div>
                 <div class="mkt-footline">
                     <span class="dp-caption mkt-muted">Benchmark basis: 60kg export bags, seaworthy jute or grainpro lined.</span>
-                    <a href="#" class="mkt-link" @click.prevent="placeholderAction('Complete Pricing Sheet')">Complete Pricing Sheet →</a>
+                    <a href="#" class="mkt-link" @click.prevent="router.visit(route('market.pricing-sheet'))">Complete Pricing Sheet →</a>
                 </div>
             </div>
 
@@ -681,7 +705,6 @@ function placeholderAction(label) {
 .mkt-hero__top { display: flex; flex-direction: column; gap: 16px; }
 @media (min-width: 1024px) { .mkt-hero__top { flex-direction: row; align-items: center; justify-content: space-between; } }
 .mkt-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.mkt-live-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); font-size: 11px; font-weight: 700; }
 .mkt-hero__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .mkt-status-line { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--dp-surface-container-low); border-radius: 8px; font-size: 12px; }

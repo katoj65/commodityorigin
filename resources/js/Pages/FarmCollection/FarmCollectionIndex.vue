@@ -231,7 +231,7 @@ function goToCollection(row) {
                          (FarmCollectionController::index). ────────────── -->
                     <div class="fc-card">
                         <div class="fc-side-card__head">
-                            <span class="fc-card__title-plain">Coffee Seasons</span>
+                            <span class="fc-card__title-plain"><span class="material-symbols-outlined fc-card__title-icon">calendar_month</span>Coffee Seasons</span>
                         </div>
                         <div v-if="seasons.length" class="fc-season-list">
                             <div v-for="season in seasons" :key="season.name" class="fc-season-row">
@@ -249,7 +249,7 @@ function goToCollection(row) {
                          single farm's own profile page). ───────────────── -->
                     <div class="fc-card">
                         <div class="fc-side-card__head">
-                            <span class="fc-card__title-plain">Weather Outlook</span>
+                            <span class="fc-card__title-plain"><span class="material-symbols-outlined fc-card__title-icon">partly_cloudy_day</span>Weather Outlook</span>
                             <span v-if="weatherRegion" class="fc-chip">{{ weatherRegion }}</span>
                         </div>
                         <div v-if="weatherOutlook.length" class="fc-weather-list">
@@ -266,7 +266,7 @@ function goToCollection(row) {
                          (FarmService::listForUser()). ─────────────────── -->
                     <div class="fc-card">
                         <div class="fc-side-card__head">
-                            <span class="fc-card__title-plain">My Farms</span>
+                            <span class="fc-card__title-plain"><span class="material-symbols-outlined fc-card__title-icon">agriculture</span>My Farms</span>
                             <span class="fc-chip">{{ farms.length }}</span>
                         </div>
                         <div v-if="farms.length" class="fc-farm-list">
@@ -404,7 +404,8 @@ function goToCollection(row) {
 
 /* Sidebar cards — Coffee Seasons / Weather Outlook / My Farms */
 .fc-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); padding: 18px; display: flex; flex-direction: column; gap: 16px; }
-.fc-card__title-plain { font-size: .8125rem; font-weight: 800; color: var(--dp-on-surface); }
+.fc-card__title-plain { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; font-weight: 800; color: var(--dp-on-surface); }
+.fc-card__title-icon { font-size: 16px !important; color: var(--dp-primary); }
 .fc-side-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .fc-season-list { display: flex; flex-direction: column; gap: 10px; }

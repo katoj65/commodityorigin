@@ -7,6 +7,7 @@ use App\Http\Resources\MarketImageResource;
 use App\Models\Bid;
 use App\Models\FarmSustainabilityPractice;
 use App\Models\Market;
+use App\Models\Order;
 use App\Models\SustainabilityPracticesMetadata;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -338,7 +339,10 @@ class MarketService
             'net_weight_kg' => $this->toFloatOrNull($lot?->net_weight_kg ?? $storage?->net_weight_kg),
             'quantity_bags' => $lot?->quantity_bags ?? $storage?->quantity_bags,
             'bag_weight_kg' => $this->toFloatOrNull($lot?->bag_weight_kg ?? $storage?->bag_weight_kg),
-            'warehouse' => $lot?->warehouse ?? $storage?->warehouse,
+            // `Lot::warehouse()` is a polymorphic relation, not a string column —
+            // reading it directly here would leak a Warehouse model into this
+            // array. `lot_storage_profiles.warehouse` is the real string field.
+            'warehouse' => $storage?->warehouse,
         ], fn ($value) => $value !== null && $value !== '');
 
         // The lot's own acidity/body/flavor/aroma/aftertaste columns are the
@@ -367,6 +371,10 @@ class MarketService
             ? Market::where('user_id', $market->user_id)->where('status', 'live')->count()
             : null;
 
+        $sellerCompletedTrades = $market->user_id
+            ? Order::where('seller_id', $market->user_id)->where('status', 'delivered')->count()
+            : null;
+
         return [
             'id' => $market->id,
             'lot_id' => $market->lot_id,
@@ -383,9 +391,16 @@ class MarketService
             'price_per_kg' => (float) ($market->price_per_unit ?? 0),
             'pricing_type' => $market->pricing_type,
             'minimum_order_quantity' => $this->toFloatOrNull($market->minimum_order_quantity),
+            'reserved_quantity' => $this->toFloatOrNull($market->reserved_quantity),
             'payment_terms' => $market->payment_terms,
             'delivery_terms' => $market->delivery_terms,
             'delivery_location' => $market->delivery_location,
+            'delivery_method' => $market->delivery_method,
+            'incoterm' => $market->incoterm,
+            'dispatch' => $market->dispatch,
+            'transport_arrangement' => $market->transport_arrangement,
+            'insurance_arrangement' => $market->insurance_arrangement,
+            'available_from' => $market->available_from,
             'demand' => $market->demand,
             'badges' => $market->badges ?? [],
             'target_market' => $market->target_market,
@@ -403,7 +418,9 @@ class MarketService
             'cupping' => $cupping ?: null,
             'market_avg_price_per_kg' => $marketAvgPrice ? round($marketAvgPrice, 2) : null,
             'price_delta_pct' => $priceDeltaPct,
+            'batch_cup_score' => $this->toFloatOrNull($batch?->cup_score),
             'seller_active_listings' => $sellerActiveListings,
+            'seller_completed_trades' => $sellerCompletedTrades,
             'is_traceable' => $market->lot_id !== null,
             'blockchain' => $blockchain ? [
                 'network' => $blockchain->network,

@@ -4,7 +4,7 @@ import { Head } from '@inertiajs/vue3';
 import {
     CircleCheck, Sunny, Pouring, Coin, Aim, Star, DataAnalysis, LocationFilled,
     TopRight, Document, Notebook, Setting, Stamp, Download, Lightning, Box,
-    Lock, Van, Message, Right,
+    Lock, Van, Message, Right, View, Odometer,
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
@@ -45,8 +45,6 @@ const badgeTags = [
 
 const specimen = {
     image: item.lot_image || (item.image ? `/storage/${item.image}` : null) || item.lot_images?.[0]?.image_url || item.images?.[0]?.image_url || null,
-    overlayLabel: has(specs.screen) ? `Sourced Lot: Screen ${specs.screen} Green` : 'Sourced Lot: Screen 18 Green',
-    sampleTag: item.lot_code ? `Lot ${item.lot_code}` : 'Batch Sample #0048',
     stats: [
         { label: 'Bean Size', value: has(specs.screen) ? `Screen ${specs.screen}` : '7.14 mm' },
         { label: 'Moisture', value: has(specs.moisture_content) && specs.moisture_content > 0 ? `${specs.moisture_content}%` : (has(specs.moisture) ? `${specs.moisture}%` : '11.2%'), accent: true },
@@ -61,12 +59,12 @@ const spotlight = {
     fillPct: qty ? Math.min(100, Math.round((availableQty ?? 0) / qty * 1000) / 10) : 62.5,
     fillLabel: qty ? `${Math.round((availableQty ?? 0) / qty * 1000) / 10}% Available` : '62.5% Available',
     specs: [
-        { label: 'Available Volume', value: availableQty !== null ? `${fmtNum(availableQty)} kg` : '1,250 kg', sub: qty !== null ? `(of ${fmtNum(qty)} kg)` : '(of 2,000 kg)' },
-        { label: 'Minimum Order (MOQ)', value: has(item.minimum_order_quantity) && item.minimum_order_quantity > 0 ? `${fmtNum(item.minimum_order_quantity)} kg` : '100 kg', sub: '(Samples avail)', accent: true },
-        { label: 'Origin / Region', value: [item.origin, specs.region].filter(has).join(', ') || 'Uganda, Central Mukono Basin' },
-        { label: 'Processing', value: item.process || 'Natural on Raised Beds', accent: true },
-        { label: 'Harvest Window', value: item.harvest_season || (has(specs.year_of_harvest) ? `${specs.year_of_harvest} Crop Season` : 'Main Crop Jan–Feb 2026') },
-        { label: 'Export Packaging', value: specs.packaging_type || 'GrainPro + Jute (60kg)' },
+        { label: 'Available Volume', value: availableQty !== null ? `${fmtNum(availableQty)} kg` : '1,250 kg', sub: qty !== null ? `(of ${fmtNum(qty)} kg)` : '(of 2,000 kg)', icon: Box },
+        { label: 'Minimum Order (MOQ)', value: has(item.minimum_order_quantity) && item.minimum_order_quantity > 0 ? `${fmtNum(item.minimum_order_quantity)} kg` : '100 kg', sub: '(Samples avail)', accent: true, icon: Aim },
+        { label: 'Origin / Region', value: [item.origin, specs.region].filter(has).join(', ') || 'Uganda, Central Mukono Basin', icon: LocationFilled },
+        { label: 'Processing', value: item.process || 'Natural on Raised Beds', accent: true, icon: Pouring },
+        { label: 'Harvest Window', value: item.harvest_season || (has(specs.year_of_harvest) ? `${specs.year_of_harvest} Crop Season` : 'Main Crop Jan–Feb 2026'), icon: Sunny },
+        { label: 'Export Packaging', value: specs.packaging_type || 'GrainPro + Jute (60kg)', icon: Van },
     ],
 };
 
@@ -87,7 +85,9 @@ const specColumns = [
     ],
 ];
 
-const cupScore = has(item.quality_score) ? Number(item.quality_score).toFixed(2) : '82.50';
+const cupScore = has(item.batch_cup_score) && item.batch_cup_score > 0
+    ? Number(item.batch_cup_score).toFixed(2)
+    : (has(item.quality_score) && item.quality_score > 0 ? Number(item.quality_score).toFixed(2) : '82.50');
 const dummyFlavorTags = [
     { label: 'Dark Cocoa Nibs', style: 'plain' },
     { label: 'Molasses', style: 'plain' },
@@ -97,7 +97,7 @@ const dummyFlavorTags = [
     { label: 'Cedar', style: 'plain' },
 ];
 const flavorTags = cupping
-    ? [cupping.flavor, cupping.aroma, cupping.body, cupping.acidity, cupping.aftertaste]
+    ? [cupping.flavor, cupping.aroma, cupping.body, cupping.acidity, cupping.balance, cupping.aftertaste]
         .filter(has)
         .map((label, i) => ({ label, style: ['plain', 'secondary', 'plain', 'primary', 'plain'][i % 5] }))
     : dummyFlavorTags;
@@ -193,7 +193,7 @@ const verifiedBadges = (() => {
 })();
 
 const inventory = qty !== null && availableQty !== null
-    ? { total: qty, available: availableQty, escrow: 0, sold: Math.max(0, qty - availableQty) }
+    ? { total: qty, available: availableQty, escrow: has(item.reserved_quantity) ? item.reserved_quantity : 0, sold: Math.max(0, qty - availableQty) }
     : { total: 2000, available: 1250, escrow: 250, sold: 500 };
 
 const tradeTerms = [
@@ -201,9 +201,15 @@ const tradeTerms = [
     { label: 'Payment Terms', value: item.payment_terms || '30% Escrow / 70% at BoL' },
     { label: 'Settlement Currency', value: item.currency ? `${item.currency} (${item.currency === 'USD' ? '$' : item.currency})` : 'USD ($) SWIFT or Fedwire' },
     { label: 'Delivery Terms', value: item.delivery_terms || (item.delivery_location ? `Delivery to ${titleCase(item.delivery_location)}` : 'FOB Mombasa Port (CIF Available)') },
+    item.incoterm ? { label: 'Incoterm', value: item.incoterm } : null,
+    item.delivery_method ? { label: 'Delivery Method', value: titleCase(item.delivery_method) } : null,
+    item.transport_arrangement ? { label: 'Transport Arrangement', value: item.transport_arrangement } : null,
+    item.insurance_arrangement ? { label: 'Insurance Arrangement', value: item.insurance_arrangement } : null,
+    item.dispatch ? { label: 'Dispatch', value: item.dispatch } : null,
+    item.available_from ? { label: 'Available From', value: item.available_from } : null,
     { label: 'Minimum Order Quantity (MOQ)', value: has(item.minimum_order_quantity) && item.minimum_order_quantity > 0 ? `${fmtNum(item.minimum_order_quantity)} kg` : '100 kg' },
     { label: 'Current Physical Storage', value: specs.warehouse || 'Kampala Bonded Depot #4' },
-];
+].filter(Boolean);
 const priceValidityNote = 'Price Validity: Fixed rate binding until 30 September 2026 for spot allocations.';
 
 /* No certificate/document records exist in the schema for markets or lots
@@ -234,7 +240,9 @@ const seller = {
     initials: item.seller_name ? item.seller_name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') : 'CPU',
     name: item.seller_name ? titleCase(item.seller_name) : 'Coffee Pulse Uganda',
     license: 'Licensed Exporter #EXP-UG-2026-244',
-    trades: has(item.seller_active_listings) ? `${item.seller_active_listings} Active Listing${item.seller_active_listings === 1 ? '' : 's'} on Bean Origin` : '34 Completed Trades on Pulse',
+    trades: has(item.seller_completed_trades) && item.seller_completed_trades > 0
+        ? `${item.seller_completed_trades} Completed Trade${item.seller_completed_trades === 1 ? '' : 's'} on Bean Origin`
+        : (has(item.seller_active_listings) ? `${item.seller_active_listings} Active Listing${item.seller_active_listings === 1 ? '' : 's'} on Bean Origin` : '34 Completed Trades on Pulse'),
     sla: '99.4% SLA',
 };
 
@@ -256,9 +264,6 @@ function onQtyInput(e) {
 }
 
 const orderCardRef = ref(null);
-function scrollToOrder() {
-    orderCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
 </script>
 
 <template>
@@ -268,16 +273,14 @@ function scrollToOrder() {
         <div class="mp-page">
             <!-- ── Top context bar: breadcrumb, title, badges, actions ───────────── -->
             <div class="mp-topbar">
-                <div class="mp-topbar__crumbs-row">
-                    <div class="mp-topbar__meta">
-                        <span class="mp-muted">Listing ID: {{ batch.listingId }}</span>
-                    </div>
-                </div>
-
                 <div class="mp-topbar__title-row">
                     <div>
                         <div class="mp-topbar__title-line">
                             <h1 class="mp-topbar__title">{{ batch.title }}</h1>
+                            <span class="mp-listing-chip">
+                                <span class="mp-listing-chip__label">Listing ID</span>
+                                <span class="mp-listing-chip__value">{{ batch.listingId }}</span>
+                            </span>
                             <button type="button" class="mp-bookmark-btn"><el-icon><Star /></el-icon></button>
                         </div>
                         <div class="mp-tag-row">
@@ -295,10 +298,7 @@ function scrollToOrder() {
                     <!-- ── Spotlight: specimen + commercial highlights ───────────────── -->
                     <div class="mp-card mp-spotlight">
                         <div class="mp-spotlight__media">
-                            <div class="mp-spotlight__image" :style="specimen.image ? { backgroundImage: `url(${specimen.image})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}">
-                                <span class="mp-spotlight__image-tag">{{ specimen.overlayLabel }}</span>
-                                <span class="mp-spotlight__image-sample">{{ specimen.sampleTag }}</span>
-                            </div>
+                            <div class="mp-spotlight__image" :style="specimen.image ? { backgroundImage: `url(${specimen.image})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}"></div>
                             <div class="mp-spotlight__stats">
                                 <div v-for="s in specimen.stats" :key="s.label" class="mp-mini-stat">
                                     <span>{{ s.label }}</span>
@@ -310,25 +310,21 @@ function scrollToOrder() {
                             <div>
                                 <div class="mp-spotlight__price-row">
                                     <div>
-                                        <span class="mp-eyebrow">Spot Physical Price</span>
+                                        <span class="mp-eyebrow mp-eyebrow--icon"><el-icon><Coin /></el-icon> Spot Physical Price</span>
                                         <div class="mp-spotlight__price">${{ batch.price.toFixed(2) }} <span>{{ spotlight.priceNote }}</span></div>
                                     </div>
                                     <div class="mp-spotlight__fill">
-                                        <span>Batch Fill</span>
+                                        <span class="mp-spotlight__fill-label"><el-icon><Odometer /></el-icon> Batch Fill</span>
                                         <strong>{{ spotlight.fillLabel }}</strong>
                                     </div>
                                 </div>
-                                <div class="mp-meter"><div class="mp-meter__fill" :style="{ width: spotlight.fillPct + '%' }"></div></div>
                                 <div class="mp-spotlight__specs">
                                     <div v-for="s in spotlight.specs" :key="s.label" class="mp-spotlight__spec">
-                                        <span>{{ s.label }}</span>
+                                        <span class="mp-spotlight__spec-label"><el-icon><component :is="s.icon" /></el-icon>{{ s.label }}</span>
                                         <strong :class="{ 'mp-accent-text': s.accent }">{{ s.value }} <em v-if="s.sub">{{ s.sub }}</em></strong>
                                     </div>
                                 </div>
                             </div>
-                            <button type="button" class="mp-btn mp-btn--primary mp-btn--block" @click="scrollToOrder">
-                                Configure Order &amp; Purchase <el-icon><Right /></el-icon>
-                            </button>
                         </div>
                     </div>
 
@@ -502,30 +498,6 @@ function scrollToOrder() {
                         <div class="mp-info-strip"><el-icon><Lock /></el-icon><span>{{ priceValidityNote }}</span></div>
                     </div>
 
-                    <!-- ── Official documentation ─────────────────────────────────────── -->
-                    <div class="mp-card">
-                        <div class="mp-card__head">
-                            <div>
-                                <span class="mp-eyebrow">Audited Certifications</span>
-                                <h2 class="mp-card__title">Official Batch Documentation</h2>
-                            </div>
-                            <span class="mp-muted">{{ documents.length }} Certified Attachments</span>
-                        </div>
-                        <div class="mp-doc-list">
-                            <div v-for="d in documents" :key="d.name" class="mp-doc-row">
-                                <div class="mp-doc-row__icon"><el-icon><component :is="d.icon" /></el-icon></div>
-                                <div class="mp-doc-row__text">
-                                    <span class="mp-doc-row__name">{{ d.name }}</span>
-                                    <span class="mp-muted">{{ d.meta }}</span>
-                                </div>
-                                <div class="mp-doc-row__actions">
-                                    <button type="button" class="mp-btn mp-btn--high mp-btn--sm">View</button>
-                                    <button type="button" class="mp-btn mp-btn--outline mp-btn--sm"><el-icon><Download /></el-icon> Download</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
                 </div>
 
                 <!-- ── Sticky sidebar: ordering console + seller profile ─────────────── -->
@@ -587,11 +559,14 @@ function scrollToOrder() {
                             <span class="mp-sla-pill"><el-icon><CircleCheck /></el-icon>{{ seller.sla }}</span>
                         </div>
                         <div class="mp-seller-card__id">
-                            <div class="mp-seller-avatar">{{ seller.initials }}</div>
-                            <div>
+                            <div class="mp-seller-avatar">
+                                {{ seller.initials }}
+                                <span class="mp-seller-avatar__badge"><el-icon><CircleCheck /></el-icon></span>
+                            </div>
+                            <div class="mp-seller-card__id-text">
                                 <h4>{{ seller.name }}</h4>
-                                <span class="mp-muted">{{ seller.license }}</span>
-                                <span class="mp-muted mp-seller-card__trades">{{ seller.trades }}</span>
+                                <span class="mp-seller-meta"><el-icon><Stamp /></el-icon>{{ seller.license }}</span>
+                                <span class="mp-seller-meta"><el-icon><Star /></el-icon>{{ seller.trades }}</span>
                             </div>
                         </div>
                         <div class="mp-seller-card__ctas">
@@ -611,6 +586,33 @@ function scrollToOrder() {
                                 <span>{{ t.date }}</span>
                                 <strong>{{ t.title }}</strong>
                                 <el-icon><component :is="t.current ? Lightning : CircleCheck" /></el-icon>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ── Official documentation ─────────────────────────────────────── -->
+                    <div class="mp-card">
+                        <div class="mp-doc-card__head">
+                            <div class="mp-doc-card__head-text">
+                                <div class="mp-doc-card__badge"><el-icon><Stamp /></el-icon></div>
+                                <div>
+                                    <span class="mp-eyebrow">Audited Certifications</span>
+                                    <h2 class="mp-card__title">Batch Documentation</h2>
+                                </div>
+                            </div>
+                            <span class="mp-doc-count"><el-icon><CircleCheck /></el-icon>{{ documents.length }} Verified</span>
+                        </div>
+                        <div class="mp-doc-list">
+                            <div v-for="d in documents" :key="d.name" class="mp-doc-row">
+                                <div class="mp-doc-row__icon"><el-icon><component :is="d.icon" /></el-icon></div>
+                                <div class="mp-doc-row__text">
+                                    <span class="mp-doc-row__name" :title="d.name">{{ d.name }}</span>
+                                    <span class="mp-doc-row__meta" :title="d.meta">{{ d.meta }}</span>
+                                </div>
+                                <div class="mp-doc-row__actions">
+                                    <button type="button" class="mp-doc-icon-btn" title="View"><el-icon><View /></el-icon></button>
+                                    <button type="button" class="mp-doc-icon-btn" title="Download"><el-icon><Download /></el-icon></button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -671,11 +673,12 @@ function scrollToOrder() {
 
 /* ── Top bar ─────────────────────────────────────────────────────────── */
 .mp-topbar { padding: 26px 30px; background: var(--dp-surface-container-lowest); border: none; border-bottom: 1px solid var(--card-border); border-radius: 0; display: flex; flex-direction: column; gap: 18px; }
-.mp-topbar__crumbs-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.mp-topbar__meta { display: flex; align-items: center; gap: 12px; }
 .mp-topbar__title-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 18px; }
-.mp-topbar__title-line { display: flex; align-items: center; gap: 8px; }
+.mp-topbar__title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mp-topbar__title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.015em; color: var(--dp-on-surface); margin: 0 !important; }
+.mp-listing-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 10px; border-radius: 7px; background: var(--dp-surface-container-low); border: 1px solid var(--dp-outline-variant); line-height: 1.3; }
+.mp-listing-chip__label { font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--dp-on-surface-variant); }
+.mp-listing-chip__value { font-family: var(--dp-font-mono); font-size: .75rem; font-weight: 700; color: var(--dp-on-surface); }
 .mp-bookmark-btn { width: 32px; height: 32px; border-radius: 8px; border: none; background: transparent; color: var(--dp-on-surface-variant); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .mp-bookmark-btn:hover { background: var(--dp-surface-container-low); color: var(--dp-primary); }
 
@@ -703,25 +706,27 @@ function scrollToOrder() {
 .mp-spotlight__image { position: relative; width: 100%; height: 230px; border-radius: 12px; overflow: hidden; background:
     radial-gradient(circle at 20% 25%, color-mix(in srgb, var(--dp-primary) 45%, #d9c79a) 0 3px, transparent 4px) 0 0 / 22px 22px,
     linear-gradient(150deg, color-mix(in srgb, var(--dp-primary) 25%, #cdbb8c), color-mix(in srgb, var(--dp-primary) 55%, #b7a877)); }
-.mp-spotlight__image-tag { position: absolute; top: 12px; left: 12px; padding: 5px 10px; border-radius: 7px; background: color-mix(in srgb, var(--dp-surface-container-lowest) 90%, transparent); backdrop-filter: blur(8px); font-size: .6875rem; font-weight: 700; color: var(--dp-primary); }
-.mp-spotlight__image-sample { position: absolute; bottom: 12px; right: 12px; padding: 5px 9px; border-radius: 7px; background: color-mix(in srgb, #1c1f21 82%, transparent); color: #fff; font-size: .625rem; backdrop-filter: blur(8px); }
 .mp-spotlight__stats { display: flex; gap: 8px; }
 .mp-mini-stat { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 8px; background: var(--dp-surface-container-low); text-align: center; }
 .mp-mini-stat span { font-size: .5625rem; text-transform: uppercase; letter-spacing: .03em; color: var(--dp-on-surface-variant); }
 .mp-mini-stat strong { font-size: .75rem; font-weight: 700; color: var(--dp-on-surface); }
 .mp-spotlight__body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; }
-.mp-spotlight__price-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 14px; }
-.mp-spotlight__price { display: flex; align-items: baseline; gap: 6px; font-size: 1.75rem; font-weight: 800; color: var(--dp-primary); margin-top: 4px; }
+.mp-spotlight__price-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.mp-eyebrow--icon { display: inline-flex; align-items: center; gap: 4px; }
+.mp-eyebrow--icon :deep(.el-icon) { font-size: 12px; }
+.mp-spotlight__price { display: flex; flex-direction: column; gap: 2px; font-size: 1.375rem; font-weight: 800; color: var(--dp-primary); margin-top: 4px; }
 .mp-spotlight__price span { font-size: .6875rem; font-weight: 500; color: var(--dp-on-surface-variant); }
-.mp-spotlight__fill { text-align: right; display: flex; flex-direction: column; gap: 2px; }
-.mp-spotlight__fill span { font-size: .6875rem; color: var(--dp-on-surface-variant); }
+.mp-spotlight__fill { text-align: right; display: flex; flex-direction: column; gap: 5px; min-width: 130px; flex-shrink: 0; padding-top: 2px; }
+.mp-spotlight__fill-label { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: .6875rem; color: var(--dp-on-surface-variant); }
+.mp-spotlight__fill-label :deep(.el-icon) { font-size: 12px; color: var(--dp-primary); }
 .mp-spotlight__fill strong { font-size: .8125rem; font-weight: 700; color: var(--dp-on-surface); }
-.mp-meter { width: 100%; height: 6px; border-radius: 999px; background: var(--dp-surface-container-high); overflow: hidden; margin-bottom: 18px; }
+.mp-meter { width: 100%; height: 7px; border-radius: 999px; background: var(--dp-surface-container-high); box-shadow: inset 0 0 0 1px var(--dp-outline-variant); overflow: hidden; margin-bottom: 18px; }
 .mp-meter--sm { margin-bottom: 0; height: 5px; }
 .mp-meter__fill { height: 100%; background: var(--dp-primary); border-radius: 999px; }
-.mp-spotlight__specs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
-.mp-spotlight__spec { display: flex; flex-direction: column; gap: 3px; font-size: .75rem; }
-.mp-spotlight__spec span { color: var(--dp-on-surface-variant); font-size: .6875rem; }
+.mp-spotlight__specs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; }
+.mp-spotlight__spec { display: flex; flex-direction: column; gap: 4px; font-size: .75rem; }
+.mp-spotlight__spec-label { display: inline-flex; align-items: center; gap: 5px; color: var(--dp-on-surface-variant); font-size: .6875rem; }
+.mp-spotlight__spec-label :deep(.el-icon) { font-size: 13px; color: var(--dp-outline); flex-shrink: 0; }
 .mp-spotlight__spec strong { font-weight: 700; color: var(--dp-on-surface); }
 .mp-spotlight__spec strong em { font-style: normal; font-weight: 400; font-size: .6875rem; color: var(--dp-on-surface-variant); }
 
@@ -821,12 +826,20 @@ function scrollToOrder() {
 .mp-info-strip--muted { background: var(--dp-surface-container-low); }
 
 /* ── Documents ───────────────────────────────────────────────────────── */
-.mp-doc-list { display: flex; flex-direction: column; gap: 10px; }
-.mp-doc-row { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 10px; background: var(--dp-surface-container-low); }
-.mp-doc-row__icon { width: 36px; height: 36px; border-radius: 8px; background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.mp-doc-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.mp-doc-row__name { font-size: .8125rem; font-weight: 700; color: var(--dp-on-surface); }
-.mp-doc-row__actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.mp-doc-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.mp-doc-card__head-text { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mp-doc-card__badge { width: 34px; height: 34px; border-radius: 9px; background: var(--dp-primary-container); color: var(--dp-on-primary-container); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 16px; }
+.mp-doc-count { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 20px; background: var(--dp-primary-container); color: var(--dp-on-primary-container); font-size: .6875rem; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+.mp-doc-count :deep(.el-icon) { font-size: 11px; }
+.mp-doc-list { display: flex; flex-direction: column; gap: 8px; }
+.mp-doc-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--dp-surface-container-low); }
+.mp-doc-row__icon { width: 32px; height: 32px; border-radius: 8px; background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 15px; }
+.mp-doc-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mp-doc-row__name { font-size: .75rem; font-weight: 700; color: var(--dp-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-doc-row__meta { display: block; font-size: .6875rem; color: var(--dp-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-doc-row__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.mp-doc-icon-btn { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--card-border); background: var(--dp-surface-container-lowest); color: var(--dp-on-surface-variant); cursor: pointer; transition: background .15s ease, color .15s ease; }
+.mp-doc-icon-btn:hover { background: var(--dp-surface-container); color: var(--dp-primary); }
 
 /* ── Lifecycle timeline ──────────────────────────────────────────────── */
 .mp-lifecycle-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
@@ -878,9 +891,13 @@ function scrollToOrder() {
 .mp-seller-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .mp-sla-pill { display: inline-flex; align-items: center; gap: 4px; font-size: .6875rem; font-weight: 700; color: var(--dp-primary); }
 .mp-seller-card__id { display: flex; align-items: center; gap: 12px; }
-.mp-seller-avatar { width: 46px; height: 46px; border-radius: 10px; background: var(--dp-primary); color: var(--dp-on-primary); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8125rem; flex-shrink: 0; }
-.mp-seller-card__id h4 { font-size: .875rem; font-weight: 800; color: var(--dp-on-surface); margin: 0 0 2px !important; }
-.mp-seller-card__trades { margin-top: 1px; }
+.mp-seller-avatar { position: relative; width: 46px; height: 46px; border-radius: 10px; background: var(--dp-primary); color: var(--dp-on-primary); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8125rem; flex-shrink: 0; }
+.mp-seller-avatar__badge { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; border-radius: 50%; background: var(--dp-surface-container-lowest); border: 2px solid var(--dp-surface-container-lowest); color: var(--dp-primary); display: flex; align-items: center; justify-content: center; }
+.mp-seller-avatar__badge :deep(.el-icon) { font-size: 12px; }
+.mp-seller-card__id-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mp-seller-card__id-text h4 { font-size: .875rem; font-weight: 800; color: var(--dp-on-surface); margin: 0 !important; }
+.mp-seller-meta { display: flex; align-items: center; gap: 5px; font-size: .6875rem; color: var(--dp-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-seller-meta :deep(.el-icon) { font-size: 11px; color: var(--dp-outline); flex-shrink: 0; }
 .mp-seller-card__ctas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 /* ── Responsive ──────────────────────────────────────────────────────── */

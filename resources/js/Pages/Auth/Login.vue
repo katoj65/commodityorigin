@@ -34,11 +34,6 @@ function handleGoogleSignIn() {
     window.location.href = route('auth.google.redirect');
 }
 
-const corridorStats = [
-    { label: 'Robusta Screen 18', value: '$4.20', unit: '/kg', change: '▲ +2.4%' },
-    { label: 'Bugisu Arabica AA', value: '$5.10', unit: '/kg', change: '▲ +1.2%' },
-    { label: 'Escrow Settlement', value: '< 24h', unit: '', change: 'Stanbic Custody' },
-];
 </script>
 
 <template>
@@ -60,32 +55,17 @@ const corridorStats = [
             </div>
 
             <div class="my-auto py-6 relative z-10">
-                <div class="font-mono text-[#f6c453] text-xs uppercase tracking-[0.12em] mb-3">Physical Coffee · Institutional Trust</div>
                 <h1 class="text-[36px] leading-[1.15] font-bold text-white mb-4">The digital exchange for physical coffee.</h1>
                 <p class="text-white/60 text-base leading-relaxed max-w-md mb-6">
                     Discover verified lots, connect directly with East African dry mills and cooperatives, and settle trades through automated escrow custody.
                 </p>
 
-                <div class="auth-pulse-card mt-6">
-                    <div class="flex items-center mb-3">
-                        <span class="font-mono text-[11px] uppercase text-white/50">Real-Time Corridor Depth</span>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <div v-for="(stat, i) in corridorStats" :key="stat.label" :class="i > 0 ? 'border-l border-white/10 pl-3' : ''">
-                            <div class="font-mono text-[11px] text-white/50">{{ stat.label }}</div>
-                            <div class="font-mono font-bold text-white text-base mt-0.5">{{ stat.value }}<span class="text-white/50 text-xs font-normal">{{ stat.unit }}</span></div>
-                            <div class="font-mono text-[11px] text-[#a3f69c] mt-0.5">{{ stat.change }}</div>
-                        </div>
-                    </div>
-                </div>
             </div>
 
-            <div class="flex items-end justify-between text-white/50 text-xs border-t border-white/10 pt-4 relative z-10">
+            <div class="flex items-end justify-between text-white/50 text-xs pt-4 relative z-10">
                 <div>
                     <span class="font-semibold text-white block">Bean Origin Physical Commodity Exchange</span>
-                    <div class="font-mono text-[11px] mt-1">Regulated under UCDA Standards · Stanbic Tier-1 Escrow</div>
                 </div>
-                <div class="font-mono text-[11px] whitespace-nowrap">v2.6 Institutional</div>
             </div>
         </div>
 
@@ -185,12 +165,6 @@ const corridorStats = [
                     <Link :href="route('register')" class="text-[#0d631b] font-semibold no-underline hover:underline ml-1">Create an account</Link>
                 </div>
 
-                <div class="text-center mt-6 pt-1">
-                    <span class="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                        <el-icon :size="13" class="text-[#0d631b]"><CircleCheckFilled /></el-icon>
-                        Your connection is secure. Encrypted session tokens.
-                    </span>
-                </div>
             </div>
 
             <div class="text-center text-slate-400 text-sm pt-6 mt-auto border-t border-slate-100">
@@ -233,14 +207,6 @@ const corridorStats = [
 .auth-mark-wrap--dark {
     width: 34px;
     height: 34px;
-}
-
-.auth-pulse-card {
-    background: rgba(15, 23, 42, 0.5);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
-    padding: 1.1rem 1.25rem;
 }
 
 .auth-alert {
