@@ -8,7 +8,7 @@
    supplies that chrome. Built with this app's own scoped-CSS +
    var(--dp-*) token convention rather than the mockup's own Tailwind
    utility classes, for visual consistency with the rest of the app. */
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
@@ -40,6 +40,26 @@ const ledgerTotals = computed(() => ({
     quantity: props.markets.reduce((sum, m) => sum + Number(m.quantity || 0), 0),
     subtotal: ledgerRows.value.reduce((sum, r) => sum + r.subtotal, 0),
 }));
+
+const ledgerSearch = ref('');
+const filteredLedgerRows = computed(() => {
+    const q = ledgerSearch.value.trim().toLowerCase();
+    if (!q) return ledgerRows.value;
+    return ledgerRows.value.filter((row) => row.name.toLowerCase().includes(q) || row.category.toLowerCase().includes(q));
+});
+
+/* Totals above reflect ALL live listings, not just the current page or
+   search filter — only the table rows themselves are paginated/filtered. */
+const ledgerPage = ref(1);
+const ledgerPageSize = 20;
+const pagedLedgerRows = computed(() => {
+    const start = (ledgerPage.value - 1) * ledgerPageSize;
+    return filteredLedgerRows.value.slice(start, start + ledgerPageSize);
+});
+
+watch(ledgerSearch, () => { ledgerPage.value = 1; });
+
+const ledgerEmptyText = computed(() => (ledgerSearch.value.trim() ? 'No listings match your search.' : 'No live market listings yet.'));
 
 function viewLedgerRow(row) {
     if (row.id) router.visit(route('market.show', row.id));
@@ -83,7 +103,6 @@ const platformFees = [
                     <button type="button" class="prs-btn prs-btn--ghost"><span class="material-symbols-outlined">picture_as_pdf</span><span>Download PDF</span></button>
                     <button type="button" class="prs-btn prs-btn--ghost"><span class="material-symbols-outlined">print</span><span>Print</span></button>
                     <button type="button" class="prs-btn prs-btn--ghost"><span class="material-symbols-outlined">share</span><span>Share</span></button>
-                    <button type="button" class="prs-btn prs-btn--primary"><span class="material-symbols-outlined">verified</span><span>Create Offer</span></button>
                 </div>
             </div>
 
@@ -92,14 +111,18 @@ const platformFees = [
                 <div class="prs-card__head">
                     <div>
                         <div class="prs-title-row"><span class="material-symbols-outlined prs-icon--accent">receipt_long</span><h3 class="dp-headline-sm">Commercial Price Build-Up Ledger</h3></div>
-                        <p class="dp-caption prs-muted">Live listings pulled directly from the market — real rate and quantity for each, subtotal computed from both.</p>
+                        <p class="dp-caption prs-muted">Every row below is a live listing straight from the market, so the rate, quantity, and subtotal are all real.</p>
+                    </div>
+                    <div class="prs-search-wrap">
+                        <span class="material-symbols-outlined prs-search-icon">search</span>
+                        <input v-model="ledgerSearch" type="text" class="prs-search" placeholder="Search listings…" />
                     </div>
                 </div>
                 <div class="prs-ledger-block">
                     <div class="prs-table-wrap">
-                        <el-table :data="ledgerRows" class="prs-el-table" :empty-text="'No live market listings yet.'">
+                        <el-table :data="pagedLedgerRows" class="prs-el-table" :empty-text="ledgerEmptyText">
                             <el-table-column min-width="220" align="left" header-align="left" show-overflow-tooltip>
-                                <template #header>Component Description</template>
+                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">inventory_2</span>Component Description</span></template>
                                 <template #default="{ row }">
                                     <div class="prs-ledger-name">
                                         <button type="button" class="prs-ledger-link" @click="viewLedgerRow(row)">{{ row.name }}</button>
@@ -107,21 +130,12 @@ const platformFees = [
                                     </div>
                                 </template>
                             </el-table-column>
-                            <el-table-column width="130" align="left" header-align="left" show-overflow-tooltip>
-                                <template #header>Type / Category</template>
+                            <el-table-column width="165" align="left" header-align="left" show-overflow-tooltip>
+                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">sell</span>Type / Category</span></template>
                                 <template #default="{ row }"><span class="prs-mini-tag prs-mini-tag--neutral">{{ row.category }}</span></template>
                             </el-table-column>
-                            <el-table-column width="110" align="right" header-align="right">
-                                <template #header>Rate</template>
-                                <template #default="{ row }">
-                                    <div class="prs-stack-cell prs-stack-cell--right">
-                                        <div class="prs-mono prs-strong-surface">{{ row.rate }}</div>
-                                        <div class="prs-cell-sub">/ {{ row.unit }}</div>
-                                    </div>
-                                </template>
-                            </el-table-column>
                             <el-table-column width="100" align="right" header-align="right">
-                                <template #header>Quantity</template>
+                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">scale</span>Quantity</span></template>
                                 <template #default="{ row }">
                                     <div class="prs-stack-cell prs-stack-cell--right">
                                         <div class="prs-mono prs-strong-surface">{{ row.qty }}</div>
@@ -129,11 +143,29 @@ const platformFees = [
                                     </div>
                                 </template>
                             </el-table-column>
+                            <el-table-column width="110" align="right" header-align="right">
+                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">payments</span>Amount</span></template>
+                                <template #default="{ row }">
+                                    <div class="prs-stack-cell prs-stack-cell--right">
+                                        <div class="prs-mono prs-strong-surface">{{ row.rate }}</div>
+                                        <div class="prs-cell-sub">/ {{ row.unit }}</div>
+                                    </div>
+                                </template>
+                            </el-table-column>
                             <el-table-column width="96" align="center" header-align="center">
-                                <template #header>Status</template>
+                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">task_alt</span>Status</span></template>
                                 <template #default="{ row }"><span class="prs-mini-tag prs-mini-tag--highlight">{{ row.status }}</span></template>
                             </el-table-column>
                         </el-table>
+                    </div>
+                    <div v-if="filteredLedgerRows.length > ledgerPageSize" class="prs-ledger-pagination">
+                        <el-pagination
+                            v-model:current-page="ledgerPage"
+                            :page-size="ledgerPageSize"
+                            :total="filteredLedgerRows.length"
+                            layout="total, prev, pager, next"
+                            background
+                        />
                     </div>
                     <div v-if="ledgerRows.length" class="prs-ledger-total-bar">
                         <span class="dp-caption prs-muted prs-ledger-total-label">Total FOB Commercial Subtotal</span>
@@ -223,8 +255,6 @@ const platformFees = [
 /* ── Buttons & tags ───────────────────────────────────────────────────── */
 .prs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 8px; font-size: .75rem; font-weight: 700; font-family: inherit; border: none; cursor: pointer; transition: opacity .15s ease, background .15s ease; white-space: nowrap; }
 .prs-btn .material-symbols-outlined { font-size: 16px; }
-.prs-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
-.prs-btn--primary:hover { background: var(--dp-primary-container); }
 .prs-btn--ghost { background: var(--dp-surface-container-low); color: var(--dp-on-surface); }
 .prs-btn--ghost:hover { background: var(--dp-surface-container-high); }
 
@@ -243,6 +273,11 @@ const platformFees = [
 /* ── Cards ────────────────────────────────────────────────────────────── */
 .prs-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); padding: 20px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
 .prs-card__head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.prs-search-wrap { position: relative; flex-shrink: 0; }
+.prs-search-icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: 16px !important; color: var(--dp-on-surface-variant); pointer-events: none; }
+.prs-search { height: 32px; width: 220px; padding: 0 10px 0 30px; border: 1px solid var(--dp-outline-variant); border-radius: 7px; background: var(--dp-surface-container-lowest); font-family: inherit; font-size: var(--dp-content-font-size); color: var(--dp-on-surface); outline: none; transition: border-color .15s ease; }
+.prs-search::placeholder { color: var(--dp-on-surface-variant); }
+.prs-search:focus { border-color: var(--dp-primary); }
 
 /* ── Ledger table (Element Plus) — bleeds to the card's own edges ──────── */
 .prs-ledger-block { margin: 0 -20px -20px; }
@@ -263,6 +298,9 @@ const platformFees = [
     text-transform: uppercase;
     letter-spacing: .03em;
 }
+/* text-transform: uppercase above would otherwise mangle the Material
+   Symbols ligature text inside header icons, breaking the glyph. */
+.prs-el-table :deep(.el-table__header .material-symbols-outlined) { text-transform: none; }
 .prs-el-table :deep(.el-table__body td.el-table__cell) {
     padding: 13px 14px;
     vertical-align: middle;
@@ -281,6 +319,7 @@ const platformFees = [
 .prs-stack-cell--right { align-items: flex-end; }
 .prs-ledger-link { display: block; font-family: inherit; font-size: inherit; font-weight: 700; color: var(--dp-on-surface); background: none; border: none; padding: 0; margin: 0; text-align: left; cursor: pointer; }
 .prs-ledger-link:hover { color: var(--dp-primary); text-decoration: underline; }
+.prs-ledger-pagination { display: flex; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--dp-outline-variant); }
 .prs-ledger-total-bar { display: flex; align-items: center; gap: 16px; padding: 13px 20px; background: var(--dp-surface-container); border-top: 1px solid var(--dp-outline-variant); }
 .prs-ledger-total-label { flex: 1; min-width: 0; }
 .prs-ledger-total-qty { width: 100px; text-align: right; flex-shrink: 0; }
