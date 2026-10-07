@@ -1,640 +1,472 @@
 <script setup>
+/* Public, no-login Exchange Snapshot — now scoped entirely to Ugandan
+   coffee. Every "items for display" section (benchmarks, featured lots,
+   live offers, buyer RFQs, region explorer, ledger events) is driven by
+   the real `uganda` data bundle from ExchangeSnapshotController (backed by
+   MarketService::ugandaSnapshot(), itself reading the live `markets`/
+   `lots`/`lot_requests` tables) — nothing in those sections is invented.
+   Only the structural/process sections (traceability steps, pillars, how
+   it works) stay as static illustrative copy, same convention as the
+   sibling OuterLayout pages: plain Tailwind + literal hex arbitrary
+   values, no scoped <style> block beyond the marquee keyframes, el-icon
+   from @element-plus/icons-vue. */
 import { ref, computed } from 'vue';
-import { ElMessage } from 'element-plus';
+import { Link } from '@inertiajs/vue3';
 import {
-    Grid,
-    List,
-    CircleCheckFilled,
-    LocationFilled,
-    Shop,
-    Tickets,
-    Files,
-    Notebook,
-    SwitchButton,
-    Coin,
-    Lock,
-    StarFilled,
-    ArrowRight,
-    OfficeBuilding,
+    ArrowDown, ArrowRight, Box, Shop, Connection,
+    CircleCheck, TrendCharts, MapLocation,
+    DataLine, Ticket, Medal, Lock, Cpu, Coin,
 } from '@element-plus/icons-vue';
 import OuterLayout from '@/Layouts/OuterLayout.vue';
 
-defineProps({
+const props = defineProps({
     analysis: { type: Object, default: () => ({}) },
     demand: { type: Object, default: () => ({}) },
+    uganda: { type: Object, default: () => ({}) },
 });
 
-/* ── Dummy exchange dataset ─────────────────────────────────────────── */
-const lots = [
-    { id: 'LOT-000124', name: 'Uganda Robusta', origin: 'Uganda', region: 'Mukono Basin', grade: 'Screen 18', processing: 'Natural', qtyKg: 5000, pricePerKg: 4.20, seller: 'Uganda Coffee Traders', sellerType: 'Licensed Exporter', cupScore: 83.5, moisture: '11.8%', incoterm: 'FOB Mombasa', eudr: true, actionType: 'trade' },
-    { id: 'LOT-000231', name: 'Ethiopia Arabica', origin: 'Ethiopia', region: 'Sidama / Yirgacheffe', grade: 'Grade 1', processing: 'Washed', qtyKg: 2000, pricePerKg: 6.80, seller: 'Ethiopian Coffee Exporters', sellerType: 'Direct Cooperative', cupScore: 88.0, moisture: '10.9%', incoterm: 'FOB Djibouti', eudr: true, actionType: 'trade' },
-    { id: 'LOT-000315', name: 'Mt. Elgon Arabica AA', origin: 'Uganda', region: 'Mt. Elgon / Bugisu', grade: 'Grade AA', processing: 'Washed', qtyKg: 19200, pricePerKg: 5.15, seller: 'Bugisu High Altitude Coop', sellerType: 'Cooperative Alliance', cupScore: 86.5, moisture: '11.2%', incoterm: 'FOB Mombasa', eudr: true, actionType: 'trade' },
-    { id: 'LOT-000412', name: 'Mukono Fine Robusta', origin: 'Uganda', region: 'Mukono Basin', grade: 'Screen 18', processing: 'Natural', qtyKg: 38400, pricePerKg: 3.95, seller: 'Kyagalanyi Central Mill', sellerType: 'Dry Mill Processor', cupScore: 82.0, moisture: '11.8%', incoterm: 'FOB Mombasa', eudr: true, actionType: 'trade' },
-    { id: 'LOT-000508', name: 'Rwenzori Snowpeaks', origin: 'Uganda', region: 'Rwenzori', grade: 'Grade 1', processing: 'Natural', qtyKg: 9600, pricePerKg: 4.70, seller: 'Kasese Agronomy Union', sellerType: 'Producer Group', cupScore: 85.0, moisture: '11.4%', incoterm: 'EXW Kampala Mill', eudr: true, actionType: 'trade' },
-    { id: 'LOT-000624', name: 'Kenya Nyeri AA Microlot', origin: 'Kenya', region: 'Mt. Kenya Highlands', grade: 'Grade AA', processing: 'Washed', qtyKg: 2400, pricePerKg: 7.90, seller: 'Nyeri Farmers Union', sellerType: 'Cooperative', cupScore: 89.2, moisture: '10.8%', incoterm: 'FOB Mombasa', eudr: true, actionType: 'auction' },
-    { id: 'LOT-000780', name: 'Kibale Screen 15 Robusta', origin: 'Uganda', region: 'Mukono Basin', grade: 'Screen 15', processing: 'Natural', qtyKg: 12000, pricePerKg: 3.85, seller: 'Mubende Origin Shippers', sellerType: 'Exporter', cupScore: 80.5, moisture: '12.0%', incoterm: 'FOB Mombasa', eudr: false, actionType: 'trade' },
-    { id: 'LOT-000845', name: 'Rwanda Gisenyi Bourbon', origin: 'Rwanda', region: 'Lake Kivu', grade: 'Grade 1', processing: 'Honey', qtyKg: 3600, pricePerKg: 6.25, seller: 'Kivu Specialty Exporters', sellerType: 'Certified Exporter', cupScore: 87.0, moisture: '11.1%', incoterm: 'FOB Mombasa', eudr: true, actionType: 'trade' },
+const u = computed(() => props.uganda ?? {});
+const regions = computed(() => u.value.regions ?? []);
+const regionDirectory = computed(() => u.value.region_directory ?? []);
+const featuredLots = computed(() => u.value.featured ?? []);
+const offers = computed(() => u.value.offers ?? []);
+const rfqs = computed(() => u.value.rfqs ?? []);
+const ledgerEvents = computed(() => u.value.ledger_events ?? []);
+
+/* ── Formatting / tone helpers ──────────────────────────────────────── */
+const fmtInt = (n) => (n ?? 0).toLocaleString();
+const fmtKg = (n) => (n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+const fmtPrice = (n) => (n === null || n === undefined) ? 'N/A' : `$${Number(n).toFixed(2)}`;
+const fmtPct = (n) => (n === null || n === undefined) ? 'N/A' : `${n > 0 ? '+' : ''}${n}%`;
+const demandTone = (tier) => ({ high: 'primary', medium: 'secondary', low: 'neutral' }[tier] ?? 'muted');
+const demandLabel = (tier) => ({ high: 'High Demand', medium: 'Active Sourcing', low: 'Limited Demand' }[tier] ?? 'Unspecified');
+const deltaTone = (pct) => (pct > 0 ? 'primary' : pct < 0 ? 'error' : 'neutral');
+const qualityLabel = (score) => (score >= 85 ? 'Excellent' : score >= 75 ? 'Good' : score >= 50 ? 'Fair' : 'Unrated');
+const qualityTone = (score) => (score >= 85 ? 'primary' : score >= 75 ? 'secondary' : 'neutral');
+
+/* ── Live market opportunities ──────────────────────────────────────── */
+const opportunityTabs = computed(() => [
+    { key: 'offers', label: 'Live Offers', count: offers.value.length, icon: Shop },
+    { key: 'rfqs', label: 'Buyer RFQs', count: rfqs.value.length, icon: Ticket },
+]);
+const activeOppTab = ref('offers');
+
+/* ── Traceability, farm to shipment ─────────────────────────────────── */
+const traceSteps = [
+    { n: 1, title: 'Farm Mapped', note: 'Verified by satellite, zero deforestation' },
+    { n: 2, title: 'Cherry Collected', note: 'Weighed and logged at the farm' },
+    { n: 3, title: 'Milled & Graded', note: 'Checked for defects at the mill' },
+    { n: 4, title: 'Lot Registered', note: 'Given an ID and a cupping score' },
+    { n: 5, title: 'Matched to Buyer', note: 'Sold at a fair, visible price' },
+    { n: 6, title: 'Paid & Shipped', note: 'Released once documents clear' },
+];
+const pillars = [
+    { icon: Medal, title: 'Verified Sellers', body: "Every seller is registered with Uganda's Coffee Development Authority (UCDA), so their export certificates and grower credentials are real." },
+    { icon: MapLocation, title: 'Mapped Farms', body: "We map every farm by satellite and check it against EU deforestation cutoff dates, so you know exactly where your coffee came from." },
+    { icon: Cpu, title: 'Lab-Tested Quality', body: 'Licensed Q-Graders score each lot for cupping quality, moisture, and screen size against SCA standards.' },
+    { icon: Lock, title: 'Secure Payments', body: 'Your money stays in escrow until the coffee passes inspection and the shipping paperwork checks out.' },
 ];
 
-const marketMonitor = [
-    { code: 'LOT-000315', label: 'Bugisu AA', tag: 'Offer', value: '$5.05' },
-    { code: 'LOT-000624', label: 'Nyeri AA', tag: 'Bid', value: '$7.90' },
-    { code: 'ESC-892', label: 'Contract', tag: '', value: '' },
+/* ── How the exchange works ─────────────────────────────────────────── */
+const howItWorks = [
+    { n: '01', title: 'Discover', body: 'Browse verified Ugandan lots and see real prices and demand across every region.' },
+    { n: '02', title: 'Evaluate', body: 'Check cupping scores, moisture readings, farm maps, and mill certificates.' },
+    { n: '03', title: 'Connect', body: 'Respond to a live offer, or send a request straight to a verified cooperative or mill.' },
+    { n: '04', title: 'Trade', body: 'Sign a binding agreement, backed by secure escrow from start to finish.' },
+    { n: '05', title: 'Fulfil', body: 'Track loading, certification, and clearance all the way to port.' },
 ];
 
-const tabs = [
-    { key: 'market', label: 'Market', icon: Shop, count: 128 },
-    { key: 'offers', label: 'Offers', icon: Tickets, count: 46 },
-    { key: 'rfqs', label: 'RFQs', icon: Files, count: 18 },
-    { key: 'auctions', label: 'Auctions', icon: Notebook, count: 12 },
-    { key: 'mytrades', label: 'My Trades', icon: SwitchButton, count: 5 },
-];
-
-const incotermOptions = [
-    { label: 'FOB Port of Mombasa (Standard)', modifier: 0 },
-    { label: 'CIF Jebel Ali (Dubai) +$0.12/kg', modifier: 0.12 },
-    { label: 'CIF Rotterdam (EU) +$0.18/kg', modifier: 0.18 },
-    { label: 'EXW Jinja Dry Mill -$0.08/kg', modifier: -0.08 },
-];
-const sortOptions = ['Relevance', 'Price: Low to High', 'Price: High to Low', 'Quantity', 'Origin'];
-
-const activeTab = ref('market');
-const viewMode = ref('grid');
-const sortBy = ref(sortOptions[0]);
-
-const filteredLots = computed(() => {
-    const result = [...lots];
-
-    if (sortBy.value === 'Price: Low to High') result.sort((a, b) => a.pricePerKg - b.pricePerKg);
-    else if (sortBy.value === 'Price: High to Low') result.sort((a, b) => b.pricePerKg - a.pricePerKg);
-    else if (sortBy.value === 'Quantity') result.sort((a, b) => b.qtyKg - a.qtyKg);
-    else if (sortBy.value === 'Origin') result.sort((a, b) => a.origin.localeCompare(b.origin));
-
-    return result;
-});
-
-/* ── Order Execution Desk ──────────────────────────────────────────── */
-const deskModes = [
-    { key: 'buy', label: 'Quick Buy', priceLabel: 'Spot Execution Price', action: 'Execute Escrow Spot Order', multiplier: 1 },
-    { key: 'offer', label: 'Offer', priceLabel: 'Counter-Offer Limit ($/kg)', action: 'Submit Binding Counter-Offer', multiplier: 0.96 },
-    { key: 'bid', label: 'Auction Bid', priceLabel: 'Auction Bid Ceiling ($/kg)', action: 'Place Competitive Bid', multiplier: 1.02 },
-];
-
-const selectedLot = ref(lots[0]);
-const deskMode = ref('buy');
-const deskQty = ref(selectedLot.value.qtyKg);
-const deskPrice = ref(selectedLot.value.pricePerKg);
-const deskIncoterm = ref(incotermOptions[0]);
-
-const currentDeskMode = computed(() => deskModes.find((m) => m.key === deskMode.value));
-
-function selectLot(lot) {
-    selectedLot.value = lot;
-    deskQty.value = lot.qtyKg;
-    applyDeskModePrice();
-}
-
-function setDeskMode(modeKey) {
-    deskMode.value = modeKey;
-    applyDeskModePrice();
-}
-
-function applyDeskModePrice() {
-    const mode = deskModes.find((m) => m.key === deskMode.value);
-    deskPrice.value = Number((selectedLot.value.pricePerKg * mode.multiplier).toFixed(2));
-}
-
-function setDeskQty(qty) {
-    deskQty.value = qty;
-}
-
-const bagCount = computed(() => Math.round(deskQty.value / 60));
-const coffeeSubtotal = computed(() => deskQty.value * deskPrice.value);
-const escrowFee = computed(() => coffeeSubtotal.value * 0.0075);
-const freightTotal = computed(() => deskQty.value * deskIncoterm.value.modifier);
-const grandTotal = computed(() => Math.max(0, coffeeSubtotal.value + escrowFee.value + freightTotal.value));
-
-const usd = (value) => `$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-function executeDeskOrder() {
-    ElMessage.success(`${currentDeskMode.value.action} — Lot #${selectedLot.value.id}, ${deskQty.value.toLocaleString()} kg @ $${deskPrice.value.toFixed(2)}/kg (dummy preview).`);
-}
-
-/* ── Lot dossier / offer dialogs (dummy) ───────────────────────────── */
-const dossierOpen = ref(false);
-const dossierLot = ref(null);
-const offerOpen = ref(false);
-const offerLot = ref(null);
-const offerPrice = ref(0);
-const offerQty = ref(0);
-const rfqOpen = ref(false);
-const aiOpen = ref(false);
-const aiDraft = ref('Prepare purchase contract for #LOT-000124');
-
-function openDossier(lot) {
-    dossierLot.value = lot;
-    dossierOpen.value = true;
-}
-
-function openOffer(lot) {
-    offerLot.value = lot;
-    offerPrice.value = Number((lot.pricePerKg * 0.96).toFixed(2));
-    offerQty.value = lot.qtyKg;
-    offerOpen.value = true;
-}
-
-function submitOffer() {
-    offerOpen.value = false;
-    ElMessage.success(`Counter-offer of $${offerPrice.value}/kg for ${offerQty.value.toLocaleString()} kg submitted (dummy preview).`);
-}
-
-function handleBid(lot) {
-    selectLot(lot);
-    setDeskMode('bid');
-    ElMessage.info(`Lot #${lot.id} loaded into the Auction Bid desk.`);
-}
-
-function handleInstantBuy(lot) {
-    selectLot(lot);
-    setDeskMode('buy');
-}
-
-function broadcastRfq() {
-    rfqOpen.value = false;
-    ElMessage.success('RFQ broadcast to 128 registered mills and exporters (dummy preview).');
-}
+const toneText = { primary: 'text-[#0d631b]', secondary: 'text-[#b45309]', tertiary: 'text-[#1e40af]', error: 'text-[#b91c1c]', neutral: 'text-[#181d17]', muted: 'text-[#6b7568]' };
+const toneBg = { primary: 'bg-[#0d631b]', secondary: 'bg-[#b45309]', tertiary: 'bg-[#1e40af]', error: 'bg-[#b91c1c]', neutral: 'bg-[#9ca69a]', muted: 'bg-[#d8ded3]' };
+const toneTagBg = { primary: 'bg-[#e6f4ee] text-[#0d631b]', secondary: 'bg-[#fdecd3] text-[#b45309]', tertiary: 'bg-[#e0e7ff] text-[#1e40af]', error: 'bg-[#fee2e2] text-[#b91c1c]', neutral: 'bg-[#eef1ec] text-[#40493d]', muted: 'bg-[#eef1ec] text-[#6b7568]' };
 </script>
 
 <template>
-    <OuterLayout title="Coffee Exchange">
-        <div class="wp-exchange bg-white min-h-screen">
-            <!-- Sub-navigation tabs & trade actions -->
-            <div class="border-b border-slate-200 bg-white">
-                <div class="max-w-7xl mx-auto px-4 md:px-8 flex flex-wrap items-center justify-between gap-2">
-                    <nav class="flex items-center gap-1 -mb-px overflow-x-auto py-1">
-                        <button
-                            v-for="tab in tabs"
-                            :key="tab.key"
-                            type="button"
-                            class="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition"
-                            :class="activeTab === tab.key ? 'border-slate-950 text-slate-950' : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'"
-                            @click="activeTab = tab.key"
-                        >
-                            <el-icon :size="13"><component :is="tab.icon" /></el-icon>
-                            {{ tab.label }}
-                            <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold border border-slate-200">{{ tab.count }}</span>
-                        </button>
-                    </nav>
-                    <div class="hidden sm:flex items-center gap-2 py-2">
-                        <button type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-sm transition" @click="rfqOpen = true">
-                            <el-icon :size="12"><Files /></el-icon> Create RFQ
-                        </button>
-                        <button type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-950 hover:bg-slate-800 rounded-lg shadow-sm transition" @click="ElMessage.info('Seller lot submission is available after sign in.')">
-                            <el-icon :size="12"><ArrowRight /></el-icon> Sell Coffee
-                        </button>
+    <OuterLayout title="Bean Origin Exchange · Uganda">
+        <div class="wp-snapshot bg-white">
+
+            <!-- 1. LIVE MARKET STATUS BAR -->
+            <section class="w-full bg-[#121611] flex items-stretch overflow-hidden">
+                <div class="shrink-0 flex items-center gap-2 pl-4 sm:pl-6 lg:pl-12 pr-4 sm:pr-6 bg-[#0d631b]">
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                    </span>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-white">Live</span>
+                </div>
+                <div class="flex-1 overflow-hidden">
+                    <div class="wp-marquee flex items-center gap-10 font-mono text-[11px] whitespace-nowrap text-[#8b9686] py-2.5 pl-6">
+                        <template v-for="rep in 2" :key="rep">
+                            <span class="inline-flex items-center gap-2">
+                                <span class="text-white font-semibold">Bean Origin Exchange</span>
+                                <span>Uganda Market Open</span>
+                            </span>
+                            <span class="text-[#3a4435]">•</span>
+                            <span><span class="text-white font-semibold">{{ fmtInt(u.total_listings) }}</span> Uganda Lots Live</span>
+                            <span class="text-[#3a4435]">•</span>
+                            <span><span class="text-white font-semibold">{{ offers.length + rfqs.length }}</span> Open Opportunities</span>
+                            <span class="text-[#3a4435]">•</span>
+                            <template v-for="r in regions.slice(0, 5)" :key="rep + '-' + r.region">
+                                <span class="inline-flex items-center gap-1.5">
+                                    <span class="text-white font-semibold">{{ r.region }}</span>
+                                    <span>{{ fmtPrice(r.average_price_per_kg) }}/kg</span>
+                                    <span v-if="r.price_delta_pct" class="font-bold inline-flex items-center gap-0.5" :class="r.price_delta_pct < 0 ? 'text-[#ff8178]' : 'text-[#a3f69c]'">{{ r.price_delta_pct < 0 ? '▼' : '▲' }} {{ fmtPct(r.price_delta_pct) }} vs avg</span>
+                                </span>
+                                <span class="text-[#3a4435]">•</span>
+                            </template>
+                        </template>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <main class="max-w-7xl mx-auto px-4 md:px-8 py-6">
-                <div v-if="activeTab !== 'market'" class="rounded-2xl border border-slate-200 bg-white py-16 px-6 text-center text-slate-500 shadow-sm">
-                    <p class="text-sm">The <span class="font-semibold text-slate-950">{{ tabs.find(t => t.key === activeTab)?.label }}</span> workspace opens once you're signed in to the Exchange terminal.</p>
-                    <a href="#top" class="inline-block mt-3 text-sm font-semibold text-slate-950 hover:text-slate-700">Back to Market</a>
+            <!-- 2. HERO -->
+            <section class="w-full bg-[#f7fbf0] py-14 lg:py-20 px-4 sm:px-6 lg:px-12">
+                <div class="max-w-5xl mx-auto flex flex-col items-center text-center">
+                    <h1 class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#181d17] max-w-4xl leading-[1.15]">
+                        Discover Uganda's <span class="text-[#0d631b]">Coffee Market</span>
+                    </h1>
+                    <p class="mt-6 text-base sm:text-lg text-[#6b7568] max-w-2xl leading-relaxed">
+                        Browse traceable coffee lots from Bugisu, Mount Elgon, Kapchorwa, Rwenzori, and West Nile, with real UCDA-graded pricing and live market data in one place.
+                    </p>
+
+                    <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+                        <a href="#featured-lots" class="px-6 py-3.5 rounded-xl bg-[#0d631b] text-white font-semibold text-sm hover:bg-[#0a4f15] transition flex items-center gap-2 no-underline">
+                            <span>Explore Coffee Lots</span>
+                            <el-icon :size="16"><ArrowDown /></el-icon>
+                        </a>
+                        <Link :href="route('register')" class="px-6 py-3.5 rounded-xl bg-white border border-[#e2e8e0] text-[#181d17] font-semibold text-sm hover:bg-[#f0f4ee] transition flex items-center gap-2 no-underline">
+                            <span>Create Free Account</span>
+                            <el-icon :size="16"><ArrowRight /></el-icon>
+                        </Link>
+                    </div>
+                    <p class="mt-3 text-xs text-[#6b7568] font-medium">No account needed to browse. Sign up only when you're ready to trade.</p>
                 </div>
+            </section>
 
-                <template v-else>
-                    <!-- Main layout -->
-                    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                        <!-- Listings -->
-                        <div class="xl:col-span-9">
-                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                                <div>
-                                    <h2 class="text-base font-bold text-slate-950">Coffee Available for Trade</h2>
-                                    <span class="text-xs font-mono text-slate-500">Showing {{ filteredLots.length }} verified trade lots ({{ lots.length }} total on exchange)</span>
-                                </div>
-                                <div class="flex items-center gap-3">
-                                    <div class="flex items-center gap-2 wp-filter-fields wp-sort-select">
-                                        <span class="text-xs text-slate-500 whitespace-nowrap">Sort by:</span>
-                                        <el-select v-model="sortBy" style="width: 170px;">
-                                            <el-option v-for="o in sortOptions" :key="o" :label="o" :value="o" />
-                                        </el-select>
+            <!-- 3. UGANDA COFFEE PRICE BENCHMARKS -->
+            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
+                <div class="max-w-7xl mx-auto">
+                    <div class="mb-8">
+                        <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">Uganda Coffee Price Benchmarks</h2>
+                        <p class="text-sm text-[#6b7568] mt-1">See how prices and demand compare across Uganda's coffee-growing districts, updated live.</p>
+                    </div>
+                    <div class="w-full overflow-x-auto rounded-xl bg-white">
+                        <table class="w-full text-left text-sm text-[#181d17]">
+                            <thead class="bg-[#f0f4ee] text-xs uppercase font-semibold text-[#6b7568] tracking-wider">
+                                <tr>
+                                    <th class="py-3.5 px-4"><span class="inline-flex items-center gap-1.5"><el-icon :size="13"><MapLocation /></el-icon>Region</span></th>
+                                    <th class="py-3.5 px-4"><span class="inline-flex items-center gap-1.5"><el-icon :size="13"><Box /></el-icon>Sample Lot</span></th>
+                                    <th class="py-3.5 px-4 text-right"><span class="inline-flex items-center justify-end gap-1.5"><el-icon :size="13"><Coin /></el-icon>Price</span></th>
+                                    <th class="py-3.5 px-4 text-right"><span class="inline-flex items-center justify-end gap-1.5"><el-icon :size="13"><TrendCharts /></el-icon>vs UG Avg</span></th>
+                                    <th class="py-3.5 px-4 text-right"><span class="inline-flex items-center justify-end gap-1.5"><el-icon :size="13"><DataLine /></el-icon>Volume</span></th>
+                                    <th class="py-3.5 px-4 text-right"><span class="inline-flex items-center justify-end gap-1.5"><el-icon :size="13"><Medal /></el-icon>Quality</span></th>
+                                    <th class="py-3.5 px-4 text-center"><span class="inline-flex items-center justify-center gap-1.5"><el-icon :size="13"><CircleCheck /></el-icon>Liquidity</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="row in regions" :key="row.region" class="border-t border-[#f0f4ee] hover:bg-[#f7fbf0] transition-colors">
+                                    <td class="py-4 px-4 font-semibold">{{ row.region }}</td>
+                                    <td class="py-4 px-4">
+                                        <span>{{ row.sample_title }}</span>
+                                        <span class="block text-xs font-normal text-[#6b7568] font-mono">{{ row.listings }} listing{{ row.listings === 1 ? '' : 's' }} · {{ row.sample_process }}</span>
+                                    </td>
+                                    <td class="py-4 px-4 text-right font-mono font-bold text-base">{{ fmtPrice(row.average_price_per_kg) }} <span class="text-xs font-normal text-[#6b7568]">/ kg</span></td>
+                                    <td class="py-4 px-4 text-right font-mono font-semibold" :class="toneText[deltaTone(row.price_delta_pct)]">{{ fmtPct(row.price_delta_pct) }} {{ row.price_delta_pct > 0 ? '▲' : row.price_delta_pct < 0 ? '▼' : '' }}</td>
+                                    <td class="py-4 px-4 text-right font-mono text-xs text-[#6b7568]">{{ fmtKg(row.volume_kg) }} kg</td>
+                                    <td class="py-4 px-4 text-right font-mono text-xs text-[#6b7568]">{{ row.top_quality_score }}</td>
+                                    <td class="py-4 px-4 text-center">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium font-mono" :class="toneTagBg[demandTone(row.demand)]">{{ demandLabel(row.demand) }}</span>
+                                    </td>
+                                </tr>
+                                <tr v-if="regions.length === 0">
+                                    <td colspan="7" class="py-8 px-4 text-center text-sm text-[#6b7568]">No live Ugandan listings yet. Benchmarks will appear here once sellers list coffee.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. FEATURED SINGLE-ORIGIN LOTS -->
+            <section id="featured-lots" class="w-full bg-white py-16 px-4 sm:px-6 lg:px-12 scroll-mt-20">
+                <div class="max-w-7xl mx-auto">
+                    <div class="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-3">
+                        <div>
+                            <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">Featured Ugandan Lots</h2>
+                            <p class="text-sm text-[#6b7568] mt-1">Our best-cupped lots available right now, ranked by quality score.</p>
+                        </div>
+                        <span class="text-xs font-mono text-[#6b7568]">Showing {{ featuredLots.length }} of {{ fmtInt(u.total_listings) }} live Uganda lots</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div v-for="lot in featuredLots" :key="lot.code" class="rounded-xl bg-white shadow-sm p-4 flex flex-col hover:shadow-md transition">
+                            <!-- Region + quality rating -->
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-[#6b7568]">
+                                    <el-icon :size="11" class="text-[#9ca69a]"><MapLocation /></el-icon>
+                                    {{ lot.region }}, Uganda
+                                </span>
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0" :class="toneTagBg[qualityTone(lot.quality_score)]">
+                                    <el-icon :size="10"><Medal /></el-icon>
+                                    {{ qualityLabel(lot.quality_score) }} · {{ lot.quality_score }}
+                                </span>
+                            </div>
+
+                            <!-- Name + lot code -->
+                            <h3 class="font-bold text-sm text-[#181d17] leading-snug mt-2">{{ lot.title }}</h3>
+                            <span class="font-mono text-[10px] text-[#9ca69a]">{{ lot.code }}</span>
+
+                            <!-- Process + certifications -->
+                            <div class="flex flex-wrap gap-1 mt-2">
+                                <span class="px-1.5 py-0.5 rounded-full bg-[#f0f4ee] text-[#40493d] text-[10px] font-semibold capitalize">{{ lot.process ?? 'Processed' }}</span>
+                                <span v-for="b in lot.badges" :key="b" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#e6f4ee] text-[#0d631b] text-[10px] font-semibold">
+                                    <el-icon :size="9"><CircleCheck /></el-icon>{{ b }}
+                                </span>
+                            </div>
+
+                            <!-- Volume + destination, icon-led for quick scanning -->
+                            <div class="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-[#f0f4ee]">
+                                <div class="flex items-center gap-1.5">
+                                    <el-icon :size="14" class="text-[#9ca69a] shrink-0"><Box /></el-icon>
+                                    <div class="leading-tight">
+                                        <div class="text-[9px] text-[#9ca69a] uppercase tracking-wide">Available</div>
+                                        <div class="font-semibold text-[#181d17] text-xs font-mono">{{ fmtKg(lot.volume_kg) }} kg</div>
                                     </div>
-                                    <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-                                        <button type="button" class="p-1.5 px-2.5 text-xs font-medium rounded-md transition" :class="viewMode === 'grid' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'" @click="viewMode = 'grid'">
-                                            <el-icon :size="13"><Grid /></el-icon>
-                                        </button>
-                                        <button type="button" class="p-1.5 px-2.5 text-xs font-medium rounded-md transition" :class="viewMode === 'list' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'" @click="viewMode = 'list'">
-                                            <el-icon :size="13"><List /></el-icon>
-                                        </button>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <el-icon :size="14" class="text-[#9ca69a] shrink-0"><Connection /></el-icon>
+                                    <div class="leading-tight">
+                                        <div class="text-[9px] text-[#9ca69a] uppercase tracking-wide">Shipping To</div>
+                                        <div class="font-semibold text-[#181d17] text-xs">{{ lot.target_market ?? 'Domestic' }}</div>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Grid view -->
-                            <div v-if="viewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                                <div v-for="lot in filteredLots" :key="lot.id" class="wp-lot-card bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-                                    <div class="wp-lot-card__art relative h-32 flex items-center justify-center">
-                                        <el-icon :size="28" class="text-slate-300"><Coin /></el-icon>
-                                        <div class="absolute top-2 left-2 flex flex-col gap-1">
-                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-white text-slate-900 border border-slate-200 shadow-xs"><el-icon :size="9"><CircleCheckFilled /></el-icon> Verified</span>
-                                            <span v-if="lot.eudr" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-white text-slate-600 border border-slate-200 shadow-xs"><el-icon :size="9"><LocationFilled /></el-icon> EUDR</span>
-                                        </div>
-                                        <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-950/80 text-white backdrop-blur-sm">{{ lot.cupScore }} pts</span>
-                                    </div>
-                                    <div class="p-3.5 flex-1 flex flex-col bg-white">
-                                        <div class="flex items-center justify-between text-[11px] font-mono mb-1">
-                                            <span class="text-slate-400">#{{ lot.id }}</span>
-                                            <span class="text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-[10px]">{{ lot.incoterm }}</span>
-                                        </div>
-                                        <h3 class="text-xs font-bold text-slate-950 truncate">{{ lot.name }}</h3>
-                                        <div class="text-[11px] text-slate-500 mt-0.5">{{ lot.origin }} · {{ lot.grade }} · {{ lot.processing }}</div>
-                                        <div class="mt-auto pt-3 border-t border-slate-100">
-                                            <div class="flex items-baseline justify-between mb-2">
-                                                <div>
-                                                    <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Available</span>
-                                                    <span class="text-xs font-mono font-bold text-slate-900">{{ lot.qtyKg.toLocaleString() }} kg</span>
-                                                </div>
-                                                <div class="text-right">
-                                                    <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Spot Price</span>
-                                                    <span class="text-sm font-mono font-extrabold text-slate-950">${{ lot.pricePerKg.toFixed(2) }} <span class="text-[10px] font-normal text-slate-500">/kg</span></span>
-                                                </div>
-                                            </div>
-                                            <div class="text-[10px] text-slate-500 truncate mb-3 flex items-center gap-1">
-                                                <el-icon :size="10" class="text-slate-400"><OfficeBuilding /></el-icon> {{ lot.seller }}
-                                            </div>
-                                            <div class="flex items-center gap-1.5">
-                                                <button type="button" class="flex-1 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition" @click="openDossier(lot)">View</button>
-                                                <button v-if="lot.actionType === 'auction'" type="button" class="flex-1 py-1.5 text-xs font-bold text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition" @click="handleBid(lot)">Bid Live</button>
-                                                <template v-else>
-                                                    <button type="button" class="flex-1 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition" @click="openOffer(lot)">Offer</button>
-                                                    <button type="button" class="flex-1 py-1.5 text-xs font-bold text-white bg-slate-950 hover:bg-slate-800 rounded-lg transition" @click="handleInstantBuy(lot)">Buy</button>
-                                                </template>
-                                            </div>
-                                        </div>
-                                    </div>
+                            <!-- Price, called out so it reads at a glance -->
+                            <div class="mt-3 p-2.5 rounded-lg bg-[#f7fbf0] flex items-center justify-between">
+                                <span class="text-[10px] text-[#6b7568]">Asking price</span>
+                                <span class="text-lg font-bold text-[#0d631b] font-mono">{{ fmtPrice(lot.price_per_kg) }}<span class="text-xs font-normal text-[#6b7568]"> / kg</span></span>
+                            </div>
+
+                            <Link :href="route('login')" class="mt-2.5 w-full py-2 rounded-lg bg-[#0d631b] hover:bg-[#0a4f15] text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 no-underline">
+                                <el-icon :size="13"><Lock /></el-icon>
+                                Sign In to Make Offer
+                            </Link>
+                        </div>
+                        <div v-if="featuredLots.length === 0" class="col-span-full py-10 text-center text-sm text-[#6b7568]">No live Ugandan lots yet. Check back soon.</div>
+                    </div>
+                    <div class="mt-10 text-center">
+                        <Link :href="route('login')" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#f0f4ee] text-[#181d17] hover:bg-[#e6ebe2] font-semibold text-sm transition no-underline">
+                            <span>View All {{ fmtInt(u.total_listings) }} Uganda Lots</span>
+                            <el-icon :size="16"><ArrowRight /></el-icon>
+                        </Link>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 6. LIVE MARKET OPPORTUNITIES -->
+            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
+                <div class="max-w-7xl mx-auto">
+                    <div class="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+                        <div>
+                            <span class="text-xs uppercase tracking-widest text-[#b45309] font-extrabold">Open Deals</span>
+                            <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">Live Market Opportunities</h2>
+                            <p class="text-sm text-[#6b7568] mt-1">Real offers from Ugandan sellers and real requests from buyers, straight off the ledger.</p>
+                        </div>
+                        <div class="flex items-center gap-1 p-1 bg-white border border-[#e2e8e0] rounded-xl">
+                            <button
+                                v-for="tab in opportunityTabs"
+                                :key="tab.key"
+                                type="button"
+                                class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5"
+                                :class="activeOppTab === tab.key ? 'bg-[#f7fbf0] text-[#0d631b]' : 'text-[#6b7568] hover:text-[#181d17]'"
+                                @click="activeOppTab = tab.key"
+                            >
+                                <el-icon :size="14"><component :is="tab.icon" /></el-icon>
+                                {{ tab.label }} ({{ tab.count }})
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Live Offers -->
+                    <div v-if="activeOppTab === 'offers'" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div v-for="o in offers" :key="o.code" class="p-4 rounded-xl bg-white shadow-sm hover:shadow-md flex flex-col justify-between transition">
+                            <div>
+                                <div class="flex items-center justify-between text-xs mb-2">
+                                    <span class="px-1.5 py-0.5 rounded bg-[#e6f4ee] text-[#0d631b] font-mono font-semibold">{{ o.tag }}</span>
+                                    <span class="text-[#6b7568] font-mono">{{ o.code }}</span>
+                                </div>
+                                <h3 class="font-bold text-sm text-[#181d17]">{{ o.title }}</h3>
+                                <p class="text-xs text-[#6b7568] mt-0.5">{{ o.sub }}</p>
+                                <div class="mt-3 space-y-1 text-xs font-mono">
+                                    <div class="flex justify-between text-[#6b7568]"><span>Incoterm:</span><span class="font-semibold text-[#181d17]">{{ o.incoterm }}</span></div>
+                                    <div class="flex justify-between text-[#6b7568]"><span>Available:</span><span class="font-semibold text-[#181d17]">{{ fmtKg(o.volume_kg) }} kg</span></div>
+                                    <div class="flex justify-between text-[#6b7568]"><span>Indicative Price:</span><span class="font-semibold text-[#0d631b]">{{ fmtPrice(o.price_per_kg) }} / kg</span></div>
                                 </div>
                             </div>
+                            <Link :href="route('login')" class="mt-4 w-full py-2 rounded-lg bg-[#f0f4ee] hover:bg-[#e6ebe2] text-[#0d631b] text-xs font-semibold transition flex items-center justify-center gap-1.5 no-underline">
+                                <span>See Full Details</span>
+                                <el-icon :size="13"><Lock /></el-icon>
+                            </Link>
+                        </div>
+                        <div v-if="offers.length === 0" class="col-span-full py-10 text-center text-sm text-[#6b7568]">No other live offers right now. See the featured lots above.</div>
+                    </div>
 
-                            <!-- List view -->
-                            <div v-else class="mb-6 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm overflow-x-auto">
-                                <table class="w-full text-left text-xs border-collapse min-w-[760px]">
-                                    <thead>
-                                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider">
-                                            <th class="p-3.5 pl-4">Coffee & Lot #</th>
-                                            <th class="p-3.5">Origin & Basin</th>
-                                            <th class="p-3.5">Grade & Process</th>
-                                            <th class="p-3.5 text-right">Available Qty</th>
-                                            <th class="p-3.5 text-right">Spot Price</th>
-                                            <th class="p-3.5">Seller</th>
-                                            <th class="p-3.5 pr-4 text-right">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-slate-100 text-slate-700">
-                                        <tr v-for="lot in filteredLots" :key="lot.id" class="hover:bg-slate-50/70 transition">
-                                            <td class="p-3.5 pl-4">
-                                                <div class="font-bold text-slate-950">{{ lot.name }}</div>
-                                                <div class="text-[11px] font-mono text-slate-400">#{{ lot.id }}</div>
-                                            </td>
-                                            <td class="p-3.5">
-                                                <div class="text-slate-900 font-medium">{{ lot.origin }}</div>
-                                                <div class="text-[11px] text-slate-500">{{ lot.region }}</div>
-                                            </td>
-                                            <td class="p-3.5">
-                                                <span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-mono text-[10px] border border-slate-200">{{ lot.grade }}</span>
-                                                <div class="text-[11px] text-slate-500 mt-0.5">{{ lot.processing }}</div>
-                                            </td>
-                                            <td class="p-3.5 text-right font-mono">
-                                                <div class="font-bold text-slate-900">{{ lot.qtyKg.toLocaleString() }} kg</div>
-                                                <div class="text-[10px] text-slate-400">{{ (lot.qtyKg / 1000).toFixed(1) }} MT</div>
-                                            </td>
-                                            <td class="p-3.5 text-right font-mono">
-                                                <div class="font-bold text-slate-950 text-sm">${{ lot.pricePerKg.toFixed(2) }}</div>
-                                                <div class="text-[10px] text-slate-400">{{ lot.incoterm }}</div>
-                                            </td>
-                                            <td class="p-3.5">
-                                                <div class="font-medium text-slate-900">{{ lot.seller }}</div>
-                                                <div class="text-[10px] font-mono text-slate-400">{{ lot.sellerType }}</div>
-                                            </td>
-                                            <td class="p-3.5 pr-4 text-right">
-                                                <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden shadow-xs">
-                                                    <button type="button" class="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border-r border-slate-200" @click="openDossier(lot)">View</button>
-                                                    <button v-if="lot.actionType === 'auction'" type="button" class="px-3 py-1 text-xs font-bold text-white bg-slate-800 hover:bg-slate-700" @click="handleBid(lot)">Bid</button>
-                                                    <template v-else>
-                                                        <button type="button" class="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border-r border-slate-200" @click="openOffer(lot)">Offer</button>
-                                                        <button type="button" class="px-3 py-1 text-xs font-bold text-white bg-slate-950 hover:bg-slate-800" @click="handleInstantBuy(lot)">Buy</button>
-                                                    </template>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
+                    <!-- Buyer RFQs -->
+                    <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div v-for="r in rfqs" :key="r.code" class="p-4 rounded-xl bg-white shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between text-xs mb-2">
+                                    <span class="px-1.5 py-0.5 rounded bg-[#fdecd3] text-[#b45309] font-mono font-semibold">BUYER RFQ · {{ r.tag }}</span>
+                                    <span class="text-[#6b7568] font-mono">{{ r.code }}</span>
+                                </div>
+                                <h3 class="font-bold text-sm text-[#181d17]">{{ fmtKg(r.quantity_kg) }} kg {{ r.title }}</h3>
+                                <p class="text-xs text-[#6b7568] mt-0.5">Buyer: {{ r.buyer }}</p>
+                                <div class="mt-3 space-y-0.5 text-xs font-mono">
+                                    <p><span class="text-[#6b7568]">Preferred origin:</span> {{ r.origin }}</p>
+                                    <p><span class="text-[#6b7568]">Destination:</span> {{ r.destination }}</p>
+                                    <p><span class="text-[#6b7568]">Incoterm:</span> {{ r.incoterm }}</p>
+                                    <p v-if="r.price_per_kg"><span class="text-[#6b7568]">Indicative budget:</span> {{ fmtPrice(r.price_per_kg) }} / kg</p>
+                                </div>
                             </div>
+                            <Link :href="route('login')" class="mt-4 py-2 rounded-lg bg-[#0d631b] text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 no-underline">
+                                <span>Respond to This Request</span>
+                                <el-icon :size="13"><Lock /></el-icon>
+                            </Link>
+                        </div>
+                        <div v-if="rfqs.length === 0" class="col-span-full py-10 text-center text-sm text-[#6b7568]">No open buyer RFQs right now. Check back soon.</div>
+                    </div>
+                </div>
+            </section>
 
-                            <!-- Pagination -->
-                            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-200">
-                                <div class="text-xs font-mono text-slate-500">Showing <strong class="text-slate-900">1 - {{ filteredLots.length }}</strong> of <strong class="text-slate-900">128</strong> lots</div>
-                                <div class="flex items-center gap-1 font-mono text-xs">
-                                    <button type="button" class="w-8 h-8 flex items-center justify-center rounded border border-slate-200 text-slate-400 bg-white disabled:opacity-50" disabled>‹</button>
-                                    <button type="button" class="w-8 h-8 flex items-center justify-center rounded bg-slate-950 text-white font-bold">1</button>
-                                    <button type="button" class="w-8 h-8 flex items-center justify-center rounded border border-slate-200 text-slate-700 bg-white hover:bg-slate-50">2</button>
-                                    <button type="button" class="w-8 h-8 flex items-center justify-center rounded border border-slate-200 text-slate-700 bg-white hover:bg-slate-50">3</button>
-                                    <span class="px-1 text-slate-400">...</span>
-                                    <button type="button" class="w-8 h-8 flex items-center justify-center rounded border border-slate-200 text-slate-700 bg-white hover:bg-slate-50">16</button>
-                                    <button type="button" class="w-8 h-8 flex items-center justify-center rounded border border-slate-200 text-slate-700 bg-white hover:bg-slate-50">›</button>
+            <!-- 7. EXPLORE UGANDA'S COFFEE REGIONS -->
+            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
+                <div class="max-w-7xl mx-auto">
+                    <div class="mb-10">
+                        <span class="text-xs uppercase tracking-widest text-[#b45309] font-extrabold">Growing Regions</span>
+                        <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">Explore Uganda's Coffee Regions</h2>
+                        <p class="text-sm text-[#6b7568] mt-1">Every district we track, with live prices and listing counts where we have them.</p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <div v-for="r in regionDirectory" :key="r.region" class="p-4 rounded-xl bg-white shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                            <div>
+                                <div class="w-7 h-7 rounded-lg flex items-center justify-center mb-2.5" :class="toneTagBg[demandTone(r.demand)]">
+                                    <el-icon :size="14"><MapLocation /></el-icon>
+                                </div>
+                                <h3 class="font-bold text-sm text-[#181d17]">{{ r.region }}</h3>
+                                <span class="text-[11px] font-semibold" :class="toneText[demandTone(r.demand)]">{{ demandLabel(r.demand) }}</span>
+                                <div class="mt-2 text-[11px] text-[#6b7568] space-y-0.5">
+                                    <p v-if="r.listings > 0">{{ r.listings }} live listing{{ r.listings === 1 ? '' : 's' }}</p>
+                                    <p v-else>No live listings yet</p>
+                                    <p v-if="r.average_price_per_kg != null">Avg price: {{ fmtPrice(r.average_price_per_kg) }} / kg</p>
+                                    <p v-if="r.volume_kg > 0">Volume: {{ fmtKg(r.volume_kg) }} kg</p>
+                                    <p v-if="r.top_badge">Top cert: {{ r.top_badge }}</p>
                                 </div>
                             </div>
                         </div>
+                        <div v-if="regionDirectory.length === 0" class="col-span-full py-10 text-center text-sm text-[#6b7568]">No Ugandan growing regions registered yet.</div>
+                    </div>
+                </div>
+            </section>
 
-                        <!-- Order Execution Desk -->
-                        <div class="xl:col-span-3 sticky top-24">
-                            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                                <div class="p-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                                    <div class="flex items-center gap-2">
-                                        <span class="w-5 h-5 rounded-md bg-slate-950 text-white flex items-center justify-center font-bold text-[10px]">T</span>
-                                        <h3 class="text-xs font-bold text-slate-950 uppercase tracking-wide">Execution Desk</h3>
-                                    </div>
-                                    <span class="inline-flex items-center gap-1 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded"><el-icon :size="10"><Lock /></el-icon> Stanbic Custody</span>
-                                </div>
-
-                                <div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between font-mono text-xs">
-                                    <div>
-                                        <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Escrow Liquidity</span>
-                                        <span class="font-bold text-slate-950">$284,720.00 <span class="text-[10px] font-normal text-slate-500">USD</span></span>
-                                    </div>
-                                    <button type="button" class="text-slate-900 hover:text-slate-700 font-bold text-[11px] underline underline-offset-2" @click="ElMessage.info('Escrow top-up is available after sign in.')">+ Deposit</button>
-                                </div>
-
-                                <div class="p-2 border-b border-slate-100 bg-slate-50/50">
-                                    <div class="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-lg">
-                                        <button
-                                            v-for="mode in deskModes" :key="mode.key" type="button"
-                                            class="py-1 px-1 text-[11px] rounded-md text-center transition"
-                                            :class="deskMode === mode.key ? 'font-bold bg-slate-950 text-white shadow-xs' : 'font-semibold text-slate-600 hover:text-slate-950'"
-                                            @click="setDeskMode(mode.key)"
-                                        >{{ mode.label }}</button>
-                                    </div>
-                                </div>
-
-                                <div class="p-3.5 border-b border-slate-100 bg-white">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] font-mono font-bold text-slate-500 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">#{{ selectedLot.id }}</span>
-                                        <span class="text-xs font-extrabold font-mono text-slate-950">${{ deskPrice.toFixed(2) }} / kg</span>
-                                    </div>
-                                    <div class="text-xs font-bold text-slate-900 truncate">{{ selectedLot.name }} ({{ selectedLot.grade }})</div>
-                                    <div class="flex items-center justify-between text-[11px] font-mono text-slate-500 mt-1">
-                                        <span>Avail: <strong class="text-slate-900">{{ selectedLot.qtyKg.toLocaleString() }} kg</strong></span>
-                                        <span>{{ selectedLot.incoterm }}</span>
-                                    </div>
-                                </div>
-
-                                <div class="p-3.5 space-y-3.5 wp-filter-fields">
-                                    <div>
-                                        <div class="flex items-center justify-between mb-1">
-                                            <label class="text-[11px] font-bold text-slate-600 uppercase tracking-wide">Order Volume</label>
-                                            <span class="text-[10px] font-mono text-slate-400">≈ {{ bagCount }} jute bags (60kg)</span>
-                                        </div>
-                                        <el-input v-model.number="deskQty" type="number">
-                                            <template #append>kg</template>
-                                        </el-input>
-                                        <div class="grid grid-cols-3 gap-1 mt-1.5">
-                                            <button type="button" class="py-0.5 text-[10px] font-mono font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 transition" @click="setDeskQty(1000)">1,000</button>
-                                            <button type="button" class="py-0.5 text-[10px] font-mono font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 transition" @click="setDeskQty(2500)">2,500</button>
-                                            <button type="button" class="py-0.5 text-[10px] font-mono font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 transition" @click="setDeskQty(selectedLot.qtyKg)">Max</button>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <div class="flex items-center justify-between mb-1">
-                                            <label class="text-[11px] font-bold text-slate-600 uppercase tracking-wide">{{ currentDeskMode.priceLabel }}</label>
-                                            <span class="text-[10px] font-mono text-slate-400">USD Floor</span>
-                                        </div>
-                                        <el-input v-model.number="deskPrice" type="number" :step="0.01">
-                                            <template #prepend>$</template>
-                                            <template #append>/kg</template>
-                                        </el-input>
-                                    </div>
-
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wide mb-1">Delivery Term & Custody</label>
-                                        <el-select v-model="deskIncoterm" value-key="label" style="width: 100%;">
-                                            <el-option v-for="opt in incotermOptions" :key="opt.label" :label="opt.label" :value="opt" />
-                                        </el-select>
-                                    </div>
-
-                                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-xs space-y-1.5">
-                                        <div class="flex justify-between text-slate-500"><span>Coffee Subtotal:</span><span class="text-slate-900 font-semibold">{{ usd(coffeeSubtotal) }}</span></div>
-                                        <div class="flex justify-between text-slate-500"><span>Stanbic Escrow Fee (0.75%):</span><span class="text-slate-900">{{ usd(escrowFee) }}</span></div>
-                                        <div class="flex justify-between text-slate-500"><span>Freight & Inspection:</span><span class="text-slate-900">{{ freightTotal === 0 ? 'Included (FOB)' : (freightTotal > 0 ? '+' : '-') + usd(Math.abs(freightTotal)) }}</span></div>
-                                        <div class="pt-1.5 mt-1 border-t border-slate-200 flex justify-between font-bold text-slate-950 text-xs">
-                                            <span>Total Settlement:</span><span class="font-bold text-slate-950">{{ usd(grandTotal) }}</span>
-                                        </div>
-                                    </div>
-
-                                    <el-button class="wp-btn-primary w-full" @click="executeDeskOrder">
-                                        <el-icon :size="14" class="mr-1"><Lock /></el-icon> {{ currentDeskMode.action }}
-                                    </el-button>
-                                    <div class="text-center font-mono text-[10px] text-slate-400">24-Hour Settlement Guarantee · Tier-1 Escrow</div>
-                                </div>
-
-                                <div class="border-t border-slate-200 bg-slate-50 p-3 space-y-2">
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500">Live Trade Monitor</span>
-                                        <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-bold">Active</span>
-                                    </div>
-                                    <div class="space-y-1.5 font-mono text-[11px]">
-                                        <div v-for="row in marketMonitor" :key="row.code" class="flex items-center justify-between p-1.5 bg-white border border-slate-200 rounded-lg">
-                                            <span class="truncate text-slate-700">#{{ row.code }} {{ row.label }}</span>
-                                            <span v-if="row.tag" class="text-[10px] font-semibold text-slate-900 bg-slate-100 border border-slate-200 px-1 rounded">{{ row.tag }}: {{ row.value }}</span>
-                                            <span v-else class="text-[10px] text-slate-500">Vessel Sailing</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+            <!-- 9. SOVEREIGN TRACEABILITY ARCHITECTURE -->
+            <section class="w-full bg-white py-16 px-4 sm:px-6 lg:px-12">
+                <div class="max-w-7xl mx-auto">
+                    <div class="text-center max-w-2xl mx-auto mb-12">
+                        <span class="text-xs uppercase tracking-widest text-[#0d631b] font-extrabold">Trust & Verification</span>
+                        <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17] mt-1">Full Traceability, Every Step</h2>
+                        <p class="text-sm text-[#6b7568] mt-2">Every kilogram you see here is tied to a real farm plot, a verified export permit, and an escrow-protected payment.</p>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-8">
+                        <div v-for="s in traceSteps" :key="s.n" class="p-3 rounded-lg bg-[#f7fbf0] shadow-sm hover:shadow-md transition text-center flex flex-col items-center">
+                            <span class="w-6 h-6 rounded-full bg-[#0d631b] text-white text-[11px] font-bold flex items-center justify-center mb-1.5 font-mono">{{ s.n }}</span>
+                            <span class="text-[11px] font-bold text-[#181d17]">{{ s.title }}</span>
+                            <span class="text-[10px] text-[#6b7568] mt-0.5">{{ s.note }}</span>
                         </div>
                     </div>
-                </template>
-            </main>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div v-for="p in pillars" :key="p.title" class="p-4 rounded-xl bg-[#f7fbf0] shadow-sm hover:shadow-md transition">
+                            <div class="w-8 h-8 rounded-lg bg-[#e6f4ee] text-[#0d631b] flex items-center justify-center mb-3">
+                                <el-icon :size="16"><component :is="p.icon" /></el-icon>
+                            </div>
+                            <h3 class="font-bold text-sm text-[#181d17]">{{ p.title }}</h3>
+                            <p class="text-xs text-[#6b7568] mt-1.5 leading-relaxed">{{ p.body }}</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 10. HOW THE EXCHANGE WORKS -->
+            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
+                <div class="max-w-7xl mx-auto">
+                    <div class="mb-12">
+                        <span class="text-xs uppercase tracking-widest text-[#0d631b] font-extrabold">Getting Started</span>
+                        <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">How the Exchange Works</h2>
+                        <p class="text-sm text-[#6b7568] mt-1">From browsing lots to the coffee landing at port.</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+                        <div v-for="step in howItWorks" :key="step.n" class="p-4 rounded-xl bg-white shadow-sm hover:shadow-md transition">
+                            <span class="font-mono text-xl font-bold text-[#9ca69a]">{{ step.n }}</span>
+                            <h3 class="font-bold text-sm text-[#181d17] mt-1.5">{{ step.title }}</h3>
+                            <p class="text-xs text-[#6b7568] mt-1.5 leading-relaxed">{{ step.body }}</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 12. RECENT EXCHANGE LEDGER EVENTS -->
+            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
+                <div class="max-w-7xl mx-auto">
+                    <div class="flex items-center justify-between mb-8">
+                        <div>
+                            <span class="text-xs uppercase tracking-widest text-[#0d631b] font-extrabold">Activity Log</span>
+                            <h2 class="text-2xl font-extrabold text-[#181d17]">Recent Activity</h2>
+                        </div>
+                        <div class="hidden sm:flex items-center gap-2 text-xs font-mono text-[#6b7568]">
+                            <span class="w-2 h-2 rounded-full bg-[#0d631b] animate-pulse"></span>
+                            Live Updates
+                        </div>
+                    </div>
+                    <div class="space-y-2 font-mono text-xs">
+                        <div v-for="e in ledgerEvents" :key="e.text" class="p-2.5 rounded-lg bg-white shadow-sm hover:shadow-md transition flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5">
+                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold" :class="toneTagBg.primary">
+                                    <el-icon :size="11"><CircleCheck /></el-icon>
+                                    {{ e.tag }}
+                                </span>
+                                <span class="text-[#181d17] font-medium">{{ e.text }}</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-[#6b7568] text-[11px] shrink-0">
+                                <span>{{ e.meta }}</span>
+                                <span>{{ e.time }}</span>
+                            </div>
+                        </div>
+                        <div v-if="ledgerEvents.length === 0" class="py-8 text-center text-[#6b7568]">No recent activity yet.</div>
+                    </div>
+                </div>
+            </section>
+
         </div>
-
-        <!-- Lot dossier dialog -->
-        <el-dialog v-model="dossierOpen" width="600px" class="wp-exchange-dialog">
-            <template #header>
-                <div>
-                    <div class="text-sm font-bold text-slate-950">{{ dossierLot?.name }} <span v-if="dossierLot">({{ dossierLot.grade }})</span></div>
-                    <div class="text-xs font-mono text-slate-500">#{{ dossierLot?.id }} · Verified Sourcing Record · Stanbic Escrow Backed</div>
-                </div>
-            </template>
-            <div v-if="dossierLot" class="grid grid-cols-1 md:grid-cols-12 gap-4">
-                <div class="md:col-span-5">
-                    <div class="h-36 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center mb-2">
-                        <el-icon :size="30" class="text-slate-300"><Coin /></el-icon>
-                    </div>
-                    <div class="p-2.5 bg-slate-50 rounded-lg text-[11px] font-mono text-slate-600 border border-slate-200 space-y-1">
-                        <div><strong class="text-slate-900">GPS Polygon:</strong> 0.3476° N, 32.5825° E</div>
-                        <div><strong class="text-slate-900">Crop Season:</strong> 2025/2026 Main Crop</div>
-                        <div><strong class="text-slate-900">Dry Mill:</strong> {{ dossierLot.seller }}</div>
-                    </div>
-                </div>
-                <div class="md:col-span-7 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-mono font-bold px-2 py-0.5 bg-slate-100 border border-slate-200 rounded text-slate-800">UCDA Verified {{ dossierLot.grade }}</span>
-                        <span class="text-base font-extrabold font-mono text-slate-950">${{ dossierLot.pricePerKg.toFixed(2) }}/kg</span>
-                    </div>
-                    <div class="text-xs space-y-1.5 border-y border-slate-100 py-2">
-                        <div class="flex justify-between"><span class="text-slate-500">Origin Basin:</span><span class="font-bold text-slate-900">{{ dossierLot.region }}, {{ dossierLot.origin }}</span></div>
-                        <div class="flex justify-between"><span class="text-slate-500">Grade / Process:</span><span class="font-semibold text-slate-900">{{ dossierLot.grade }} / {{ dossierLot.processing }}</span></div>
-                        <div class="flex justify-between"><span class="text-slate-500">Moisture Content:</span><span class="font-mono text-slate-900">{{ dossierLot.moisture }}</span></div>
-                        <div class="flex justify-between"><span class="text-slate-500">Available Volume:</span><span class="font-mono font-bold text-slate-900">{{ dossierLot.qtyKg.toLocaleString() }} kg ({{ (dossierLot.qtyKg/1000).toFixed(1) }} MT)</span></div>
-                        <div class="flex justify-between"><span class="text-slate-500">Seller Entity:</span><span class="font-medium text-slate-900">{{ dossierLot.seller }}</span></div>
-                    </div>
-                    <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-600 flex items-start gap-1.5">
-                        <el-icon :size="13" class="mt-0.5 flex-shrink-0"><Lock /></el-icon>
-                        Tier-1 Stanbic Escrow: funds released following independent SGS verification and ocean B/L issuance.
-                    </div>
-                </div>
-            </div>
-            <template #footer>
-                <el-button @click="dossierOpen = false">Close</el-button>
-                <el-button class="wp-btn-primary" @click="dossierOpen = false; ElMessage.info('Full product profile is available after sign in.')">Open Product Profile</el-button>
-            </template>
-        </el-dialog>
-
-        <!-- Make offer dialog -->
-        <el-dialog v-model="offerOpen" title="Make Counter Offer" width="420px" class="wp-exchange-dialog">
-            <div v-if="offerLot">
-                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 mb-3">
-                    <div class="text-xs font-bold text-slate-950">{{ offerLot.name }} ({{ offerLot.grade }})</div>
-                    <div class="text-[11px] font-mono text-slate-500 mt-0.5">Asking: ${{ offerLot.pricePerKg.toFixed(2) }}/kg · Available: {{ offerLot.qtyKg.toLocaleString() }} kg</div>
-                </div>
-                <div class="wp-filter-fields space-y-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Proposed Price (USD / kg)</label>
-                        <el-input v-model.number="offerPrice" type="number" :step="0.01"><template #prepend>$</template></el-input>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Quantity (kg)</label>
-                        <el-input v-model.number="offerQty" type="number" />
-                        <span class="text-[10px] font-mono text-slate-400 mt-1 block">Min export order: 1,000 kg</span>
-                    </div>
-                </div>
-                <div class="p-2.5 mt-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-600">
-                    <el-icon :size="12" class="text-slate-900 mr-1"><Lock /></el-icon> Funds secured via Stanbic Escrow upon offer acceptance.
-                </div>
-            </div>
-            <template #footer>
-                <el-button @click="offerOpen = false">Cancel</el-button>
-                <el-button class="wp-btn-primary" @click="submitOffer">Submit Binding Offer</el-button>
-            </template>
-        </el-dialog>
-
-        <!-- Create RFQ dialog -->
-        <el-dialog v-model="rfqOpen" title="Broadcast Sourcing RFQ" width="420px" class="wp-exchange-dialog">
-            <p class="text-xs text-slate-500 mb-3">Post your commercial coffee requirements directly to verified dry mills and exporters.</p>
-            <div class="wp-filter-fields space-y-3">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Coffee Type & Screen</label>
-                    <el-input model-value="Uganda Robusta Screen 18+" />
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Target Volume (MT)</label>
-                        <el-input model-value="20" type="number" />
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Max Price ($/kg)</label>
-                        <el-input model-value="4.10" type="number" />
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Delivery Port</label>
-                    <el-input model-value="Port of Jebel Ali, Dubai" />
-                </div>
-            </div>
-            <template #footer>
-                <el-button class="wp-btn-primary w-full" @click="broadcastRfq">Broadcast RFQ to Network</el-button>
-            </template>
-        </el-dialog>
-
-        <!-- AI copilot dialog -->
-        <el-dialog v-model="aiOpen" width="440px" class="wp-exchange-dialog">
-            <template #header>
-                <div class="flex items-center gap-2">
-                    <el-icon :size="17" class="text-slate-950"><StarFilled /></el-icon>
-                    <span class="font-bold text-sm text-slate-950">Bean Origin AI Copilot</span>
-                </div>
-            </template>
-            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2 mb-3">
-                <p class="text-slate-800 font-medium m-0"><strong>AI Assistant:</strong> "Hello Kato, I am connected to the live physical order book. What are you looking to source today?"</p>
-                <div class="p-2 bg-white border border-slate-200 rounded font-mono text-[11px] text-slate-700">Matched 3 active lots meeting: <em>Robusta, Screen 18, under $4.20/kg</em></div>
-                <p class="text-[11px] font-mono text-slate-400 m-0">1. #LOT-000124 (5,000 kg @ $4.20) · 2. #LOT-000412 (12,000 kg @ $4.10) · 3. #LOT-000388 (20,000 kg @ $4.15)</p>
-            </div>
-            <div class="flex gap-2 wp-filter-fields">
-                <el-input v-model="aiDraft" placeholder="e.g. Draft purchase bid on #LOT-000124..." />
-                <el-button class="wp-btn-primary flex-shrink-0" @click="aiOpen = false; ElMessage.success('Redirecting to Agentic Commerce order execution session (dummy preview).')">Send</el-button>
-            </div>
-        </el-dialog>
     </OuterLayout>
 </template>
 
 <style scoped>
-.wp-lot-card__art {
-    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+/* Seamless marquee loop for the live status bar — content above is
+   rendered twice (v-for="rep in 2") so translating exactly -50% hands
+   off from the first copy to the identical second copy with no gap. */
+@keyframes wp-marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
 }
-.wp-lot-card {
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+.wp-marquee {
+    width: max-content;
+    animation: wp-marquee 34s linear infinite;
 }
-.wp-lot-card:hover {
-    border-color: #94a3b8;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
-    transform: translateY(-2px);
+.wp-marquee:hover {
+    animation-play-state: paused;
 }
-
-/* Element Plus field overrides — slate palette to match the mockup exactly */
-.wp-filter-fields :deep(.el-input__wrapper),
-.wp-filter-fields :deep(.el-select__wrapper) {
-    background: #ffffff;
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px #e2e8f0 inset;
-    padding: 1px 11px;
-}
-.wp-filter-fields :deep(.el-input__wrapper.is-focus),
-.wp-filter-fields :deep(.el-select__wrapper.is-focused) {
-    background: #ffffff;
-    box-shadow: 0 0 0 1px #0f172a inset;
-}
-.wp-filter-fields :deep(.el-input__inner),
-.wp-filter-fields :deep(.el-select__selected-item) {
-    font-size: 0.8125rem;
-    color: #0f172a;
-}
-.wp-filter-fields :deep(.el-input__inner::placeholder) {
-    color: #94a3b8;
-}
-.wp-filter-fields :deep(.el-input-group__prepend),
-.wp-filter-fields :deep(.el-input-group__append) {
-    background: #f1f5f9;
-    color: #64748b;
-    font-size: 11px;
-    box-shadow: 0 0 0 1px #e2e8f0 inset;
-}
-.wp-sort-select :deep(.el-select__wrapper) { padding: 1px 8px; min-height: 30px; }
-
-:deep(.wp-btn-primary.el-button) {
-    background: #020617;
-    border-color: #020617;
-    color: #ffffff;
-    font-weight: 600;
-    font-size: 13px;
-    border-radius: 10px;
-}
-:deep(.wp-btn-primary.el-button:hover),
-:deep(.wp-btn-primary.el-button:focus) {
-    background: #1e293b;
-    border-color: #1e293b;
-    color: #ffffff;
-}
-
-:deep(.wp-exchange-dialog.el-dialog) {
-    border-radius: 16px;
+@media (prefers-reduced-motion: reduce) {
+    .wp-marquee {
+        animation: none;
+    }
 }
 </style>

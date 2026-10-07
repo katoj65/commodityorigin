@@ -22,6 +22,7 @@ class ExchangeSnapshotController extends Controller
         return Inertia::render('Exchange/Snapshot', [
             'analysis' => $this->market->marketAnalysis(),
             'demand' => $this->market->demandBreakdown(),
+            'uganda' => $this->market->ugandaSnapshot(),
         ]);
     }
 }

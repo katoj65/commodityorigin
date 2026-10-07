@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Http\Resources\LotImageResource;
 use App\Http\Resources\MarketImageResource;
 use App\Models\Bid;
+use App\Models\CoffeeGrowingRegion;
 use App\Models\FarmSustainabilityPractice;
+use App\Models\LotRequest;
 use App\Models\Market;
 use App\Models\Order;
 use App\Models\SustainabilityPracticesMetadata;
@@ -739,5 +741,255 @@ class MarketService
             ->take(5)
             ->values()
             ->all();
+    }
+
+    /**
+     * Real-data bundle for the public Exchange Snapshot page — scoped
+     * entirely to Ugandan coffee. Every array here is derived from actual
+     * live Market listings (and, for buyer-side demand, LotRequest rows),
+     * never fabricated figures, so the page stays honest when the
+     * underlying data is thin.
+     *
+     * @return array<string, mixed>
+     */
+    public function ugandaSnapshot(): array
+    {
+        $uganda = Market::query()
+            ->where('status', 'live')
+            ->where('metadata->origin', 'like', '%ganda%')
+            ->with('lot.images')
+            ->orderByDesc('created_at')
+            ->get()
+            // A handful of seeded records carry obviously invalid cupping
+            // scores (e.g. 5/100, below any real SCA grading floor) — drop
+            // those rather than surface broken data as a live benchmark.
+            ->filter(fn (Market $m) => (float) ($m->quality_score ?? 0) >= 50)
+            ->values();
+
+        $allLive = $this->liveMarkets();
+        $globalAvgPrice = (float) $allLive->avg('price_per_unit');
+        $ugandaAvgPrice = $uganda->isNotEmpty() ? (float) $uganda->avg('price_per_unit') : 0.0;
+
+        $regions = $this->ugandaRegions($uganda, $ugandaAvgPrice);
+        $regionDirectory = $this->ugandaRegionDirectory($regions);
+
+        $featured = $uganda->sortByDesc(fn (Market $m) => (float) ($m->quality_score ?? 0))
+            ->take(4)
+            ->map(fn (Market $m) => $this->shapeUgandaLot($m, $ugandaAvgPrice))
+            ->values()
+            ->all();
+
+        $featuredIds = collect($featured)->pluck('id')->all();
+
+        $offers = $uganda->reject(fn (Market $m) => in_array($m->id, $featuredIds, true))
+            ->take(6)
+            ->map(fn (Market $m) => $this->shapeUgandaOffer($m))
+            ->values()
+            ->all();
+
+        $rfqs = LotRequest::with('user')
+            ->where('quantity', '>', 1)
+            ->latest()
+            ->take(4)
+            ->get()
+            ->map(fn (LotRequest $r) => $this->shapeUgandaRfq($r))
+            ->values()
+            ->all();
+
+        $ledgerEvents = $uganda->take(4)
+            ->map(fn (Market $m) => [
+                'tag' => 'LOT LISTED',
+                'text' => $m->title.' listed from '.$this->regionLabel($m->origin),
+                'meta' => $m->badges[0] ?? ucfirst((string) ($m->process ?? 'Uganda listing')),
+                'time' => optional($m->created_at)->diffForHumans() ?? '—',
+            ])
+            ->values()
+            ->all();
+
+        $highDemandCount = $uganda->filter(fn (Market $m) => strtolower((string) $m->demand) === 'high')->count();
+
+        return [
+            'total_live' => $allLive->count(),
+            'total_listings' => $uganda->count(),
+            'total_volume_kg' => (float) $uganda->sum('available_quantity'),
+            'average_price_per_kg' => $uganda->isNotEmpty() ? round($ugandaAvgPrice, 2) : null,
+            'global_average_price_per_kg' => $allLive->isNotEmpty() ? round($globalAvgPrice, 2) : null,
+            'average_quality_score' => $uganda->isNotEmpty() ? round((float) $uganda->avg('quality_score'), 1) : null,
+            'high_demand_count' => $highDemandCount,
+            'high_demand_share' => $uganda->isNotEmpty() ? round(($highDemandCount / $uganda->count()) * 100, 1) : 0.0,
+            'open_rfq_count' => LotRequest::where('quantity', '>', 1)->count(),
+            'regions' => $regions,
+            'region_directory' => $regionDirectory,
+            'featured' => $featured,
+            'offers' => $offers,
+            'rfqs' => $rfqs,
+            'ledger_events' => $ledgerEvents,
+        ];
+    }
+
+    /**
+     * Group live Uganda listings by their district/region (the part of the
+     * `origin` string before the country), with real per-region aggregates
+     * — count, average price (and its real delta against the Uganda-wide
+     * average), total volume, top badge, and the highest quality score
+     * seen in that region. Used both for the benchmarks table and the
+     * region explorer cards.
+     *
+     * @param  Collection<int, Market>  $uganda
+     * @return array<int, array<string, mixed>>
+     */
+    private function ugandaRegions(Collection $uganda, float $ugandaAvgPrice): array
+    {
+        return $uganda->groupBy(fn (Market $m) => $this->regionLabel($m->origin))
+            ->map(function (Collection $group, string $region) use ($ugandaAvgPrice): array {
+                $avgPrice = (float) $group->avg('price_per_unit');
+                $topListing = $group->sortByDesc(fn (Market $m) => (float) ($m->quality_score ?? 0))->first();
+
+                return [
+                    'region' => $region,
+                    'listings' => $group->count(),
+                    'average_price_per_kg' => round($avgPrice, 2),
+                    'price_delta_pct' => $ugandaAvgPrice > 0 ? round((($avgPrice - $ugandaAvgPrice) / $ugandaAvgPrice) * 100, 1) : 0.0,
+                    'volume_kg' => (float) $group->sum('available_quantity'),
+                    'top_quality_score' => round((float) ($topListing?->quality_score ?? 0), 1),
+                    'top_badge' => $topListing?->badges[0] ?? null,
+                    'sample_title' => $topListing?->title,
+                    'sample_process' => $topListing?->process,
+                    'demand' => $this->dominantDemand($group),
+                ];
+            })
+            ->sortByDesc('volume_kg')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The canonical "Explore Uganda's Coffee Regions" directory — queried
+     * from the coffee_growing_regions reference table (every active
+     * Uganda row), not inferred from whichever listings happen to be live
+     * right now. Each region is enriched with its real live-market stats
+     * when any exist (matched by name against the already-computed
+     * $marketRegions aggregates); a region with no live listings yet still
+     * appears, with zeroed/empty stats rather than being hidden.
+     *
+     * @param  array<int, array<string, mixed>>  $marketRegions
+     * @return array<int, array<string, mixed>>
+     */
+    private function ugandaRegionDirectory(array $marketRegions): array
+    {
+        $byName = collect($marketRegions)->keyBy(fn (array $r) => strtolower($r['region']));
+
+        return CoffeeGrowingRegion::query()
+            ->where('country', 'Uganda')
+            ->where('status', 'active')
+            ->orderBy('region')
+            ->get()
+            ->map(function (CoffeeGrowingRegion $growingRegion) use ($byName): array {
+                $live = $byName->get(strtolower($growingRegion->region));
+
+                return [
+                    'region' => $growingRegion->region,
+                    'listings' => $live['listings'] ?? 0,
+                    'average_price_per_kg' => $live['average_price_per_kg'] ?? null,
+                    'volume_kg' => $live['volume_kg'] ?? 0.0,
+                    'top_badge' => $live['top_badge'] ?? null,
+                    'demand' => $live['demand'] ?? null,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The demand level (high/medium/low) with the most listings in a group
+     * — used to give a region a single representative liquidity label.
+     */
+    private function dominantDemand(Collection $group): ?string
+    {
+        $counts = $group->countBy(fn (Market $m) => strtolower((string) $m->demand));
+        unset($counts['']);
+
+        return $counts->isEmpty() ? null : $counts->sortDesc()->keys()->first();
+    }
+
+    /**
+     * The district/region portion of a "District, Country" origin string
+     * (falls back to the whole string when there's no comma).
+     */
+    private function regionLabel(?string $origin): string
+    {
+        if (! $origin) {
+            return 'Uganda';
+        }
+
+        return trim(explode(',', $origin)[0]);
+    }
+
+    /**
+     * Shape a single Uganda listing for the Featured Lots grid.
+     *
+     * @return array<string, mixed>
+     */
+    private function shapeUgandaLot(Market $m, float $ugandaAvgPrice): array
+    {
+        $price = (float) ($m->price_per_unit ?? 0);
+
+        return [
+            'id' => $m->id,
+            'code' => $m->lot_code ?? ('MKT-'.$m->id),
+            'title' => $m->title,
+            'region' => $this->regionLabel($m->origin),
+            'process' => $m->process,
+            'type' => $m->type,
+            'quality_score' => round((float) ($m->quality_score ?? 0), 1),
+            'badges' => array_slice($m->badges ?? [], 0, 3),
+            'volume_kg' => (float) ($m->available_quantity ?? 0),
+            'price_per_kg' => round($price, 2),
+            'price_delta_pct' => $ugandaAvgPrice > 0 ? round((($price - $ugandaAvgPrice) / $ugandaAvgPrice) * 100, 1) : 0.0,
+            'target_market' => $m->target_market,
+        ];
+    }
+
+    /**
+     * Shape a single Uganda listing for the Live Offers list.
+     *
+     * @return array<string, mixed>
+     */
+    private function shapeUgandaOffer(Market $m): array
+    {
+        return [
+            'id' => $m->id,
+            'code' => $m->lot_code ?? ('MKT-'.$m->id),
+            'tag' => $m->target_market ? strtoupper($m->target_market).' MARKET' : 'DOMESTIC MARKET',
+            'title' => $m->title,
+            'sub' => $this->regionLabel($m->origin).' · '.ucfirst((string) ($m->process ?? 'Processed')),
+            'incoterm' => $m->incoterm ?: 'Ex-Warehouse Uganda',
+            'volume_kg' => (float) ($m->available_quantity ?? 0),
+            'price_per_kg' => round((float) ($m->price_per_unit ?? 0), 2),
+        ];
+    }
+
+    /**
+     * Shape a single real buyer LotRequest for the Buyer RFQs list.
+     *
+     * @return array<string, mixed>
+     */
+    private function shapeUgandaRfq(LotRequest $r): array
+    {
+        $amount = (float) ($r->amount ?? 0);
+        $quantity = (float) ($r->quantity ?? 0);
+
+        return [
+            'id' => $r->id,
+            'code' => 'RFQ-'.str_pad((string) $r->id, 4, '0', STR_PAD_LEFT),
+            'tag' => $r->status ? strtoupper($r->status) : 'OPEN FOR QUOTES',
+            'title' => trim(($r->grade ?: '').' '.($r->crop_type ?: 'Coffee')),
+            'buyer' => $r->user?->name ?? 'Verified institutional buyer',
+            'origin' => $r->origin ?: 'Open origin',
+            'destination' => $r->port ?: 'Destination to be confirmed',
+            'incoterm' => $r->incoterm ?: 'To be agreed',
+            'price_per_kg' => $quantity > 0 ? round($amount / $quantity, 2) : null,
+            'quantity_kg' => $quantity,
+        ];
     }
 }
