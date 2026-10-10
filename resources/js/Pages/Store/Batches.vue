@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddBatchModal from '@/Components/Modals/AddBatchModal.vue';
 
@@ -32,11 +32,11 @@ const originFilter = ref('');
 const methodFilter = ref('');
 
 const kpiCards = [
-    { icon: 'folder_open', label: 'Active Batches', value: '24', trailing: '+3 this mo', trailingIcon: 'arrow_upward', note: 'Across 4 processing stations' },
-    { icon: 'autorenew', label: 'Processing', value: '8', trailing: 'Active operations', note: 'Drying, Fermenting, Hulling' },
-    { icon: 'verified', label: 'Ready for Lot', value: '10', trailing: 'Passed Specs', tone: 'primary', note: 'Awaiting allocation to export lots' },
-    { icon: 'scale', label: 'Total Quantity', value: '186.4', unit: 'MT', note: 'Aggregated in 5 origin regions' },
-    { icon: 'assignment_late', label: 'Quality Review', value: '4', trailing: 'Pending Audit', tone: 'error', note: 'Moisture & CQI cupping check' },
+    { icon: 'folder2-open', label: 'Active Batches', value: '24', trailing: '+3 this mo', trailingIcon: 'arrow-up', note: 'Across 4 processing stations' },
+    { icon: 'arrow-repeat', label: 'Processing', value: '8', trailing: 'Active operations', note: 'Drying, Fermenting, Hulling' },
+    { icon: 'patch-check', label: 'Ready for Lot', value: '10', trailing: 'Passed Specs', tone: 'primary', note: 'Awaiting allocation to export lots' },
+    { icon: 'distribute-vertical', label: 'Total Quantity', value: '186.4', unit: 'MT', note: 'Aggregated in 5 origin regions' },
+    { icon: 'clipboard-x', label: 'Quality Review', value: '4', trailing: 'Pending Audit', tone: 'error', note: 'Moisture & CQI cupping check' },
 ];
 
 /* Real batch → table row. Weight adapts kg/MT by size (most batches are
@@ -139,11 +139,6 @@ const timeline = [
 
 <template>
     <MainLayout title="Batches">
-        <Head>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
 
         <div class="btc-page">
             <!-- ── Top context bar ──────────────────────────────────────── -->
@@ -154,10 +149,10 @@ const timeline = [
                 </div>
                 <div class="btc-hero__actions">
                     <button type="button" class="btc-btn btc-btn--primary" @click="addBatchOpen = true">
-                        <span class="material-symbols-outlined">add_circle</span> Create Batch
+                        <span class="bi bi-plus-circle"></span> Create Batch
                     </button>
                     <Link :href="route('farm-collection.index')" class="btc-btn btc-btn--muted">
-                        <span class="material-symbols-outlined">inventory_2</span> View Farm Collections
+                        <span class="bi bi-box2"></span> View Farm Collections
                     </Link>
                 </div>
             </div>
@@ -166,18 +161,18 @@ const timeline = [
             <div class="btc-stepper">
                 <div class="btc-stepper__track">
                     <div class="btc-stepper__node"><span class="btc-stepper__dot"></span><span>Farm</span></div>
-                    <span class="material-symbols-outlined btc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right btc-stepper__arrow"></span>
                     <div class="btc-stepper__node"><span class="btc-stepper__dot"></span><span>Farm Collection</span></div>
-                    <span class="material-symbols-outlined btc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right btc-stepper__arrow"></span>
                     <div class="btc-stepper__badge">
                         <span class="btc-stepper__badge-dot"></span>
                         <span>Batch: Processing &amp; Transformation</span>
                     </div>
-                    <span class="material-symbols-outlined btc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right btc-stepper__arrow"></span>
                     <div class="btc-stepper__node"><span class="btc-stepper__dot"></span><span>Lot</span></div>
-                    <span class="material-symbols-outlined btc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right btc-stepper__arrow"></span>
                     <div class="btc-stepper__node"><span class="btc-stepper__dot"></span><span>Exchange</span></div>
-                    <span class="material-symbols-outlined btc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right btc-stepper__arrow"></span>
                     <div class="btc-stepper__node"><span class="btc-stepper__dot"></span><span>Trade</span></div>
                 </div>
                 <el-text size="small"> A Batch groups coffee from one or more Farm Collections for processing, quality grading, and preparation into commercial Lots. Milling outturns and physical losses are recorded to eliminate double-counting.</el-text>
@@ -188,13 +183,13 @@ const timeline = [
                 <div v-for="kpi in kpiCards" :key="kpi.label" class="btc-kpi">
                     <div class="btc-kpi__top">
                         <span class="btc-kpi__label">{{ kpi.label }}</span>
-                        <span class="material-symbols-outlined" :class="kpi.tone === 'error' ? 'btc-tone-error' : 'btc-tone-text'">{{ kpi.icon }}</span>
+                        <span class="bi" :class="[`bi-${kpi.icon}`, kpi.tone === 'error' ? 'btc-tone-error' : 'btc-tone-text']"></span>
                     </div>
                     <div class="btc-kpi__value">
                         <span class="btc-mono">{{ kpi.value }}</span>
                         <span v-if="kpi.unit" class="btc-kpi__unit btc-mono">{{ kpi.unit }}</span>
                         <span v-if="kpi.trailing" class="btc-kpi__trailing" :class="{ 'btc-tone-error': kpi.tone === 'error', 'btc-tone-text': kpi.tone === 'primary' }">
-                            <span v-if="kpi.trailingIcon" class="material-symbols-outlined">{{ kpi.trailingIcon }}</span>{{ kpi.trailing }}
+                            <span v-if="kpi.trailingIcon" class="bi" :class="`bi-${kpi.trailingIcon}`"></span>{{ kpi.trailing }}
                         </span>
                     </div>
                     <span class="btc-kpi__note">{{ kpi.note }}</span>
@@ -205,7 +200,7 @@ const timeline = [
             <div class="btc-filters">
                 <div class="btc-filters__row">
                     <el-input v-model="searchQuery" size="small" class="btc-el-search" placeholder="Search batch ID, coffee, farm, origin, or collection...">
-                        <template #prefix><span class="material-symbols-outlined">search</span></template>
+                        <template #prefix><span class="bi bi-search"></span></template>
                     </el-input>
                     <el-select v-model="statusFilter" size="small" class="btc-el-select" placeholder="Status: All Statuses">
                         <el-option label="Status: All Statuses" value="" />
@@ -224,8 +219,8 @@ const timeline = [
                         <el-option v-for="option in methodOptions" :key="option" :label="option" :value="option" />
                     </el-select>
                     <div class="btc-view-toggle">
-                        <button type="button" class="btc-view-toggle__opt btc-view-toggle__opt--active"><span class="material-symbols-outlined">table_rows</span></button>
-                        <button type="button" class="btc-view-toggle__opt"><span class="material-symbols-outlined">grid_view</span></button>
+                        <button type="button" class="btc-view-toggle__opt btc-view-toggle__opt--active"><span class="bi bi-table"></span></button>
+                        <button type="button" class="btc-view-toggle__opt"><span class="bi bi-grid-3x3-gap"></span></button>
                     </div>
                 </div>
             </div>
@@ -289,9 +284,9 @@ const timeline = [
                         <div class="btc-table-card__foot">
                             <span class="btc-muted btc-small">Showing <strong class="btc-strong">{{ pageRangeStart }}–{{ pageRangeEnd }}</strong> of <strong class="btc-strong">{{ filteredBatches.length }}</strong> batches</span>
                             <div v-if="totalPages > 1" class="btc-pagination">
-                                <button type="button" class="btc-page-btn" :disabled="currentPage === 1" @click="goToPage(currentPage - 1)"><span class="material-symbols-outlined">chevron_left</span></button>
+                                <button type="button" class="btc-page-btn" :disabled="currentPage === 1" @click="goToPage(currentPage - 1)"><span class="bi bi-chevron-left"></span></button>
                                 <button v-for="p in pageNumbers" :key="p" type="button" class="btc-page-btn" :class="{ 'btc-page-btn--active': p === currentPage }" @click="goToPage(p)">{{ p }}</button>
-                                <button type="button" class="btc-page-btn" :disabled="currentPage === totalPages" @click="goToPage(currentPage + 1)"><span class="material-symbols-outlined">chevron_right</span></button>
+                                <button type="button" class="btc-page-btn" :disabled="currentPage === totalPages" @click="goToPage(currentPage + 1)"><span class="bi bi-chevron-right"></span></button>
                             </div>
                         </div>
                     </div>
@@ -310,15 +305,15 @@ const timeline = [
                                 <p class="btc-field-value">Uganda Robusta (Nganda Traditional Selection)</p>
                             </div>
                             <div class="btc-dossier__head-actions">
-                                <button type="button" class="btc-icon-btn" title="Export Dossier PDF"><span class="material-symbols-outlined">picture_as_pdf</span></button>
-                                <button type="button" class="btc-icon-btn" title="Batch Settings"><span class="material-symbols-outlined">more_vert</span></button>
+                                <button type="button" class="btc-icon-btn" title="Export Dossier PDF"><span class="bi bi-file-earmark-pdf"></span></button>
+                                <button type="button" class="btc-icon-btn" title="Batch Settings"><span class="bi bi-three-dots-vertical"></span></button>
                             </div>
                         </div>
 
                         <div class="btc-quick-actions">
-                            <button type="button" class="btc-quick-btn btc-quick-btn--primary"><span class="material-symbols-outlined">update</span><span>Next Stage</span></button>
-                            <button type="button" class="btc-quick-btn btc-quick-btn--secondary"><span class="material-symbols-outlined">biotech</span><span>Record Lab</span></button>
-                            <button type="button" class="btc-quick-btn btc-quick-btn--fixed"><span class="material-symbols-outlined">post_add</span><span>Create Lot</span></button>
+                            <button type="button" class="btc-quick-btn btc-quick-btn--primary"><span class="bi bi-arrow-repeat"></span><span>Next Stage</span></button>
+                            <button type="button" class="btc-quick-btn btc-quick-btn--secondary"><span class="bi bi-clipboard2-pulse"></span><span>Record Lab</span></button>
+                            <button type="button" class="btc-quick-btn btc-quick-btn--fixed"><span class="bi bi-file-earmark-plus"></span><span>Create Lot</span></button>
                         </div>
 
                         <div class="btc-dossier__section">
@@ -398,7 +393,7 @@ const timeline = [
                         </div>
 
                         <div class="btc-storage">
-                            <span class="material-symbols-outlined btc-tone-text">warehouse</span>
+                            <span class="bi bi-building btc-tone-text"></span>
                             <div>
                                 <div class="btc-strong btc-small">Kampala Central Dry Mill • Silo B-14</div>
                                 <div class="btc-muted btc-small">Ambient: 21°C • Humidity: 58% • Inspected: 19 Sep 2026</div>
@@ -406,9 +401,9 @@ const timeline = [
                         </div>
 
                         <div class="btc-allocation-box">
-                            <div class="btc-allocation-box__head"><span class="material-symbols-outlined">verified_user</span><span class="btc-strong btc-small">Lot Allocation Protocol</span></div>
+                            <div class="btc-allocation-box__head"><span class="bi bi-shield-fill-check"></span><span class="btc-strong btc-small">Lot Allocation Protocol</span></div>
                             <p class="btc-allocation-box__text">9.55 MT net commercial grade verified. Ready to allocate into export-ready Lots with digital phytosanitary ledger linkage.</p>
-                            <button type="button" class="btc-btn btc-btn--primary btc-btn--block"><span class="material-symbols-outlined">check_circle</span> Create Commercial Lot from Batch</button>
+                            <button type="button" class="btc-btn btc-btn--primary btc-btn--block"><span class="bi bi-check-circle"></span> Create Commercial Lot from Batch</button>
                         </div>
 
                     </div>
@@ -430,7 +425,7 @@ const timeline = [
 </template>
 
 <style scoped>
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 
 .btc-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 20px; color: var(--dp-on-surface); }
 .btc-mono { font-family: var(--dp-font-mono); }
@@ -449,7 +444,7 @@ const timeline = [
 .btc-hero__actions { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
 
 .btc-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 6px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; font-family: var(--dp-font-sans); text-decoration: none; transition: opacity .12s ease, background .12s ease; }
-.btc-btn .material-symbols-outlined { font-size: 16px; }
+.btc-btn .bi { font-size: 16px; }
 .btc-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
 .btc-btn--primary:hover { opacity: .9; }
 .btc-btn--muted { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
@@ -475,12 +470,12 @@ const timeline = [
 .btc-kpi { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
 .btc-kpi__top { display: flex; align-items: center; justify-content: space-between; }
 .btc-kpi__label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-surface-variant); }
-.btc-kpi__top .material-symbols-outlined { font-size: 17px; }
+.btc-kpi__top .bi { font-size: 17px; }
 .btc-kpi__value { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .btc-kpi__value > .btc-mono:first-child { font-size: 1.375rem; font-weight: 800; color: var(--dp-on-surface); }
 .btc-kpi__unit { font-size: 11px; font-weight: 700; color: var(--dp-on-surface-variant); }
 .btc-kpi__trailing { font-size: 10.5px; font-weight: 700; color: var(--dp-on-surface-variant); display: inline-flex; align-items: center; gap: 2px; }
-.btc-kpi__trailing .material-symbols-outlined { font-size: 13px; }
+.btc-kpi__trailing .bi { font-size: 13px; }
 .btc-kpi__note { font-size: 10px; color: var(--dp-on-surface-variant); margin-top: 2px; }
 
 /* Filters */
@@ -495,7 +490,7 @@ const timeline = [
    unless a page-scoped override matches it back with !important of its
    own — same fix already used on Store/Lots.vue and Rfq/Index.vue. */
 .btc-el-search { flex-shrink: 0; width: 180px; }
-.btc-el-search .material-symbols-outlined { font-size: 17px; color: var(--dp-on-surface-variant); }
+.btc-el-search .bi { font-size: 17px; color: var(--dp-on-surface-variant); }
 .btc-el-search :deep(.el-input__wrapper) { background: var(--dp-surface-container-low); box-shadow: none !important; border-radius: 6px; min-height: 30px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
 .btc-el-search :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 1.5px var(--dp-primary) inset !important; }
 .btc-el-search :deep(.el-input__inner) { font-size: 12px !important; color: var(--dp-on-surface); font-family: var(--dp-font-sans); }
@@ -506,7 +501,7 @@ const timeline = [
 .btc-el-select :deep(.el-select__placeholder) { font-size: 11.5px !important; }
 .btc-view-toggle { display: flex; gap: 4px; background: var(--dp-surface-container-low); padding: 3px; border-radius: 6px; margin-left: auto; flex-shrink: 0; }
 .btc-view-toggle__opt { display: inline-flex; align-items: center; padding: 6px 8px; border-radius: 5px; border: none; background: transparent; color: var(--dp-on-surface-variant); cursor: pointer; }
-.btc-view-toggle__opt .material-symbols-outlined { font-size: 16px; }
+.btc-view-toggle__opt .bi { font-size: 16px; }
 .btc-view-toggle__opt--active { background: var(--dp-surface-container-lowest); color: var(--dp-primary); box-shadow: 0 1px 2px rgba(18, 21, 22, 0.08); }
 
 /* Two-column grid */
@@ -535,11 +530,11 @@ const timeline = [
 .btc-table__dot { display: inline-block; width: 5px; height: 5px; border-radius: 999px; background: var(--dp-primary); margin-right: 5px; }
 .btc-table-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
 
-.btc-strong .material-symbols-outlined { font-size: 13px; vertical-align: -2px; margin-right: 2px; }
+.btc-strong .bi { font-size: 13px; vertical-align: -2px; margin-right: 2px; }
 
 .btc-pagination { display: flex; align-items: center; gap: 3px; }
 .btc-page-btn { min-width: 24px; height: 24px; padding: 0 4px; border-radius: 5px; border: none; background: transparent; color: var(--dp-on-surface-variant); font-size: 11px; font-family: var(--dp-font-mono); font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.btc-page-btn .material-symbols-outlined { font-size: 16px; }
+.btc-page-btn .bi { font-size: 16px; }
 .btc-page-btn:hover:not(:disabled) { background: var(--dp-surface-container-high); }
 .btc-page-btn:disabled { opacity: .4; cursor: default; }
 .btc-page-btn--active { background: var(--dp-primary); color: var(--dp-on-primary); }
@@ -547,7 +542,7 @@ const timeline = [
 /* Icon buttons */
 .btc-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: none; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); cursor: pointer; transition: background .12s ease, color .12s ease; }
 .btc-icon-btn:hover { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
-.btc-icon-btn .material-symbols-outlined { font-size: 16px; }
+.btc-icon-btn .bi { font-size: 16px; }
 
 /* Chips / status */
 .btc-chip { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-family: var(--dp-font-mono); font-weight: 700; background: var(--dp-surface-container); color: var(--dp-on-surface); white-space: nowrap; }
@@ -574,7 +569,7 @@ const timeline = [
 
 .btc-quick-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .btc-quick-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 4px; border-radius: 8px; border: none; font-size: 10.5px; font-weight: 700; cursor: pointer; font-family: var(--dp-font-sans); }
-.btc-quick-btn .material-symbols-outlined { font-size: 17px; }
+.btc-quick-btn .bi { font-size: 17px; }
 .btc-quick-btn--primary { background: var(--dp-surface-container-low); color: var(--dp-primary); }
 .btc-quick-btn--primary:hover { background: var(--dp-surface-container-high); }
 .btc-quick-btn--secondary { background: var(--dp-surface-container-low); color: var(--dp-on-secondary-container); }
@@ -615,7 +610,7 @@ const timeline = [
 .btc-mini-btn:hover { background: var(--dp-surface-container-highest); }
 
 .btc-storage { display: flex; align-items: flex-start; gap: 10px; background: var(--dp-surface-container-low); border-radius: 8px; padding: 12px; }
-.btc-storage .material-symbols-outlined { font-size: 20px; margin-top: 1px; }
+.btc-storage .bi { font-size: 20px; margin-top: 1px; }
 
 .btc-allocation-box { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .btc-allocation-box__head { display: flex; align-items: center; gap: 6px; }

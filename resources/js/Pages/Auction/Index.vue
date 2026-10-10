@@ -36,10 +36,10 @@ const kpis = computed(() => {
     const volumeKg = o.total_volume_kg ?? 0;
 
     return [
-        { label: 'Live Auctions', value: (o.live_auctions ?? 0).toLocaleString(), icon: 'gavel', hint: 'Real-time competitive bid rooms' },
-        { label: 'Total Volume', value: `${(volumeKg / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MT`, icon: 'package_2', hint: `${volumeKg.toLocaleString()} kg across live lots` },
-        { label: 'Bids Today', value: (o.bids_today ?? 0).toLocaleString(), icon: 'bolt', hint: `${(o.total_bids ?? 0).toLocaleString()} bids placed in total` },
-        { label: 'Active Buyers', value: (o.active_buyers ?? 0).toLocaleString(), icon: 'group', hint: 'Distinct bidders across all lots' },
+        { label: 'Live Auctions', value: (o.live_auctions ?? 0).toLocaleString(), icon: 'hammer', hint: 'Real-time competitive bid rooms' },
+        { label: 'Total Volume', value: `${(volumeKg / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MT`, icon: 'box-seam', hint: `${volumeKg.toLocaleString()} kg across live lots` },
+        { label: 'Bids Today', value: (o.bids_today ?? 0).toLocaleString(), icon: 'lightning-charge', hint: `${(o.total_bids ?? 0).toLocaleString()} bids placed in total` },
+        { label: 'Active Buyers', value: (o.active_buyers ?? 0).toLocaleString(), icon: 'people', hint: 'Distinct bidders across all lots' },
     ];
 });
 
@@ -181,7 +181,7 @@ function exportCsv() {
                 </div>
                 <div class="auc-page-header__actions">
                     <button type="button" class="auc-btn auc-btn--outline" @click="exportCsv">
-                        <span class="material-symbols-outlined">download</span> Export Bid Activity (CSV)
+                        <span class="bi bi-download"></span> Export Bid Activity (CSV)
                     </button>
                 </div>
             </div>
@@ -191,7 +191,7 @@ function exportCsv() {
                 <div v-for="kpi in kpis" :key="kpi.label" class="auc-kpi">
                     <div class="auc-kpi__head">
                         <span class="auc-kpi__label">{{ kpi.label }}</span>
-                        <span class="material-symbols-outlined">{{ kpi.icon }}</span>
+                        <span class="bi" :class="`bi-${kpi.icon}`"></span>
                     </div>
                     <div class="auc-kpi__val">{{ kpi.value }}</div>
                     <p class="auc-kpi__hint">{{ kpi.hint }}</p>
@@ -220,7 +220,7 @@ function exportCsv() {
             <!-- ── Search + filters (lot tabs only) ─────────────────────── -->
             <div v-if="!isBidsTab" class="auc-filters">
                 <div class="auc-search">
-                    <span class="material-symbols-outlined">search</span>
+                    <span class="bi bi-search"></span>
                     <input v-model="search" type="text" placeholder="Search coffee, lot number, origin, grower…" />
                 </div>
                 <el-select v-model="filterVariety" class="auc-el-select">
@@ -249,14 +249,14 @@ function exportCsv() {
             <div class="auc-summary-grid">
                 <div class="auc-summary-card">
                     <div class="auc-summary-card__head">
-                        <h3><span class="material-symbols-outlined">how_to_reg</span> My Active Bids</h3>
+                        <h3><span class="bi bi-person-check"></span> My Active Bids</h3>
                         <span class="auc-summary-card__count">{{ myBids.length }} positions</span>
                     </div>
                     <AuctionBidsTable :bids="myBids.slice(0, 5)" empty-text="You haven't placed any bids yet." />
                 </div>
                 <div class="auc-summary-card">
                     <div class="auc-summary-card__head">
-                        <h3><span class="material-symbols-outlined">work</span> My Managed Auctions</h3>
+                        <h3><span class="bi bi-briefcase"></span> My Managed Auctions</h3>
                         <span class="auc-summary-card__count">{{ myAuctions.length }} listed</span>
                     </div>
                     <div v-if="myAuctions.length" class="auc-managed-list">
@@ -283,7 +283,7 @@ function exportCsv() {
                                 </div>
                             </div>
                             <Link :href="route('auction.show', lot.id)" class="auc-managed-item__link">
-                                Manage Auction <span class="material-symbols-outlined">arrow_forward</span>
+                                Manage Auction <span class="bi bi-arrow-right"></span>
                             </Link>
                         </div>
                     </div>
@@ -296,11 +296,11 @@ function exportCsv() {
                 <div class="auc-lifecycle__steps">
                     <span class="auc-lifecycle__label">Bean Origin Auction Engine:</span>
                     <span class="auc-lifecycle__step">Draft</span>
-                    <span class="material-symbols-outlined">arrow_forward</span>
+                    <span class="bi bi-arrow-right"></span>
                     <span class="auc-lifecycle__step auc-lifecycle__step--active">Live</span>
-                    <span class="material-symbols-outlined">arrow_forward</span>
+                    <span class="bi bi-arrow-right"></span>
                     <span class="auc-lifecycle__step">Ended</span>
-                    <span class="material-symbols-outlined">arrow_forward</span>
+                    <span class="bi bi-arrow-right"></span>
                     <span class="auc-lifecycle__step">Awarded</span>
                 </div>
                 <div class="auc-lifecycle__contract">
@@ -312,7 +312,7 @@ function exportCsv() {
 </template>
 
 <style scoped>
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 .auc-page { display: flex; flex-direction: column; gap: 18px; }
 
 /* ── Page header ──────────────────────────────────────────────────────── */
@@ -329,7 +329,7 @@ function exportCsv() {
     font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; border: none; white-space: nowrap;
     text-decoration: none; transition: background .15s ease, opacity .15s ease;
 }
-.auc-btn .material-symbols-outlined { font-size: 16px; }
+.auc-btn .bi { font-size: 16px; }
 .auc-btn--outline { background: var(--dp-surface); color: var(--dp-on-surface); border: 1px solid var(--dp-outline-variant); }
 .auc-btn--outline:hover { background: var(--dp-surface-container-low); }
 
@@ -337,7 +337,7 @@ function exportCsv() {
 .auc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .auc-kpi { padding: 16px; border-radius: var(--dp-card-radius); border: 1px solid var(--dp-outline-variant); background: var(--dp-surface); }
 .auc-kpi__head { display: flex; align-items: center; justify-content: space-between; }
-.auc-kpi__head .material-symbols-outlined { font-size: 18px; color: var(--dp-on-surface-variant); }
+.auc-kpi__head .bi { font-size: 18px; color: var(--dp-on-surface-variant); }
 .auc-kpi__label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-surface-variant); }
 .auc-kpi__val { font-family: var(--dp-font-mono); font-size: 1.5rem; font-weight: 800; color: var(--dp-on-surface); margin-top: 6px; }
 .auc-kpi__hint { font-size: 11.5px; color: var(--dp-on-surface-variant); margin: 2px 0 0; }
@@ -363,7 +363,7 @@ function exportCsv() {
 /* ── Search + filters ─────────────────────────────────────────────────── */
 .auc-filters { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); border: 1px solid var(--dp-outline-variant); }
 .auc-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 6px; background: var(--dp-surface); border: 1px solid var(--dp-outline-variant); flex: 2 1 260px; }
-.auc-search .material-symbols-outlined { font-size: 17px; color: var(--dp-on-surface-variant); }
+.auc-search .bi { font-size: 17px; color: var(--dp-on-surface-variant); }
 .auc-search input { flex: 1; border: none; outline: none; background: transparent; font-family: inherit; font-size: 12.5px; color: var(--dp-on-surface); min-width: 0; }
 .auc-search input::placeholder { color: var(--dp-on-surface-variant); }
 .auc-filters .auc-el-select { flex: 1 1 160px; width: auto; }
@@ -376,7 +376,7 @@ function exportCsv() {
 .auc-summary-card { border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface); padding: 16px; }
 .auc-summary-card__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .auc-summary-card__head h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--dp-on-surface); margin: 0; }
-.auc-summary-card__head .material-symbols-outlined { font-size: 18px; color: var(--dp-primary); }
+.auc-summary-card__head .bi { font-size: 18px; color: var(--dp-primary); }
 .auc-summary-card__count { font-size: 11px; font-weight: 700; color: var(--dp-on-surface-variant); background: var(--dp-surface-container-high); padding: 2px 9px; border-radius: 999px; }
 .auc-empty-text { font-size: 13px; color: var(--dp-on-surface-variant); margin: 0; padding: 8px 0; }
 
@@ -396,7 +396,7 @@ function exportCsv() {
     background: var(--dp-primary); color: var(--dp-on-primary); font-size: 11.5px; font-weight: 700; text-decoration: none;
 }
 .auc-managed-item__link:hover { opacity: .88; }
-.auc-managed-item__link .material-symbols-outlined { font-size: 14px; }
+.auc-managed-item__link .bi { font-size: 14px; }
 
 .auc-badge {
     display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
@@ -410,7 +410,7 @@ function exportCsv() {
 .auc-lifecycle__label { font-weight: 700; color: var(--dp-on-surface); margin-right: 2px; }
 .auc-lifecycle__step { padding: 3px 9px; border-radius: 6px; background: var(--dp-surface); border: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface-variant); font-weight: 600; }
 .auc-lifecycle__step--active { background: var(--dp-primary); border-color: var(--dp-primary); color: var(--dp-on-primary); }
-.auc-lifecycle__steps .material-symbols-outlined { font-size: 14px; color: var(--dp-on-surface-variant); }
+.auc-lifecycle__steps .bi { font-size: 14px; color: var(--dp-on-surface-variant); }
 .auc-lifecycle__contract { font-size: 11.5px; color: var(--dp-on-surface-variant); }
 
 @media (max-width: 1100px) {

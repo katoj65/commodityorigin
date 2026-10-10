@@ -82,7 +82,7 @@ onBeforeUnmount(() => {
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
         <link
-            href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&family=Inter:wght@400;500;600;700;800&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
             rel="stylesheet"
         />
     </Head>
@@ -185,13 +185,13 @@ onBeforeUnmount(() => {
                             <h4 class="text-xs font-semibold text-[#181d17] mb-6 uppercase tracking-wider">Connect</h4>
                             <div class="flex gap-2">
                                 <span class="w-9 h-9 rounded-full bg-[#e5eadf] flex items-center justify-center text-[#40493d] hover:bg-[#0d631b] hover:text-white cursor-pointer transition-colors">
-                                    <span class="material-symbols-outlined text-[18px]">public</span>
+                                    <span class="bi bi-globe2 text-[18px]"></span>
                                 </span>
                                 <span class="w-9 h-9 rounded-full bg-[#e5eadf] flex items-center justify-center text-[#40493d] hover:bg-[#0d631b] hover:text-white cursor-pointer transition-colors">
-                                    <span class="material-symbols-outlined text-[18px]">groups</span>
+                                    <span class="bi bi-people-fill text-[18px]"></span>
                                 </span>
                                 <span class="w-9 h-9 rounded-full bg-[#e5eadf] flex items-center justify-center text-[#40493d] hover:bg-[#0d631b] hover:text-white cursor-pointer transition-colors">
-                                    <span class="material-symbols-outlined text-[18px]">news</span>
+                                    <span class="bi bi-newspaper text-[18px]"></span>
                                 </span>
                             </div>
                         </div>
@@ -306,20 +306,6 @@ html.wp-smooth-scroll {
     transform: translateY(-6px);
 }
 
-.wp-page .material-symbols-outlined {
-    font-family: 'Material Symbols Outlined';
-    font-weight: normal;
-    font-style: normal;
-    font-size: 24px;
-    line-height: 1;
-    letter-spacing: normal;
-    text-transform: none;
-    display: inline-block;
-    white-space: nowrap;
-    word-wrap: normal;
-    direction: ltr;
-    -webkit-font-smoothing: antialiased;
-}
 
 .wp-page .wp-reveal {
     opacity: 0;

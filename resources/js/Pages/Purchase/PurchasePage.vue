@@ -42,7 +42,7 @@ const purchaseRows = [
         origin: 'Uganda', region: 'Masaka',
         quantity: '20 MT', price: '$4.10 / kg', total: '$82,000',
         payment: 'Partially Paid ($50k)', paymentTone: 'pending',
-        fulfilIcon: 'directions_boat', fulfil: 'MSC ALTAIR (#26-048E)', fulfilNote: 'Red Sea • Optimal telemetry',
+        fulfilIcon: 'water', fulfil: 'MSC ALTAIR (#26-048E)', fulfilNote: 'Red Sea • Optimal telemetry',
         eta: '18 Oct 2026',
         status: 'In Transit', statusTone: 'good', pulse: true,
         actionStrong: true,
@@ -55,7 +55,7 @@ const purchaseRows = [
         origin: 'Uganda', region: 'Mbale',
         quantity: '18 MT', price: '$5.40 / kg', total: '$97,200',
         payment: 'Paid (Escrow Released)', paymentTone: 'good',
-        fulfilIcon: 'warehouse', fulfil: 'Hamburg Port Hub', fulfilNote: 'Unloaded • Inspected Oct 2',
+        fulfilIcon: 'building', fulfil: 'Hamburg Port Hub', fulfilNote: 'Unloaded • Inspected Oct 2',
         eta: '02 Oct 2026',
         status: 'Completed', statusTone: 'neutral',
         actionStrong: false,
@@ -68,7 +68,7 @@ const purchaseRows = [
         origin: 'Uganda', region: 'Kasese',
         quantity: '25 MT', price: '$5.15 / kg', total: '$128,750',
         payment: 'Paid (Escrow Released)', paymentTone: 'good',
-        fulfilIcon: 'warehouse', fulfil: 'Antwerp Silo Hub', fulfilNote: 'Delivered • Silo Transfer',
+        fulfilIcon: 'building', fulfil: 'Antwerp Silo Hub', fulfilNote: 'Delivered • Silo Transfer',
         eta: '28 Sep 2026',
         status: 'Completed', statusTone: 'neutral',
         actionStrong: false,
@@ -81,7 +81,7 @@ const purchaseRows = [
         origin: 'Uganda', region: 'Mubende',
         quantity: '20 MT', price: '$4.08 / kg', total: '$81,600',
         payment: 'Unpaid (Advance Pending)', paymentTone: 'pending',
-        fulfilIcon: 'precision_manufacturing', fulfil: 'Dry Mill Processing', fulfilNote: 'Gravity grading & bagging',
+        fulfilIcon: 'gear-wide-connected', fulfil: 'Dry Mill Processing', fulfilNote: 'Gravity grading & bagging',
         eta: '30 Oct 2026',
         status: 'Confirmed', statusTone: 'pending',
         actionStrong: false,
@@ -89,13 +89,13 @@ const purchaseRows = [
 ];
 
 const lifecycleSteps = [
-    { n: 1, icon: 'check_circle', label: 'Agreed', value: '03 Oct 2026', note: 'Offer verified', state: 'done' },
-    { n: 2, icon: 'check_circle', label: 'Confirmed', value: '03 Oct 2026', note: 'Contract signed', state: 'done' },
-    { n: 3, icon: 'check_circle', label: 'Escrow Adv.', value: '$50,000 Settled', note: 'Locked in escrow', state: 'done' },
-    { n: 4, icon: 'check_circle', label: 'Dry Milled', value: 'Inspected CQI', note: 'Masaka Mill pass', state: 'done' },
-    { n: 5, icon: 'navigation', label: 'In Transit', value: 'MSC ALTAIR', note: 'Dep. Mombasa 08 Oct', state: 'active' },
-    { n: 6, icon: 'schedule', label: 'Customs', value: 'ETA 18 Oct 2026', note: 'Jebel Ali Port UAE', state: 'upcoming' },
-    { n: 7, icon: 'lock_clock', label: 'Escrow Clear', value: 'Final Release', note: 'Post weight verification', state: 'upcoming' },
+    { n: 1, icon: 'check-circle', label: 'Agreed', value: '03 Oct 2026', note: 'Offer verified', state: 'done' },
+    { n: 2, icon: 'check-circle', label: 'Confirmed', value: '03 Oct 2026', note: 'Contract signed', state: 'done' },
+    { n: 3, icon: 'check-circle', label: 'Escrow Adv.', value: '$50,000 Settled', note: 'Locked in escrow', state: 'done' },
+    { n: 4, icon: 'check-circle', label: 'Dry Milled', value: 'Inspected CQI', note: 'Masaka Mill pass', state: 'done' },
+    { n: 5, icon: 'cursor', label: 'In Transit', value: 'MSC ALTAIR', note: 'Dep. Mombasa 08 Oct', state: 'active' },
+    { n: 6, icon: 'clock', label: 'Customs', value: 'ETA 18 Oct 2026', note: 'Jebel Ali Port UAE', state: 'upcoming' },
+    { n: 7, icon: 'clock-history', label: 'Escrow Clear', value: 'Final Release', note: 'Post weight verification', state: 'upcoming' },
 ];
 
 const coffeeSpecs = [
@@ -125,21 +125,21 @@ const maritimeStops = [
 ];
 
 const traceabilityNodes = [
-    { icon: 'agriculture', label: '32 Masaka Smallholders', tone: 'plain' },
-    { icon: 'hub', label: 'Collection (COL-00281)', tone: 'plain' },
-    { icon: 'factory', label: 'Batch Mill (BAT-00482)', tone: 'plain' },
-    { icon: 'verified', label: 'Verified Lot (LOT-UG-RB-00482)', tone: 'accent' },
+    { icon: 'flower1', label: '32 Masaka Smallholders', tone: 'plain' },
+    { icon: 'diagram-2', label: 'Collection (COL-00281)', tone: 'plain' },
+    { icon: 'building-gear', label: 'Batch Mill (BAT-00482)', tone: 'plain' },
+    { icon: 'patch-check', label: 'Verified Lot (LOT-UG-RB-00482)', tone: 'accent' },
     { icon: null, label: 'PUR-2026-00124', tone: 'good' },
-    { icon: 'sailing', label: 'In Transit to Dubai', tone: 'highlight' },
+    { icon: 'water', label: 'In Transit to Dubai', tone: 'highlight' },
 ];
 
 const documents = [
-    { name: 'Commercial Invoice (INV-UG-2026-084)', meta: 'Issued by Uganda Coffee Exporters Ltd', status: 'Verified Document', icon: 'check_circle', date: '03 Oct 2026' },
-    { name: 'UCDA Official Certificate of Origin', meta: 'Uganda Coffee Development Authority Certified', status: 'Verified Sovereign', icon: 'check_circle', date: '04 Oct 2026' },
-    { name: 'Digital Coffee Lot Certificate (CERT-UG-LOT-000184)', meta: 'Q-Grader CQI 83.25 Score Card Attached', status: 'Verified CQI 83.25', icon: 'verified', date: '03 Oct 2026' },
-    { name: 'Verified Packing List & Tare Weight Slips', meta: '333 Bags • Gross 20,120 kg • Net 20,000 kg', status: 'Approved', icon: 'check_circle', date: '05 Oct 2026' },
-    { name: 'Clean On-Board Ocean Bill of Lading (MEDUMSA984210)', meta: 'Shipped on Board MSC ALTAIR at Kilindini Harbour', status: 'Carrier Certified', icon: 'verified', date: '08 Oct 2026' },
-    { name: 'Phytosanitary Certificate (MAAIF Uganda)', meta: 'Ministry of Agriculture, Animal Industry & Fisheries', status: 'State Approved', icon: 'check_circle', date: '06 Oct 2026' },
+    { name: 'Commercial Invoice (INV-UG-2026-084)', meta: 'Issued by Uganda Coffee Exporters Ltd', status: 'Verified Document', icon: 'check-circle', date: '03 Oct 2026' },
+    { name: 'UCDA Official Certificate of Origin', meta: 'Uganda Coffee Development Authority Certified', status: 'Verified Sovereign', icon: 'check-circle', date: '04 Oct 2026' },
+    { name: 'Digital Coffee Lot Certificate (CERT-UG-LOT-000184)', meta: 'Q-Grader CQI 83.25 Score Card Attached', status: 'Verified CQI 83.25', icon: 'patch-check', date: '03 Oct 2026' },
+    { name: 'Verified Packing List & Tare Weight Slips', meta: '333 Bags • Gross 20,120 kg • Net 20,000 kg', status: 'Approved', icon: 'check-circle', date: '05 Oct 2026' },
+    { name: 'Clean On-Board Ocean Bill of Lading (MEDUMSA984210)', meta: 'Shipped on Board MSC ALTAIR at Kilindini Harbour', status: 'Carrier Certified', icon: 'patch-check', date: '08 Oct 2026' },
+    { name: 'Phytosanitary Certificate (MAAIF Uganda)', meta: 'Ministry of Agriculture, Animal Industry & Fisheries', status: 'State Approved', icon: 'check-circle', date: '06 Oct 2026' },
 ];
 
 const quickPrompts = [
@@ -152,11 +152,7 @@ const quickPrompts = [
 
 <template>
     <MainLayout title="Purchases">
-        <Head title="Purchases">
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
+        <Head title="Purchases" />
 
         <div class="pur-page">
             <!-- ── Top context bar ──────────────────────────────────────── -->
@@ -167,15 +163,15 @@ const quickPrompts = [
                 </div>
                 <div class="pur-topbar__actions">
                     <button type="button" class="pur-btn pur-btn--ghost">
-                        <span class="material-symbols-outlined">file_download</span>
+                        <span class="bi bi-file-earmark-arrow-down"></span>
                         <span>Export Manifest</span>
                     </button>
                     <button type="button" class="pur-btn pur-btn--ghost pur-btn--accent">
-                        <span class="material-symbols-outlined">request_quote</span>
+                        <span class="bi bi-receipt-cutoff"></span>
                         <span>Create RFQ</span>
                     </button>
                     <button type="button" class="pur-btn pur-btn--primary">
-                        <span class="material-symbols-outlined">add_shopping_cart</span>
+                        <span class="bi bi-cart-plus"></span>
                         <span>Buy Coffee</span>
                     </button>
                 </div>
@@ -242,7 +238,7 @@ const quickPrompts = [
                                 <td>
                                     <div class="pur-cell-strong">{{ row.supplier }}</div>
                                     <div class="pur-cell-sub pur-cell-sub--verified" :class="{ 'pur-cell-sub--verified-on': row.supplierVerified }">
-                                        <span v-if="row.supplierVerified" class="material-symbols-outlined">verified</span>
+                                        <span v-if="row.supplierVerified" class="bi bi-patch-check"></span>
                                         {{ row.supplierTag }}
                                     </div>
                                 </td>
@@ -261,7 +257,7 @@ const quickPrompts = [
                                 </td>
                                 <td>
                                     <div class="pur-cell-fulfil">
-                                        <span class="material-symbols-outlined" :class="{ 'pur-icon--accent': row.active }">{{ row.fulfilIcon }}</span>
+                                        <span class="bi" :class="[`bi-${row.fulfilIcon}`, { 'pur-icon--accent': row.active }]"></span>
                                         <span>{{ row.fulfil }}</span>
                                     </div>
                                     <div class="pur-cell-sub">{{ row.fulfilNote }}</div>
@@ -310,22 +306,22 @@ const quickPrompts = [
                     </div>
                     <div class="pur-dossier__actions">
                         <button type="button" class="pur-btn pur-btn--ghost pur-btn--sm">
-                            <span class="material-symbols-outlined">download</span>
+                            <span class="bi bi-download"></span>
                             <span>Download Manifest (ZIP)</span>
                         </button>
                         <button type="button" class="pur-btn pur-btn--primary pur-btn--sm">
-                            <span class="material-symbols-outlined">support_agent</span>
+                            <span class="bi bi-headset"></span>
                             <span>Contact Supplier</span>
                         </button>
                     </div>
                 </div>
 
                 <div class="pur-quicklinks">
-                    <a href="#" class="pur-quicklink"><span class="material-symbols-outlined">sync_alt</span>View Trade: TRD-2026-00421</a>
-                    <a href="#" class="pur-quicklink"><span class="material-symbols-outlined">receipt_long</span>View Order: ORD-2026-00124</a>
-                    <a href="#" class="pur-quicklink"><span class="material-symbols-outlined pur-icon--accent">inventory</span>View Lot: LOT-UG-RB-00482</a>
-                    <a href="#" class="pur-quicklink"><span class="material-symbols-outlined">verified</span>Certificate: CERT-UG-LOT-000184</a>
-                    <a href="#" class="pur-quicklink"><span class="material-symbols-outlined pur-icon--accent">radar</span>Live Telemetry</a>
+                    <a href="#" class="pur-quicklink"><span class="bi bi-arrow-left-right"></span>View Trade: TRD-2026-00421</a>
+                    <a href="#" class="pur-quicklink"><span class="bi bi-receipt"></span>View Order: ORD-2026-00124</a>
+                    <a href="#" class="pur-quicklink"><span class="bi bi-box-seam pur-icon--accent"></span>View Lot: LOT-UG-RB-00482</a>
+                    <a href="#" class="pur-quicklink"><span class="bi bi-patch-check"></span>Certificate: CERT-UG-LOT-000184</a>
+                    <a href="#" class="pur-quicklink"><span class="bi bi-radar pur-icon--accent"></span>Live Telemetry</a>
                 </div>
 
                 <!-- Lifecycle stepper -->
@@ -337,7 +333,7 @@ const quickPrompts = [
                     <div class="pur-stepper__grid">
                         <div v-for="step in lifecycleSteps" :key="step.n" class="pur-step" :class="{ 'pur-step--active': step.state === 'active', 'pur-step--upcoming': step.state === 'upcoming' }">
                             <div class="pur-step__label">
-                                <span class="material-symbols-outlined">{{ step.icon }}</span>
+                                <span class="bi" :class="`bi-${step.icon}`"></span>
                                 <span>{{ step.n }}. {{ step.label }}</span>
                             </div>
                             <span class="pur-step__value">{{ step.value }}</span>
@@ -354,7 +350,7 @@ const quickPrompts = [
                         <div class="pur-card">
                             <div class="pur-card__head">
                                 <div class="pur-card__title-row">
-                                    <span class="material-symbols-outlined pur-icon--accent">coffee</span>
+                                    <span class="bi bi-cup-hot pur-icon--accent"></span>
                                     <h3 class="pur-card__title">Purchased Coffee &amp; Technical Lot Specifications</h3>
                                 </div>
                                 <span class="pur-tag">CQI 83.25 PTS</span>
@@ -366,7 +362,7 @@ const quickPrompts = [
                                 </div>
                             </div>
                             <div class="pur-callout">
-                                <span class="material-symbols-outlined pur-icon--accent">verified_user</span>
+                                <span class="bi bi-shield-fill-check pur-icon--accent"></span>
                                 <div class="pur-callout__text">
                                     <strong>EUDR Zero Deforestation Compliant:</strong>
                                     <span class="pur-muted">0.00% forest canopy disturbance verified via Sentinel-2 polygon spatial audit.</span>
@@ -386,7 +382,7 @@ const quickPrompts = [
                         <div class="pur-split-2">
                             <div class="pur-card">
                                 <div class="pur-card__title-row">
-                                    <span class="material-symbols-outlined">contract</span>
+                                    <span class="bi bi-file-earmark-text"></span>
                                     <h3 class="pur-card__title">Commercial Terms</h3>
                                 </div>
                                 <div class="pur-terms-list">
@@ -401,7 +397,7 @@ const quickPrompts = [
                             <div class="pur-card">
                                 <div class="pur-card__head">
                                     <div class="pur-card__title-row">
-                                        <span class="material-symbols-outlined pur-icon--accent">account_balance</span>
+                                        <span class="bi bi-bank pur-icon--accent"></span>
                                         <h3 class="pur-card__title">Financial Ledger</h3>
                                     </div>
                                     <span class="pur-tag">Escrow Secured</span>
@@ -425,7 +421,7 @@ const quickPrompts = [
                                     </div>
                                 </div>
                                 <button type="button" class="pur-btn pur-btn--primary pur-btn--block">
-                                    <span class="material-symbols-outlined">lock_open</span>
+                                    <span class="bi bi-unlock"></span>
                                     <span>Make Payment via Secure Escrow</span>
                                 </button>
                             </div>
@@ -435,7 +431,7 @@ const quickPrompts = [
                         <div class="pur-card">
                             <div class="pur-maritime__head">
                                 <div class="pur-card__title-row">
-                                    <span class="material-symbols-outlined pur-icon--accent">sailing</span>
+                                    <span class="bi bi-water pur-icon--accent"></span>
                                     <h3 class="pur-card__title">Maritime Telemetry &amp; Fulfilment Route</h3>
                                 </div>
                                 <div class="pur-maritime__bol">
@@ -455,7 +451,7 @@ const quickPrompts = [
                             </div>
                             <div class="pur-iot-strip">
                                 <div class="pur-iot-strip__main">
-                                    <span class="material-symbols-outlined">sensors</span>
+                                    <span class="bi bi-reception-4"></span>
                                     <div>
                                         <div class="pur-strong-surface">Container MSCU-8849201 • Smart IoT Seal Active</div>
                                         <div class="pur-cell-sub">Sensors pinging every 15 min via satellite link</div>
@@ -472,7 +468,7 @@ const quickPrompts = [
                         <div class="pur-card">
                             <div class="pur-card__head">
                                 <div class="pur-card__title-row">
-                                    <span class="material-symbols-outlined">account_tree</span>
+                                    <span class="bi bi-diagram-3"></span>
                                     <h3 class="pur-card__title">Origin Traceability Chain (Farm to Cup Sovereign Audit)</h3>
                                 </div>
                                 <button type="button" class="pur-link-btn pur-link-btn--strong">Inspect Full Sovereign Traceability →</button>
@@ -480,7 +476,7 @@ const quickPrompts = [
                             <div class="pur-trace-strip">
                                 <template v-for="(node, idx) in traceabilityNodes" :key="node.label">
                                     <div class="pur-trace-node" :class="`pur-trace-node--${node.tone}`">
-                                        <span v-if="node.icon" class="material-symbols-outlined">{{ node.icon }}</span>
+                                        <span v-if="node.icon" class="bi" :class="`bi-${node.icon}`"></span>
                                         <span>{{ node.label }}</span>
                                     </div>
                                     <span v-if="idx < traceabilityNodes.length - 1" class="pur-trace-arrow">→</span>
@@ -492,7 +488,7 @@ const quickPrompts = [
                         <div class="pur-card">
                             <div class="pur-card__head">
                                 <div class="pur-card__title-row">
-                                    <span class="material-symbols-outlined pur-icon--accent">description</span>
+                                    <span class="bi bi-file-earmark-text pur-icon--accent"></span>
                                     <h3 class="pur-card__title">Supporting Official Documents &amp; Compliance Manifest</h3>
                                 </div>
                                 <span class="pur-strong-accent pur-small">{{ documents.length }} of {{ documents.length }} Verified Documents</span>
@@ -515,7 +511,7 @@ const quickPrompts = [
                                             </td>
                                             <td>
                                                 <span class="pur-doc-status">
-                                                    <span class="material-symbols-outlined">{{ doc.icon }}</span>
+                                                    <span class="bi" :class="`bi-${doc.icon}`"></span>
                                                     {{ doc.status }}
                                                 </span>
                                             </td>
@@ -537,7 +533,7 @@ const quickPrompts = [
                         <div class="pur-card">
                             <div class="pur-card__title-row pur-card__title-row--between">
                                 <span class="pur-eyebrow">Contract Counterparty</span>
-                                <span class="material-symbols-outlined pur-icon--accent">verified</span>
+                                <span class="bi bi-patch-check pur-icon--accent"></span>
                             </div>
                             <div class="pur-supplier">
                                 <div class="pur-supplier__avatar">UCE</div>
@@ -554,8 +550,8 @@ const quickPrompts = [
                                 <div class="pur-supplier-meta__row"><span class="pur-muted">Fulfillment Score:</span><strong class="pur-strong-accent">100% On-Time (42 Trades)</strong></div>
                             </div>
                             <div class="pur-split-2">
-                                <button type="button" class="pur-btn pur-btn--ghost pur-btn--sm pur-btn--block"><span class="material-symbols-outlined">chat</span><span>Message</span></button>
-                                <button type="button" class="pur-btn pur-btn--ghost pur-btn--sm pur-btn--block pur-btn--accent"><span class="material-symbols-outlined">corporate_fare</span><span>Profile</span></button>
+                                <button type="button" class="pur-btn pur-btn--ghost pur-btn--sm pur-btn--block"><span class="bi bi-chat"></span><span>Message</span></button>
+                                <button type="button" class="pur-btn pur-btn--ghost pur-btn--sm pur-btn--block pur-btn--accent"><span class="bi bi-building"></span><span>Profile</span></button>
                             </div>
                         </div>
 
@@ -563,13 +559,13 @@ const quickPrompts = [
                         <div class="pur-card pur-card--sunken">
                             <div class="pur-copilot__head">
                                 <div class="pur-card__title-row">
-                                    <span class="material-symbols-outlined pur-icon--accent">neurology</span>
+                                    <span class="bi bi-cpu pur-icon--accent"></span>
                                     <span class="pur-copilot__title">Trade Copilot</span>
                                 </div>
                                 <span class="pur-tag pur-tag--solid">Live Advisory</span>
                             </div>
                             <div class="pur-copilot__insight">
-                                <div class="pur-copilot__insight-head"><span class="material-symbols-outlined">insights</span>Telemetry &amp; Clearance Analysis</div>
+                                <div class="pur-copilot__insight-head"><span class="bi bi-graph-up-arrow"></span>Telemetry &amp; Clearance Analysis</div>
                                 <p class="pur-muted">Your shipment for <strong class="pur-strong-surface">PUR-2026-00124</strong> is on schedule aboard <strong class="pur-strong-surface">MSC ALTAIR</strong>. Container sensor telemetry indicates optimal <strong class="pur-strong-surface">22°C</strong> and <strong class="pur-strong-surface">64% RH</strong> with zero condensation risk through the Bab-el-Mandeb strait.</p>
                                 <p class="pur-copilot__recommend">Recommend authorizing the $36,100 document tranche by Oct 10 to clear customs at Jebel Ali without incurring demurrage fees.</p>
                             </div>
@@ -577,12 +573,12 @@ const quickPrompts = [
                                 <span class="pur-eyebrow">Quick Inquiry Prompts</span>
                                 <button v-for="prompt in quickPrompts" :key="prompt" type="button" class="pur-copilot-prompt">
                                     <span>{{ prompt }}</span>
-                                    <span class="material-symbols-outlined">file_download</span>
+                                    <span class="bi bi-file-earmark-arrow-down"></span>
                                 </button>
                             </div>
                             <div class="pur-copilot__input">
                                 <input type="text" placeholder="Ask Trade Copilot about this purchase...">
-                                <button type="button"><span class="material-symbols-outlined">send</span></button>
+                                <button type="button"><span class="bi bi-send"></span></button>
                             </div>
                         </div>
                     </div>
@@ -594,7 +590,7 @@ const quickPrompts = [
 
 <style scoped>
 .pur-page { font-family: var(--dp-font-sans); color: var(--dp-on-surface); display: flex; flex-direction: column; gap: 20px; }
-.pur-page .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; font-size: 16px; }
+.pur-page .bi { line-height: 1; font-size: 16px; }
 
 /* ── Shared text/utility helpers ───────────────────────────────────────── */
 .pur-muted { color: var(--dp-on-surface-variant); font-size: .75rem; }
@@ -618,7 +614,7 @@ const quickPrompts = [
 
 /* ── Buttons ──────────────────────────────────────────────────────────── */
 .pur-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 8px; font-size: .75rem; font-weight: 700; font-family: inherit; border: none; cursor: pointer; transition: opacity .15s ease, background .15s ease; white-space: nowrap; }
-.pur-btn .material-symbols-outlined { font-size: 16px; }
+.pur-btn .bi { font-size: 16px; }
 .pur-btn--sm { height: 32px; padding: 0 12px; }
 .pur-btn--block { width: 100%; }
 .pur-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
@@ -664,11 +660,11 @@ const quickPrompts = [
 .pur-cell-strong--accent { color: var(--dp-primary); }
 .pur-cell-sub { font-size: 11px; color: var(--dp-on-surface-variant); margin-top: 1px; }
 .pur-cell-sub--verified { display: flex; align-items: center; gap: 2px; }
-.pur-cell-sub--verified .material-symbols-outlined { font-size: 12px; }
+.pur-cell-sub--verified .bi { font-size: 12px; }
 .pur-cell-sub--verified-on { color: var(--dp-primary); }
 .pur-lot-chip { font-family: var(--dp-font-mono); font-size: 11.5px; font-weight: 600; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); padding: 2px 6px; border-radius: 4px; }
 .pur-cell-fulfil { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--dp-on-surface); }
-.pur-cell-fulfil .material-symbols-outlined { font-size: 15px; color: var(--dp-on-surface-variant); }
+.pur-cell-fulfil .bi { font-size: 15px; color: var(--dp-on-surface-variant); }
 .pur-cell-fulfil .pur-icon--accent { color: var(--dp-primary); }
 
 .pur-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 700; }
@@ -699,7 +695,7 @@ const quickPrompts = [
 .pur-quicklinks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pur-quicklink { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); text-decoration: none; font-size: .75rem; font-weight: 600; transition: background .15s ease; }
 .pur-quicklink:hover { background: var(--dp-surface-container-high); }
-.pur-quicklink .material-symbols-outlined { font-size: 15px; color: var(--dp-on-surface-variant); }
+.pur-quicklink .bi { font-size: 15px; color: var(--dp-on-surface-variant); }
 
 /* ── Cards ────────────────────────────────────────────────────────────── */
 .pur-card { background: var(--dp-surface-container-lowest); border-radius: var(--dp-card-radius); padding: 20px; display: flex; flex-direction: column; gap: 16px; }
@@ -741,14 +737,14 @@ const quickPrompts = [
 .pur-maritime-note--plain { color: var(--dp-on-surface); font-weight: 600; }
 .pur-iot-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--dp-surface-container-low); font-size: .75rem; }
 .pur-iot-strip__main { display: flex; align-items: center; gap: 10px; }
-.pur-iot-strip__main .material-symbols-outlined { color: var(--dp-on-surface-variant); font-size: 20px; }
+.pur-iot-strip__main .bi { color: var(--dp-on-surface-variant); font-size: 20px; }
 .pur-iot-strip__stats { display: flex; align-items: center; gap: 16px; }
 
 .pur-trace-strip { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--dp-surface-container-low); overflow-x: auto; }
 .pur-trace-node { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 6px; font-size: .75rem; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
-.pur-trace-node .material-symbols-outlined { font-size: 14px; }
+.pur-trace-node .bi { font-size: 14px; }
 .pur-trace-node--plain { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
-.pur-trace-node--plain .material-symbols-outlined { color: var(--dp-on-surface-variant); }
+.pur-trace-node--plain .bi { color: var(--dp-on-surface-variant); }
 .pur-trace-node--accent { background: var(--dp-surface-container-lowest); color: var(--dp-primary); font-weight: 700; }
 .pur-trace-node--good { background: var(--dp-secondary-container); color: var(--dp-on-secondary-container); font-weight: 700; }
 .pur-trace-node--highlight { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); font-weight: 700; }
@@ -756,7 +752,7 @@ const quickPrompts = [
 
 .pur-table--docs th:last-child, .pur-table--docs td:last-child { text-align: right; }
 .pur-doc-status { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--dp-primary); }
-.pur-doc-status .material-symbols-outlined { font-size: 14px; }
+.pur-doc-status .bi { font-size: 14px; }
 
 .pur-supplier { display: flex; align-items: flex-start; gap: 12px; }
 .pur-supplier__avatar { width: 44px; height: 44px; border-radius: 10px; background: var(--dp-surface-container-low); color: var(--dp-primary); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .8125rem; flex-shrink: 0; }
@@ -773,7 +769,7 @@ const quickPrompts = [
 .pur-copilot__prompts { display: flex; flex-direction: column; gap: 6px; }
 .pur-copilot-prompt { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border-radius: 8px; border: none; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-family: inherit; font-size: 11px; font-weight: 600; text-align: left; cursor: pointer; transition: background .15s ease; }
 .pur-copilot-prompt:hover { background: var(--dp-primary-fixed); }
-.pur-copilot-prompt .material-symbols-outlined { font-size: 14px; color: var(--dp-on-surface-variant); }
+.pur-copilot-prompt .bi { font-size: 14px; color: var(--dp-on-surface-variant); }
 .pur-copilot__input { position: relative; display: flex; align-items: center; }
 .pur-copilot__input input { width: 100%; height: 36px; padding: 0 34px 0 12px; border-radius: 8px; border: none; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-size: .75rem; font-family: inherit; outline: none; }
 .pur-copilot__input input::placeholder { color: var(--dp-on-surface-variant); }
@@ -789,9 +785,9 @@ const quickPrompts = [
 .pur-step--upcoming { opacity: .6; }
 .pur-step--active { background: var(--dp-primary-fixed); }
 .pur-step__label { display: flex; align-items: center; gap: 5px; font-size: .75rem; font-weight: 700; color: var(--dp-on-surface-variant); }
-.pur-step__label .material-symbols-outlined { font-size: 16px; color: var(--dp-primary); }
+.pur-step__label .bi { font-size: 16px; color: var(--dp-primary); }
 .pur-step--active .pur-step__label { color: var(--dp-on-primary-fixed); }
-.pur-step--active .pur-step__label .material-symbols-outlined { color: var(--dp-on-primary-fixed); }
+.pur-step--active .pur-step__label .bi { color: var(--dp-on-primary-fixed); }
 .pur-step__value { font-size: 11px; font-weight: 700; color: var(--dp-on-surface); }
 .pur-step--active .pur-step__value { color: var(--dp-on-primary-fixed); }
 .pur-step__note { font-size: 10px; color: var(--dp-on-surface-variant); }

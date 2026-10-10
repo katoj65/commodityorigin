@@ -116,14 +116,14 @@ const aiChatDraft = ref('');
                         <div class="flex flex-wrap items-center justify-center gap-3.5 mb-14">
                             <Link :href="route('register')" class="inline-flex items-center gap-2 bg-[#a3f69c] hover:bg-[#88d982] text-[#002204] font-bold px-6 py-3 rounded-lg text-sm no-underline transition-all">
                                 <span>Explore Live Exchange</span>
-                                <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                                <span class="bi bi-arrow-right text-[16px]"></span>
                             </Link>
                             <Link :href="route('login')" class="inline-flex items-center gap-2 bg-white/10 hover:bg-white/15 text-white border border-white/20 font-semibold px-6 py-3 rounded-lg text-sm no-underline transition-all">
-                                <span class="material-symbols-outlined text-[16px] text-[#a3f69c]">terminal</span>
+                                <span class="bi bi-terminal text-[16px] text-[#a3f69c]"></span>
                                 <span>Launch Trading Terminal</span>
                             </Link>
                             <a href="#custody" class="inline-flex items-center gap-2 text-[#bfcaba] hover:text-white px-4 py-3 text-sm font-medium no-underline">
-                                <span class="material-symbols-outlined text-[16px] text-[#a3f69c]">verified_user</span>
+                                <span class="bi bi-shield-fill-check text-[16px] text-[#a3f69c]"></span>
                                 <span>Escrow &amp; Compliance Guarantee</span>
                             </a>
                         </div>
@@ -145,7 +145,7 @@ const aiChatDraft = ref('');
                 <div class="bg-white rounded-xl border border-[#e2e8e0] shadow-xl shadow-black/5 p-4 sm:p-5">
                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-100">
                         <div class="flex items-center gap-2 text-xs font-bold text-[#181d17] uppercase tracking-wide">
-                            <span class="material-symbols-outlined text-[16px] text-[#0d631b]">filter_alt</span>
+                            <span class="bi bi-funnel text-[16px] text-[#0d631b]"></span>
                             <span>Institutional Lot Filter &amp; Spot Matcher</span>
                         </div>
                         <div class="text-xs font-mono text-[#6b7568]">
@@ -188,7 +188,7 @@ const aiChatDraft = ref('');
                     <div class="mt-3 md:mt-0 flex items-center gap-2">
                         <span class="text-xs font-mono text-slate-400">Market Spread: <strong>$0.04/kg</strong></span>
                         <button type="button" class="text-xs font-mono bg-white border border-slate-300 text-slate-700 px-3 py-1.5 rounded-md hover:bg-slate-50 flex items-center gap-1">
-                            <span class="material-symbols-outlined text-[14px]">refresh</span> Auto-refresh (3s)
+                            <span class="bi bi-arrow-clockwise text-[14px]"></span> Auto-refresh (3s)
                         </button>
                     </div>
                 </div>
@@ -227,7 +227,7 @@ const aiChatDraft = ref('');
                                     <td class="py-3 px-3 font-mono font-bold text-[#181d17] text-right text-sm">{{ row.price }}</td>
                                     <td class="py-3 px-3 text-center">
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#e9f6e3] text-[#0d631b] font-medium">
-                                            <span class="material-symbols-outlined text-[12px]">verified</span> Stanbic Verified
+                                            <span class="bi bi-patch-check text-[12px]"></span> Stanbic Verified
                                         </span>
                                     </td>
                                     <td class="py-3 px-4 text-right">
@@ -243,7 +243,7 @@ const aiChatDraft = ref('');
                     <div class="bg-slate-50 px-4 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-500">
                         <div>Total spot liquidity represented: <strong class="text-slate-800">72,000 kg ($328,400 USD)</strong></div>
                         <Link :href="route('market.live')" class="text-[#0d631b] font-bold hover:underline flex items-center gap-1 no-underline">
-                            Open Full 312 Lot Order Depth <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+                            Open Full 312 Lot Order Depth <span class="bi bi-chevron-right text-[14px]"></span>
                         </Link>
                     </div>
                 </div>
@@ -262,9 +262,9 @@ const aiChatDraft = ref('');
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mb-16 bg-[#f7fbf0] rounded-2xl p-6 sm:p-8">
                         <div class="lg:col-span-5 relative">
                             <div class="rounded-xl overflow-hidden border border-[#e2e8e0] relative aspect-[4/3] bg-[#121611] flex items-center justify-center">
-                                <span class="material-symbols-outlined text-[64px] text-[#a3f69c]/40">grain</span>
+                                <span class="bi bi-moisture text-[64px] text-[#a3f69c]/40"></span>
                                 <div class="absolute top-3 left-3 bg-[#121611]/90 text-white font-mono text-[10px] font-bold px-2.5 py-1 rounded flex items-center gap-1.5">
-                                    <span class="material-symbols-outlined text-[12px] text-[#a3f69c]">verified</span>
+                                    <span class="bi bi-patch-check text-[12px] text-[#a3f69c]"></span>
                                     PHYSICAL BATCH VERIFIED
                                 </div>
                                 <div class="absolute bottom-3 right-3 bg-black/75 text-white font-mono text-[11px] px-2.5 py-1 rounded">
@@ -293,7 +293,7 @@ const aiChatDraft = ref('');
                                 <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs">
                                     <span class="text-slate-500 font-mono">Audit Hash: <code class="text-slate-700">0x7f2a...8c1e</code></span>
                                     <a href="#" class="text-[#0d631b] font-bold hover:underline inline-flex items-center gap-1 no-underline">
-                                        <span class="material-symbols-outlined text-[14px]">description</span> Download Complete Traceability Dossier
+                                        <span class="bi bi-file-earmark-text text-[14px]"></span> Download Complete Traceability Dossier
                                     </a>
                                 </div>
                             </div>
@@ -320,7 +320,7 @@ const aiChatDraft = ref('');
                     <div class="bg-white border border-[#e2e8e0] rounded-2xl p-7 hover:shadow-md transition-shadow">
                         <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
                             <div class="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#0d631b] uppercase tracking-wide bg-[#e9f6e3] px-2.5 py-1 rounded">
-                                <span class="material-symbols-outlined text-[14px]">shopping_cart_checkout</span> Buyer Sourcing Suite
+                                <span class="bi bi-cart-check text-[14px]"></span> Buyer Sourcing Suite
                             </div>
                             <span class="text-xs font-mono text-slate-400">For Roasters &amp; Trade Desks</span>
                         </div>
@@ -330,15 +330,15 @@ const aiChatDraft = ref('');
                         </p>
                         <div class="space-y-2.5 mb-6">
                             <div class="flex items-start gap-2 text-xs text-slate-700">
-                                <span class="material-symbols-outlined text-[16px] text-[#0d631b] mt-0.5">check_circle</span>
+                                <span class="bi bi-check-circle text-[16px] text-[#0d631b] mt-0.5"></span>
                                 <span>Broadcast a spec (say, 100 MT Bugisu Grade AA) as an RFQ or reverse auction straight to verified exporters.</span>
                             </div>
                             <div class="flex items-start gap-2 text-xs text-slate-700">
-                                <span class="material-symbols-outlined text-[16px] text-[#0d631b] mt-0.5">check_circle</span>
+                                <span class="bi bi-check-circle text-[16px] text-[#0d631b] mt-0.5"></span>
                                 <span>Your capital sits in Stanbic Bank escrow and only releases once the container passes SGS inspection at Mombasa.</span>
                             </div>
                             <div class="flex items-start gap-2 text-xs text-slate-700">
-                                <span class="material-symbols-outlined text-[16px] text-[#0d631b] mt-0.5">check_circle</span>
+                                <span class="bi bi-check-circle text-[16px] text-[#0d631b] mt-0.5"></span>
                                 <span>Pull a polygon export in one click, formatted for the EU TRACES database.</span>
                             </div>
                         </div>
@@ -351,7 +351,7 @@ const aiChatDraft = ref('');
                     <div class="bg-white border border-[#e2e8e0] rounded-2xl p-7 hover:shadow-md transition-shadow">
                         <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
                             <div class="inline-flex items-center gap-2 text-xs font-mono font-bold text-amber-800 uppercase tracking-wide bg-amber-50 px-2.5 py-1 rounded">
-                                <span class="material-symbols-outlined text-[14px]">domain</span> Producer &amp; Exporter Suite
+                                <span class="bi bi-building text-[14px]"></span> Producer &amp; Exporter Suite
                             </div>
                             <span class="text-xs font-mono text-slate-400">For Mills, Coops &amp; Shippers</span>
                         </div>
@@ -361,15 +361,15 @@ const aiChatDraft = ref('');
                         </p>
                         <div class="space-y-2.5 mb-6">
                             <div class="flex items-start gap-2 text-xs text-slate-700">
-                                <span class="material-symbols-outlined text-[16px] text-amber-600 mt-0.5">check_circle</span>
+                                <span class="bi bi-check-circle text-[16px] text-amber-600 mt-0.5"></span>
                                 <span>Upload harvest logs, milling moisture data, and UCDA certificates, and a lot is digitized in minutes.</span>
                             </div>
                             <div class="flex items-start gap-2 text-xs text-slate-700">
-                                <span class="material-symbols-outlined text-[16px] text-amber-600 mt-0.5">check_circle</span>
+                                <span class="bi bi-check-circle text-[16px] text-amber-600 mt-0.5"></span>
                                 <span>Funded escrow accounts guarantee the trade, with wire settlement triggered automatically on bill of lading.</span>
                             </div>
                             <div class="flex items-start gap-2 text-xs text-slate-700">
-                                <span class="material-symbols-outlined text-[16px] text-amber-600 mt-0.5">check_circle</span>
+                                <span class="bi bi-check-circle text-[16px] text-amber-600 mt-0.5"></span>
                                 <span>Lock a forward contract with international roasters before milling is even complete.</span>
                             </div>
                         </div>
@@ -390,7 +390,7 @@ const aiChatDraft = ref('');
                             <p class="text-sm text-[#8a9384] mt-1">Connecting East African dry mills via bonded rail and road to Port of Mombasa for scheduled global ocean departures.</p>
                         </div>
                         <span class="inline-flex items-center gap-2 px-3 py-1 rounded bg-white/5 border border-white/10 font-mono text-xs text-[#bfcaba] whitespace-nowrap">
-                            <span class="material-symbols-outlined text-[14px] text-[#a3f69c]">anchor</span> Port of Exit: Mombasa (KE-MBA)
+                            <span class="bi bi-geo-alt-fill text-[14px] text-[#a3f69c]"></span> Port of Exit: Mombasa (KE-MBA)
                         </span>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -422,7 +422,7 @@ const aiChatDraft = ref('');
                         <div class="mt-6 space-y-3">
                             <div class="flex items-start gap-3">
                                 <div class="w-7 h-7 rounded bg-[#e9f6e3] text-[#0d631b] flex items-center justify-center shrink-0 mt-0.5">
-                                    <span class="material-symbols-outlined text-[15px]">format_quote</span>
+                                    <span class="bi bi-quote text-[15px]"></span>
                                 </div>
                                 <div>
                                     <div class="text-xs font-bold text-[#181d17]">Natural Language Procurement Query</div>
@@ -431,7 +431,7 @@ const aiChatDraft = ref('');
                             </div>
                             <div class="flex items-start gap-3">
                                 <div class="w-7 h-7 rounded bg-[#e9f6e3] text-[#0d631b] flex items-center justify-center shrink-0 mt-0.5">
-                                    <span class="material-symbols-outlined text-[15px]">task_alt</span>
+                                    <span class="bi bi-check2-circle text-[15px]"></span>
                                 </div>
                                 <div>
                                     <div class="text-xs font-bold text-[#181d17]">Guaranteed Human-In-The-Loop Signoff</div>
@@ -464,7 +464,7 @@ const aiChatDraft = ref('');
                                 <div class="flex justify-start">
                                     <div class="bg-white border border-slate-200 text-slate-800 p-3.5 rounded-2xl rounded-tl-none max-w-[90%] space-y-2">
                                         <div class="font-semibold text-[#0d631b] flex items-center gap-1.5 font-mono text-[11px]">
-                                            <span class="material-symbols-outlined text-[14px]">bolt</span> Matched 2 Verified Exchange Lots:
+                                            <span class="bi bi-lightning-charge text-[14px]"></span> Matched 2 Verified Exchange Lots:
                                         </div>
                                         <div v-for="lot in aiLotMatches" :key="lot.id" class="bg-slate-50 p-2.5 rounded border border-slate-200 font-mono text-[11px] space-y-1">
                                             <div class="flex justify-between font-bold text-slate-900 gap-2">
@@ -486,7 +486,7 @@ const aiChatDraft = ref('');
                             <div class="p-3 bg-white border-t border-slate-200 flex items-center gap-2 wp-filter-fields">
                                 <el-input v-model="aiChatDraft" placeholder="Instruct AI: e.g. Prepare FOB Mombasa contract..." class="flex-1" />
                                 <button type="button" class="w-8 h-8 rounded-lg bg-[#121611] text-white flex items-center justify-center hover:bg-[#232b1f] flex-shrink-0">
-                                    <span class="material-symbols-outlined text-[18px]">arrow_upward</span>
+                                    <span class="bi bi-arrow-up text-[18px]"></span>
                                 </button>
                             </div>
                         </div>

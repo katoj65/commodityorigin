@@ -349,7 +349,7 @@ function openOrder(order) {
                 </div>
                 <div class="ord-page-header__actions">
                     <button type="button" class="ord-btn ord-btn--outline" @click="exportCsv">
-                        <span class="material-symbols-outlined">download</span> Export Audit Manifest (CSV)
+                        <span class="bi bi-download"></span> Export Audit Manifest (CSV)
                     </button>
                     <button type="button" class="ord-btn ord-btn--outline" @click="openCreateDialog('offer')">
                         <el-icon><Box /></el-icon> Post Offer
@@ -365,7 +365,7 @@ function openOrder(order) {
                 <div class="ord-kpi">
                     <div class="ord-kpi__head">
                         <span class="ord-kpi__label">Active Trades</span>
-                        <span class="material-symbols-outlined">sync_alt</span>
+                        <span class="bi bi-arrow-left-right"></span>
                     </div>
                     <div class="ord-kpi__val">{{ kpis.active }}</div>
                     <p class="ord-kpi__hint">Current contracts in execution</p>
@@ -373,7 +373,7 @@ function openOrder(order) {
                 <div class="ord-kpi">
                     <div class="ord-kpi__head">
                         <span class="ord-kpi__label">Total Volume</span>
-                        <span class="material-symbols-outlined">package_2</span>
+                        <span class="bi bi-box-seam"></span>
                     </div>
                     <div class="ord-kpi__val">{{ kpis.volumeKg.toLocaleString() }} <span class="ord-kpi__unit">KG</span></div>
                     <p class="ord-kpi__hint">Coffee bought &amp; sold</p>
@@ -381,7 +381,7 @@ function openOrder(order) {
                 <div class="ord-kpi">
                     <div class="ord-kpi__head">
                         <span class="ord-kpi__label">Pending Payments</span>
-                        <span class="material-symbols-outlined">account_balance</span>
+                        <span class="bi bi-bank"></span>
                     </div>
                     <div class="ord-kpi__val">${{ kpis.pendingPayments.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</div>
                     <p class="ord-kpi__hint">Escrow settlement window open</p>
@@ -389,7 +389,7 @@ function openOrder(order) {
                 <div class="ord-kpi">
                     <div class="ord-kpi__head">
                         <span class="ord-kpi__label">In Fulfilment</span>
-                        <span class="material-symbols-outlined">local_shipping</span>
+                        <span class="bi bi-truck"></span>
                     </div>
                     <div class="ord-kpi__val">{{ kpis.inFulfilment }}</div>
                     <p class="ord-kpi__hint">Processing or shipped</p>
@@ -397,7 +397,7 @@ function openOrder(order) {
                 <div class="ord-kpi">
                     <div class="ord-kpi__head">
                         <span class="ord-kpi__label">Completed</span>
-                        <span class="material-symbols-outlined">task_alt</span>
+                        <span class="bi bi-check2-circle"></span>
                     </div>
                     <div class="ord-kpi__val ord-text-green">{{ kpis.completed }}</div>
                     <p class="ord-kpi__hint">Delivered &amp; settled</p>
@@ -659,7 +659,7 @@ function openOrder(order) {
 }
 
 /* ── Page header ─────────────────────────────────────────────────────── */
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 .ord-page-header {
     display: flex;
     align-items: center;
@@ -674,7 +674,7 @@ function openOrder(order) {
 }
 .ord-eyebrow-mono { font-family: var(--dp-font-mono, 'JetBrains Mono', monospace); font-size: 11px; color: var(--text-muted); }
 .ord-page-header__actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.ord-btn .material-symbols-outlined { font-size: 16px; }
+.ord-btn .bi { font-size: 16px; }
 
 /* ── Buttons ─────────────────────────────────────────────────────────── */
 .ord-btn {
@@ -725,7 +725,7 @@ function openOrder(order) {
     border-color: var(--primary);
 }
 .ord-kpi__head { display: flex; align-items: center; justify-content: space-between; }
-.ord-kpi__head .material-symbols-outlined { font-size: 18px; color: var(--text-2); }
+.ord-kpi__head .bi { font-size: 18px; color: var(--text-2); }
 .ord-kpi__label {
     font-size: 0.6875rem;
     font-weight: 700;

@@ -31,6 +31,7 @@ use App\Http\Controllers\Home\HomeController;
 use App\Http\Controllers\HowItWorks\HowItWorksController;
 use App\Http\Controllers\Input\AgriculturalInputController;
 use App\Http\Controllers\Inspection\InspectionController;
+use App\Http\Controllers\Logistics\LogisticsController;
 use App\Http\Controllers\Lot\LotController;
 use App\Http\Controllers\Market\MarketController;
 use App\Http\Controllers\MarketIntelligence\MarketIntelligenceController;
@@ -404,6 +405,12 @@ Route::middleware([
     // confirmed orders; requested by the seller, approved by the buyer.
     Route::prefix('inspections')->name('inspections.')->group(function () {
         Route::get('/', [InspectionController::class, 'index'])->name('index');
+    });
+
+    // Logistics Intelligence — corridor comparison, freight/landed-cost
+    // calculator, and real port congestion telemetry.
+    Route::prefix('logistics')->name('logistics.')->group(function () {
+        Route::get('/', [LogisticsController::class, 'index'])->name('index');
     });
 
     // Escrow — the ledger of held/released order funds. Accounts are

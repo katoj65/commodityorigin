@@ -105,11 +105,6 @@ const importResultVisible = ref(Boolean(props.importResult));
         v-model:store-dialog-open="storeDialogOpen"
         v-model:import-result-visible="importResultVisible"
     >
-        <Head>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
 
         <div class="st-page">
             <!-- ── Import results ───────────────────────────────────────── -->
@@ -147,7 +142,7 @@ const importResultVisible = ref(Boolean(props.importResult));
                     </div>
                     <div class="st-hero__actions">
                         <button type="button" class="st-btn-outline" @click="exportLedgerCsv">
-                            <span class="material-symbols-outlined">download</span> Export Ledger (CSV)
+                            <span class="bi bi-download"></span> Export Ledger (CSV)
                         </button>
                         <el-dropdown trigger="click" @command="handleRegisterCommand">
                             <button type="button" class="st-btn-primary">
@@ -192,7 +187,7 @@ const importResultVisible = ref(Boolean(props.importResult));
                         </Link>
                     </nav>
                     <div class="st-pipeline__notice">
-                        <span class="material-symbols-outlined">info</span>
+                        <span class="bi bi-info-circle"></span>
                         <p><strong>Lifecycle Accounting Notice:</strong> Stages represent sequential physical transformation and legal custody tokenisation states, not additive independent inventories. Totals reflect real gross throughput recorded so far.</p>
                     </div>
                 </div>
@@ -201,7 +196,7 @@ const importResultVisible = ref(Boolean(props.importResult));
                 <div class="st-body">
                     <div class="st-list-toolbar">
                         <h2 class="st-list-toolbar__title">
-                            <span v-if="currentTab?.icon" class="material-symbols-outlined">{{ currentTab.icon }}</span>
+                            <span v-if="currentTab?.icon" class="bi" :class="`bi-${currentTab.icon}`"></span>
                             {{ currentTab?.label }}
                         </h2>
                     </div>
@@ -213,7 +208,7 @@ const importResultVisible = ref(Boolean(props.importResult));
                 <div class="st-triptych">
                     <div class="st-panel">
                         <div class="st-panel__head">
-                            <span class="material-symbols-outlined">sync_alt</span>
+                            <span class="bi bi-arrow-repeat"></span>
                             <h3>Recent Movement Ledger</h3>
                         </div>
                         <div v-if="movementLedger.length" class="st-timeline">
@@ -230,12 +225,12 @@ const importResultVisible = ref(Boolean(props.importResult));
 
                     <div class="st-panel">
                         <div class="st-panel__head">
-                            <span class="material-symbols-outlined">share_location</span>
+                            <span class="bi bi-geo-alt"></span>
                             <h3>Chain Lineage Inspector</h3>
                         </div>
                         <div v-if="chainLineage && chainLineage.length" class="st-chain">
                             <div v-for="(link, i) in chainLineage" :key="i" class="st-chain__item">
-                                <span class="st-chain__icon material-symbols-outlined">{{ link.icon }}</span>
+                                <span class="st-chain__icon bi" :class="`bi-${link.icon}`"></span>
                                 <div class="st-chain__body">
                                     <div class="st-chain__title">{{ link.title }}</div>
                                     <div class="st-chain__sub">{{ link.sub }}</div>
@@ -247,7 +242,7 @@ const importResultVisible = ref(Boolean(props.importResult));
 
                     <div class="st-panel">
                         <div class="st-panel__head">
-                            <span class="material-symbols-outlined">speed</span>
+                            <span class="bi bi-speedometer2"></span>
                             <h3>Inventory Health</h3>
                         </div>
                         <div class="st-health-grid">
@@ -370,7 +365,7 @@ const importResultVisible = ref(Boolean(props.importResult));
 .st-register-menu :deep(.el-dropdown-menu__item:hover) { background: var(--surface-container-low); color: var(--on-surface); }
 
 /* ── Editorial hero ────────────────────────────────────────────────────── */
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 .st-verified { display: flex; flex-direction: column; gap: 28px; }
 .st-hero { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .st-hero__text { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
@@ -395,7 +390,7 @@ const importResultVisible = ref(Boolean(props.importResult));
     cursor: pointer; transition: background .15s ease; white-space: nowrap;
 }
 .st-btn-outline:hover { background: var(--surface-container); }
-.st-btn-outline .material-symbols-outlined { font-size: 17px; }
+.st-btn-outline .bi { font-size: 17px; }
 
 @media (max-width: 575.98px) {
     .st-title { font-size: 1.25rem; line-height: 1.6rem; }
@@ -478,7 +473,7 @@ const importResultVisible = ref(Boolean(props.importResult));
 .st-pipeline__tag--muted { background: var(--surface-container-high); color: var(--on-surface-variant); }
 .st-pipeline__step-note { font-size: .6875rem; color: var(--on-surface-variant); margin: 0; line-height: 1.4; }
 .st-pipeline__notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 8px; background: var(--surface-container-low); }
-.st-pipeline__notice .material-symbols-outlined { font-size: 18px; color: var(--primary); flex-shrink: 0; }
+.st-pipeline__notice .bi { font-size: 18px; color: var(--primary); flex-shrink: 0; }
 .st-pipeline__notice p { font-size: .75rem; color: var(--on-surface-variant); margin: 0; line-height: 1.5; }
 .st-pipeline__notice strong { color: var(--on-surface); font-weight: 700; }
 
@@ -494,13 +489,13 @@ const importResultVisible = ref(Boolean(props.importResult));
 .st-divider { border-top: 1px solid var(--card-border); }
 .st-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .st-list-toolbar__title { display: flex; align-items: center; gap: 8px; font-size: 1.0625rem; font-weight: 800; letter-spacing: -.005em; color: var(--on-surface); margin: 0; }
-.st-list-toolbar__title .material-symbols-outlined { font-size: 19px; color: var(--primary); }
+.st-list-toolbar__title .bi { font-size: 19px; color: var(--primary); }
 
 /* ── Bottom triptych ──────────────────────────────────────────────────── */
 .st-triptych { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .st-panel { display: flex; flex-direction: column; gap: 14px; background: var(--surface-container-lowest); border: 1px solid var(--card-border); border-radius: var(--card-radius); padding: 20px; }
 .st-panel__head { display: flex; align-items: center; gap: 8px; }
-.st-panel__head .material-symbols-outlined { font-size: 19px; color: var(--primary); }
+.st-panel__head .bi { font-size: 19px; color: var(--primary); }
 .st-panel__head h3 { font-size: .8125rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--on-surface); margin: 0; }
 .st-panel__empty { font-size: .8125rem; color: var(--on-surface-variant); margin: 0; }
 

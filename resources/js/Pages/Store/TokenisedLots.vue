@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
 /* ── Structural/visual port of the uploaded "Tokenised Coffee" mockup
@@ -14,10 +14,10 @@ import MainLayout from '@/Layouts/MainLayout.vue';
 const transferOpen = ref(false);
 
 const kpiCards = [
-    { icon: 'token', label: 'Tokenised Lots', value: '24 Lots', note: 'Across 6 verified origin clusters', progress: 78 },
-    { icon: 'scale', label: 'Physical Mass Minted', value: '428.0 MT', note: '100% physically bonded & certified', progress: 92 },
-    { icon: 'account_balance_wallet', label: 'Active Token Supply', value: '428,000', unit: 'TOK', note: 'Exact 1 Token : 1 kg Physical Ratio', progress: 100 },
-    { icon: 'security', label: 'Total Custody Value', value: '$1,768,400', unit: 'USD', footRow: true },
+    { icon: 'coin', label: 'Tokenised Lots', value: '24 Lots', note: 'Across 6 verified origin clusters', progress: 78 },
+    { icon: 'distribute-vertical', label: 'Physical Mass Minted', value: '428.0 MT', note: '100% physically bonded & certified', progress: 92 },
+    { icon: 'wallet2', label: 'Active Token Supply', value: '428,000', unit: 'TOK', note: 'Exact 1 Token : 1 kg Physical Ratio', progress: 100 },
+    { icon: 'shield-check', label: 'Total Custody Value', value: '$1,768,400', unit: 'USD', footRow: true },
 ];
 
 const tabs = [
@@ -48,10 +48,10 @@ function selectToken(token) {
 }
 
 const provenance = [
-    { icon: 'agriculture', label: 'FARM-1048 (Kawempe Organic)', tag: 'Origin Farm' },
-    { icon: 'inventory_2', label: 'FC-UG-1048 (Mukono Station)', tag: 'Farm Coll.' },
-    { icon: 'filter_vintage', label: 'BAT-UG-2021 (Wet Mill Process)', tag: 'Batch' },
-    { icon: 'grid_view', label: 'LOT-UG-001 (Commercial Grade 18)', tag: 'Physical Source', tone: 'text' },
+    { icon: 'flower1', label: 'FARM-1048 (Kawempe Organic)', tag: 'Origin Farm' },
+    { icon: 'box2', label: 'FC-UG-1048 (Mukono Station)', tag: 'Farm Coll.' },
+    { icon: 'flower2', label: 'BAT-UG-2021 (Wet Mill Process)', tag: 'Batch' },
+    { icon: 'grid-3x3-gap', label: 'LOT-UG-001 (Commercial Grade 18)', tag: 'Physical Source', tone: 'text' },
 ];
 
 const milestones = [
@@ -63,11 +63,6 @@ const milestones = [
 
 <template>
     <MainLayout title="Tokenised Coffee">
-        <Head>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
 
         <div class="tkc-page">
             <!-- ── Top context bar ──────────────────────────────────────── -->
@@ -75,7 +70,7 @@ const milestones = [
                 <div class="tkc-hero__text">
                     <nav class="tkc-breadcrumb">
                         <span>My Coffee</span>
-                        <span class="material-symbols-outlined">chevron_right</span>
+                        <span class="bi bi-chevron-right"></span>
                         <span class="tkc-breadcrumb__current">Tokenised Coffee</span>
                     </nav>
                     <h1 class="tkc-title">Tokenised Coffee <span class="tkc-badge">RWA Regulated</span></h1>
@@ -83,13 +78,13 @@ const milestones = [
                 </div>
                 <div class="tkc-hero__actions">
                     <button type="button" class="tkc-btn tkc-btn--muted">
-                        <span class="material-symbols-outlined">neurology</span> Ask Bean Origin AI
+                        <span class="bi bi-cpu"></span> Ask Bean Origin AI
                     </button>
                     <Link :href="route('inventory.lots')" class="tkc-btn tkc-btn--container">
-                        <span class="material-symbols-outlined">grid_view</span> View Lots
+                        <span class="bi bi-grid-3x3-gap"></span> View Lots
                     </Link>
                     <button type="button" class="tkc-btn tkc-btn--primary">
-                        <span class="material-symbols-outlined">add_circle</span> Tokenise Coffee
+                        <span class="bi bi-plus-circle"></span> Tokenise Coffee
                     </button>
                 </div>
             </div>
@@ -97,7 +92,7 @@ const milestones = [
             <!-- ── Governance banner ─────────────────────────────────────── -->
             <div class="tkc-banner">
                 <div class="tkc-banner__left">
-                    <span class="material-symbols-outlined tkc-banner__icon">verified_user</span>
+                    <span class="bi bi-shield-fill-check tkc-banner__icon"></span>
                     <div>
                         <div class="tkc-banner__head">
                             <span class="tkc-banner__eyebrow">Digital Asset Governance Rule</span>
@@ -107,12 +102,12 @@ const milestones = [
                     </div>
                 </div>
                 <div class="tkc-flow">
-                    <span>Farm</span><span class="material-symbols-outlined">trending_flat</span>
-                    <span>Collection</span><span class="material-symbols-outlined">trending_flat</span>
-                    <span>Batch</span><span class="material-symbols-outlined">trending_flat</span>
-                    <span>Lot</span><span class="material-symbols-outlined">trending_flat</span>
+                    <span>Farm</span><span class="bi bi-arrow-right"></span>
+                    <span>Collection</span><span class="bi bi-arrow-right"></span>
+                    <span>Batch</span><span class="bi bi-arrow-right"></span>
+                    <span>Lot</span><span class="bi bi-arrow-right"></span>
                     <span class="tkc-flow__badge">Tokenised Coffee</span>
-                    <span class="material-symbols-outlined">trending_flat</span>
+                    <span class="bi bi-arrow-right"></span>
                     <span class="tkc-muted">Exchange</span>
                 </div>
             </div>
@@ -122,7 +117,7 @@ const milestones = [
                 <div v-for="kpi in kpiCards" :key="kpi.label" class="tkc-kpi">
                     <div class="tkc-kpi__top">
                         <span class="tkc-kpi__label">{{ kpi.label }}</span>
-                        <span class="material-symbols-outlined tkc-tone-text">{{ kpi.icon }}</span>
+                        <span class="bi tkc-tone-text" :class="`bi-${kpi.icon}`"></span>
                     </div>
                     <div>
                         <div class="tkc-kpi__value">{{ kpi.value }}<span v-if="kpi.unit" class="tkc-kpi__unit">{{ kpi.unit }}</span></div>
@@ -150,7 +145,7 @@ const milestones = [
             <!-- ── Filters ───────────────────────────────────────────────── -->
             <div class="tkc-filters">
                 <div class="tkc-search">
-                    <span class="material-symbols-outlined">search</span>
+                    <span class="bi bi-search"></span>
                     <input type="text" placeholder="Search by Token ID, Lot ID, Coffee, Farm or Owner..." readonly />
                 </div>
                 <select class="tkc-select"><option>All Origins (Uganda)</option><option>Mukono &amp; Central Basin</option><option>Bugisu (Mt. Elgon)</option><option>Rwenzori Mountains</option></select>
@@ -158,7 +153,7 @@ const milestones = [
                 <select class="tkc-select"><option>Arbitrum One (L2 RWA)</option><option>Ethereum Mainnet Escrow</option><option>Bean Origin Enterprise Ledger</option></select>
                 <select class="tkc-select"><option>All Statuses</option><option>Active &amp; Backed</option><option>Available on Desk</option><option>Transferred</option><option>Locked in Escrow</option></select>
                 <button type="button" class="tkc-btn tkc-btn--muted">
-                    <span class="material-symbols-outlined">tune</span> Save Preset
+                    <span class="bi bi-sliders"></span> Save Preset
                 </button>
             </div>
 
@@ -209,7 +204,7 @@ const milestones = [
                                     >
                                         <td>
                                             <div class="tkc-mono tkc-strong" :class="row.pending ? 'tkc-muted' : 'tkc-tone-text'">
-                                                <span class="material-symbols-outlined">{{ row.pending ? 'pending' : 'toll' }}</span>{{ row.id }}
+                                                <span class="bi" :class="row.pending ? 'bi-hourglass-split' : 'bi-coin'"></span>{{ row.id }}
                                             </div>
                                             <div class="tkc-muted tkc-small tkc-mono">{{ row.chainRef }}</div>
                                         </td>
@@ -252,7 +247,7 @@ const milestones = [
                     <!-- Collateral reserve proof -->
                     <div class="tkc-reserve">
                         <div class="tkc-reserve__left">
-                            <span class="material-symbols-outlined">account_balance</span>
+                            <span class="bi bi-bank"></span>
                             <div>
                                 <div class="tkc-strong tkc-small">Independent Custody Escrow: Stanbic Bank Uganda</div>
                                 <div class="tkc-muted tkc-small">All 428,000 TOK correspond 1:1 with audited warehouse warrants registered with the Uganda Capital Markets Authority.</div>
@@ -274,27 +269,27 @@ const milestones = [
                                 <h3 class="tkc-title-lg">{{ selectedToken.coffee }}</h3>
                                 <p class="tkc-muted tkc-small">Cryptographic Title Deed • 100% Backed Physical Reserve</p>
                             </div>
-                            <span class="material-symbols-outlined tkc-dossier__icon">token</span>
+                            <span class="bi bi-coin tkc-dossier__icon"></span>
                         </div>
 
                         <div class="tkc-actions-grid">
                             <button type="button" class="tkc-btn tkc-btn--primary" @click="transferOpen = true">
-                                <span class="material-symbols-outlined">swap_horiz</span> Transfer Token
+                                <span class="bi bi-arrow-left-right"></span> Transfer Token
                             </button>
                             <Link :href="route('inventory.lots')" class="tkc-btn tkc-btn--container">
-                                <span class="material-symbols-outlined">grid_view</span> View Full Lot
+                                <span class="bi bi-grid-3x3-gap"></span> View Full Lot
                             </Link>
                             <button type="button" class="tkc-btn tkc-btn--muted tkc-btn--sm">
-                                <span class="material-symbols-outlined">open_in_new</span> Blockchain Deed
+                                <span class="bi bi-box-arrow-up-right"></span> Blockchain Deed
                             </button>
                             <button type="button" class="tkc-btn tkc-btn--muted tkc-btn--sm">
-                                <span class="material-symbols-outlined">download</span> Certificate (PDF)
+                                <span class="bi bi-download"></span> Certificate (PDF)
                             </button>
                         </div>
 
                         <div class="tkc-panel tkc-anchor">
                             <div class="tkc-anchor__head">
-                                <span class="tkc-eyebrow-sm"><span class="material-symbols-outlined">anchor</span> Physical Coffee Anchor</span>
+                                <span class="tkc-eyebrow-sm"><span class="bi bi-geo-alt-fill"></span> Physical Coffee Anchor</span>
                                 <span class="tkc-mono tkc-tone-text tkc-strong tkc-small">{{ selectedToken.lot }}</span>
                             </div>
                             <div class="tkc-panel--grid2">
@@ -320,11 +315,11 @@ const milestones = [
                             <span class="tkc-card__title-plain">Provenance Lineage (Verified Chain)</span>
                             <div class="tkc-chain">
                                 <div v-for="step in provenance" :key="step.label" class="tkc-chain__row">
-                                    <span class="tkc-chain__left"><span class="material-symbols-outlined tkc-tone-text">{{ step.icon }}</span><span class="tkc-mono tkc-small">{{ step.label }}</span></span>
+                                    <span class="tkc-chain__left"><span class="bi tkc-tone-text" :class="`bi-${step.icon}`"></span><span class="tkc-mono tkc-small">{{ step.label }}</span></span>
                                     <span class="tkc-muted tkc-small" :class="step.tone === 'text' ? 'tkc-tone-text tkc-strong' : ''">{{ step.tag }}</span>
                                 </div>
                                 <div class="tkc-chain__row tkc-chain__row--active">
-                                    <span class="tkc-chain__left"><span class="material-symbols-outlined">token</span><span class="tkc-mono tkc-strong tkc-small">{{ selectedToken.id }} (20,000 TOK)</span></span>
+                                    <span class="tkc-chain__left"><span class="bi bi-coin"></span><span class="tkc-mono tkc-strong tkc-small">{{ selectedToken.id }} (20,000 TOK)</span></span>
                                     <span class="tkc-small tkc-strong">Active Title</span>
                                 </div>
                             </div>
@@ -344,7 +339,7 @@ const milestones = [
                             <span class="tkc-card__title-plain">Milestone Verification Proof</span>
                             <div class="tkc-milestones">
                                 <div v-for="m in milestones" :key="m.label" class="tkc-milestone">
-                                    <span class="tkc-milestone__left"><span class="material-symbols-outlined tkc-tone-text">check_circle</span><span class="tkc-strong tkc-small">{{ m.label }}</span></span>
+                                    <span class="tkc-milestone__left"><span class="bi bi-check-circle tkc-tone-text"></span><span class="tkc-strong tkc-small">{{ m.label }}</span></span>
                                     <span class="tkc-muted tkc-small">{{ m.date }}</span>
                                 </div>
                             </div>
@@ -366,7 +361,7 @@ const milestones = [
 
                         <div class="tkc-ai-box">
                             <div class="tkc-ai-box__head">
-                                <span class="tkc-ai-box__head-left"><span class="material-symbols-outlined tkc-tone-text">neurology</span><span class="tkc-strong tkc-small">Bean Origin AI Copilot</span></span>
+                                <span class="tkc-ai-box__head-left"><span class="bi bi-cpu tkc-tone-text"></span><span class="tkc-strong tkc-small">Bean Origin AI Copilot</span></span>
                                 <span class="tkc-ai-box__mode">Auditor Mode</span>
                             </div>
                             <p class="tkc-ai-box__text">"{{ selectedToken.id }} possesses 100% complete chain verification. Moisture certificate is within export threshold (11.2%). No double-pledging detected across global registries."</p>
@@ -391,7 +386,7 @@ const milestones = [
                             <h3 class="tkc-modal__title">Transfer Digital Coffee Title <span class="tkc-badge tkc-badge--sm tkc-badge--tertiary">ERC-3643</span></h3>
                             <p class="tkc-muted tkc-small">Transfer legal warehouse entitlement to an accredited institutional buyer</p>
                         </div>
-                        <button type="button" class="tkc-icon-btn" @click="transferOpen = false"><span class="material-symbols-outlined">close</span></button>
+                        <button type="button" class="tkc-icon-btn" @click="transferOpen = false"><span class="bi bi-x-lg"></span></button>
                     </div>
                     <div class="tkc-modal__body">
                         <div class="tkc-panel tkc-transfer-summary">
@@ -427,7 +422,7 @@ const milestones = [
                     <div class="tkc-modal__foot">
                         <button type="button" class="tkc-btn tkc-btn--muted" @click="transferOpen = false">Cancel</button>
                         <button type="button" class="tkc-btn tkc-btn--primary" @click="transferOpen = false">
-                            <span class="material-symbols-outlined">send</span> Execute Title Transfer
+                            <span class="bi bi-send"></span> Execute Title Transfer
                         </button>
                     </div>
                 </div>
@@ -437,7 +432,7 @@ const milestones = [
 </template>
 
 <style scoped>
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 
 .tkc-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 20px; color: var(--dp-on-surface); }
 .tkc-mono { font-family: var(--dp-font-mono); }
@@ -450,7 +445,7 @@ const milestones = [
 /* Hero */
 .tkc-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .tkc-breadcrumb { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--dp-on-surface-variant); margin-bottom: 4px; }
-.tkc-breadcrumb .material-symbols-outlined { font-size: 14px; }
+.tkc-breadcrumb .bi { font-size: 14px; }
 .tkc-breadcrumb__current { color: var(--dp-primary); font-weight: 700; }
 .tkc-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.015em; color: var(--dp-on-surface); margin: 0; display: flex; align-items: center; gap: 10px; }
 .tkc-subtitle { font-size: 12.5px; color: var(--dp-on-surface-variant); margin: 4px 0 0; line-height: 1.5; max-width: 64ch; }
@@ -460,7 +455,7 @@ const milestones = [
 .tkc-badge--tertiary { background: #DAE2FD; color: #333B54; }
 
 .tkc-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 6px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; font-family: var(--dp-font-sans); text-decoration: none; transition: opacity .12s ease, background .12s ease; }
-.tkc-btn .material-symbols-outlined { font-size: 16px; }
+.tkc-btn .bi { font-size: 16px; }
 .tkc-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
 .tkc-btn--primary:hover { opacity: .9; }
 .tkc-btn--muted { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
@@ -480,7 +475,7 @@ const milestones = [
 .tkc-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); white-space: nowrap; }
 .tkc-chip--fixed { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
 .tkc-flow { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--dp-on-surface-variant); background: var(--dp-surface-container-lowest); padding: 8px 12px; border-radius: 8px; flex-wrap: wrap; }
-.tkc-flow .material-symbols-outlined { font-size: 13px; color: var(--dp-outline); }
+.tkc-flow .bi { font-size: 13px; color: var(--dp-outline); }
 .tkc-flow__badge { padding: 3px 9px; border-radius: 5px; background: var(--dp-primary); color: var(--dp-on-primary); font-weight: 700; }
 
 /* KPI row */
@@ -488,7 +483,7 @@ const milestones = [
 .tkc-kpi { background: var(--dp-surface-container-low); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 .tkc-kpi__top { display: flex; align-items: center; justify-content: space-between; }
 .tkc-kpi__label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-surface-variant); }
-.tkc-kpi__top .material-symbols-outlined { font-size: 17px; }
+.tkc-kpi__top .bi { font-size: 17px; }
 .tkc-kpi__value { font-size: 1.375rem; font-weight: 800; color: var(--dp-on-surface); }
 .tkc-kpi__unit { font-size: 11px; font-weight: 700; color: var(--dp-on-surface-variant); margin-left: 4px; }
 .tkc-kpi__note { font-size: 10.5px; color: var(--dp-on-surface-variant); margin-top: 2px; }
@@ -509,7 +504,7 @@ const milestones = [
 /* Filters */
 .tkc-filters { background: var(--dp-surface-container-low); border-radius: 10px; padding: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tkc-search { position: relative; display: flex; align-items: center; flex: 1; min-width: 220px; }
-.tkc-search .material-symbols-outlined { position: absolute; left: 10px; font-size: 16px; color: var(--dp-on-surface-variant); }
+.tkc-search .bi { position: absolute; left: 10px; font-size: 16px; color: var(--dp-on-surface-variant); }
 .tkc-search input { width: 100%; padding: 8px 10px 8px 32px; background: var(--dp-surface-container-lowest); border: none; border-radius: 6px; font-size: 12px; color: var(--dp-on-surface); font-family: var(--dp-font-sans); outline: none; }
 .tkc-select { padding: 7px 10px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-size: 11.5px; font-weight: 600; border: none; border-radius: 6px; font-family: var(--dp-font-sans); cursor: pointer; }
 .tkc-select--full { width: 100%; padding: 9px 10px; }
@@ -537,7 +532,7 @@ const milestones = [
 .tkc-table__end { text-align: right; }
 .tkc-table-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
 
-.tkc-table td .material-symbols-outlined { font-size: 13px; vertical-align: -2px; margin-right: 3px; }
+.tkc-table td .bi { font-size: 13px; vertical-align: -2px; margin-right: 3px; }
 
 .tkc-pagination { display: flex; align-items: center; gap: 3px; }
 .tkc-page-btn { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 5px; border: none; background: var(--dp-surface-container); color: var(--dp-on-surface-variant); font-size: 11px; font-family: var(--dp-font-sans); font-weight: 700; cursor: pointer; }
@@ -561,7 +556,7 @@ const milestones = [
 /* Reserve proof banner */
 .tkc-reserve { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--dp-surface-container-low); border-radius: 10px; padding: 14px 16px; }
 .tkc-reserve__left { display: flex; align-items: center; gap: 12px; }
-.tkc-reserve__left .material-symbols-outlined { width: 32px; height: 32px; border-radius: 8px; background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.tkc-reserve__left .bi { width: 32px; height: 32px; border-radius: 8px; background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
 .tkc-link-btn { flex-shrink: 0; padding: 7px 12px; border-radius: 8px; border: none; background: var(--dp-surface-container-lowest); color: var(--dp-primary); font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: var(--dp-font-sans); }
 .tkc-link-btn:hover { background: var(--dp-surface-container); }
 
@@ -569,7 +564,7 @@ const milestones = [
 .tkc-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); padding: 18px; display: flex; flex-direction: column; gap: 16px; }
 .tkc-card__title-plain { font-size: .8125rem; font-weight: 800; color: var(--dp-on-surface); }
 .tkc-eyebrow-sm { display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--dp-on-surface); }
-.tkc-eyebrow-sm .material-symbols-outlined { font-size: 15px; color: var(--dp-primary); }
+.tkc-eyebrow-sm .bi { font-size: 15px; color: var(--dp-primary); }
 
 .tkc-dossier__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .tkc-dossier__title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
@@ -591,14 +586,14 @@ const milestones = [
 .tkc-chain { display: flex; flex-direction: column; gap: 5px; }
 .tkc-chain__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-radius: 6px; background: var(--dp-surface-container-low); }
 .tkc-chain__row--active { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
-.tkc-chain__row--active .tkc-mono, .tkc-chain__row--active .material-symbols-outlined { color: var(--dp-on-primary-fixed); }
+.tkc-chain__row--active .tkc-mono, .tkc-chain__row--active .bi { color: var(--dp-on-primary-fixed); }
 .tkc-chain__left { display: flex; align-items: center; gap: 7px; }
-.tkc-chain__left .material-symbols-outlined { font-size: 15px; }
+.tkc-chain__left .bi { font-size: 15px; }
 
 .tkc-milestones { display: flex; flex-direction: column; gap: 6px; }
 .tkc-milestone { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 6px; background: var(--dp-surface-container-low); }
 .tkc-milestone__left { display: flex; align-items: center; gap: 7px; }
-.tkc-milestone__left .material-symbols-outlined { font-size: 16px; }
+.tkc-milestone__left .bi { font-size: 16px; }
 
 .tkc-commercial { gap: 8px; }
 .tkc-commercial__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

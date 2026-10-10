@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddFarmCollectionModal from '@/Components/Modals/AddFarmCollectionModal.vue';
 import AddBatchModal from '@/Components/Modals/AddBatchModal.vue';
@@ -66,25 +66,25 @@ const addLotOpen = ref(false);
    otherwise), same as before the move. ───────────────────────────── */
 const dummyLifecycleStages = [
     {
-        num: 1, label: 'Collection', value: '1,284 MT', icon: 'agriculture', statKey: 'collection',
+        num: 1, label: 'Collection', value: '1,284 MT', icon: 'flower1', statKey: 'collection',
         desc: 'Coffee collected from specific farm or producer smallholders.',
         metaLabel: 'Historical Inbound', metaValue: '100% Traceable', current: true,
         href: route('farm-collection.index'),
     },
     {
-        num: 2, label: 'Batch', value: '842 MT', icon: 'precision_manufacturing', statKey: 'batch',
+        num: 2, label: 'Batch', value: '842 MT', icon: 'gear-wide-connected', statKey: 'batch',
         desc: 'Aggregated coffee undergoing processing, milling, and grading.',
         metaLabel: 'Active Operations', metaValue: '24 Wet/Dry Mills',
         href: route('inventory.batches'),
     },
     {
-        num: 3, label: 'Lot', value: '412 MT', icon: 'inventory_2', statKey: 'lot',
+        num: 3, label: 'Lot', value: '412 MT', icon: 'box2', statKey: 'lot',
         desc: 'Defined commercial consignment prepared for trading & export.',
         metaLabel: 'Export-Grade', metaValue: '22 Commercial',
         href: route('inventory.lots'),
     },
     {
-        num: 4, label: 'Tokenised', value: '180 MT', icon: 'token', statKey: 'tokenised',
+        num: 4, label: 'Tokenised', value: '180 MT', icon: 'coin', statKey: 'tokenised',
         desc: 'Commercial Lot registered as a digital asset with on-chain provenance.',
         metaLabel: 'Digital Twin', metaValue: '8 Lots Collateral', tone: 'secondary',
         href: route('inventory.tokenised'),
@@ -151,11 +151,6 @@ const readyLots = [
 
 <template>
     <MainLayout title="Inventory">
-        <Head>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
 
         <div class="inv-page">
             <!-- ── Top operational sub-bar ─────────────────────────────── -->
@@ -167,13 +162,13 @@ const readyLots = [
                     </div>
                     <div class="inv-hero__actions">
                         <button type="button" class="inv-btn inv-btn--muted" @click="addBatchOpen = true">
-                            <span class="material-symbols-outlined">layers</span> + Create Batch
+                            <span class="bi bi-layers"></span> + Create Batch
                         </button>
                         <button type="button" class="inv-btn inv-btn--muted" @click="addLotOpen = true">
-                            <span class="material-symbols-outlined">inventory_2</span> + Create Lot
+                            <span class="bi bi-box2"></span> + Create Lot
                         </button>
                         <button type="button" class="inv-btn inv-btn--primary" @click="addCollectionOpen = true">
-                            <span class="material-symbols-outlined">add_circle</span> + Add Farm Collection
+                            <span class="bi bi-plus-circle"></span> + Add Farm Collection
                         </button>
                     </div>
                 </div>
@@ -182,7 +177,7 @@ const readyLots = [
                 <div class="inv-stepper">
                     <div class="inv-stepper__head">
                         <div class="inv-stepper__head-label">
-                            <span class="material-symbols-outlined">account_tree</span>
+                            <span class="bi bi-diagram-3"></span>
                             <span>Physical Inventory Lifecycle</span>
                         </div>
                         <div class="inv-stepper__total">
@@ -200,7 +195,7 @@ const readyLots = [
                         >
                             <div class="inv-stage__top">
                                 <span class="inv-stage__label" :class="{ 'inv-stage__label--tone': stage.tone }">
-                                    <span class="material-symbols-outlined inv-stage__icon" :class="{ 'inv-stage__icon--pulse': stage.current, 'inv-stage__icon--tone': stage.tone }">{{ stage.icon }}</span>
+                                    <span class="bi inv-stage__icon" :class="[`bi-${stage.icon}`, { 'inv-stage__icon--pulse': stage.current, 'inv-stage__icon--tone': stage.tone }]"></span>
                                     {{ stage.num }}. {{ stage.label }}
                                 </span>
                                 <span class="inv-mono inv-strong">{{ stage.value }}</span>
@@ -213,7 +208,7 @@ const readyLots = [
                         </Link>
                     </div>
                     <div class="inv-stepper__notice">
-                        <span class="material-symbols-outlined">verified_user</span>
+                        <span class="bi bi-shield-fill-check"></span>
                         <span><strong class="inv-strong">Physical Conservation Principle:</strong> Coffee progresses through physical transformation; quantities are accounted for at each stage and never double-counted across batches or export contracts.</span>
                     </div>
                 </div>
@@ -241,8 +236,8 @@ const readyLots = [
                                 </button>
                             </div>
                             <div class="inv-tabbar__actions">
-                                <button type="button" class="inv-icon-btn" title="Filter columns"><span class="material-symbols-outlined">view_column</span></button>
-                                <button type="button" class="inv-icon-btn" title="Export CSV"><span class="material-symbols-outlined">download</span></button>
+                                <button type="button" class="inv-icon-btn" title="Filter columns"><span class="bi bi-layout-three-columns"></span></button>
+                                <button type="button" class="inv-icon-btn" title="Export CSV"><span class="bi bi-download"></span></button>
                             </div>
                         </div>
 
@@ -307,7 +302,7 @@ const readyLots = [
                         <div class="inv-preview-grid">
                             <div class="inv-card">
                                 <div class="inv-card__head">
-                                    <div class="inv-card__head-label"><span class="material-symbols-outlined">hub</span> Current Processing Batches</div>
+                                    <div class="inv-card__head-label"><span class="bi bi-diagram-2"></span> Current Processing Batches</div>
                                     <span class="inv-mono inv-strong inv-tone-text">24 Batches</span>
                                 </div>
                                 <div class="inv-mini-list">
@@ -327,7 +322,7 @@ const readyLots = [
 
                             <div class="inv-card">
                                 <div class="inv-card__head">
-                                    <div class="inv-card__head-label inv-tone-text--secondary"><span class="material-symbols-outlined">verified</span> <span class="inv-on-surface">Ready Commercial Lots</span></div>
+                                    <div class="inv-card__head-label inv-tone-text--secondary"><span class="bi bi-patch-check"></span> <span class="inv-on-surface">Ready Commercial Lots</span></div>
                                     <span class="inv-mono inv-strong">22 Lots</span>
                                 </div>
                                 <div class="inv-mini-list">
@@ -419,7 +414,7 @@ const readyLots = [
                         <div class="inv-card">
                             <div class="inv-card__head">
                                 <span class="inv-card__title-plain">Mass-Balance Accounting</span>
-                                <span class="material-symbols-outlined inv-tone-text">balance</span>
+                                <span class="bi bi-bank2 inv-tone-text"></span>
                             </div>
                             <div class="inv-dossier__panel">
                                 <div class="inv-kv inv-kv--sm"><span class="inv-muted">Historical Collected</span><span class="inv-mono inv-strong">1,284 MT</span></div>
@@ -473,7 +468,7 @@ const readyLots = [
 <style scoped>
 /* Base icon rule — mirrors StoreInventoryLayout.vue's own base rule for
    the same Material Symbols font, loaded via the <Head> block above. */
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 
 .inv-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 20px; color: var(--dp-on-surface); }
 
@@ -497,7 +492,7 @@ const readyLots = [
 
 /* ── Buttons ─────────────────────────────────────────────────────────── */
 .inv-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 6px; border: none; font-size: var(--dp-content-font-size); font-weight: 700; cursor: pointer; white-space: nowrap; transition: opacity .12s ease, background .12s ease; font-family: var(--dp-font-sans); }
-.inv-btn .material-symbols-outlined { font-size: 16px; }
+.inv-btn .bi { font-size: 16px; }
 .inv-btn--muted { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
 .inv-btn--muted:hover { background: var(--dp-surface-container-highest); }
 .inv-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
@@ -508,7 +503,7 @@ const readyLots = [
 .inv-stepper { background: var(--dp-surface-container-low); border-radius: 10px; padding: 16px; }
 .inv-stepper__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; flex-wrap: wrap; }
 .inv-stepper__head-label { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--dp-on-surface); }
-.inv-stepper__head-label .material-symbols-outlined { color: var(--dp-primary); font-size: 18px; }
+.inv-stepper__head-label .bi { color: var(--dp-primary); font-size: 18px; }
 .inv-stepper__total { display: flex; align-items: baseline; gap: 8px; }
 .inv-stepper__total-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--dp-on-surface-variant); }
 .inv-stepper__total-value { font-size: 1rem; font-weight: 800; color: var(--dp-on-surface); letter-spacing: -.01em; }
@@ -529,7 +524,7 @@ const readyLots = [
 @keyframes inv-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
 .inv-stepper__notice { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 10px 12px; background: var(--dp-surface-container-high); border-radius: 8px; font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); }
-.inv-stepper__notice .material-symbols-outlined { color: var(--dp-primary); font-size: 16px; flex-shrink: 0; }
+.inv-stepper__notice .bi { color: var(--dp-primary); font-size: 16px; flex-shrink: 0; }
 
 @media (max-width: 1180px) {
     .inv-stepper__grid { grid-template-columns: repeat(2, 1fr); }
@@ -562,7 +557,7 @@ const readyLots = [
 /* Icon buttons */
 .inv-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 6px; border: none; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); cursor: pointer; transition: background .12s ease, color .12s ease; }
 .inv-icon-btn:hover { background: var(--dp-surface-container); color: var(--dp-on-surface); }
-.inv-icon-btn .material-symbols-outlined { font-size: 17px; }
+.inv-icon-btn .bi { font-size: 17px; }
 
 /* Table card */
 .inv-table-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); overflow: hidden; }
@@ -591,7 +586,7 @@ const readyLots = [
 .inv-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .inv-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .inv-card__head-label { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; text-transform: uppercase; color: var(--dp-on-surface); }
-.inv-card__head-label .material-symbols-outlined { font-size: 18px; }
+.inv-card__head-label .bi { font-size: 18px; }
 .inv-card__title-plain { font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-surface); }
 
 .inv-mini-list { display: flex; flex-direction: column; gap: 10px; }

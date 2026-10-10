@@ -78,7 +78,7 @@ const confirmDialogVisible = ref(false);
 const buying = ref(false);
 
 const paymentMethodLabel = computed(() => (paymentMethod.value === 'smart_contract' ? 'Smart Contract' : 'Bank Transfer'));
-const paymentMethodIcon = computed(() => (paymentMethod.value === 'smart_contract' ? 'bolt' : 'account_balance'));
+const paymentMethodIcon = computed(() => (paymentMethod.value === 'smart_contract' ? 'lightning-charge' : 'bank'));
 
 function openConfirmDialog() {
     if (!props.modelValue) return;
@@ -129,7 +129,7 @@ function confirmBuy() {
                         <p class="cm-quickbuy__lot-name">{{ modelValue.name }} ({{ modelValue.code }})</p>
                         <p class="cm-quickbuy__lot-meta">{{ modelValue.priceValue.toFixed(2) }} {{ currency }}/kg · {{ modelValue.availLabel }}</p>
                     </div>
-                    <span class="material-symbols-outlined" title="Change lot" @click="clearSelection">change_circle</span>
+                    <span class="bi bi-arrow-repeat" title="Change lot" @click="clearSelection"></span>
                 </div>
             </div>
 
@@ -168,9 +168,9 @@ function confirmBuy() {
             </div>
 
             <div class="cm-quickbuy__trust">
-                <span class="material-symbols-outlined">verified_user</span>
-                <span class="material-symbols-outlined">security</span>
-                <span class="material-symbols-outlined">account_balance_wallet</span>
+                <span class="bi bi-shield-fill-check"></span>
+                <span class="bi bi-shield-check"></span>
+                <span class="bi bi-wallet2"></span>
             </div>
 
             <el-dialog
@@ -184,7 +184,7 @@ function confirmBuy() {
                 <template #header>
                     <div class="cm-confirm__head">
                         <div class="cm-confirm__head-icon">
-                            <span class="material-symbols-outlined">shopping_bag</span>
+                            <span class="bi bi-bag"></span>
                         </div>
                         <div class="cm-confirm__head-text">
                             <p class="cm-confirm__eyebrow">Quick Buy</p>
@@ -196,7 +196,7 @@ function confirmBuy() {
                 <div v-if="modelValue" class="cm-confirm">
                     <div class="cm-confirm__item">
                         <div class="cm-confirm__item-icon">
-                            <span class="material-symbols-outlined">coffee</span>
+                            <span class="bi bi-cup-hot"></span>
                         </div>
                         <div class="cm-confirm__item-text">
                             <p class="cm-confirm__item-name">{{ modelValue.name }}</p>
@@ -206,7 +206,7 @@ function confirmBuy() {
                     </div>
 
                     <div class="cm-confirm__row">
-                        <span class="cm-confirm__row-label"><span class="material-symbols-outlined">{{ paymentMethodIcon }}</span>Payment Method</span>
+                        <span class="cm-confirm__row-label"><span class="bi" :class="`bi-${paymentMethodIcon}`"></span>Payment Method</span>
                         <strong>{{ paymentMethodLabel }}</strong>
                     </div>
 
@@ -221,7 +221,7 @@ function confirmBuy() {
 
                 <template #footer>
                     <button type="button" class="cm-btn cm-btn--primary cm-btn--full" :disabled="buying" @click="confirmBuy">
-                        <span v-if="!buying" class="material-symbols-outlined">lock</span>
+                        <span v-if="!buying" class="bi bi-lock"></span>
                         {{ buying ? 'Adding to Cart…' : 'Confirm & Add to Cart' }}
                     </button>
                 </template>
@@ -237,7 +237,7 @@ function confirmBuy() {
    (--green, --card-border, etc.) still cascade in from the parent's
    `.cm-page` root at runtime since this component renders as its DOM
    descendant. */
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; font-size: 18px; line-height: 1; }
+.bi { font-size: 18px; line-height: 1; }
 
 .cm-btn { display: inline-flex; align-items: center; gap: 6px; border: none; border-radius: var(--card-radius); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 9px 16px; white-space: nowrap; text-decoration: none; transition: background .15s ease, transform .15s ease; }
 .cm-btn--tonal { background: var(--surface-low); color: var(--on-surface); }
@@ -264,7 +264,7 @@ function confirmBuy() {
 .cm-quickbuy__lot { padding: 12px; background: var(--surface-low); border-radius: var(--card-radius); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cm-quickbuy__lot-name { font-size: 13px; font-weight: 700; color: var(--on-surface); margin: 0; }
 .cm-quickbuy__lot-meta { font-size: 11.5px; color: var(--on-surface-var); margin: 2px 0 0; }
-.cm-quickbuy__lot .material-symbols-outlined { color: var(--green); cursor: pointer; flex-shrink: 0; }
+.cm-quickbuy__lot .bi { color: var(--green); cursor: pointer; flex-shrink: 0; }
 .cm-quickbuy__grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 .cm-quickbuy__grid .cm-el-select { width: 100%; }
 
@@ -321,7 +321,7 @@ function confirmBuy() {
 
 .cm-confirm__head { display: flex; align-items: center; gap: 12px; text-align: left; }
 .cm-confirm__head-icon { width: 36px; height: 36px; border-radius: 6px; background: var(--surface-low); color: var(--on-surface); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.cm-confirm__head-icon .material-symbols-outlined { font-size: 20px; }
+.cm-confirm__head-icon .bi { font-size: 20px; }
 .cm-confirm__head-text { flex: 1; min-width: 0; }
 .cm-confirm__eyebrow { font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--on-surface-var); margin: 0 0 1px; }
 .cm-confirm__title { font-size: 1.0625rem; font-weight: 700; color: var(--on-surface); letter-spacing: -.01em; margin: 0; }
@@ -330,7 +330,7 @@ function confirmBuy() {
 
 .cm-confirm__item { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--surface-low); border: 1px solid var(--card-border); border-radius: var(--card-radius); }
 .cm-confirm__item-icon { width: 42px; height: 42px; border-radius: 6px; background: #fff; border: 1px solid var(--card-border); color: var(--on-surface); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.cm-confirm__item-icon .material-symbols-outlined { font-size: 20px; }
+.cm-confirm__item-icon .bi { font-size: 20px; }
 .cm-confirm__item-text { flex: 1; min-width: 0; }
 .cm-confirm__item-name { font-size: 13.5px; font-weight: 700; color: var(--on-surface); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-confirm__item-meta { font-size: 11.5px; color: var(--on-surface-var); margin: 2px 0 0; }
@@ -340,7 +340,7 @@ function confirmBuy() {
 .cm-confirm__row span { color: var(--on-surface-var); }
 .cm-confirm__row strong { color: var(--on-surface); font-weight: 700; text-align: right; }
 .cm-confirm__row-label { display: inline-flex; align-items: center; gap: 6px; }
-.cm-confirm__row-label .material-symbols-outlined { font-size: 15px; color: var(--on-surface-var); }
+.cm-confirm__row-label .bi { font-size: 15px; color: var(--on-surface-var); }
 
 .cm-confirm__breakdown { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--card-border); }
 .cm-confirm__divider { height: 1px; background: var(--card-border); margin: 4px 0; }

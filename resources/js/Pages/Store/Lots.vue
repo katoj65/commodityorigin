@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddLotModal from '@/Components/Modals/AddLotModal.vue';
 
@@ -53,16 +53,16 @@ const kpiCards = computed(() => {
     const k = props.lotKpis;
     return [
         {
-            icon: 'inventory_2', label: 'Active Lots', value: String(k.active_lots), tone: 'primary',
-            ...(k.new_this_month > 0 ? { trailing: `+${k.new_this_month} this mo`, trailingIcon: 'arrow_upward' } : {}),
+            icon: 'box2', label: 'Active Lots', value: String(k.active_lots), tone: 'primary',
+            ...(k.new_this_month > 0 ? { trailing: `+${k.new_this_month} this mo`, trailingIcon: 'arrow-up' } : {}),
             note: `${k.ready_lots} ready for market`,
         },
         {
-            icon: 'scale', label: 'Coffee Available', value: mt(k.available_kg), unit: 'MT', tone: 'text',
+            icon: 'distribute-vertical', label: 'Coffee Available', value: mt(k.available_kg), unit: 'MT', tone: 'text',
             note: `Unreserved trade stock · Across ${k.region_count} region${k.region_count === 1 ? '' : 's'}`,
         },
         {
-            icon: 'storefront', label: 'Listed on Exchange', value: String(k.listed_count), trailing: `(${mt(k.listed_volume_kg)} MT)`, tone: 'secondary',
+            icon: 'shop', label: 'Listed on Exchange', value: String(k.listed_count), trailing: `(${mt(k.listed_volume_kg)} MT)`, tone: 'secondary',
             note: `${k.pending_bid_count} active incoming bid${k.pending_bid_count === 1 ? '' : 's'}`,
         },
         {
@@ -70,7 +70,7 @@ const kpiCards = computed(() => {
             note: `Pending escrow & RFQs · ${k.reserved_listing_count} listing${k.reserved_listing_count === 1 ? '' : 's'} with reserved stock`,
         },
         {
-            icon: 'history', label: 'In Processing', value: mt(k.processing_kg), unit: 'MT',
+            icon: 'clock-history', label: 'In Processing', value: mt(k.processing_kg), unit: 'MT',
             note: `Upstream lot preparation · ${k.processing_count} lot${k.processing_count === 1 ? '' : 's'} pending grading`,
         },
     ];
@@ -180,19 +180,14 @@ function goToPage(page) {
 watch([searchQuery, statusFilter], () => { currentPage.value = 1; });
 
 const activity = [
-    { icon: 'currency_exchange', tone: 'error', title: 'Counter-Offer Received', time: '11:05 AM', note: 'Dubai Coffee Trading bid $4.08/kg for 20 MT FOB' },
+    { icon: 'currency-exchange', tone: 'error', title: 'Counter-Offer Received', time: '11:05 AM', note: 'Dubai Coffee Trading bid $4.08/kg for 20 MT FOB' },
     { icon: 'lock', tone: 'secondary', title: '5,000 kg Escrow Reserved', time: 'Yesterday', note: 'Secured for pending negotiation window (OFF-1048)' },
-    { icon: 'publish', tone: 'primary', title: 'Published to Exchange', time: '18 Sep', note: 'Live listing published with verified cupping certificate' },
+    { icon: 'cloud-arrow-up', tone: 'primary', title: 'Published to Exchange', time: '18 Sep', note: 'Live listing published with verified cupping certificate' },
 ];
 </script>
 
 <template>
     <MainLayout title="Lots">
-        <Head>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
 
         <div class="ltc-page">
             <!-- ── Top context bar ──────────────────────────────────────── -->
@@ -203,13 +198,13 @@ const activity = [
                 </div>
                 <div class="ltc-hero__actions">
                     <button type="button" class="ltc-btn ltc-btn--primary" @click="addLotOpen = true">
-                        <span class="material-symbols-outlined">add_circle</span> Create Lot
+                        <span class="bi bi-plus-circle"></span> Create Lot
                     </button>
                     <Link :href="route('inventory.batches')" class="ltc-btn ltc-btn--muted">
-                        <span class="material-symbols-outlined">grain</span> View Batches
+                        <span class="bi bi-moisture"></span> View Batches
                     </Link>
                     <button type="button" class="ltc-btn ltc-btn--secondary">
-                        <span class="material-symbols-outlined">auto_awesome</span> Ask Bean Origin AI
+                        <span class="bi bi-stars"></span> Ask Bean Origin AI
                     </button>
                 </div>
             </div>
@@ -218,18 +213,18 @@ const activity = [
             <div class="ltc-stepper">
                 <div class="ltc-stepper__track">
                     <div class="ltc-stepper__node"><span>Farm</span></div>
-                    <span class="material-symbols-outlined ltc-stepper__arrow">trending_flat</span>
+                    <span class="bi bi-arrow-right ltc-stepper__arrow"></span>
                     <div class="ltc-stepper__node"><span>Farm Collection</span></div>
-                    <span class="material-symbols-outlined ltc-stepper__arrow">trending_flat</span>
+                    <span class="bi bi-arrow-right ltc-stepper__arrow"></span>
                     <div class="ltc-stepper__node"><span>Batch</span></div>
-                    <span class="material-symbols-outlined ltc-stepper__arrow ltc-stepper__arrow--active">trending_flat</span>
+                    <span class="bi bi-arrow-right ltc-stepper__arrow ltc-stepper__arrow--active"></span>
                     <div class="ltc-stepper__badge">
                         <span class="ltc-stepper__badge-dot"></span>
                         <span>Lot: Commercial Active</span>
                     </div>
-                    <span class="material-symbols-outlined ltc-stepper__arrow">trending_flat</span>
+                    <span class="bi bi-arrow-right ltc-stepper__arrow"></span>
                     <div class="ltc-stepper__node"><span>Exchange</span></div>
-                    <span class="material-symbols-outlined ltc-stepper__arrow">trending_flat</span>
+                    <span class="bi bi-arrow-right ltc-stepper__arrow"></span>
                     <div class="ltc-stepper__node"><span>Trade</span></div>
                 </div>
                 <el-text size="small">
@@ -243,12 +238,12 @@ const activity = [
                     <div class="ltc-kpi__top">
                         <span class="ltc-kpi__label">{{ kpi.label }}</span>
                         <span v-if="kpi.trailing && !kpi.trailingIcon" class="ltc-kpi__pill">{{ kpi.trailing }}</span>
-                        <span v-else class="material-symbols-outlined" :class="`ltc-tone-${kpi.tone || 'muted'}`">{{ kpi.icon }}</span>
+                        <span v-else class="bi" :class="[`bi-${kpi.icon}`, `ltc-tone-${kpi.tone || 'muted'}`]"></span>
                     </div>
                     <div class="ltc-kpi__value">
                         <span class="ltc-mono" :class="kpi.tone === 'text' ? 'ltc-tone-text' : ''">{{ kpi.value }}</span>
                         <span v-if="kpi.unit" class="ltc-kpi__unit ltc-mono">{{ kpi.unit }}</span>
-                        <span v-if="kpi.trailing && kpi.trailingIcon" class="ltc-kpi__trailing"><span class="material-symbols-outlined">{{ kpi.trailingIcon }}</span>{{ kpi.trailing }}</span>
+                        <span v-if="kpi.trailing && kpi.trailingIcon" class="ltc-kpi__trailing"><span class="bi" :class="`bi-${kpi.trailingIcon}`"></span>{{ kpi.trailing }}</span>
                     </div>
                     <span class="ltc-kpi__note">{{ kpi.note }}</span>
                 </div>
@@ -258,7 +253,7 @@ const activity = [
                  lots (StoreController::draftLotAlerts()), capped at 3 ────── -->
             <div v-if="actionAlerts.length" class="ltc-alerts">
                 <div class="ltc-alerts__head">
-                    <span class="material-symbols-outlined">notification_important</span>
+                    <span class="bi bi-bell-fill"></span>
                     <span>Action Required · Operational Prioritization ({{ actionAlerts.length }})</span>
                 </div>
                 <div class="ltc-alerts__grid">
@@ -281,7 +276,7 @@ const activity = [
                 </el-radio-group>
                 <div class="ltc-filters__row">
                     <el-input v-model="searchQuery" size="small" class="ltc-search" placeholder="Search Lots by Lot ID, coffee, origin, grade, mill, or source batch...">
-                        <template #prefix><span class="material-symbols-outlined">search</span></template>
+                        <template #prefix><span class="bi bi-search"></span></template>
                     </el-input>
                     <el-select v-model="originFilter" size="small" class="ltc-select" placeholder="Origin: All Regions">
                         <el-option label="Origin: All Regions" value="" />
@@ -300,7 +295,7 @@ const activity = [
                         <el-option label="Unlisted / Private" value="Unlisted / Private" />
                     </el-select>
                     <el-button size="small" class="ltc-save-btn">
-                        <span class="material-symbols-outlined">bookmark_add</span> Save View
+                        <span class="bi bi-bookmark-plus"></span> Save View
                     </el-button>
                 </div>
             </div>
@@ -316,8 +311,8 @@ const activity = [
                                 <span class="ltc-chip">Showing {{ filteredLots.length }} of {{ lotRows.length }} Lots</span>
                             </div>
                             <div class="ltc-table-card__actions">
-                                <button type="button" class="ltc-icon-btn"><span class="material-symbols-outlined">download</span></button>
-                                <button type="button" class="ltc-icon-btn"><span class="material-symbols-outlined">tune</span></button>
+                                <button type="button" class="ltc-icon-btn"><span class="bi bi-download"></span></button>
+                                <button type="button" class="ltc-icon-btn"><span class="bi bi-sliders"></span></button>
                             </div>
                         </div>
                         <div class="ltc-table-wrap">
@@ -377,7 +372,7 @@ const activity = [
                             <span class="ltc-card__title-plain">Recent Trading Activity</span>
                             <div class="ltc-activity">
                                 <div v-for="(entry, i) in activity" :key="i" class="ltc-activity__item">
-                                    <span class="material-symbols-outlined" :class="`ltc-tone-${entry.tone}`">{{ entry.icon }}</span>
+                                    <span class="bi" :class="[`bi-${entry.icon}`, `ltc-tone-${entry.tone}`]"></span>
                                     <div class="ltc-activity__body">
                                         <div class="ltc-activity__top"><span class="ltc-strong ltc-small">{{ entry.title }}</span><span class="ltc-muted ltc-small">{{ entry.time }}</span></div>
                                         <p class="ltc-muted ltc-small">{{ entry.note }}</p>
@@ -411,7 +406,7 @@ const activity = [
 </template>
 
 <style scoped>
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 
 .ltc-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 20px; color: var(--dp-on-surface); }
 .ltc-mono { font-family: var(--dp-font-mono); }
@@ -432,7 +427,7 @@ const activity = [
 .ltc-hero__actions { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
 
 .ltc-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 6px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; font-family: var(--dp-font-sans); text-decoration: none; transition: opacity .12s ease, background .12s ease; }
-.ltc-btn .material-symbols-outlined { font-size: 16px; }
+.ltc-btn .bi { font-size: 16px; }
 .ltc-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
 .ltc-btn--primary:hover { opacity: .9; }
 .ltc-btn--muted { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
@@ -451,7 +446,7 @@ const activity = [
 .ltc-stepper__badge-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--dp-on-primary); animation: ltc-pulse 1.8s ease-in-out infinite; flex-shrink: 0; }
 @keyframes ltc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .ltc-stepper__rule { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--dp-on-surface-variant); line-height: 1.5; background: var(--dp-surface-container-lowest); padding: 8px 12px; border-radius: 8px; max-width: 72ch; }
-.ltc-stepper__rule .material-symbols-outlined { font-size: 16px; color: var(--dp-primary); flex-shrink: 0; }
+.ltc-stepper__rule .bi { font-size: 16px; color: var(--dp-primary); flex-shrink: 0; }
 .ltc-stepper__rule strong { color: var(--dp-on-surface); font-weight: 700; }
 
 /* Element Plus's .el-text sets align-self: center by default, which
@@ -464,19 +459,19 @@ const activity = [
 .ltc-kpi { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
 .ltc-kpi__top { display: flex; align-items: center; justify-content: space-between; }
 .ltc-kpi__label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-surface-variant); }
-.ltc-kpi__top .material-symbols-outlined { font-size: 17px; }
+.ltc-kpi__top .bi { font-size: 17px; }
 .ltc-kpi__pill { font-size: 10px; font-weight: 700; color: var(--dp-primary); padding: 2px 7px; border-radius: 999px; background: var(--dp-primary-fixed); }
 .ltc-kpi__value { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .ltc-kpi__value > .ltc-mono:first-child { font-size: 1.375rem; font-weight: 800; color: var(--dp-on-surface); }
 .ltc-kpi__unit { font-size: 11px; font-weight: 700; color: var(--dp-on-surface-variant); }
 .ltc-kpi__trailing { font-size: 10.5px; font-weight: 700; color: var(--dp-primary); display: inline-flex; align-items: center; gap: 2px; }
-.ltc-kpi__trailing .material-symbols-outlined { font-size: 13px; }
+.ltc-kpi__trailing .bi { font-size: 13px; }
 .ltc-kpi__note { font-size: 10px; color: var(--dp-on-surface-variant); margin-top: 2px; }
 
 /* Alerts */
 .ltc-alerts { background: var(--dp-surface-container-low); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .ltc-alerts__head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: var(--dp-on-surface); }
-.ltc-alerts__head .material-symbols-outlined { font-size: 17px; color: var(--dp-primary); }
+.ltc-alerts__head .bi { font-size: 17px; color: var(--dp-primary); }
 .ltc-alerts__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
 .ltc-alert { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--dp-surface-container-lowest); border-radius: 8px; padding: 10px 12px; }
 .ltc-alert__text { min-width: 0; }
@@ -508,7 +503,7 @@ const activity = [
    everywhere unless a page-scoped override matches it back with !important
    of its own — same fix already used in Rfq/Index.vue's toolbar. */
 .ltc-filters__row .ltc-search { flex: 1; min-width: 220px; }
-.ltc-search .material-symbols-outlined { font-size: 17px; color: var(--dp-on-surface-variant); }
+.ltc-search .bi { font-size: 17px; color: var(--dp-on-surface-variant); }
 .ltc-filters__row .ltc-search :deep(.el-input__wrapper) { background: var(--dp-surface-container-low); box-shadow: none !important; border-radius: 6px; min-height: 30px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
 .ltc-filters__row .ltc-search :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 1.5px var(--dp-primary) inset !important; }
 .ltc-filters__row .ltc-search :deep(.el-input__inner) { font-size: 12px !important; color: var(--dp-on-surface); font-family: var(--dp-font-sans); }
@@ -519,7 +514,7 @@ const activity = [
 .ltc-filters__row .ltc-select :deep(.el-select__placeholder) { font-size: 11.5px !important; }
 .ltc-filters__row .ltc-save-btn.el-button { height: 30px; padding: 0 12px; margin: 0; border: none; border-radius: 6px !important; background: var(--dp-surface-container-high); color: var(--dp-on-surface); font-size: 11.5px; font-weight: 700; font-family: var(--dp-font-sans); gap: 6px; }
 .ltc-filters__row .ltc-save-btn.el-button:hover { background: var(--dp-surface-container-highest); color: var(--dp-on-surface); }
-.ltc-save-btn .material-symbols-outlined { font-size: 16px; }
+.ltc-save-btn .bi { font-size: 16px; }
 
 /* Two-column grid */
 .ltc-grid { display: grid; grid-template-columns: minmax(0, 8fr) minmax(320px, 4fr); gap: 18px; align-items: start; }
@@ -556,7 +551,7 @@ const activity = [
 /* Icon buttons */
 .ltc-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: none; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface-variant); cursor: pointer; transition: background .12s ease, color .12s ease; }
 .ltc-icon-btn:hover { background: var(--dp-surface-container-highest); color: var(--dp-on-surface); }
-.ltc-icon-btn .material-symbols-outlined { font-size: 16px; }
+.ltc-icon-btn .bi { font-size: 16px; }
 
 /* Chips / status */
 .ltc-chip { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-family: var(--dp-font-mono); font-weight: 700; background: var(--dp-surface-container); color: var(--dp-on-surface-variant); white-space: nowrap; }
@@ -577,7 +572,7 @@ const activity = [
 
 .ltc-activity { display: flex; flex-direction: column; gap: 6px; }
 .ltc-activity__item { display: flex; align-items: flex-start; gap: 10px; padding: 8px; background: var(--dp-surface-container-low); border-radius: 8px; }
-.ltc-activity__item .material-symbols-outlined { font-size: 16px; margin-top: 1px; flex-shrink: 0; }
+.ltc-activity__item .bi { font-size: 16px; margin-top: 1px; flex-shrink: 0; }
 .ltc-activity__body { min-width: 0; flex: 1; }
 .ltc-activity__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ltc-activity__body p { margin: 2px 0 0; }

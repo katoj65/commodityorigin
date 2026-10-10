@@ -4,7 +4,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     Bell, Box, Calendar, Close, CoffeeCup, Coin, Compass, Document, FirstAidKit, Grid,
     Histogram, House, MagicStick, Menu, Message, Odometer, Picture, Postcard, School, Setting, Shop,
-    ShoppingBag, ShoppingCart, Sunny, SwitchButton, Tickets, TrendCharts, Trophy, User, Wallet,
+    ShoppingBag, ShoppingCart, Sunny, SwitchButton, Tickets, TrendCharts, Trophy, User, Van, Wallet,
 } from '@element-plus/icons-vue';
 import ApplicationMark from '@/Components/ApplicationMark.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
@@ -59,6 +59,7 @@ const adminNavSections = computed(() => [
             { index: 'exchange', label: 'Exchange', icon: Histogram, href: route('exchange.index'), active: route().current('exchange.*') },
             { index: 'auctions', label: 'Auctions', icon: Trophy, href: route('auction.index'), active: route().current('auction.*') },
             { index: 'inventory', label: 'Inventory', icon: Shop, href: route('inventory.index'), active: route().current('inventory.*') },
+            { index: 'logistics', label: 'Logistics', icon: Van, href: route('logistics.index'), active: route().current('logistics.*') },
         ],
     },
     {
@@ -110,6 +111,7 @@ const nonAdminNavSections = computed(() => {
                 { index: 'market', label: 'Market', icon: Compass, href: route('market.index'), active: route().current('market.*') },
                 { index: 'exchange', label: 'Exchange', icon: Histogram, href: route('exchange.index'), active: route().current('exchange.*') },
                 { index: 'inventory', label: 'Inventory', icon: Shop, href: route('inventory.index'), active: route().current('inventory.*') },
+                { index: 'logistics', label: 'Logistics', icon: Van, href: route('logistics.index'), active: route().current('logistics.*') },
                 { index: 'calendar', label: 'Calendar', icon: Calendar, href: route('calendar.index'), active: route().current('calendar.*') },
                 { index: 'contacts', label: 'Contacts', icon: Postcard, href: route('contact.index'), active: route().current('contact.*') },
             ],

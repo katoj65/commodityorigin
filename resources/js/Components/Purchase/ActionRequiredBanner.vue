@@ -15,7 +15,7 @@ defineEmits(['review-documents', 'make-payment']);
 <template>
     <div v-if="action" class="arb-banner">
         <div class="arb-banner__main">
-            <div class="arb-banner__icon"><span class="material-symbols-outlined">warning</span></div>
+            <div class="arb-banner__icon"><span class="bi bi-exclamation-triangle"></span></div>
             <div>
                 <div class="arb-banner__head">
                     <span class="arb-banner__label">Action Required</span>
@@ -39,10 +39,10 @@ defineEmits(['review-documents', 'make-payment']);
 
 <style scoped>
 .arb-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-radius: var(--dp-card-radius); background: var(--dp-error-container); font-family: var(--dp-font-sans); }
-.arb-banner .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.arb-banner .bi { line-height: 1; }
 .arb-banner__main { display: flex; align-items: flex-start; gap: 14px; }
 .arb-banner__icon { width: 32px; height: 32px; border-radius: 8px; background: color-mix(in srgb, var(--dp-error) 15%, transparent); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-.arb-banner__icon .material-symbols-outlined { color: var(--dp-error); font-size: 20px; }
+.arb-banner__icon .bi { color: var(--dp-error); font-size: 20px; }
 .arb-banner__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .arb-banner__label { font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-error-container); }
 .arb-banner__text { font-size: .75rem; font-weight: 600; color: var(--dp-on-surface); }

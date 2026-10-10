@@ -93,9 +93,9 @@ function askAi() {
 }
 
 const resources = [
-    { icon: 'picture_as_pdf', title: 'Standard Contract Spec 2026', meta: 'PDF (1.8 MB)', tone: 'secondary' },
-    { icon: 'description', title: 'EUDR Due Diligence Template', meta: 'XLS (420 KB)', tone: 'primary' },
-    { icon: 'menu_book', title: 'Incoterms 2026 Coffee Handbook', meta: 'PDF (2.4 MB)', tone: 'muted' },
+    { icon: 'file-earmark-pdf', title: 'Standard Contract Spec 2026', meta: 'PDF (1.8 MB)', tone: 'secondary' },
+    { icon: 'file-earmark-text', title: 'EUDR Due Diligence Template', meta: 'XLS (420 KB)', tone: 'primary' },
+    { icon: 'journal-bookmark', title: 'Incoterms 2026 Coffee Handbook', meta: 'PDF (2.4 MB)', tone: 'muted' },
 ];
 
 const feedbackMsg = ref('');
@@ -118,18 +118,18 @@ const lifecycleSteps = [
 
 /* ── Role gateways ───────────────────────────────────────────────────── */
 const roleCards = [
-    { icon: 'shopping_cart_checkout', tone: 'primary', title: "I'm a Buyer / Roaster", desc: 'Source transparent origin coffees with lab cupping scores, arrange pre-shipment green samples, and negotiate container or pallet volumes with complete price visibility.', cta: 'Start Buying Guide', href: '#workflows' },
-    { icon: 'apartment', tone: 'secondary', title: "I'm a Coffee Business", desc: 'Establish an export cooperative or washing station entity. Verify business registrations, link bank accounts for USD/EUR settlement, and invite team operators.', cta: 'Set Up Business', href: '#trust' },
-    { icon: 'agriculture', tone: 'primary', title: 'I Want to Sell Coffee', desc: 'Ingest processing batches from smallholders or estates. Group verified parchment batches into export-ready Lots with moisture, screen size, and sensor metrics.', cta: 'Learn to Sell', href: '#concepts' },
-    { icon: 'candlestick_chart', tone: 'secondary', title: 'I Want to Trade & Arbitrage', desc: 'Master market structures: Private bilateral Offers, public reverse-auction RFQs, timed spot auctions, differential spreads against the ICE C-Market index.', cta: 'Learn Trading', href: '#workflows' },
+    { icon: 'cart-check', tone: 'primary', title: "I'm a Buyer / Roaster", desc: 'Source transparent origin coffees with lab cupping scores, arrange pre-shipment green samples, and negotiate container or pallet volumes with complete price visibility.', cta: 'Start Buying Guide', href: '#workflows' },
+    { icon: 'building', tone: 'secondary', title: "I'm a Coffee Business", desc: 'Establish an export cooperative or washing station entity. Verify business registrations, link bank accounts for USD/EUR settlement, and invite team operators.', cta: 'Set Up Business', href: '#trust' },
+    { icon: 'flower1', tone: 'primary', title: 'I Want to Sell Coffee', desc: 'Ingest processing batches from smallholders or estates. Group verified parchment batches into export-ready Lots with moisture, screen size, and sensor metrics.', cta: 'Learn to Sell', href: '#concepts' },
+    { icon: 'bar-chart-steps', tone: 'secondary', title: 'I Want to Trade & Arbitrage', desc: 'Master market structures: Private bilateral Offers, public reverse-auction RFQs, timed spot auctions, differential spreads against the ICE C-Market index.', cta: 'Learn Trading', href: '#workflows' },
 ];
 
 /* ── Lifecycle pipeline (click a node to inspect) ───────────────────── */
 const pipelineNodes = [
-    { id: 'farm', phase: 'Phase 1', icon: 'psychiatry', title: 'Farm / Origin', note: 'GPS polygon & grower identity' },
-    { id: 'collection', phase: 'Phase 2', icon: 'factory', title: 'Farm Collection', note: 'Washing station & daily intake' },
+    { id: 'farm', phase: 'Phase 1', icon: 'cpu', title: 'Farm / Origin', note: 'GPS polygon & grower identity' },
+    { id: 'collection', phase: 'Phase 2', icon: 'building-gear', title: 'Farm Collection', note: 'Washing station & daily intake' },
     { id: 'batch', phase: 'Phase 3', icon: 'layers', title: 'Batch Processing', note: 'Wet milling & fermentation tank' },
-    { id: 'lot', phase: 'Phase 4 (Current)', icon: 'inventory_2', title: 'Export Lot', note: 'Milled green coffee (300 bags)' },
+    { id: 'lot', phase: 'Phase 4 (Current)', icon: 'box2', title: 'Export Lot', note: 'Milled green coffee (300 bags)' },
 ];
 const pipelineDetail = {
     farm: { title: 'Phase 1: Registered Farm Origin', badge: 'GEOSPATIAL SOURCE', body: 'Smallholder plot or private estate with defined polygon boundaries recorded via high-precision GPS. Includes soil elevation, shade tree biodiversity, and EUDR zero-deforestation certification.' },
@@ -168,18 +168,18 @@ const workflowTabs = [
         steps: [
             { icon: 'search', title: '1. Discover Lot', note: 'Inspect cupping report' },
             { icon: 'send', title: '2. Make Offer', note: 'Specify Price & Incoterm' },
-            { icon: 'swap_horiz', title: '3. Counter / Revise', note: '48h response window' },
-            { icon: 'handshake', title: '4. Trade Struck', note: 'Binding contract issued', final: true },
+            { icon: 'arrow-left-right', title: '3. Counter / Revise', note: '48h response window' },
+            { icon: 'hand-thumbs-up', title: '4. Trade Struck', note: 'Binding contract issued', final: true },
         ],
         rule: 'Rules of Engagement: Sellers have exactly 48 hours to accept, counter, or decline an Offer. If countered, the buyer has 48 hours to respond. Upon mutual agreement, the status automatically converts into an executable Trade #TRD-XXXX.',
     },
     {
         id: 'rfqs', letter: 'B', title: 'Reverse Procurement RFQs', desc: 'Broadcasting institutional purchasing criteria to hundreds of vetted origins.',
         steps: [
-            { icon: 'post_add', title: '1. Create RFQ', note: 'Target Origin & Volume' },
-            { icon: 'campaign', title: '2. Broadcast', note: 'Sent to vetted exporters' },
-            { icon: 'balance', title: '3. Compare Quotes', note: 'Diff spread & cupping score' },
-            { icon: 'check_circle', title: '4. Award & Trade', note: 'Locked allocation', final: true },
+            { icon: 'file-earmark-plus', title: '1. Create RFQ', note: 'Target Origin & Volume' },
+            { icon: 'megaphone', title: '2. Broadcast', note: 'Sent to vetted exporters' },
+            { icon: 'bank2', title: '3. Compare Quotes', note: 'Diff spread & cupping score' },
+            { icon: 'check-circle', title: '4. Award & Trade', note: 'Locked allocation', final: true },
         ],
         rule: 'RFQs allow importers and commercial roasters to secure contract coverage months in advance. Sellers compete on physical quality, differential price, and verifiable harvest dates.',
     },
@@ -187,9 +187,9 @@ const workflowTabs = [
         id: 'orders', letter: 'C', title: 'Orders, Telemetry & Escrow Release', desc: 'Guaranteed payment escrow stages matched with shipping documentation.',
         steps: [
             { icon: 'lock', title: '1. Escrow Funded', note: '100% funds secured' },
-            { icon: 'precision_manufacturing', title: '2. Dry Milling', note: 'Green grading & bagging' },
-            { icon: 'directions_boat', title: '3. Bill of Lading', note: 'Container onboard ship' },
-            { icon: 'account_balance_wallet', title: '4. Settlement', note: 'Escrow released to seller', final: true },
+            { icon: 'gear-wide-connected', title: '2. Dry Milling', note: 'Green grading & bagging' },
+            { icon: 'water', title: '3. Bill of Lading', note: 'Container onboard ship' },
+            { icon: 'wallet2', title: '4. Settlement', note: 'Escrow released to seller', final: true },
         ],
         rule: 'Escrow protects both sides: Sellers never ship without guaranteed funds locked in tier-1 bank custody. Buyers never release funds until original clean on-board Bills of Lading and phytosanitary certificates are verified.',
     },
@@ -207,14 +207,14 @@ const aiAgents = [
 
 /* ── Trust & settlement ──────────────────────────────────────────────── */
 const trustCards = [
-    { icon: 'verified', tone: 'primary', title: 'KYB / AML Verified', desc: 'Every business passes strict Know-Your-Business, export license checks, and beneficiary audits before issuing lots or bidding.' },
-    { icon: 'satellite_alt', tone: 'secondary', title: 'EUDR Deforestation-Free', desc: 'Automated geospatial polygon verification confirms zero post-2020 forest loss, generating turnkey EU customs packages.' },
+    { icon: 'patch-check', tone: 'primary', title: 'KYB / AML Verified', desc: 'Every business passes strict Know-Your-Business, export license checks, and beneficiary audits before issuing lots or bidding.' },
+    { icon: 'broadcast-pin', tone: 'secondary', title: 'EUDR Deforestation-Free', desc: 'Automated geospatial polygon verification confirms zero post-2020 forest loss, generating turnkey EU customs packages.' },
     { icon: 'shield', tone: 'primary', title: 'Escrowed Settlement', desc: 'Capital is held in segregated regulatory trust accounts and only released against verifiable port-of-loading transport documents.' },
 ];
 
 /* ── Sidebar knowledge tree ─────────────────────────────────────────── */
 const navGroups = [
-    { id: 'getting-started', icon: 'play_circle', tone: 'primary', label: 'Getting Started', items: [
+    { id: 'getting-started', icon: 'play-circle', tone: 'primary', label: 'Getting Started', items: [
         { label: 'Platform Introduction', href: '#welcome', active: true },
         { label: 'How Bean Origin Works', href: '#welcome' },
         { label: 'Buyer Onboarding Protocol', href: '#start-here' },
@@ -222,7 +222,7 @@ const navGroups = [
         { label: 'Identity Verification (KYB/AML)', href: '#trust' },
         { label: 'The Exchange Dashboard', href: '#welcome' },
     ] },
-    { id: 'coffee', icon: 'grain', tone: 'secondary', label: 'Coffee Entities', items: [
+    { id: 'coffee', icon: 'moisture', tone: 'secondary', label: 'Coffee Entities', items: [
         { label: 'Farms & Estates', href: '#concepts' },
         { label: 'Farm Collections (Washing Stations)', href: '#concepts' },
         { label: 'Batch Ingestion Protocols', href: '#concepts' },
@@ -231,7 +231,7 @@ const navGroups = [
         { label: 'SCAA / CQI Sensory Scores', href: '#trust' },
         { label: 'EUDR Deforestation Data', href: '#trust' },
     ] },
-    { id: 'trading', icon: 'sync_alt', tone: 'primary', label: 'Trading Engine', items: [
+    { id: 'trading', icon: 'arrow-left-right', tone: 'primary', label: 'Trading Engine', items: [
         { label: 'Order Routing & Matching', href: '#workflows' },
         { label: 'Making Private Offers', href: '#workflows' },
         { label: 'Issuing Global RFQs', href: '#workflows' },
@@ -239,19 +239,19 @@ const navGroups = [
         { label: 'Escrow Deposit Milestones', href: '#workflows' },
         { label: 'Bills of Lading & Fulfilment', href: '#workflows' },
     ] },
-    { id: 'intel', icon: 'monitoring', tone: 'muted', label: 'Market Intelligence', items: [
+    { id: 'intel', icon: 'graph-up', tone: 'muted', label: 'Market Intelligence', items: [
         { label: 'C-Price & Differential Index', href: '#workflows' },
         { label: 'Farmgate vs Export Margins', href: '#workflows' },
         { label: 'Origin Weather & Harvest Cycles', href: '#workflows' },
         { label: 'Container Freight Telemetry', href: '#workflows' },
     ] },
-    { id: 'ai', icon: 'smart_toy', tone: 'primary', label: 'AI Commerce', items: [
+    { id: 'ai', icon: 'robot', tone: 'primary', label: 'AI Commerce', items: [
         { label: 'AI Workforce Philosophy', href: '#ai-commerce' },
         { label: 'Discovery & Sourcing Agent', href: '#ai-commerce' },
         { label: 'Negotiation Copilot', href: '#ai-commerce' },
         { label: 'Human-in-the-Loop Safeguards', href: '#ai-commerce' },
     ] },
-    { id: 'trust-nav', icon: 'verified_user', tone: 'secondary', label: 'Trust & Settlement', items: [
+    { id: 'trust-nav', icon: 'shield-fill-check', tone: 'secondary', label: 'Trust & Settlement', items: [
         { label: 'Smart Escrow Mechanics', href: '#trust' },
         { label: 'Cryptographic Provenance', href: '#trust' },
         { label: 'Quality Dispute Resolution', href: '#trust' },
@@ -277,7 +277,6 @@ const footerLinks = [
     <MainLayout title="Documentation">
         <Head title="Documentation">
             <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
         </Head>
 
         <div class="dc-page">
@@ -298,17 +297,17 @@ const footerLinks = [
                     </div>
                     <div class="dc-hero__actions">
                         <button type="button" class="dc-btn dc-btn--muted">
-                            <span class="material-symbols-outlined">file_download</span> Exporter Spec 2026
+                            <span class="bi bi-file-earmark-arrow-down"></span> Exporter Spec 2026
                         </button>
                         <button type="button" class="dc-btn dc-btn--primary">
-                            <span class="material-symbols-outlined">support_agent</span> Trading Desk Support
+                            <span class="bi bi-headset"></span> Trading Desk Support
                         </button>
                     </div>
                 </div>
 
                 <div class="dc-search">
                     <div class="dc-search__field">
-                        <span class="material-symbols-outlined dc-search__icon">search</span>
+                        <span class="bi bi-search dc-search__icon"></span>
                         <input
                             ref="searchInputEl"
                             v-model="searchQuery"
@@ -336,7 +335,7 @@ const footerLinks = [
             <div class="dc-columns">
                 <main class="dc-main">
                     <div class="dc-jumpnav">
-                        <div class="dc-jumpnav__label"><span class="material-symbols-outlined">list_alt</span> Jump To:</div>
+                        <div class="dc-jumpnav__label"><span class="bi bi-card-list"></span> Jump To:</div>
                         <div class="dc-jumpnav__links">
                             <a v-for="link in jumpLinks" :key="link.href" :href="link.href" class="dc-jumpnav__link">{{ link.label }}</a>
                         </div>
@@ -345,13 +344,13 @@ const footerLinks = [
                     <div class="dc-quick-grid">
                         <div class="dc-card dc-ai-card">
                             <div class="dc-ai-card__head">
-                                <div class="dc-ai-card__title"><span class="dc-icon-box dc-icon-box--primary"><span class="material-symbols-outlined">smart_toy</span></span> Ask Bean Origin AI</div>
+                                <div class="dc-ai-card__title"><span class="dc-icon-box dc-icon-box--primary"><span class="bi bi-robot"></span></span> Ask Bean Origin AI</div>
                                 <span class="dc-status-pill">ONLINE</span>
                             </div>
                             <p class="dc-muted-text">Instant answers from our 400-page trading rulebook and technical standards.</p>
                             <div class="dc-ai-input">
                                 <input v-model="aiQuery" type="text" placeholder="Ask about Lot creation, escrow triggers, EUDR..." @keydown.enter="askAi" />
-                                <button type="button" class="dc-ai-send" @click="askAi"><span class="material-symbols-outlined">arrow_upward</span></button>
+                                <button type="button" class="dc-ai-send" @click="askAi"><span class="bi bi-arrow-up"></span></button>
                             </div>
                             <div v-if="aiAsked" class="dc-ai-response">
                                 <span class="dc-ai-response__label">AI Assistant:</span>
@@ -372,7 +371,7 @@ const footerLinks = [
                             <div class="dc-resource-list">
                                 <button v-for="r in resources" :key="r.title" type="button" class="dc-resource-row">
                                     <span class="dc-resource-row__left">
-                                        <span class="material-symbols-outlined" :class="`dc-tone-${r.tone}`">{{ r.icon }}</span>
+                                        <span class="bi" :class="[`bi-${r.icon}`, `dc-tone-${r.tone}`]"></span>
                                         <span>{{ r.title }}</span>
                                     </span>
                                     <span class="dc-resource-row__meta">{{ r.meta }}</span>
@@ -381,8 +380,8 @@ const footerLinks = [
                             <div class="dc-feedback">
                                 <span>Was this helpful?</span>
                                 <div class="dc-feedback__actions">
-                                    <button type="button" class="dc-feedback__btn" @click="giveFeedback(true)"><span class="material-symbols-outlined">thumb_up</span> Yes</button>
-                                    <button type="button" class="dc-feedback__btn" @click="giveFeedback(false)"><span class="material-symbols-outlined">thumb_down</span> No</button>
+                                    <button type="button" class="dc-feedback__btn" @click="giveFeedback(true)"><span class="bi bi-hand-thumbs-up"></span> Yes</button>
+                                    <button type="button" class="dc-feedback__btn" @click="giveFeedback(false)"><span class="bi bi-hand-thumbs-down"></span> No</button>
                                 </div>
                                 <span class="dc-feedback__msg">{{ feedbackMsg }}</span>
                             </div>
@@ -391,7 +390,7 @@ const footerLinks = [
 
                     <!-- Overview -->
                     <section id="welcome" class="dc-card dc-section">
-                        <div class="dc-eyebrow"><span class="material-symbols-outlined">hub</span> Architecture &amp; Principles</div>
+                        <div class="dc-eyebrow"><span class="bi bi-diagram-2"></span> Architecture &amp; Principles</div>
                         <h2 class="dc-h2">A Direct Institutional Protocol for Specialty Green Coffee</h2>
                         <p class="dc-body-text">Bean Origin replaces fragmented broker networks, opaque FOB margins, and unverified paper certifications with a unified digital infrastructure. Coffee businesses and buyers connect directly via real-time sensory evaluation data, verifiable satellite deforestation checks, structured electronic negotiation, and programmatic escrow settlement.</p>
                         <div class="dc-lifecycle-head">
@@ -417,10 +416,10 @@ const footerLinks = [
                         </div>
                         <div class="dc-role-grid">
                             <div v-for="role in roleCards" :key="role.title" class="dc-card dc-role-card">
-                                <div class="dc-icon-box" :class="`dc-icon-box--${role.tone}`"><span class="material-symbols-outlined">{{ role.icon }}</span></div>
+                                <div class="dc-icon-box" :class="`dc-icon-box--${role.tone}`"><span class="bi" :class="`bi-${role.icon}`"></span></div>
                                 <h4 class="dc-role-card__title">{{ role.title }}</h4>
                                 <p class="dc-muted-text">{{ role.desc }}</p>
-                                <a :href="role.href" class="dc-role-card__cta" :class="`dc-tone-${role.tone}-text`">{{ role.cta }} <span class="material-symbols-outlined">arrow_forward</span></a>
+                                <a :href="role.href" class="dc-role-card__cta" :class="`dc-tone-${role.tone}-text`">{{ role.cta }} <span class="bi bi-arrow-right"></span></a>
                             </div>
                         </div>
                     </section>
@@ -447,7 +446,7 @@ const footerLinks = [
                                 >
                                     <div class="dc-pipeline-node__top">
                                         <span class="dc-pipeline-node__phase">{{ node.phase }}</span>
-                                        <span class="material-symbols-outlined">{{ node.icon }}</span>
+                                        <span class="bi" :class="`bi-${node.icon}`"></span>
                                     </div>
                                     <div class="dc-pipeline-node__title">{{ node.title }}</div>
                                     <div class="dc-pipeline-node__note">{{ node.note }}</div>
@@ -514,11 +513,11 @@ const footerLinks = [
                             <div class="dc-workflow-steps">
                                 <template v-for="(step, idx) in activeWorkflow.steps" :key="step.title">
                                     <div class="dc-workflow-step">
-                                        <div class="dc-workflow-step__icon" :class="{ 'dc-workflow-step__icon--final': step.final }"><span class="material-symbols-outlined">{{ step.icon }}</span></div>
+                                        <div class="dc-workflow-step__icon" :class="{ 'dc-workflow-step__icon--final': step.final }"><span class="bi" :class="`bi-${step.icon}`"></span></div>
                                         <span class="dc-workflow-step__title">{{ step.title }}</span>
                                         <span class="dc-workflow-step__note">{{ step.note }}</span>
                                     </div>
-                                    <span v-if="idx < activeWorkflow.steps.length - 1" class="material-symbols-outlined dc-workflow-arrow">trending_flat</span>
+                                    <span v-if="idx < activeWorkflow.steps.length - 1" class="bi bi-arrow-right dc-workflow-arrow"></span>
                                 </template>
                             </div>
                             <p class="dc-muted-text"><strong>{{ activeWorkflow.rule.split(':')[0] }}:</strong>{{ activeWorkflow.rule.split(':').slice(1).join(':') }}</p>
@@ -529,7 +528,7 @@ const footerLinks = [
                     <section id="ai-commerce" class="dc-section">
                         <div class="dc-card dc-ai-commerce">
                             <div class="dc-ai-commerce__head">
-                                <div class="dc-ai-card__title"><span class="dc-icon-box dc-icon-box--primary"><span class="material-symbols-outlined">smart_toy</span></span>
+                                <div class="dc-ai-card__title"><span class="dc-icon-box dc-icon-box--primary"><span class="bi bi-robot"></span></span>
                                     <div>
                                         <div>Trade with Bean Origin AI</div>
                                         <span class="dc-mono-note dc-tone-primary-text">AUTONOMOUS WORKFORCE ENGINE</span>
@@ -539,7 +538,7 @@ const footerLinks = [
                             </div>
                             <p class="dc-body-text">Bean Origin deploys specialized, domain-trained AI Agents to accelerate market discovery, automate contract drafting, and monitor shipping bottlenecks. Our foundational safety principle:</p>
                             <div class="dc-directive">
-                                <span class="material-symbols-outlined">gavel</span>
+                                <span class="bi bi-hammer"></span>
                                 <p><strong>Core Fiduciary Directive:</strong> "Bean Origin AI agents can scan telemetry, compare cupping variance, draft counter-proposals, and analyze freight routes. However, all legally binding financial commitments, payment releases, and contract executions require explicit human-in-the-loop authorization."</p>
                             </div>
                             <div class="dc-agent-grid">
@@ -558,7 +557,7 @@ const footerLinks = [
                         <p class="dc-mono-note dc-mono-note--block">Why institutional roasters and multi-national exporters trade millions of dollars via Bean Origin.</p>
                         <div class="dc-trust-grid">
                             <div v-for="t in trustCards" :key="t.title" class="dc-card">
-                                <span class="material-symbols-outlined" :class="`dc-tone-${t.tone}`" style="font-size:24px;">{{ t.icon }}</span>
+                                <span class="bi" :class="[`bi-${t.icon}`, `dc-tone-${t.tone}`]" style="font-size:24px;"></span>
                                 <h4 class="dc-role-card__title" style="margin-top:8px;">{{ t.title }}</h4>
                                 <p class="dc-muted-text">{{ t.desc }}</p>
                             </div>
@@ -575,8 +574,8 @@ const footerLinks = [
                         <nav class="dc-nav-tree">
                             <div v-for="group in navGroups" :key="group.id">
                                 <div class="dc-nav-group__head" @click="toggleGroup(group.id)">
-                                    <div class="dc-nav-group__label"><span class="material-symbols-outlined" :class="`dc-tone-${group.tone}`">{{ group.icon }}</span> {{ group.label }}</div>
-                                    <span class="material-symbols-outlined dc-nav-chevron" :class="{ 'dc-nav-chevron--open': openGroups[group.id] }">expand_more</span>
+                                    <div class="dc-nav-group__label"><span class="bi" :class="[`bi-${group.icon}`, `dc-tone-${group.tone}`]"></span> {{ group.label }}</div>
+                                    <span class="bi bi-chevron-down dc-nav-chevron" :class="{ 'dc-nav-chevron--open': openGroups[group.id] }"></span>
                                 </div>
                                 <ul v-show="openGroups[group.id]" class="dc-nav-group__list">
                                     <li v-for="item in group.items" :key="item.label">
@@ -587,9 +586,9 @@ const footerLinks = [
                         </nav>
                     </div>
                     <div class="dc-card dc-promo-card">
-                        <div class="dc-promo-card__title"><span class="material-symbols-outlined">verified</span> Accredited Exchange</div>
+                        <div class="dc-promo-card__title"><span class="bi bi-patch-check"></span> Accredited Exchange</div>
                         <p class="dc-muted-text">All trades executed on Bean Origin are backed by the Uniform Commercial Coffee Standards &amp; verified multi-party escrows.</p>
-                        <a href="#trust" class="dc-promo-card__link">View Escrow Guarantees <span class="material-symbols-outlined">arrow_forward</span></a>
+                        <a href="#trust" class="dc-promo-card__link">View Escrow Guarantees <span class="bi bi-arrow-right"></span></a>
                     </div>
                 </aside>
             </div>
@@ -597,7 +596,7 @@ const footerLinks = [
             <!-- ── Footer strip ───────────────────────────────────────── -->
             <footer class="dc-footer">
                 <div class="dc-footer__brand">
-                    <div class="dc-icon-box dc-icon-box--primary"><span class="material-symbols-outlined">grain</span></div>
+                    <div class="dc-icon-box dc-icon-box--primary"><span class="bi bi-moisture"></span></div>
                     <div>
                         <span class="dc-footer__title">Bean Origin Exchange Documentation</span>
                         <span class="dc-mono-note">Institutional Coffee Standards &amp; Electronic Trading Rulebook</span>
@@ -645,7 +644,7 @@ const footerLinks = [
     display: flex;
     flex-direction: column;
 }
-.dc-page .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; font-size: 20px; }
+.dc-page .bi { line-height: 1; font-size: 20px; }
 .dc-tone-primary { color: var(--dc-primary); }
 .dc-tone-primary-text { color: var(--dc-primary); }
 .dc-tone-secondary { color: var(--dc-secondary); }
@@ -664,7 +663,7 @@ const footerLinks = [
 .dc-body-text { font-size: 14px; color: var(--dc-on-surface-variant); line-height: 1.7; margin: 0; }
 
 .dc-icon-box { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--dc-surface-container-low); color: var(--dc-primary); flex-shrink: 0; }
-.dc-icon-box .material-symbols-outlined { font-size: 16px; }
+.dc-icon-box .bi { font-size: 16px; }
 .dc-icon-box--primary { background: var(--dc-primary); color: var(--dc-on-primary); }
 .dc-icon-box--secondary { background: var(--dc-secondary-fixed); color: var(--dc-on-secondary-fixed); }
 .dc-icon-box--muted { background: var(--dc-surface-container-low); color: var(--dc-on-surface-variant); }
@@ -682,7 +681,7 @@ const footerLinks = [
 .dc-subtitle { font-size: 15px; color: var(--dc-on-surface-variant); margin: 10px 0 0; line-height: 1.6; }
 .dc-hero__actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .dc-btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 6px; border: none; cursor: pointer; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-.dc-btn .material-symbols-outlined { font-size: 16px; }
+.dc-btn .bi { font-size: 16px; }
 .dc-btn--muted { background: var(--dc-surface-container-low); color: var(--dc-on-surface); }
 .dc-btn--muted:hover { background: var(--dc-surface-container); }
 .dc-btn--primary { background: var(--dc-primary); color: var(--dc-on-primary); box-shadow: 0 1px 3px rgba(0, 69, 50, .2); }
@@ -708,7 +707,7 @@ const footerLinks = [
 
 .dc-jumpnav { background: var(--dc-surface-container-lowest); border-radius: 12px; box-shadow: 0 1px 3px rgba(25, 28, 30, .05); padding: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
 .dc-jumpnav__label { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--dc-on-surface-variant); }
-.dc-jumpnav__label .material-symbols-outlined { color: var(--dc-primary); font-size: 18px; }
+.dc-jumpnav__label .bi { color: var(--dc-primary); font-size: 18px; }
 .dc-jumpnav__links { display: flex; flex-wrap: wrap; gap: 8px; }
 .dc-jumpnav__link { padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--dc-surface-container-low); color: var(--dc-on-surface); text-decoration: none; }
 .dc-jumpnav__link:hover { background: var(--dc-primary-fixed); color: var(--dc-on-primary-fixed); }
@@ -737,7 +736,7 @@ const footerLinks = [
 .dc-feedback__actions { display: flex; gap: 8px; }
 .dc-feedback__btn { display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 6px; border: none; cursor: pointer; background: var(--dc-surface-container-low); color: var(--dc-on-surface); font-size: 11px; font-weight: 600; }
 .dc-feedback__btn:hover { background: var(--dc-surface-container); }
-.dc-feedback__btn .material-symbols-outlined { font-size: 13px; }
+.dc-feedback__btn .bi { font-size: 13px; }
 .dc-feedback__msg { font-size: 10px; color: var(--dc-primary); font-weight: 600; }
 
 .dc-section { display: flex; flex-direction: column; gap: 16px; }
@@ -754,7 +753,7 @@ const footerLinks = [
 .dc-role-card:hover { box-shadow: 0 4px 16px rgba(25, 28, 30, .07); }
 .dc-role-card__title { font-size: 15px; font-weight: 800; margin: 0; color: var(--dc-on-surface); }
 .dc-role-card__cta { margin-top: auto; padding-top: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; text-decoration: none; }
-.dc-role-card__cta .material-symbols-outlined { font-size: 15px; }
+.dc-role-card__cta .bi { font-size: 15px; }
 
 .dc-pipeline-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 16px 0; }
 .dc-pipeline-node { border: none; cursor: pointer; text-align: left; background: var(--dc-surface-container-low); border-radius: 10px; padding: 12px; font: inherit; color: var(--dc-on-surface); }
@@ -793,7 +792,7 @@ const footerLinks = [
 .dc-ai-commerce__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .dc-ai-commerce__head .dc-ai-card__title { font-size: 16px; }
 .dc-directive { background: rgba(0, 69, 50, .05); padding: 14px; border-radius: 10px; display: flex; align-items: flex-start; gap: 10px; }
-.dc-directive .material-symbols-outlined { color: var(--dc-primary); margin-top: 2px; }
+.dc-directive .bi { color: var(--dc-primary); margin-top: 2px; }
 .dc-directive p { margin: 0; font-size: 12px; color: var(--dc-on-surface); line-height: 1.6; }
 .dc-agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .dc-agent-card { background: var(--dc-surface-container-lowest); border-radius: 10px; padding: 14px; box-shadow: 0 1px 2px rgba(25, 28, 30, .04); }
@@ -809,7 +808,7 @@ const footerLinks = [
 .dc-nav-group__head { display: flex; align-items: center; justify-content: space-between; cursor: pointer; padding: 6px 8px; border-radius: 8px; font-weight: 800; color: var(--dc-on-surface); }
 .dc-nav-group__head:hover { background: var(--dc-surface-container-low); }
 .dc-nav-group__label { display: flex; align-items: center; gap: 8px; }
-.dc-nav-group__label .material-symbols-outlined { font-size: 17px; }
+.dc-nav-group__label .bi { font-size: 17px; }
 .dc-nav-chevron { font-size: 14px; color: var(--dc-on-surface-variant); transition: transform .15s; transform: rotate(-90deg); }
 .dc-nav-chevron--open { transform: rotate(0deg); }
 .dc-nav-group__list { list-style: none; margin: 6px 0 0; padding: 0 0 0 26px; display: flex; flex-direction: column; gap: 2px; }
@@ -821,7 +820,7 @@ const footerLinks = [
 .dc-promo-card__title { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; color: var(--dc-primary); }
 .dc-promo-card__link { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--dc-primary); text-decoration: none; }
 .dc-promo-card__link:hover { text-decoration: underline; }
-.dc-promo-card__link .material-symbols-outlined { font-size: 14px; }
+.dc-promo-card__link .bi { font-size: 14px; }
 
 /* Footer */
 .dc-footer { margin-top: 24px; background: var(--dc-surface-container-lowest); box-shadow: 0 -1px 8px rgba(0, 0, 0, .02); padding: 32px 64px; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }

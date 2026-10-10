@@ -265,7 +265,7 @@ class StoreController extends Controller
 
         $stageProgress = [
             [
-                'key' => 'collections', 'label' => 'Farm Collection', 'route' => 'farm-collection.index', 'icon' => 'agriculture',
+                'key' => 'collections', 'label' => 'Farm Collection', 'route' => 'farm-collection.index', 'icon' => 'flower1',
                 'volume_kg' => (float) $kgCollections->sum('quantity'),
                 'records' => $kgCollections->count(),
                 'ready' => $kgCollections->count() - $batchedCollections,
@@ -276,7 +276,7 @@ class StoreController extends Controller
                     : null,
             ],
             [
-                'key' => 'batches', 'label' => 'Batch Assembly', 'route' => 'inventory.batches', 'icon' => 'science',
+                'key' => 'batches', 'label' => 'Batch Assembly', 'route' => 'inventory.batches', 'icon' => 'flask',
                 'volume_kg' => (float) $batches->sum('weight'),
                 'records' => $batches->count(),
                 'ready' => $batches->count() - $batchesLinkedToLot,
@@ -285,7 +285,7 @@ class StoreController extends Controller
                 'note' => null,
             ],
             [
-                'key' => 'lots', 'label' => 'Certified Lot', 'route' => 'inventory.lots', 'icon' => 'verified',
+                'key' => 'lots', 'label' => 'Certified Lot', 'route' => 'inventory.lots', 'icon' => 'patch-check',
                 'volume_kg' => (float) $lots->sum('net_weight_kg'),
                 'records' => $lots->count(),
                 'ready' => $lots->count() - $tokenisedLots->count(),
@@ -294,7 +294,7 @@ class StoreController extends Controller
                 'note' => null,
             ],
             [
-                'key' => 'tokenised', 'label' => 'Tokenised RWA', 'route' => 'inventory.tokenised', 'icon' => 'token',
+                'key' => 'tokenised', 'label' => 'Tokenised RWA', 'route' => 'inventory.tokenised', 'icon' => 'coin',
                 'volume_kg' => $tokenisedVolumeKg,
                 'records' => $tokenisedLots->count(),
                 'ready' => null,
@@ -344,11 +344,11 @@ class StoreController extends Controller
             $farm = $collection?->farm;
 
             $chainLineage = array_values(array_filter([
-                $farm ? ['icon' => 'nature_people', 'title' => $farm->name, 'sub' => trim(($farm->district ?: '') . ', ' . ($farm->country ?: ''), ', ')] : null,
-                $collection ? ['icon' => 'scale', 'title' => $collection->collection_code, 'sub' => number_format((float) $collection->quantity) . ' ' . $collection->unit . ' collected'] : null,
-                $batch ? ['icon' => 'science', 'title' => $batch->batch_number, 'sub' => number_format((float) $batch->weight) . ' kg assembled'] : null,
-                ['icon' => 'verified', 'title' => $exampleLot->lot_number, 'sub' => number_format((float) $exampleLot->net_weight_kg) . ' kg · ' . ($exampleLot->grade ?: 'ungraded')],
-                $exampleLot->blockchain ? ['icon' => 'token', 'title' => 'On-chain', 'sub' => $exampleLot->blockchain->hash ?: 'Blockchain committed'] : null,
+                $farm ? ['icon' => 'tree', 'title' => $farm->name, 'sub' => trim(($farm->district ?: '') . ', ' . ($farm->country ?: ''), ', ')] : null,
+                $collection ? ['icon' => 'distribute-vertical', 'title' => $collection->collection_code, 'sub' => number_format((float) $collection->quantity) . ' ' . $collection->unit . ' collected'] : null,
+                $batch ? ['icon' => 'flask', 'title' => $batch->batch_number, 'sub' => number_format((float) $batch->weight) . ' kg assembled'] : null,
+                ['icon' => 'patch-check', 'title' => $exampleLot->lot_number, 'sub' => number_format((float) $exampleLot->net_weight_kg) . ' kg · ' . ($exampleLot->grade ?: 'ungraded')],
+                $exampleLot->blockchain ? ['icon' => 'coin', 'title' => 'On-chain', 'sub' => $exampleLot->blockchain->hash ?: 'Blockchain committed'] : null,
             ]));
         }
 

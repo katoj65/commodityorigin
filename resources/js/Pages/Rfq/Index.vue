@@ -97,11 +97,11 @@ const kpis = computed(() => {
     const fulfillmentRate = decided ? Math.round((fulfilled.length / decided) * 100) : null;
 
     return [
-        { label: 'Open RFQs', icon: 'feed', value: String(open.length), hint: `${fmt(sumQty(open), 0)} kg targeted`, foot: 'Awaiting seller response' },
-        { label: 'Approved', icon: 'handshake', value: String(approved.length), hint: `${fmt(sumQty(approved), 0)} kg queued`, foot: 'Awaiting fulfillment' },
-        { label: 'Fulfilled', icon: 'verified', value: String(fulfilled.length), hint: `${fmt(sumQty(fulfilled), 0)} kg contracted`, foot: fulfillmentRate !== null ? `${fulfillmentRate}% fulfillment rate` : 'No decisions yet', footIcon: fulfillmentRate !== null ? 'trending_up' : undefined },
-        { label: 'Rejected', icon: 'cancel', value: String(rejected.length), hint: `${fmt(sumQty(rejected), 0)} kg declined`, foot: 'Review notes for reissue' },
-        { label: 'Pipeline Value', icon: 'payments', value: `$${fmt(sumAmt(pipeline), 0)}`, foot: 'Target procurement value' },
+        { label: 'Open RFQs', icon: 'rss', value: String(open.length), hint: `${fmt(sumQty(open), 0)} kg targeted`, foot: 'Awaiting seller response' },
+        { label: 'Approved', icon: 'hand-thumbs-up', value: String(approved.length), hint: `${fmt(sumQty(approved), 0)} kg queued`, foot: 'Awaiting fulfillment' },
+        { label: 'Fulfilled', icon: 'patch-check', value: String(fulfilled.length), hint: `${fmt(sumQty(fulfilled), 0)} kg contracted`, foot: fulfillmentRate !== null ? `${fulfillmentRate}% fulfillment rate` : 'No decisions yet', footIcon: fulfillmentRate !== null ? 'graph-up-arrow' : undefined },
+        { label: 'Rejected', icon: 'x-circle', value: String(rejected.length), hint: `${fmt(sumQty(rejected), 0)} kg declined`, foot: 'Review notes for reissue' },
+        { label: 'Pipeline Value', icon: 'credit-card', value: `$${fmt(sumAmt(pipeline), 0)}`, foot: 'Target procurement value' },
     ];
 });
 
@@ -187,7 +187,7 @@ const quotations = [
             { label: 'EUDR Deforestation', value: '0.00% Zero-Deforest', tone: 'primary' },
             { label: 'Cupping / Grade', value: '82.5 Screen 18+' },
         ],
-        foot: 'Pre-cleared by Bean Origin Quality Lab', footIcon: 'verified', footTone: 'primary', showAward: true,
+        foot: 'Pre-cleared by Bean Origin Quality Lab', footIcon: 'patch-check', footTone: 'primary', showAward: true,
     },
     {
         seller: 'East Africa Coffee Traders', tier: 'Verified Exporter', lot: 'LOT-UG-042',
@@ -225,10 +225,10 @@ const matrixRows = [
 
 /* ── AI Sourcing Copilot ─────────────────────────────────────────────── */
 const copilotWorkflows = [
-    { icon: 'inventory', label: 'Find matching lots in inventory' },
-    { icon: 'calculate', label: 'Compare quotes by landed cost' },
-    { icon: 'verified_user', label: 'Analyze seller fulfillment reliability' },
-    { icon: 'edit_note', label: 'Draft counter-offer message' },
+    { icon: 'box-seam', label: 'Find matching lots in inventory' },
+    { icon: 'calculator', label: 'Compare quotes by landed cost' },
+    { icon: 'shield-fill-check', label: 'Analyze seller fulfillment reliability' },
+    { icon: 'pencil-square', label: 'Draft counter-offer message' },
 ];
 function runCopilotWorkflow() {
     aiCopilotOpen.value = true;
@@ -347,7 +347,6 @@ function askCopilot() {
     <MainLayout title="RFQs">
         <Head title="RFQs">
             <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
         </Head>
 
         <div class="rq-page">
@@ -359,8 +358,8 @@ function askCopilot() {
                         <p class="rq-subtitle">Source physical coffee lots by issuing structured specifications to certified origin exporters, cooperatives, and millers with automated EUDR compliance verification.</p>
                     </div>
                     <div class="rq-hero__actions">
-                        <Link :href="route('exchange.index')" class="rq-btn rq-btn--muted"><span class="material-symbols-outlined">travel_explore</span> View Exchange</Link>
-                        <button type="button" class="rq-btn rq-btn--primary" @click="openCreateRfq"><span class="material-symbols-outlined">add_circle</span> + Create RFQ</button>
+                        <Link :href="route('exchange.index')" class="rq-btn rq-btn--muted"><span class="bi bi-compass"></span> View Exchange</Link>
+                        <button type="button" class="rq-btn rq-btn--primary" @click="openCreateRfq"><span class="bi bi-plus-circle"></span> + Create RFQ</button>
                     </div>
                 </div>
             </div>
@@ -370,14 +369,14 @@ function askCopilot() {
                 <div v-for="kpi in kpis" :key="kpi.label" class="rq-card rq-kpi">
                     <div class="rq-kpi__head">
                         <span class="rq-kpi__label">{{ kpi.label }}</span>
-                        <span class="material-symbols-outlined rq-tone-primary">{{ kpi.icon }}</span>
+                        <span class="bi rq-tone-primary" :class="`bi-${kpi.icon}`"></span>
                     </div>
                     <div class="rq-kpi__value-row">
                         <span class="rq-kpi__value">{{ kpi.value }}</span>
                         <span v-if="kpi.hint" class="rq-kpi__hint">{{ kpi.hint }}</span>
                     </div>
                     <div class="rq-kpi__foot" :class="{ 'rq-tone-primary': kpi.footIcon }">
-                        <span v-if="kpi.footIcon" class="material-symbols-outlined">{{ kpi.footIcon }}</span>
+                        <span v-if="kpi.footIcon" class="bi" :class="`bi-${kpi.footIcon}`"></span>
                         {{ kpi.foot }}
                     </div>
                 </div>
@@ -391,8 +390,8 @@ function askCopilot() {
                         <p class="rq-muted-text">Active procurement positions issued by your trading account</p>
                     </div>
                     <div class="rq-head-actions">
-                        <button type="button" class="rq-btn rq-btn--muted"><span class="material-symbols-outlined">file_download</span> Export CSV</button>
-                        <button type="button" class="rq-btn rq-btn--muted"><span class="material-symbols-outlined">filter_alt</span> Filter</button>
+                        <button type="button" class="rq-btn rq-btn--muted"><span class="bi bi-file-earmark-arrow-down"></span> Export CSV</button>
+                        <button type="button" class="rq-btn rq-btn--muted"><span class="bi bi-funnel"></span> Filter</button>
                     </div>
                 </div>
 
@@ -450,7 +449,7 @@ function askCopilot() {
                                 </template>
                                 <button v-else-if="!isMine(row) && row.status === 'approved'" type="button" class="rq-btn rq-btn--primary rq-btn--sm" @click="respond(row, 'fulfilled')">Mark Fulfilled</button>
                                 <button v-if="isMine(row)" type="button" class="rq-icon-btn" title="Delete" @click="requestDelete(row)">
-                                    <span class="material-symbols-outlined">delete</span>
+                                    <span class="bi bi-trash3"></span>
                                 </button>
                             </div>
                         </template>
@@ -497,10 +496,10 @@ function askCopilot() {
                             <span class="rq-eyebrow">Active Sourcing Requisition</span>
                         </div>
                         <div class="rq-head-actions">
-                            <button type="button" class="rq-btn rq-btn--muted rq-btn--sm" @click="editSpecsOpen = true"><span class="material-symbols-outlined">edit</span> {{ latestSpecification ? 'Edit Specs' : 'Add Specification' }}</button>
-                            <button type="button" class="rq-btn rq-btn--muted rq-btn--sm" @click="inviteOpen = true"><span class="material-symbols-outlined">person_add</span> Invite Sellers</button>
-                            <button type="button" class="rq-btn rq-btn--muted rq-btn--sm rq-tone-error"><span class="material-symbols-outlined">cancel</span> Close RFQ</button>
-                            <button type="button" class="rq-btn rq-btn--primary rq-btn--sm" @click="aiCopilotOpen = true"><span class="material-symbols-outlined">psychology</span> AI Analysis</button>
+                            <button type="button" class="rq-btn rq-btn--muted rq-btn--sm" @click="editSpecsOpen = true"><span class="bi bi-pencil"></span> {{ latestSpecification ? 'Edit Specs' : 'Add Specification' }}</button>
+                            <button type="button" class="rq-btn rq-btn--muted rq-btn--sm" @click="inviteOpen = true"><span class="bi bi-person-add"></span> Invite Sellers</button>
+                            <button type="button" class="rq-btn rq-btn--muted rq-btn--sm rq-tone-error"><span class="bi bi-x-circle"></span> Close RFQ</button>
+                            <button type="button" class="rq-btn rq-btn--primary rq-btn--sm" @click="aiCopilotOpen = true"><span class="bi bi-cpu"></span> AI Analysis</button>
                         </div>
                     </div>
                     <template v-if="latestSpecification">
@@ -554,7 +553,7 @@ function askCopilot() {
                                 </div>
                                 <div class="rq-quote__foot">
                                     <span class="rq-mono-note" :class="{ 'rq-tone-primary': q.footTone === 'primary', 'rq-tone-error': q.footTone === 'error' }">
-                                        <span v-if="q.footIcon" class="material-symbols-outlined">{{ q.footIcon }}</span> {{ q.foot }}
+                                        <span v-if="q.footIcon" class="bi" :class="`bi-${q.footIcon}`"></span> {{ q.foot }}
                                     </span>
                                     <div class="rq-head-actions">
                                         <button type="button" class="rq-btn rq-btn--muted rq-btn--sm">Review Quote</button>
@@ -596,7 +595,7 @@ function askCopilot() {
                         <div class="rq-card">
                             <div class="rq-section-head">
                                 <div class="rq-ai-header">
-                                    <span class="rq-icon-box rq-icon-box--primary"><span class="material-symbols-outlined">smart_toy</span></span>
+                                    <span class="rq-icon-box rq-icon-box--primary"><span class="bi bi-robot"></span></span>
                                     <div>
                                         <h3 class="rq-h3" style="font-size:14px;">AI Sourcing Copilot</h3>
                                         <span class="rq-mono-note rq-tone-primary"><span class="rq-dot"></span> Model v4.2 Active</span>
@@ -615,8 +614,8 @@ function askCopilot() {
                             <span class="rq-eyebrow" style="display:block;margin-bottom:6px;">Copilot Workflows</span>
                             <div class="rq-workflow-list">
                                 <button v-for="w in copilotWorkflows" :key="w.label" type="button" class="rq-workflow-btn" @click="runCopilotWorkflow(w)">
-                                    <span><span class="material-symbols-outlined rq-tone-primary">{{ w.icon }}</span> {{ w.label }}</span>
-                                    <span class="material-symbols-outlined">arrow_forward</span>
+                                    <span><span class="bi rq-tone-primary" :class="`bi-${w.icon}`"></span> {{ w.label }}</span>
+                                    <span class="bi bi-arrow-right"></span>
                                 </button>
                             </div>
                         </div>
@@ -653,7 +652,7 @@ function askCopilot() {
                         <div class="rq-card">
                             <div class="rq-section-head">
                                 <h3 class="rq-h3" style="font-size:13px;">RFQ Activity Audit Trail</h3>
-                                <span class="material-symbols-outlined rq-muted-text">history</span>
+                                <span class="bi bi-clock-history rq-muted-text"></span>
                             </div>
                             <div class="rq-timeline">
                                 <div v-for="item in activityTrail" :key="item.title" class="rq-timeline__item">
@@ -684,14 +683,14 @@ function askCopilot() {
                             <span class="rq-eyebrow rq-tone-primary">New Sourcing Requisition</span>
                             <h2 class="rq-h2" style="margin-top:4px;">Publish Request for Quotation (RFQ)</h2>
                         </div>
-                        <button type="button" class="rq-modal__close" :disabled="rfqForm.processing" @click="closeCreateRfq"><span class="material-symbols-outlined">close</span></button>
+                        <button type="button" class="rq-modal__close" :disabled="rfqForm.processing" @click="closeCreateRfq"><span class="bi bi-x-lg"></span></button>
                     </div>
                     <p class="rq-modal__hint">These details are dispatched to every certified seller matching your species, origin, and volume criteria.</p>
                     <div class="rq-form-grid">
                         <div class="rq-form-field" :class="{ 'rq-form-field--error': rfqForm.errors.crop_type }">
                             <label>Coffee Species
                                 <el-tooltip content="The coffee species sellers must match — Robusta or Arabica." placement="top">
-                                    <span class="material-symbols-outlined rq-field-help">info</span>
+                                    <span class="bi bi-info-circle rq-field-help"></span>
                                 </el-tooltip>
                             </label>
                             <el-select v-model="rfqForm.crop_type" class="rq-el-select">
@@ -703,7 +702,7 @@ function askCopilot() {
                         <div class="rq-form-field" :class="{ 'rq-form-field--error': rfqForm.errors.grade }">
                             <label>Coffee Grade
                                 <el-tooltip content="The region grade and screen size sellers must match to qualify." placement="top">
-                                    <span class="material-symbols-outlined rq-field-help">info</span>
+                                    <span class="bi bi-info-circle rq-field-help"></span>
                                 </el-tooltip>
                             </label>
                             <el-select v-model="rfqForm.grade" class="rq-el-select">
@@ -715,7 +714,7 @@ function askCopilot() {
                         <div class="rq-form-field" :class="{ 'rq-form-field--error': rfqForm.errors.origin }">
                             <label>Origin Region / Terroir
                                 <el-tooltip content="Narrows the requisition to sellers sourcing from this growing region." placement="top">
-                                    <span class="material-symbols-outlined rq-field-help">info</span>
+                                    <span class="bi bi-info-circle rq-field-help"></span>
                                 </el-tooltip>
                             </label>
                             <el-select v-model="rfqForm.origin" class="rq-el-select">
@@ -727,7 +726,7 @@ function askCopilot() {
                         <div class="rq-form-field" :class="{ 'rq-form-field--error': rfqForm.errors.volume || rfqForm.errors.quantity }">
                             <label>Target Volume (Metric Tons)
                                 <el-tooltip content="Total physical volume you need — sellers can quote partial fills against this." placement="top">
-                                    <span class="material-symbols-outlined rq-field-help">info</span>
+                                    <span class="bi bi-info-circle rq-field-help"></span>
                                 </el-tooltip>
                             </label>
                             <el-input-number v-model="rfqForm.volume" class="rq-el-input-number" :min="1" :max="500" controls-position="right" />
@@ -736,7 +735,7 @@ function askCopilot() {
                         <div class="rq-form-field" :class="{ 'rq-form-field--error': rfqForm.errors.price || rfqForm.errors.amount }">
                             <label>Target Price (USD / kg)
                                 <el-tooltip content="Your ceiling price — quotes above this are flagged as over-budget." placement="top">
-                                    <span class="material-symbols-outlined rq-field-help">info</span>
+                                    <span class="bi bi-info-circle rq-field-help"></span>
                                 </el-tooltip>
                             </label>
                             <el-input v-model="rfqForm.price" class="rq-el-input" type="number" :step="0.01">
@@ -749,7 +748,7 @@ function askCopilot() {
                         <div class="rq-form-field" :class="{ 'rq-form-field--error': rfqForm.errors.incoterm }">
                             <label>Incoterms 2020
                                 <el-tooltip content="Who bears freight, insurance, and customs risk once the trade is confirmed." placement="top">
-                                    <span class="material-symbols-outlined rq-field-help">info</span>
+                                    <span class="bi bi-info-circle rq-field-help"></span>
                                 </el-tooltip>
                             </label>
                             <el-select v-model="rfqForm.incoterm" class="rq-el-select">
@@ -761,7 +760,7 @@ function askCopilot() {
                         <div class="rq-form-field rq-form-field--span2" :class="{ 'rq-form-field--error': rfqForm.errors.port }">
                             <label>Destination Port
                                 <el-tooltip content="Final discharge port — used to estimate freight cost and transit time." placement="top">
-                                    <span class="material-symbols-outlined rq-field-help">info</span>
+                                    <span class="bi bi-info-circle rq-field-help"></span>
                                 </el-tooltip>
                             </label>
                             <el-input v-model="rfqForm.port" class="rq-el-input" placeholder="e.g. Dubai, Jebel Ali (UAE)">
@@ -789,7 +788,7 @@ function askCopilot() {
                             <span class="rq-badge rq-badge--solid">CONFIRMATION ACTION</span>
                             <h2 class="rq-h2" style="margin-top:6px;">Award Quotation &amp; Mint Trade TRD-1052</h2>
                         </div>
-                        <button type="button" class="rq-modal__close" @click="awardOpen = false"><span class="material-symbols-outlined">close</span></button>
+                        <button type="button" class="rq-modal__close" @click="awardOpen = false"><span class="bi bi-x-lg"></span></button>
                     </div>
                     <div class="rq-modal__summary">
                         <div class="rq-modal__row"><span>Sourcing RFQ:</span><span class="rq-mono rq-strong">RFQ-1048</span></div>
@@ -800,12 +799,12 @@ function askCopilot() {
                         <div class="rq-modal__row rq-modal__row--total"><span>Total Trade Consideration:</span><span class="rq-mono rq-tone-primary">$81,400.00 USD</span></div>
                     </div>
                     <div class="rq-modal__notice">
-                        <div class="rq-strong" style="display:flex;align-items:center;gap:6px;"><span class="material-symbols-outlined">lock</span> Institutional Escrow Lock</div>
+                        <div class="rq-strong" style="display:flex;align-items:center;gap:6px;"><span class="bi bi-lock"></span> Institutional Escrow Lock</div>
                         <p>Executing this award transitions RFQ-1048 into legally binding trade <strong>TRD-1052</strong>. Escrow requirement: 30% advance ($24,420 USD) due within 48 hours.</p>
                     </div>
                     <div class="rq-modal__footer">
                         <button type="button" class="rq-btn rq-btn--muted" @click="awardOpen = false">Cancel</button>
-                        <button type="button" class="rq-btn rq-btn--primary"><span class="material-symbols-outlined">verified</span> Confirm &amp; Execute Trade TRD-1052</button>
+                        <button type="button" class="rq-btn rq-btn--primary"><span class="bi bi-patch-check"></span> Confirm &amp; Execute Trade TRD-1052</button>
                     </div>
                 </div>
             </div>
@@ -820,7 +819,7 @@ function askCopilot() {
                             <h2 class="rq-h3">Invite Verified Sellers</h2>
                             <p class="rq-muted-text">Dispatch direct RFQ notifications to certified coffee exporters</p>
                         </div>
-                        <button type="button" class="rq-modal__close" @click="inviteOpen = false"><span class="material-symbols-outlined">close</span></button>
+                        <button type="button" class="rq-modal__close" @click="inviteOpen = false"><span class="bi bi-x-lg"></span></button>
                     </div>
                     <div class="rq-invite-list">
                         <label v-for="seller in inviteSellers" :key="seller.name" class="rq-invite-row">
@@ -845,13 +844,13 @@ function askCopilot() {
                 <div class="rq-modal rq-modal--sm">
                     <div class="rq-modal__head">
                         <div class="rq-ai-header">
-                            <span class="rq-icon-box rq-icon-box--primary"><span class="material-symbols-outlined">psychology</span></span>
+                            <span class="rq-icon-box rq-icon-box--primary"><span class="bi bi-cpu"></span></span>
                             <div>
                                 <h2 class="rq-h3">Bean Origin AI Sourcing Desk Copilot</h2>
                                 <p class="rq-muted-text">Deep-learning market analysis &amp; multi-variable quotation solver</p>
                             </div>
                         </div>
-                        <button type="button" class="rq-modal__close" @click="aiCopilotOpen = false"><span class="material-symbols-outlined">close</span></button>
+                        <button type="button" class="rq-modal__close" @click="aiCopilotOpen = false"><span class="bi bi-x-lg"></span></button>
                     </div>
                     <div class="rq-insight">
                         <div class="rq-insight__tag"><span class="rq-badge rq-badge--solid">Market Insight</span> <span class="rq-strong">Masaka Robusta Supply Tightness</span></div>
@@ -903,7 +902,7 @@ function askCopilot() {
     flex-direction: column;
     gap: 20px;
 }
-.rq-page .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; font-size: 18px; }
+.rq-page .bi { line-height: 1; font-size: 18px; }
 .rq-tone-primary { color: var(--rq-primary) !important; }
 .rq-tone-secondary { color: var(--rq-secondary) !important; }
 .rq-tone-error { color: var(--rq-error) !important; }
@@ -924,7 +923,7 @@ function askCopilot() {
 
 .rq-icon-box { width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .rq-icon-box--primary { background: var(--rq-primary); color: var(--rq-on-primary); }
-.rq-icon-box .material-symbols-outlined { font-size: 15px; }
+.rq-icon-box .bi { font-size: 15px; }
 .rq-ai-header { display: flex; align-items: center; gap: 8px; }
 
 .rq-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; }
@@ -933,7 +932,7 @@ function askCopilot() {
 .rq-badge--muted { background: var(--rq-surface-container); color: var(--rq-on-surface); }
 
 .rq-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; font-size: var(--dp-content-font-size); font-weight: 700; text-decoration: none; white-space: nowrap; }
-.rq-btn .material-symbols-outlined { font-size: 15px; }
+.rq-btn .bi { font-size: 15px; }
 .rq-btn--sm { padding: 5px 10px; font-size: 11px; }
 .rq-btn--muted { background: var(--rq-surface-container-low); color: var(--rq-on-surface); }
 .rq-btn--muted:hover { background: var(--rq-surface-container); }
@@ -944,7 +943,7 @@ function askCopilot() {
 .rq-btn--primary:disabled { opacity: .5; cursor: default; }
 .rq-btn--secondary { background: var(--rq-secondary-fixed); color: var(--rq-on-secondary-fixed); }
 .rq-link-btn { border: none; background: none; cursor: pointer; font-size: 11px; font-weight: 700; color: var(--rq-primary); display: inline-flex; align-items: center; gap: 4px; }
-.rq-link-btn .material-symbols-outlined { font-size: 13px; }
+.rq-link-btn .bi { font-size: 13px; }
 
 /* Hero */
 .rq-hero { background: var(--rq-surface-container-lowest); border-radius: 0; padding: 0 0 20px; display: flex; flex-direction: column; gap: 16px; border-bottom: 1px solid var(--dp-outline-variant); }
@@ -965,12 +964,12 @@ function askCopilot() {
 .rq-kpi { padding: 14px; }
 .rq-kpi__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .rq-kpi__label { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--rq-on-surface-variant); }
-.rq-kpi__head .material-symbols-outlined { font-size: 19px; }
+.rq-kpi__head .bi { font-size: 19px; }
 .rq-kpi__value-row { display: flex; align-items: baseline; gap: 6px; }
 .rq-kpi__value { font-size: 32px; font-weight: 800; color: var(--rq-on-surface); }
 .rq-kpi__hint { font-size: 14px; color: var(--rq-on-surface-variant); }
 .rq-kpi__foot { margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--rq-on-surface-variant); display: flex; align-items: center; gap: 3px; }
-.rq-kpi__foot .material-symbols-outlined { font-size: 14px; }
+.rq-kpi__foot .bi { font-size: 14px; }
 
 /* Toolbar */
 .rq-toolbar { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
@@ -1022,7 +1021,7 @@ function askCopilot() {
 .rq-el-table :deep(.el-table__body td.el-table__cell) { padding: 10px 12px; }
 .rq-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .rq-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: 8px; background: transparent; color: var(--rq-on-surface-variant); cursor: pointer; }
-.rq-icon-btn .material-symbols-outlined { font-size: 16px; }
+.rq-icon-btn .bi { font-size: 16px; }
 .rq-icon-btn:hover { background: var(--rq-error-container); color: var(--rq-error); }
 
 /* Focus workspace */
@@ -1063,7 +1062,7 @@ function askCopilot() {
 .rq-workflow-btn { display: flex; align-items: center; justify-content: space-between; border: none; cursor: pointer; background: var(--rq-surface-container-low); padding: 8px; border-radius: 7px; font-size: 11.5px; color: var(--rq-on-surface); }
 .rq-workflow-btn:hover { background: var(--rq-surface-container); }
 .rq-workflow-btn span:first-child { display: flex; align-items: center; gap: 8px; }
-.rq-workflow-btn .material-symbols-outlined { font-size: 15px; }
+.rq-workflow-btn .bi { font-size: 15px; }
 
 .rq-benchmark { background: var(--rq-surface-container-low); border-radius: 8px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; }
 .rq-benchmark-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }

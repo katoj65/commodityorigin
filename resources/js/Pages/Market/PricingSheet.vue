@@ -81,11 +81,7 @@ const platformFees = [
 
 <template>
     <MainLayout title="Pricing Sheet">
-        <Head title="Pricing Sheet">
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
+        <Head title="Pricing Sheet" />
 
         <div class="prs-page">
         
@@ -99,10 +95,10 @@ const platformFees = [
                     <p class="dp-body-md prs-muted">Build, analyze, and review the complete commercial price build-up for this coffee lot. <span class="prs-mono">Last Updated: October 4, 2026 · 09:42 EAT</span></p>
                 </div>
                 <div class="prs-header__actions">
-                    <button type="button" class="prs-btn prs-btn--ghost"><span class="material-symbols-outlined">save</span><span>Save Draft</span></button>
-                    <button type="button" class="prs-btn prs-btn--ghost"><span class="material-symbols-outlined">picture_as_pdf</span><span>Download PDF</span></button>
-                    <button type="button" class="prs-btn prs-btn--ghost"><span class="material-symbols-outlined">print</span><span>Print</span></button>
-                    <button type="button" class="prs-btn prs-btn--ghost"><span class="material-symbols-outlined">share</span><span>Share</span></button>
+                    <button type="button" class="prs-btn prs-btn--ghost"><span class="bi bi-save"></span><span>Save Draft</span></button>
+                    <button type="button" class="prs-btn prs-btn--ghost"><span class="bi bi-file-earmark-pdf"></span><span>Download PDF</span></button>
+                    <button type="button" class="prs-btn prs-btn--ghost"><span class="bi bi-printer"></span><span>Print</span></button>
+                    <button type="button" class="prs-btn prs-btn--ghost"><span class="bi bi-share"></span><span>Share</span></button>
                 </div>
             </div>
 
@@ -110,11 +106,11 @@ const platformFees = [
             <div class="prs-card">
                 <div class="prs-card__head">
                     <div>
-                        <div class="prs-title-row"><span class="material-symbols-outlined prs-icon--accent">receipt_long</span><h3 class="dp-headline-sm">Commercial Price Build-Up Ledger</h3></div>
+                        <div class="prs-title-row"><span class="bi bi-receipt prs-icon--accent"></span><h3 class="dp-headline-sm">Commercial Price Build-Up Ledger</h3></div>
                         <p class="dp-caption prs-muted">Every row below is a live listing straight from the market, so the rate, quantity, and subtotal are all real.</p>
                     </div>
                     <div class="prs-search-wrap">
-                        <span class="material-symbols-outlined prs-search-icon">search</span>
+                        <span class="bi bi-search prs-search-icon"></span>
                         <input v-model="ledgerSearch" type="text" class="prs-search" placeholder="Search listings…" />
                     </div>
                 </div>
@@ -122,7 +118,7 @@ const platformFees = [
                     <div class="prs-table-wrap">
                         <el-table :data="pagedLedgerRows" class="prs-el-table" :empty-text="ledgerEmptyText">
                             <el-table-column min-width="220" align="left" header-align="left" show-overflow-tooltip>
-                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">inventory_2</span>Component Description</span></template>
+                                <template #header><span class="prs-flex-icon"><span class="bi bi-box2"></span>Component Description</span></template>
                                 <template #default="{ row }">
                                     <div class="prs-ledger-name">
                                         <button type="button" class="prs-ledger-link" @click="viewLedgerRow(row)">{{ row.name }}</button>
@@ -131,11 +127,11 @@ const platformFees = [
                                 </template>
                             </el-table-column>
                             <el-table-column width="165" align="left" header-align="left" show-overflow-tooltip>
-                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">sell</span>Type / Category</span></template>
+                                <template #header><span class="prs-flex-icon"><span class="bi bi-tag-fill"></span>Type / Category</span></template>
                                 <template #default="{ row }"><span class="prs-mini-tag prs-mini-tag--neutral">{{ row.category }}</span></template>
                             </el-table-column>
                             <el-table-column width="100" align="right" header-align="right">
-                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">scale</span>Quantity</span></template>
+                                <template #header><span class="prs-flex-icon"><span class="bi bi-distribute-vertical"></span>Quantity</span></template>
                                 <template #default="{ row }">
                                     <div class="prs-stack-cell prs-stack-cell--right">
                                         <div class="prs-mono prs-strong-surface">{{ row.qty }}</div>
@@ -144,7 +140,7 @@ const platformFees = [
                                 </template>
                             </el-table-column>
                             <el-table-column width="110" align="right" header-align="right">
-                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">payments</span>Amount</span></template>
+                                <template #header><span class="prs-flex-icon"><span class="bi bi-credit-card"></span>Amount</span></template>
                                 <template #default="{ row }">
                                     <div class="prs-stack-cell prs-stack-cell--right">
                                         <div class="prs-mono prs-strong-surface">{{ row.rate }}</div>
@@ -153,7 +149,7 @@ const platformFees = [
                                 </template>
                             </el-table-column>
                             <el-table-column width="96" align="center" header-align="center">
-                                <template #header><span class="prs-flex-icon"><span class="material-symbols-outlined">task_alt</span>Status</span></template>
+                                <template #header><span class="prs-flex-icon"><span class="bi bi-check2-circle"></span>Status</span></template>
                                 <template #default="{ row }"><span class="prs-mini-tag prs-mini-tag--highlight">{{ row.status }}</span></template>
                             </el-table-column>
                         </el-table>
@@ -179,14 +175,14 @@ const platformFees = [
             <div class="prs-card">
                 <div class="prs-card__head">
                     <div>
-                        <div class="prs-title-row"><span class="material-symbols-outlined prs-icon--accent">local_shipping</span><h3 class="dp-headline-sm">Logistics, Platform Fees &amp; Statutory Duties Schedule</h3></div>
+                        <div class="prs-title-row"><span class="bi bi-truck prs-icon--accent"></span><h3 class="dp-headline-sm">Logistics, Platform Fees &amp; Statutory Duties Schedule</h3></div>
                         <p class="dp-caption prs-muted">Detailed attribution of institutional platform fees, third-party inspection, and estimated destination tariffs.</p>
                     </div>
-                    <span class="prs-mono prs-muted prs-small prs-flex-icon"><span class="material-symbols-outlined">public</span>Jurisdiction: East African Community (EAC) / Destination Customs</span>
+                    <span class="prs-mono prs-muted prs-small prs-flex-icon"><span class="bi bi-globe2"></span>Jurisdiction: East African Community (EAC) / Destination Customs</span>
                 </div>
                 <div class="prs-logistics-grid">
                     <div>
-                        <span class="prs-eyebrow prs-flex-icon"><span class="material-symbols-outlined">directions_boat</span>Freight &amp; Cargo Handling</span>
+                        <span class="prs-eyebrow prs-flex-icon"><span class="bi bi-water"></span>Freight &amp; Cargo Handling</span>
                         <div class="prs-fee-list">
                             <div v-for="f in freightItems" :key="f.name" class="prs-fee-row">
                                 <div class="prs-fee-row__top">
@@ -201,7 +197,7 @@ const platformFees = [
                         </div>
                     </div>
                     <div>
-                        <span class="prs-eyebrow prs-flex-icon"><span class="material-symbols-outlined">account_balance</span>Platform Escrow &amp; Inspection Fees</span>
+                        <span class="prs-eyebrow prs-flex-icon"><span class="bi bi-bank"></span>Platform Escrow &amp; Inspection Fees</span>
                         <div class="prs-fee-list">
                             <div v-for="f in platformFees" :key="f.name" class="prs-fee-row">
                                 <div class="prs-fee-row__top">
@@ -216,13 +212,13 @@ const platformFees = [
                         </div>
                     </div>
                     <div class="prs-tax-box">
-                        <span class="prs-eyebrow prs-flex-icon"><span class="material-symbols-outlined">gavel</span>Taxes &amp; Fiscal Regulations</span>
+                        <span class="prs-eyebrow prs-flex-icon"><span class="bi bi-hammer"></span>Taxes &amp; Fiscal Regulations</span>
                         <div class="prs-tax-points">
-                            <div class="prs-term-point"><span class="material-symbols-outlined prs-icon--accent">verified</span><span class="prs-muted prs-small"><strong class="prs-strong-surface">Uganda Export Tax:</strong> Zero-rated (0.00% VAT/export tariff pursuant to EAC export promotion framework).</span></div>
-                            <div class="prs-term-point"><span class="material-symbols-outlined prs-icon--muted">help_outline</span><span class="prs-muted prs-small"><strong class="prs-strong-surface">Destination Tariffs:</strong> Import tariffs are the responsibility of the consignee. E.g., GCC standard tariff estimate is 5% CIF (~$4,350.00 if unexempted).</span></div>
+                            <div class="prs-term-point"><span class="bi bi-patch-check prs-icon--accent"></span><span class="prs-muted prs-small"><strong class="prs-strong-surface">Uganda Export Tax:</strong> Zero-rated (0.00% VAT/export tariff pursuant to EAC export promotion framework).</span></div>
+                            <div class="prs-term-point"><span class="bi bi-question-circle prs-icon--muted"></span><span class="prs-muted prs-small"><strong class="prs-strong-surface">Destination Tariffs:</strong> Import tariffs are the responsibility of the consignee. E.g., GCC standard tariff estimate is 5% CIF (~$4,350.00 if unexempted).</span></div>
                         </div>
                         <div class="prs-hs-box">
-                            <span class="prs-eyebrow prs-flex-icon"><span class="material-symbols-outlined">qr_code_2</span>Harmonized Tariff Code (HS Code)</span>
+                            <span class="prs-eyebrow prs-flex-icon"><span class="bi bi-qr-code"></span>Harmonized Tariff Code (HS Code)</span>
                             <div class="prs-mono prs-strong-surface prs-small">HS 0901.11.00 — Coffee, not roasted, not decaffeinated</div>
                         </div>
                     </div>
@@ -235,7 +231,7 @@ const platformFees = [
 
 <style scoped>
 .prs-page { font-family: var(--dp-font-sans); color: var(--dp-on-surface); font-size: var(--dp-content-font-size); display: flex; flex-direction: column; gap: 20px; }
-.prs-page .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; font-size: 16px; }
+.prs-page .bi { line-height: 1; font-size: 16px; }
 
 /* ── Shared helpers ───────────────────────────────────────────────────── */
 .prs-muted { color: var(--dp-on-surface-variant); }
@@ -249,12 +245,12 @@ const platformFees = [
 .prs-icon--muted { color: var(--dp-on-surface-variant) !important; }
 .prs-cell-sub { font-size: 11px; color: var(--dp-on-surface-variant); margin-top: 1px; }
 .prs-flex-icon { display: inline-flex; align-items: center; gap: 5px; }
-.prs-flex-icon .material-symbols-outlined { font-size: 14px; }
+.prs-flex-icon .bi { font-size: 14px; }
 .prs-nowrap { white-space: nowrap; }
 
 /* ── Buttons & tags ───────────────────────────────────────────────────── */
 .prs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 8px; font-size: .75rem; font-weight: 700; font-family: inherit; border: none; cursor: pointer; transition: opacity .15s ease, background .15s ease; white-space: nowrap; }
-.prs-btn .material-symbols-outlined { font-size: 16px; }
+.prs-btn .bi { font-size: 16px; }
 .prs-btn--ghost { background: var(--dp-surface-container-low); color: var(--dp-on-surface); }
 .prs-btn--ghost:hover { background: var(--dp-surface-container-high); }
 
@@ -300,7 +296,6 @@ const platformFees = [
 }
 /* text-transform: uppercase above would otherwise mangle the Material
    Symbols ligature text inside header icons, breaking the glyph. */
-.prs-el-table :deep(.el-table__header .material-symbols-outlined) { text-transform: none; }
 .prs-el-table :deep(.el-table__body td.el-table__cell) {
     padding: 13px 14px;
     vertical-align: middle;

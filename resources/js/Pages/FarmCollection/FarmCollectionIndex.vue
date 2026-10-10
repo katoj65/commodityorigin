@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddFarmCollectionModal from '@/Components/Modals/AddFarmCollectionModal.vue';
 import ImportFarmCollectionsModal from '@/Components/Modals/ImportFarmCollectionsModal.vue';
@@ -30,11 +30,11 @@ const addCollectionOpen = ref(false);
 const importCollectionsOpen = ref(false);
 
 const kpiCards = [
-    { icon: 'receipt_long', label: 'Collections', value: '126', trailing: '+14 MoM', note: 'Total intake events' },
-    { icon: 'scale', label: 'Coffee Collected', value: '482.6', unit: 'MT', note: 'Total physical intake' },
-    { icon: 'verified_user', label: 'Pending Audit', value: '8', chip: 'Requires Audit', note: 'Lacking lab/scale evidence', tone: 'secondary' },
-    { icon: 'conveyor_belt', label: 'In Processing', value: '31', trailing: 'Batches active', note: 'Assigned to active washing' },
-    { icon: 'inventory', label: 'Ready for Batching', value: '95.4', unit: 'MT', note: 'Unassigned buffer', valueTone: true },
+    { icon: 'receipt', label: 'Collections', value: '126', trailing: '+14 MoM', note: 'Total intake events' },
+    { icon: 'distribute-vertical', label: 'Coffee Collected', value: '482.6', unit: 'MT', note: 'Total physical intake' },
+    { icon: 'shield-fill-check', label: 'Pending Audit', value: '8', chip: 'Requires Audit', note: 'Lacking lab/scale evidence', tone: 'secondary' },
+    { icon: 'arrow-left-right', label: 'In Processing', value: '31', trailing: 'Batches active', note: 'Assigned to active washing' },
+    { icon: 'box-seam', label: 'Ready for Batching', value: '95.4', unit: 'MT', note: 'Unassigned buffer', valueTone: true },
 ];
 
 function formatCollectionDate(value) {
@@ -87,11 +87,6 @@ function goToCollection(row) {
 
 <template>
     <MainLayout title="Farm Collections">
-        <Head>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
 
         <div class="fc-page">
             <!-- ── Top context bar ──────────────────────────────────────── -->
@@ -102,10 +97,10 @@ function goToCollection(row) {
                 </div>
                 <div class="fc-hero__actions">
                     <button type="button" class="fc-btn fc-btn--primary" @click="addCollectionOpen = true">
-                        <span class="material-symbols-outlined">add_circle</span> Record Collection
+                        <span class="bi bi-plus-circle"></span> Record Collection
                     </button>
                     <button type="button" class="fc-btn fc-btn--muted" @click="importCollectionsOpen = true">
-                        <span class="material-symbols-outlined">file_upload</span> Import Collections
+                        <span class="bi bi-file-earmark-arrow-up"></span> Import Collections
                     </button>
                 </div>
             </div>
@@ -114,17 +109,17 @@ function goToCollection(row) {
             <div class="fc-stepper">
                 <div class="fc-stepper__track">
                     <div class="fc-stepper__node"><span class="fc-stepper__dot"></span><span>Farm</span></div>
-                    <span class="material-symbols-outlined fc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right fc-stepper__arrow"></span>
                     <div class="fc-stepper__badge">
                         <span class="fc-stepper__badge-dot"></span>
                         <span>Farm Collection</span>
                         <span class="fc-stepper__badge-tag">Physical Custody Event</span>
                     </div>
-                    <span class="material-symbols-outlined fc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right fc-stepper__arrow"></span>
                     <div class="fc-stepper__node"><span class="fc-stepper__dot"></span><span>Batch</span></div>
-                    <span class="material-symbols-outlined fc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right fc-stepper__arrow"></span>
                     <div class="fc-stepper__node"><span class="fc-stepper__dot"></span><span>Lot</span></div>
-                    <span class="material-symbols-outlined fc-stepper__arrow">arrow_forward</span>
+                    <span class="bi bi-arrow-right fc-stepper__arrow"></span>
                     <div class="fc-stepper__node"><span class="fc-stepper__dot"></span><span>Exchange</span></div>
                 </div>
                 <div>
@@ -141,7 +136,7 @@ function goToCollection(row) {
                 <div v-for="kpi in kpiCards" :key="kpi.label" class="fc-kpi">
                     <div class="fc-kpi__top">
                         <span class="fc-kpi__label">{{ kpi.label }}</span>
-                        <span class="material-symbols-outlined" :class="kpi.tone === 'secondary' ? 'fc-tone-text--secondary' : 'fc-tone-text'">{{ kpi.icon }}</span>
+                        <span class="bi" :class="[`bi-${kpi.icon}`, kpi.tone === 'secondary' ? 'fc-tone-text--secondary' : 'fc-tone-text']"></span>
                     </div>
                     <div class="fc-kpi__value">
                         <span class="fc-mono" :class="{ 'fc-tone-text': kpi.valueTone }">{{ kpi.value }}</span>
@@ -217,9 +212,9 @@ function goToCollection(row) {
                         <div class="fc-table-card__foot">
                             <span class="fc-muted fc-small">{{ farmCollections.length }} collection{{ farmCollections.length === 1 ? '' : 's' }} total</span>
                             <div class="fc-pagination">
-                                <button type="button" class="fc-page-btn" disabled><span class="material-symbols-outlined">chevron_left</span></button>
+                                <button type="button" class="fc-page-btn" disabled><span class="bi bi-chevron-left"></span></button>
                                 <button type="button" class="fc-page-btn fc-page-btn--active">1</button>
-                                <button type="button" class="fc-page-btn" disabled><span class="material-symbols-outlined">chevron_right</span></button>
+                                <button type="button" class="fc-page-btn" disabled><span class="bi bi-chevron-right"></span></button>
                             </div>
                         </div>
                     </div>
@@ -231,7 +226,7 @@ function goToCollection(row) {
                          (FarmCollectionController::index). ────────────── -->
                     <div class="fc-card">
                         <div class="fc-side-card__head">
-                            <span class="fc-card__title-plain"><span class="material-symbols-outlined fc-card__title-icon">calendar_month</span>Coffee Seasons</span>
+                            <span class="fc-card__title-plain"><span class="bi bi-calendar-month fc-card__title-icon"></span>Coffee Seasons</span>
                         </div>
                         <div v-if="seasons.length" class="fc-season-list">
                             <div v-for="season in seasons" :key="season.name" class="fc-season-row">
@@ -249,7 +244,7 @@ function goToCollection(row) {
                          single farm's own profile page). ───────────────── -->
                     <div class="fc-card">
                         <div class="fc-side-card__head">
-                            <span class="fc-card__title-plain"><span class="material-symbols-outlined fc-card__title-icon">partly_cloudy_day</span>Weather Outlook</span>
+                            <span class="fc-card__title-plain"><span class="bi bi-cloud-sun fc-card__title-icon"></span>Weather Outlook</span>
                             <span v-if="weatherRegion" class="fc-chip">{{ weatherRegion }}</span>
                         </div>
                         <div v-if="weatherOutlook.length" class="fc-weather-list">
@@ -266,7 +261,7 @@ function goToCollection(row) {
                          (FarmService::listForUser()). ─────────────────── -->
                     <div class="fc-card">
                         <div class="fc-side-card__head">
-                            <span class="fc-card__title-plain"><span class="material-symbols-outlined fc-card__title-icon">agriculture</span>My Farms</span>
+                            <span class="fc-card__title-plain"><span class="bi bi-flower1 fc-card__title-icon"></span>My Farms</span>
                             <span class="fc-chip">{{ farms.length }}</span>
                         </div>
                         <div v-if="farms.length" class="fc-farm-list">
@@ -283,7 +278,7 @@ function goToCollection(row) {
                                         <span v-for="cert in farm.certifications" :key="cert.id" class="fc-chip fc-chip--fixed">{{ cert.name }}</span>
                                     </div>
                                 </div>
-                                <span class="material-symbols-outlined fc-farm-row__arrow">chevron_right</span>
+                                <span class="bi bi-chevron-right fc-farm-row__arrow"></span>
                             </div>
                         </div>
                         <p v-else class="fc-muted fc-small">You haven't added any farms yet.</p>
@@ -314,7 +309,7 @@ function goToCollection(row) {
 </template>
 
 <style scoped>
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 
 .fc-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 20px; color: var(--dp-on-surface); }
 .fc-mono { font-family: var(--dp-font-mono); }
@@ -334,7 +329,7 @@ function goToCollection(row) {
 .fc-hero__actions { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
 
 .fc-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 6px; border: none; font-size: var(--dp-content-font-size); font-weight: 700; cursor: pointer; white-space: nowrap; font-family: var(--dp-font-sans); transition: opacity .12s ease, background .12s ease; }
-.fc-btn .material-symbols-outlined { font-size: 16px; }
+.fc-btn .bi { font-size: 16px; }
 .fc-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
 .fc-btn--primary:hover { opacity: .9; }
 .fc-btn--muted { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
@@ -358,7 +353,7 @@ function goToCollection(row) {
 .fc-kpi { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
 .fc-kpi__top { display: flex; align-items: center; justify-content: space-between; }
 .fc-kpi__label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-surface-variant); }
-.fc-kpi__top .material-symbols-outlined { font-size: 17px; }
+.fc-kpi__top .bi { font-size: 17px; }
 .fc-kpi__value { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .fc-kpi__value > .fc-mono:first-child { font-size: 1.375rem; font-weight: 800; color: var(--dp-on-surface); }
 .fc-kpi__unit { font-size: 11px; font-weight: 700; color: var(--dp-on-surface-variant); }
@@ -388,7 +383,7 @@ function goToCollection(row) {
 .fc-pagination { display: flex; align-items: center; gap: 3px; }
 .fc-pagination__dots { font-family: var(--dp-font-mono); font-size: 11px; color: var(--dp-on-surface-variant); padding: 0 3px; }
 .fc-page-btn { min-width: 24px; height: 24px; padding: 0 4px; border-radius: 5px; border: none; background: transparent; color: var(--dp-on-surface-variant); font-size: 11px; font-family: var(--dp-font-mono); font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.fc-page-btn .material-symbols-outlined { font-size: 16px; }
+.fc-page-btn .bi { font-size: 16px; }
 .fc-page-btn:hover:not(:disabled) { background: var(--dp-surface-container-high); }
 .fc-page-btn:disabled { opacity: .4; cursor: default; }
 .fc-page-btn--active { background: var(--dp-primary); color: var(--dp-on-primary); }

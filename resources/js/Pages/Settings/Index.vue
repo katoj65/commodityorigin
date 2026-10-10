@@ -123,6 +123,7 @@ const integrations = [
     { icon: 'robot', name: 'AI Cupping & Sourcing Engine', desc: 'Automated defect analysis and yield predictions.', connected: true },
     { icon: 'link', name: 'Distributed Ledger Consensus Node', desc: 'Cryptographic lot stamping and audit hash notary.', connected: true },
     { icon: 'ship', name: 'Ocean Logistics Tracking', desc: 'Real-time container tracking to destination ports.', connected: true },
+    { icon: 'anchor', name: 'Logistics Snapshot', desc: 'Port congestion status and upcoming delivery tracking on the dashboard.', connected: true },
     { icon: 'geo', name: 'Satellite Deforestation Registry', desc: 'Automated polygon validation for compliance.', connected: true },
     { icon: 'calc', name: 'ERP / Accounting Connector', desc: 'Ledger export for invoices and grower payouts.', connected: false },
 ];

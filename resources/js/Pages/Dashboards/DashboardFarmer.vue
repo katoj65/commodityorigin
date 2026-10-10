@@ -65,12 +65,12 @@ function formatWeight(kg) {
 }
 
 const forecastDays = [
-    { day: 'MON', icon: 'rainy', temp: '21°', rain: '24mm', tone: 'default' },
-    { day: 'TUE', icon: 'thunderstorm', temp: '19°', rain: '42mm', tone: 'alert' },
-    { day: 'WED', icon: 'grain', temp: '20°', rain: '12mm', tone: 'default' },
-    { day: 'THU', icon: 'partly_cloudy_day', temp: '23°', rain: '2mm', tone: 'default' },
-    { day: 'FRI', icon: 'wb_sunny', temp: '25°', rain: '0mm', tone: 'default' },
-    { day: 'SAT', icon: 'wb_sunny', temp: '26°', rain: '0mm', tone: 'default' },
+    { day: 'MON', icon: 'cloud-rain', temp: '21°', rain: '24mm', tone: 'default' },
+    { day: 'TUE', icon: 'cloud-lightning', temp: '19°', rain: '42mm', tone: 'alert' },
+    { day: 'WED', icon: 'moisture', temp: '20°', rain: '12mm', tone: 'default' },
+    { day: 'THU', icon: 'cloud-sun', temp: '23°', rain: '2mm', tone: 'default' },
+    { day: 'FRI', icon: 'sun', temp: '25°', rain: '0mm', tone: 'default' },
+    { day: 'SAT', icon: 'sun', temp: '26°', rain: '0mm', tone: 'default' },
     { day: 'SUN', icon: 'cloud', temp: '24°', rain: '1mm', tone: 'default' },
 ];
 
@@ -99,8 +99,8 @@ const inputs = [
 
 /* ── Farmgate collection receipts (dummy) ────────────────────────────── */
 const receipts = [
-    { code: 'COL-2026-00124', status: 'Verified at Wet Mill', tone: 'primary', icon: 'receipt_long', origin: 'Mubende Estate', volume: '4,500 kg Cherry', extraLabel: 'Brix', extraValue: '22.4°', batch: 'BTH-2026-048', action: 'Inspect Traceability' },
-    { code: 'COL-2026-00121', status: 'Dry Mill Stored', tone: 'secondary', icon: 'inventory', origin: 'Kisoro Highland Estate', volume: '1,900 kg Parchment', extraLabel: 'Moisture', extraValue: '11.8%', batch: 'BTH-2026-039', action: 'View Batch' },
+    { code: 'COL-2026-00124', status: 'Verified at Wet Mill', tone: 'primary', icon: 'receipt', origin: 'Mubende Estate', volume: '4,500 kg Cherry', extraLabel: 'Brix', extraValue: '22.4°', batch: 'BTH-2026-048', action: 'Inspect Traceability' },
+    { code: 'COL-2026-00121', status: 'Dry Mill Stored', tone: 'secondary', icon: 'box-seam', origin: 'Kisoro Highland Estate', volume: '1,900 kg Parchment', extraLabel: 'Moisture', extraValue: '11.8%', batch: 'BTH-2026-039', action: 'View Batch' },
 ];
 
 /* ── Today's field tasks (dummy) ─────────────────────────────────────── */
@@ -151,9 +151,7 @@ function askCopilot(prompt) {
 
 <template>
     <MainLayout title="Farmer Dashboard">
-        <Head title="Farmer Dashboard">
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
-        </Head>
+        <Head title="Farmer Dashboard" />
 
         <div class="fd-page">
             <!-- ── Greeting banner ──────────────────────────────────────── -->
@@ -164,10 +162,10 @@ function askCopilot(prompt) {
                         <p class="fd-subtitle">Here is your institutional agronomic overview, collection schedules, and EUDR traceability log today.</p>
                     </div>
                     <div class="fd-banner__actions">
-                        <button type="button" class="fd-btn fd-btn--muted" @click="addFarmDialogOpen = true"><span class="material-symbols-outlined">add</span> Add Farm</button>
-                        <button type="button" class="fd-btn fd-btn--muted"><span class="material-symbols-outlined">local_shipping</span> Record Collection</button>
-                        <button type="button" class="fd-btn fd-btn--primary"><span class="material-symbols-outlined">agriculture</span> Record Harvest</button>
-                        <button type="button" class="fd-btn fd-btn--secondary"><span class="material-symbols-outlined">auto_awesome</span> Ask Bean Origin AI</button>
+                        <button type="button" class="fd-btn fd-btn--muted" @click="addFarmDialogOpen = true"><span class="bi bi-plus-lg"></span> Add Farm</button>
+                        <button type="button" class="fd-btn fd-btn--muted"><span class="bi bi-truck"></span> Record Collection</button>
+                        <button type="button" class="fd-btn fd-btn--primary"><span class="bi bi-flower1"></span> Record Harvest</button>
+                        <button type="button" class="fd-btn fd-btn--secondary"><span class="bi bi-stars"></span> Ask Bean Origin AI</button>
                     </div>
                 </div>
             </div>
@@ -178,29 +176,29 @@ function askCopilot(prompt) {
                 <!-- ── 2. KPI strip — real Farm + FarmCollection data ────── -->
                 <div class="fd-kpi-grid">
                     <div class="fd-kpi">
-                        <div class="fd-kpi__head"><span class="fd-kpi__label">My Managed Farms</span><span class="material-symbols-outlined fd-tone-primary">terrain</span></div>
+                        <div class="fd-kpi__head"><span class="fd-kpi__label">My Managed Farms</span><span class="bi bi-triangle fd-tone-primary"></span></div>
                         <div class="fd-kpi__value">{{ farmKpis.farm_count }} <span class="fd-kpi__unit">{{ farmKpis.farm_count === 1 ? 'Unit' : 'Units' }}</span></div>
                         <p class="fd-kpi__sub"><span class="fd-strong">{{ farmKpis.cultivated_area_ha }} ha</span> cultivated canopy</p>
                     </div>
                     <div class="fd-kpi">
-                        <div class="fd-kpi__head"><span class="fd-kpi__label">Farm Verification</span><span class="material-symbols-outlined fd-tone-secondary">verified</span></div>
+                        <div class="fd-kpi__head"><span class="fd-kpi__label">Farm Verification</span><span class="bi bi-patch-check fd-tone-secondary"></span></div>
                         <div class="fd-kpi__value fd-mono">{{ farmKpis.farm_count - farmKpis.pending_farm_count }}<span class="fd-kpi__unit">/{{ farmKpis.farm_count }}</span></div>
                         <p class="fd-kpi__sub" :class="farmKpis.pending_farm_count ? 'fd-tone-secondary' : 'fd-tone-primary'">
                             {{ farmKpis.pending_farm_count ? `${farmKpis.pending_farm_count} pending review` : 'All farms verified' }}
                         </p>
                     </div>
                     <div class="fd-kpi">
-                        <div class="fd-kpi__head"><span class="fd-kpi__label">Coffee Available</span><span class="material-symbols-outlined fd-tone-primary">inventory_2</span></div>
+                        <div class="fd-kpi__head"><span class="fd-kpi__label">Coffee Available</span><span class="bi bi-box2 fd-tone-primary"></span></div>
                         <div class="fd-kpi__value fd-mono">{{ formatWeight(farmKpis.available_quantity_kg) }}</div>
                         <p class="fd-kpi__sub">Unbatched collection stock</p>
                     </div>
                     <div class="fd-kpi">
-                        <div class="fd-kpi__head"><span class="fd-kpi__label">Active Collections</span><span class="material-symbols-outlined fd-tone-tertiary">local_shipping</span></div>
+                        <div class="fd-kpi__head"><span class="fd-kpi__label">Active Collections</span><span class="bi bi-truck fd-tone-tertiary"></span></div>
                         <div class="fd-kpi__value fd-mono">{{ farmKpis.available_collection_count }} <span class="fd-kpi__unit">{{ farmKpis.available_collection_count === 1 ? 'Load' : 'Loads' }}</span></div>
                         <p class="fd-kpi__sub"><span class="fd-strong">{{ formatWeight(farmKpis.available_quantity_kg) }}</span> awaiting batch assignment</p>
                     </div>
                     <div class="fd-kpi fd-kpi--solid">
-                        <div class="fd-kpi__head"><span class="fd-kpi__label">Est. Portfolio Value</span><span class="material-symbols-outlined">payments</span></div>
+                        <div class="fd-kpi__head"><span class="fd-kpi__label">Est. Portfolio Value</span><span class="bi bi-credit-card"></span></div>
                         <div class="fd-kpi__value fd-mono">${{ moneyFmt.format(farmKpis.portfolio_value) }}</div>
                         <p class="fd-kpi__sub">{{ farmKpis.avg_price_per_kg !== null ? `Avg $${farmKpis.avg_price_per_kg.toFixed(2)} / kg` : 'No priced collections yet' }}</p>
                     </div>
@@ -210,7 +208,7 @@ function askCopilot(prompt) {
                 <div class="fd-card">
                     <div class="fd-weather-head">
                         <div class="fd-weather-head__title">
-                            <div class="fd-icon-box"><span class="material-symbols-outlined">cloud_sync</span></div>
+                            <div class="fd-icon-box"><span class="bi bi-cloud-arrow-up"></span></div>
                             <div>
                                 <h2 class="fd-h2">Microclimate Telemetry &amp; Field Weather</h2>
                                 <p class="fd-muted-text">Hyperlocal precipitation, drying indices, and parabolic moisture risk advisory</p>
@@ -240,13 +238,13 @@ function askCopilot(prompt) {
                             <div class="fd-forecast-row">
                                 <div v-for="d in forecastDays" :key="d.day" class="fd-forecast-pill" :class="{ 'fd-forecast-pill--alert': d.tone === 'alert' }">
                                     <span class="fd-forecast-pill__day">{{ d.day }}</span>
-                                    <span class="material-symbols-outlined">{{ d.icon }}</span>
+                                    <span class="bi" :class="`bi-${d.icon}`"></span>
                                     <span class="fd-mono fd-forecast-pill__temp">{{ d.temp }}</span>
                                     <span class="fd-forecast-pill__rain">{{ d.rain }}</span>
                                 </div>
                             </div>
                             <div class="fd-advisory">
-                                <span class="material-symbols-outlined fd-tone-secondary">warning</span>
+                                <span class="bi bi-exclamation-triangle fd-tone-secondary"></span>
                                 <div>
                                     <h3 class="fd-advisory__title">Agronomic Weather Directive: Heavy Rain Alert</h3>
                                     <p class="fd-muted-text">Heavy rain expected tomorrow across Southwestern highlands. Pause outdoor patio drying; transfer wet parchment into covered parabolic solar dryers immediately. Cherry picking recommended to resume Thursday dry window.</p>
@@ -264,7 +262,7 @@ function askCopilot(prompt) {
                 <div class="fd-card">
                     <div class="fd-section-head">
                         <div class="fd-section-head__title">
-                            <span class="material-symbols-outlined fd-tone-primary">account_tree</span>
+                            <span class="bi bi-diagram-3 fd-tone-primary"></span>
                             <h2 class="fd-h2">Physical Coffee Traceability Flow</h2>
                             <span class="fd-mono-note fd-pipeline-chip">EUDR Compliant Chain of Custody</span>
                         </div>
@@ -278,7 +276,7 @@ function askCopilot(prompt) {
                             <span class="fd-pipeline__tag">{{ node.tag }}</span>
                         </div>
                         <div class="fd-pipeline__node fd-pipeline__node--solid">
-                            <span class="fd-pipeline__step">6. Escrow <span class="material-symbols-outlined">lock</span></span>
+                            <span class="fd-pipeline__step">6. Escrow <span class="bi bi-lock"></span></span>
                             <div class="fd-pipeline__value fd-mono">${{ moneyFmt.format(pipeline.escrow.value) }}</div>
                             <p class="fd-pipeline__sub">{{ pipeline.escrow.sub }}</p>
                             <span class="fd-pipeline__tag">{{ pipeline.escrow.tag }}</span>
@@ -294,7 +292,7 @@ function askCopilot(prompt) {
                         <div class="fd-card">
                             <div class="fd-section-head">
                                 <div>
-                                    <div class="fd-card-title-row"><span class="material-symbols-outlined fd-tone-primary">landscape</span><h2 class="fd-h2">My Registered Farms</h2></div>
+                                    <div class="fd-card-title-row"><span class="bi bi-image fd-tone-primary"></span><h2 class="fd-h2">My Registered Farms</h2></div>
                                     <p class="fd-muted-text">All farms registered to your account, most recently added first</p>
                                 </div>
                                 <span class="fd-mono-note">{{ myFarms.meta.total }} total</span>
@@ -333,7 +331,7 @@ function askCopilot(prompt) {
                         <div class="fd-card">
                             <div class="fd-section-head">
                                 <div>
-                                    <div class="fd-card-title-row"><span class="material-symbols-outlined fd-tone-primary">grid_view</span><h2 class="fd-h2">My Farms Portfolio</h2></div>
+                                    <div class="fd-card-title-row"><span class="bi bi-grid-3x3-gap fd-tone-primary"></span><h2 class="fd-h2">My Farms Portfolio</h2></div>
                                     <p class="fd-muted-text">Registered cadastral plots with satellite NDVI and micro-climate tags</p>
                                 </div>
                                 <div class="fd-toggle-group">
@@ -364,7 +362,7 @@ function askCopilot(prompt) {
                         <div class="fd-card">
                             <div class="fd-section-head">
                                 <div>
-                                    <div class="fd-card-title-row"><span class="material-symbols-outlined fd-tone-primary">eco</span><h2 class="fd-h2">Farm Inputs, Nutrition &amp; IPM Stock</h2></div>
+                                    <div class="fd-card-title-row"><span class="bi bi-flower1 fd-tone-primary"></span><h2 class="fd-h2">Farm Inputs, Nutrition &amp; IPM Stock</h2></div>
                                     <p class="fd-muted-text">Organic certified soil conditioners, organic fungicides, and regenerative inputs</p>
                                 </div>
                                 <button type="button" class="fd-btn fd-btn--muted">Log Input Usage</button>
@@ -379,7 +377,7 @@ function askCopilot(prompt) {
                             </el-table>
                             <div class="fd-need-banner">
                                 <div class="fd-need-banner__text">
-                                    <span class="material-symbols-outlined fd-tone-secondary">local_mall</span>
+                                    <span class="bi bi-bag fd-tone-secondary"></span>
                                     <span><strong class="fd-strong">Immediate Input Needs:</strong> <span class="fd-muted-text">300 kg NPK required by 28 Sep • 400 kg Compost required by 30 Sep</span></span>
                                 </div>
                                 <button type="button" class="fd-btn fd-btn--primary">Find Verified Local Suppliers</button>
@@ -390,7 +388,7 @@ function askCopilot(prompt) {
                         <div class="fd-card">
                             <div class="fd-section-head">
                                 <div>
-                                    <div class="fd-card-title-row"><span class="material-symbols-outlined fd-tone-primary">receipt_long</span><h2 class="fd-h2">Farmgate Collection Receipts &amp; Milling Handover</h2></div>
+                                    <div class="fd-card-title-row"><span class="bi bi-receipt fd-tone-primary"></span><h2 class="fd-h2">Farmgate Collection Receipts &amp; Milling Handover</h2></div>
                                     <p class="fd-muted-text">Digital weighbridge certificates linked directly to downstream lot batches</p>
                                 </div>
                                 <button type="button" class="fd-link-btn">All Collections (48)</button>
@@ -398,7 +396,7 @@ function askCopilot(prompt) {
                             <div class="fd-receipt-list">
                                 <div v-for="r in receipts" :key="r.code" class="fd-receipt">
                                     <div class="fd-receipt__left">
-                                        <div class="fd-receipt__icon"><span class="material-symbols-outlined">{{ r.icon }}</span></div>
+                                        <div class="fd-receipt__icon"><span class="bi" :class="`bi-${r.icon}`"></span></div>
                                         <div>
                                             <div class="fd-receipt__head">
                                                 <span class="fd-mono fd-strong">{{ r.code }}</span>
@@ -423,7 +421,7 @@ function askCopilot(prompt) {
                         <!-- Today's tasks -->
                         <div class="fd-card">
                             <div class="fd-section-head fd-section-head--tight">
-                                <div class="fd-card-title-row"><span class="material-symbols-outlined fd-tone-primary">checklist</span><h2 class="fd-h3">Today's Field Tasks</h2></div>
+                                <div class="fd-card-title-row"><span class="bi bi-list-check fd-tone-primary"></span><h2 class="fd-h3">Today's Field Tasks</h2></div>
                                 <span class="fd-mono fd-tone-primary fd-strong">{{ tasks.filter(t => !t.done).length }} Remaining</span>
                             </div>
                             <div class="fd-task-list">
@@ -440,14 +438,14 @@ function askCopilot(prompt) {
                                     </div>
                                 </label>
                             </div>
-                            <button type="button" class="fd-link-btn fd-link-btn--block"><span class="material-symbols-outlined">add</span> Add Custom Field Task</button>
+                            <button type="button" class="fd-link-btn fd-link-btn--block"><span class="bi bi-plus-lg"></span> Add Custom Field Task</button>
                         </div>
 
                         <!-- Farm health telemetry -->
                         <div class="fd-card">
                             <div class="fd-section-head fd-section-head--tight">
                                 <h2 class="fd-h3">Farm Health Telemetry</h2>
-                                <span class="material-symbols-outlined fd-tone-primary">satellite_alt</span>
+                                <span class="bi bi-broadcast-pin fd-tone-primary"></span>
                             </div>
                             <p class="fd-italic-note">AI assessment based on Sentinel-2 satellite imagery &amp; IoT sensors</p>
                             <div class="fd-metric-list">
@@ -462,7 +460,7 @@ function askCopilot(prompt) {
                         <div class="fd-card">
                             <div class="fd-section-head fd-section-head--tight">
                                 <h2 class="fd-h3">Live Coffee Market Benchmarks</h2>
-                                <span class="material-symbols-outlined fd-tone-secondary">query_stats</span>
+                                <span class="bi bi-graph-up fd-tone-secondary"></span>
                             </div>
                             <div class="fd-market-grid">
                                 <div v-for="ref_ in marketRefs" :key="ref_.label" class="fd-market-ref">
@@ -488,7 +486,7 @@ function askCopilot(prompt) {
                         <!-- Bean Origin Copilot -->
                         <div class="fd-card">
                             <div class="fd-copilot-head">
-                                <span class="material-symbols-outlined fd-tone-secondary">smart_toy</span>
+                                <span class="bi bi-robot fd-tone-secondary"></span>
                                 <div>
                                     <h2 class="fd-h3">Bean Origin Copilot</h2>
                                     <span class="fd-mono-note">Agronomic &amp; Market Advisory</span>
@@ -497,13 +495,13 @@ function askCopilot(prompt) {
                             <div class="fd-prompt-list">
                                 <button v-for="p in copilotPrompts" :key="p" type="button" class="fd-prompt" @click="askCopilot(p)">
                                     <span>"{{ p }}"</span>
-                                    <span class="material-symbols-outlined">arrow_forward</span>
+                                    <span class="bi bi-arrow-right"></span>
                                 </button>
                             </div>
                             <div v-if="copilotAsked" class="fd-copilot-response">{{ copilotResponse }}</div>
                             <div class="fd-ai-input">
                                 <input v-model="copilotQuery" type="text" placeholder="Ask anything about crops, pests, market..." @keydown.enter="askCopilot()" />
-                                <button type="button" class="fd-ai-send" @click="askCopilot()"><span class="material-symbols-outlined">send</span></button>
+                                <button type="button" class="fd-ai-send" @click="askCopilot()"><span class="bi bi-send"></span></button>
                             </div>
                         </div>
 
@@ -511,7 +509,7 @@ function askCopilot(prompt) {
                         <div class="fd-card">
                             <div class="fd-section-head fd-section-head--tight">
                                 <h2 class="fd-h3">EUDR &amp; Sustainability Ledger</h2>
-                                <span class="material-symbols-outlined fd-tone-primary">verified_user</span>
+                                <span class="bi bi-shield-fill-check fd-tone-primary"></span>
                             </div>
                             <div class="fd-eudr-box">
                                 <div class="fd-eudr-box__row"><span class="fd-strong">EUDR Polygon Verification</span><span class="fd-mono fd-strong fd-tone-primary">4 / 4 Farms</span></div>
@@ -572,7 +570,7 @@ function askCopilot(prompt) {
     display: flex;
     flex-direction: column;
 }
-.fd-page .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; font-size: 18px; }
+.fd-page .bi { line-height: 1; font-size: 18px; }
 .fd-tone-primary { color: var(--fd-primary) !important; }
 .fd-tone-secondary { color: var(--fd-secondary) !important; }
 .fd-tone-tertiary { color: var(--fd-tertiary) !important; }
@@ -593,13 +591,13 @@ function askCopilot(prompt) {
 .fd-section-head__title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fd-card-title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
 .fd-link-btn { border: none; background: none; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--fd-primary); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 0; }
-.fd-link-btn .material-symbols-outlined { font-size: 15px; }
+.fd-link-btn .bi { font-size: 15px; }
 .fd-link-btn--block { width: 100%; justify-content: center; padding: 8px; border-radius: 8px; }
 .fd-link-btn--block:hover { background: var(--fd-surface-container-low); }
 
 /* Buttons */
 .fd-btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 8px; border: none; cursor: pointer; font-size: var(--dp-content-font-size); font-weight: 700; white-space: nowrap; }
-.fd-btn .material-symbols-outlined { font-size: 16px; }
+.fd-btn .bi { font-size: 16px; }
 .fd-btn--sm { padding: 6px 10px; font-size: 11px; }
 .fd-btn--block { width: 100%; justify-content: center; margin-top: 6px; }
 .fd-btn--muted { background: var(--fd-surface-container-low); color: var(--fd-on-surface); }
@@ -630,7 +628,7 @@ function askCopilot(prompt) {
 .fd-alert-card--primary::before { background: var(--fd-primary); }
 .fd-alert-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .fd-alert-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; padding: 2px 7px; border-radius: 5px; }
-.fd-alert-tag .material-symbols-outlined { font-size: 13px; }
+.fd-alert-tag .bi { font-size: 13px; }
 .fd-alert-tag--error { color: var(--fd-error); background: rgba(186,26,26,.08); }
 .fd-alert-tag--secondary { color: var(--fd-secondary); background: var(--fd-secondary-fixed); }
 .fd-alert-tag--tertiary { color: var(--fd-tertiary); background: var(--fd-tertiary-fixed); }
@@ -657,7 +655,7 @@ function askCopilot(prompt) {
 .fd-weather-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding-bottom: 16px; }
 .fd-weather-head__title { display: flex; align-items: center; gap: 12px; }
 .fd-icon-box { width: 40px; height: 40px; border-radius: 10px; background: var(--fd-surface-container-low); color: var(--fd-primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.fd-icon-box .material-symbols-outlined { font-size: 22px; }
+.fd-icon-box .bi { font-size: 22px; }
 .fd-weather-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 20px; }
 .fd-weather-current { background: var(--fd-surface-container-low); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; }
 .fd-weather-current__head { display: flex; align-items: center; justify-content: space-between; }
@@ -678,10 +676,10 @@ function askCopilot(prompt) {
 .fd-forecast-pill--alert { background: var(--fd-error-container); }
 .fd-forecast-pill--alert .fd-forecast-pill__day,
 .fd-forecast-pill--alert .fd-forecast-pill__temp { color: var(--fd-error); }
-.fd-forecast-pill--alert .material-symbols-outlined { color: var(--fd-error); }
+.fd-forecast-pill--alert .bi { color: var(--fd-error); }
 .fd-forecast-pill--alert .fd-forecast-pill__rain { color: var(--fd-error); font-weight: 700; }
 .fd-forecast-pill__day { font-size: 10px; font-weight: 700; color: var(--fd-on-surface-variant); }
-.fd-forecast-pill .material-symbols-outlined { color: var(--fd-primary); font-size: 20px; }
+.fd-forecast-pill .bi { color: var(--fd-primary); font-size: 20px; }
 .fd-forecast-pill__temp { font-size: 12px; font-weight: 800; color: var(--fd-on-surface); }
 .fd-forecast-pill__rain { font-size: 9px; color: var(--fd-on-surface-variant); }
 .fd-advisory { background: var(--fd-surface-container-low); border-radius: 12px; padding: 14px; display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
@@ -697,7 +695,7 @@ function askCopilot(prompt) {
 .fd-pipeline__node--solid .fd-pipeline__step,
 .fd-pipeline__node--solid .fd-pipeline__sub { color: var(--fd-primary-fixed); }
 .fd-pipeline__node--solid .fd-pipeline__tag { color: var(--fd-primary-fixed); font-weight: 800; }
-.fd-pipeline__node--solid .fd-pipeline__step .material-symbols-outlined { color: var(--fd-primary-fixed); font-size: 15px; }
+.fd-pipeline__node--solid .fd-pipeline__step .bi { color: var(--fd-primary-fixed); font-size: 15px; }
 .fd-pipeline__step { font-size: 10px; font-weight: 800; text-transform: uppercase; color: var(--fd-on-surface-variant); display: flex; align-items: center; gap: 4px; justify-content: space-between; }
 .fd-pipeline__value { font-size: 15px; font-weight: 800; color: var(--fd-on-surface); }
 .fd-pipeline__sub { font-size: 10px; color: var(--fd-on-surface-variant); margin: 0; font-family: var(--dp-font-mono); }
@@ -784,7 +782,7 @@ function askCopilot(prompt) {
 .fd-prompt-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .fd-prompt { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: none; cursor: pointer; background: var(--fd-surface-container-low); padding: 9px 10px; border-radius: 10px; font-size: 11.5px; color: var(--fd-on-surface); text-align: left; }
 .fd-prompt:hover { background: var(--fd-surface-container-high); }
-.fd-prompt .material-symbols-outlined { font-size: 15px; color: var(--fd-on-surface-variant); flex-shrink: 0; }
+.fd-prompt .bi { font-size: 15px; color: var(--fd-on-surface-variant); flex-shrink: 0; }
 .fd-copilot-response { background: var(--fd-surface-container-low); border-radius: 10px; padding: 11px; font-size: 11.5px; line-height: 1.6; color: var(--fd-on-surface-variant); margin-bottom: 10px; }
 .fd-ai-input { position: relative; display: flex; align-items: center; }
 .fd-ai-input input { width: 100%; background: var(--fd-surface-container-low); border: none; border-radius: 10px; padding: 9px 36px 9px 12px; font-size: var(--dp-content-font-size); color: var(--fd-on-surface); outline: none; }

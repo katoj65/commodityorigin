@@ -30,9 +30,9 @@ const props = defineProps({
 // My Trades has no real count wired through yet, so it stays static —
 // RFQs/Auctions already receive real data via props.
 const tabs = computed(() => [
-    { key: 'rfqs', label: 'RFQs', icon: 'description', count: props.requestCount, route: 'rfq.index' },
-    { key: 'auctions', label: 'Auctions', icon: 'gavel', count: props.auctionCount, route: 'auction.index' },
-    { key: 'my-trades', label: 'My Trades', icon: 'receipt_long', count: 16, route: 'orders.index' },
+    { key: 'rfqs', label: 'RFQs', icon: 'file-earmark-text', count: props.requestCount, route: 'rfq.index' },
+    { key: 'auctions', label: 'Auctions', icon: 'hammer', count: props.auctionCount, route: 'auction.index' },
+    { key: 'my-trades', label: 'My Trades', icon: 'receipt', count: 16, route: 'orders.index' },
 ]);
 
 /* ── Create RFQ — reachable from the header CTA on every Trade-section
@@ -67,14 +67,7 @@ function submitRfq() {
 
 <template>
     <MainLayout :title="title">
-        <Head :title="title">
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link
-                href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
-                rel="stylesheet"
-            />
-        </Head>
+        <Head :title="title" />
 
         <div class="trade-page">
             <!-- ── Page header ──────────────────────────────────────────── -->
@@ -87,7 +80,7 @@ function submitRfq() {
                     <p class="trade-head__subtitle">{{ subtitle }}</p>
                 </div>
                 <button type="button" class="trade-head__cta" @click="openCreateRfq">
-                    <span class="material-symbols-outlined">add_circle</span>
+                    <span class="bi bi-plus-circle"></span>
                     <span>Create RFQ</span>
                 </button>
             </div>
@@ -102,13 +95,13 @@ function submitRfq() {
                         class="trade-tab"
                         :class="{ 'trade-tab--active': route().current(tab.route) }"
                     >
-                        <span class="material-symbols-outlined">{{ tab.icon }}</span>
+                        <span class="bi" :class="`bi-${tab.icon}`"></span>
                         <span>{{ tab.label }}</span>
                         <span class="trade-tab__count">{{ tab.count }}</span>
                     </Link>
                 </div>
                 <div class="trade-tabs__trust">
-                    <span><span class="material-symbols-outlined">check_circle</span> 100% Origin Audited</span>
+                    <span><span class="bi bi-check-circle"></span> 100% Origin Audited</span>
                 </div>
             </div>
 
@@ -205,7 +198,7 @@ function submitRfq() {
 
 <style scoped>
 .trade-page { display: flex; flex-direction: column; gap: 24px; }
-.trade-page :deep(.material-symbols-outlined) { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.trade-page :deep(.bi) { line-height: 1; }
 
 /* ── Page header ──────────────────────────────────────────────────────── */
 .trade-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
@@ -220,7 +213,7 @@ function submitRfq() {
     white-space: nowrap; transition: opacity .15s ease;
 }
 .trade-head__cta:hover { opacity: .88; }
-.trade-head__cta .material-symbols-outlined { font-size: 18px; }
+.trade-head__cta .bi { font-size: 18px; }
 
 /* ── Trading mechanism tabs ───────────────────────────────────────────── */
 .trade-tabs { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--dp-outline-variant); padding-bottom: 10px; overflow-x: auto; }
@@ -230,14 +223,14 @@ function submitRfq() {
     font-family: inherit; font-size: 13px; font-weight: 700; color: var(--dp-on-surface-variant); cursor: pointer; white-space: nowrap;
     text-decoration: none; transition: background .15s ease, color .15s ease;
 }
-.trade-tab .material-symbols-outlined { font-size: 18px; }
+.trade-tab .bi { font-size: 18px; }
 .trade-tab:hover:not(.trade-tab--active) { background: var(--dp-surface-container-low); color: var(--dp-on-surface); }
 .trade-tab--active { background: var(--dp-primary); color: var(--dp-on-primary); cursor: default; }
 .trade-tab__count { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.2); }
 .trade-tab:not(.trade-tab--active) .trade-tab__count { background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); }
 .trade-tabs__trust { display: flex; align-items: center; gap: 16px; font-size: 12px; color: var(--dp-on-surface-variant); font-weight: 600; flex-shrink: 0; }
 .trade-tabs__trust span { display: inline-flex; align-items: center; gap: 5px; }
-.trade-tabs__trust .material-symbols-outlined { font-size: 15px; color: var(--dp-primary); }
+.trade-tabs__trust .bi { font-size: 15px; color: var(--dp-primary); }
 
 @media (max-width: 1100px) {
     .trade-tabs__trust { display: none; }

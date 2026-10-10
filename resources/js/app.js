@@ -1,5 +1,6 @@
 import './bootstrap';
 import 'bootstrap/dist/css/bootstrap.min.css';
+import 'bootstrap-icons/font/bootstrap-icons.css';
 import 'element-plus/dist/index.css';
 import '../css/design-system.css';
 import '../css/element-overrides.css';

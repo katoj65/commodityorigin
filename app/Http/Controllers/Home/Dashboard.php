@@ -9,6 +9,7 @@ use App\Http\Resources\OrderResource;
 use App\Http\Resources\PriceIndexResource;
 use App\Http\Resources\TaskResource;
 use App\Models\CropGradeMetadata;
+use App\Models\PortCongestionStatus;
 use App\Models\RoleMetadata;
 use App\Services\AuctionService;
 use App\Services\BusinessProfileService;
@@ -218,7 +219,16 @@ class Dashboard extends Controller
             ->limit(6)
             ->get();
 
-
+        $portCongestion = PortCongestionStatus::query()
+            ->with('shippingPort')
+            ->orderBy('priority')
+            ->limit(2)
+            ->get()
+            ->map(fn (PortCongestionStatus $status): array => [
+                'port' => $status->shippingPort?->name,
+                'congestion_level' => $status->congestion_level,
+                'average_wait_days' => $status->average_wait_days !== null ? (float) $status->average_wait_days : null,
+            ]);
 
         return Inertia::render('GeneralDashboard', [
             'hasProfile' => $hasProfile,
@@ -229,7 +239,8 @@ class Dashboard extends Controller
             'calendarEvents' => CalendarResource::collection($this->calendar->eventsForUser($user->id))->resolve(),
             'tasks' => TaskResource::collection($this->tasks->tasksForUser($user->id)->take(6))->resolve(),
             'orders' => OrderResource::collection($this->orders->ordersForUser($user->id)->take(6))->resolve(),
-            'markets' => array_slice($this->market->marketPageListing(), 0, 5),
+            'markets' => $this->market->marketPageListing(),
+            'portCongestion' => $portCongestion,
         ]);
     }
 

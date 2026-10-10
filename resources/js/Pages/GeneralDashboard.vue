@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import ProfileTypeModal from '@/Components/Modals/ProfileTypeModal.vue';
 
@@ -25,6 +25,7 @@ const props = defineProps({
     tasks: { type: Array, default: () => [] },
     orders: { type: Array, default: () => [] },
     markets: { type: Array, default: () => [] },
+    portCongestion: { type: Array, default: () => [] },
 });
 
 const profileModalOpen = ref(!props.hasProfile);
@@ -37,10 +38,10 @@ const displayName = computed(() => {
 });
 
 const shortcuts = [
-    { icon: 'shopping_cart_checkout', tag: 'SPOT / FORWARD', title: 'Buy Coffee', desc: 'Find available certified coffee lots and compare screen specs.', action: 'Find Coffee', href: route('market.index'), tone: 'primary' },
-    { icon: 'storefront', tag: 'INVENTORY', title: 'Sell Coffee', desc: 'Register graded lots and list inventory directly to institutional roasters.', action: 'Sell Coffee', href: route('inventory.index'), tone: 'secondary' },
-    { icon: 'manage_search', tag: 'ORIGIN TENDER', title: 'Source Coffee', desc: 'Create targeted RFQs with cupping minimums and FOB Mombasa constraints.', action: 'Create RFQ', href: route('rfq.index'), tone: 'primary' },
-    { icon: 'balance', tag: 'DESK ESCROW', title: 'Trade Exchange', desc: 'Manage live counter-offers, auction bidding rounds, and settlement escrow.', action: 'Open Exchange', href: route('exchange.index'), tone: 'secondary' },
+    { icon: 'cart-check', tag: 'SPOT / FORWARD', title: 'Buy Coffee', desc: 'Find available certified coffee lots and compare screen specs.', action: 'Find Coffee', href: route('market.index'), tone: 'primary' },
+    { icon: 'shop', tag: 'INVENTORY', title: 'Sell Coffee', desc: 'Register graded lots and list inventory directly to institutional roasters.', action: 'Sell Coffee', href: route('inventory.index'), tone: 'secondary' },
+    { icon: 'search', tag: 'ORIGIN TENDER', title: 'Source Coffee', desc: 'Create targeted RFQs with cupping minimums and FOB Mombasa constraints.', action: 'Create RFQ', href: route('rfq.index'), tone: 'primary' },
+    { icon: 'bank2', tag: 'DESK ESCROW', title: 'Trade Exchange', desc: 'Manage live counter-offers, auction bidding rounds, and settlement escrow.', action: 'Open Exchange', href: route('exchange.index'), tone: 'secondary' },
 ];
 
 const kpiCards = [
@@ -63,12 +64,34 @@ const marketSnapshot = [
     { label: 'Global Sourcing Demand', value: '18 RFQs', note: 'High interest • MENA/EU', tone: 'secondary' },
 ];
 
-const opportunities = [
-    { coffee: 'Uganda Robusta Screen 18', ref: 'LOT-UG-001 • Natural', origin: 'Uganda', station: 'Greater Masaka', volume: '20 MT', price: '$4.08 / kg', tag: 'Competitive offer', tagTone: 'primary', actions: ['View Lot', 'Make Offer'] },
-    { coffee: 'Brazil Arabica Santos', ref: 'LOT-BR-409 • NY 2/3 SS', origin: 'Brazil', station: 'Sul de Minas', volume: '15 MT', price: '$5.30 / kg', tag: 'New listing', tagTone: 'secondary', actions: ['View Lot'] },
-    { coffee: 'Uganda Robusta FAQ', ref: 'LOT-UG-018 • Screen 15+', origin: 'Uganda', station: 'Masaka Node', volume: '10 MT', price: '$3.95 / kg', tag: 'RFQ match', tagTone: 'neutral', actions: ['View'] },
-    { coffee: 'Rwenzori Natural AA', ref: 'LOT-RW-002 • Micro-lot', origin: 'Uganda', station: 'Kasese High Elevation', volume: '12 MT', price: '$5.15 / kg', tag: 'Top Cupping (86.5)', tagTone: 'primary', actions: ['View Lot'] },
-];
+/* ── Live Market Opportunities — real listings from `markets`, mapped
+   into the table's display shape and paginated client-side at 4/page. */
+const opportunityRows = computed(() => props.markets.map((m) => {
+    const [region, country] = (m.origin ?? '').split(',').map((s) => s.trim());
+
+    return {
+        id: m.id,
+        coffee: m.name,
+        ref: [m.lot_code, m.process ? m.process[0].toUpperCase() + m.process.slice(1) : null].filter(Boolean).join(' • '),
+        origin: country || region || '—',
+        station: country ? region : null,
+        volume: `${Number(m.available_quantity ?? m.quantity ?? 0).toLocaleString()} ${m.unit ?? 'kg'}`,
+        price: `$${Number(m.price_per_kg ?? 0).toFixed(2)} / ${m.unit ?? 'kg'}`,
+    };
+}));
+
+const oppPage = ref(1);
+const oppPageSize = 4;
+const oppTotalPages = computed(() => Math.max(1, Math.ceil(opportunityRows.value.length / oppPageSize)));
+const pagedOpportunities = computed(() => {
+    const start = (oppPage.value - 1) * oppPageSize;
+    return opportunityRows.value.slice(start, start + oppPageSize);
+});
+
+/* ── Logistics Snapshot — port congestion rows, real data from
+   port_congestion_status (ordered by priority server-side). */
+const congestionTagClass = (level) => ({ low: 'gd-tag--neutral', moderate: 'gd-tag--secondary', high: 'gd-tag--error' }[level] ?? 'gd-tag--neutral');
+const congestionLabel = (level) => (level ? level.charAt(0).toUpperCase() + level.slice(1) : 'Unknown');
 
 const lifecycleSteps = [
     { step: '01', label: 'Farm Collection', note: 'Aggregated', active: false },
@@ -113,11 +136,6 @@ const news = [
 
 <template>
     <MainLayout title="Coffee Intelligence Center">
-        <Head>
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-            <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        </Head>
 
         <div class="gd-page">
             <!-- ── Welcome banner ────────────────────────────────────────── -->
@@ -128,12 +146,12 @@ const news = [
                 </div>
                 <div class="gd-hero__actions">
                     <div class="gd-pill">
-                        <span class="material-symbols-outlined gd-tone-text">verified</span>
+                        <span class="bi bi-patch-check gd-tone-text"></span>
                         <span class="gd-strong">Verified Member</span>
                         <span class="gd-tag gd-tag--fixed">Tier 1</span>
                     </div>
                     <button type="button" class="gd-btn gd-btn--primary">
-                        <span class="material-symbols-outlined">add_circle</span> Quick Post Lot
+                        <span class="bi bi-plus-circle"></span> Quick Post Lot
                     </button>
                 </div>
             </div>
@@ -147,7 +165,7 @@ const news = [
                 <div class="gd-shortcuts">
                     <div v-for="s in shortcuts" :key="s.title" class="gd-shortcut">
                         <div class="gd-shortcut__top">
-                            <span class="gd-shortcut__icon" :class="`gd-shortcut__icon--${s.tone}`"><span class="material-symbols-outlined">{{ s.icon }}</span></span>
+                            <span class="gd-shortcut__icon" :class="`gd-shortcut__icon--${s.tone}`"><span class="bi" :class="`bi-${s.icon}`"></span></span>
                             <span class="gd-shortcut__tag">{{ s.tag }}</span>
                         </div>
                         <div>
@@ -156,28 +174,13 @@ const news = [
                         </div>
                         <Link :href="s.href" class="gd-shortcut__btn">
                             <span>{{ s.action }}</span>
-                            <span class="material-symbols-outlined">arrow_forward</span>
+                            <span class="bi bi-arrow-right"></span>
                         </Link>
                     </div>
                 </div>
             </div>
 
-            <!-- ── KPI summary row ───────────────────────────────────────── -->
-            <div class="gd-kpi-grid">
-                <div v-for="kpi in kpiCards" :key="kpi.label" class="gd-kpi">
-                    <div>
-                        <span class="gd-kpi__label">{{ kpi.label }}</span>
-                        <div class="gd-kpi__value">
-                            <span :class="kpi.tone === 'primary' ? 'gd-tone-text' : ''">{{ kpi.value }}</span>
-                            <span v-if="kpi.unit" class="gd-kpi__unit">{{ kpi.unit }}</span>
-                            <span v-if="kpi.badge" class="gd-tag gd-tag--secondary">{{ kpi.badge }}</span>
-                        </div>
-                        <span v-if="kpi.trend" class="gd-kpi__trend"><span class="material-symbols-outlined">{{ kpi.trendIcon }}</span>{{ kpi.trend }}</span>
-                        <span v-else-if="kpi.note" class="gd-kpi__note" :class="kpi.tone === 'primary' ? 'gd-tone-text' : ''">{{ kpi.note }}</span>
-                    </div>
-                    <Link :href="kpi.href" class="gd-kpi__btn">{{ kpi.action }}</Link>
-                </div>
-            </div>
+         
 
             <!-- ── Two-column workspace ─────────────────────────────────── -->
             <div class="gd-grid">
@@ -187,7 +190,7 @@ const news = [
                     <section class="gd-panel">
                         <div class="gd-panel__head">
                             <div class="gd-panel__head-left">
-                                <span class="material-symbols-outlined gd-tone-secondary">notification_important</span>
+                                <span class="bi bi-bell-fill gd-tone-secondary"></span>
                                 <h2 class="gd-panel__title">Action Required</h2>
                             </div>
                             <span class="gd-muted gd-small">{{ alerts.length }} priority items pending settlement</span>
@@ -212,7 +215,7 @@ const news = [
                                 </div>
                                 <button type="button" class="gd-alert__btn" :class="`gd-alert__btn--${alert.actionTone}`">
                                     <span>{{ alert.action }}</span>
-                                    <span class="material-symbols-outlined">arrow_forward</span>
+                                    <span class="bi bi-arrow-right"></span>
                                 </button>
                             </div>
                         </div>
@@ -222,12 +225,12 @@ const news = [
                     <section class="gd-section-sm">
                         <div class="gd-section__head">
                             <div class="gd-panel__head-left">
-                                <span class="material-symbols-outlined gd-tone-text">query_stats</span>
+                                <span class="bi bi-graph-up gd-tone-text"></span>
                                 <h2 class="gd-panel__title">Coffee Market Snapshot</h2>
                             </div>
                             <Link :href="route('market-intelligence.index')" class="gd-link">
                                 <span>View Market Intelligence</span>
-                                <span class="material-symbols-outlined">trending_flat</span>
+                                <span class="bi bi-arrow-right"></span>
                             </Link>
                         </div>
                         <div class="gd-market-grid">
@@ -246,21 +249,20 @@ const news = [
                     <section class="gd-section-sm">
                         <div class="gd-section__head">
                             <div class="gd-panel__head-left">
-                                <span class="material-symbols-outlined gd-tone-text">local_offer</span>
+                                <span class="bi bi-tag gd-tone-text"></span>
                                 <h2 class="gd-panel__title">Live Market Opportunities</h2>
                             </div>
-                            <span class="gd-muted gd-small">Filtered by your trade profile &amp; cupping appetite</span>
+                            <span class="gd-muted gd-small">{{ opportunityRows.length }} live listing{{ opportunityRows.length === 1 ? '' : 's' }} across the exchange</span>
                         </div>
                         <div class="gd-table-card">
                             <div class="gd-table-wrap">
                                 <table class="gd-table">
                                     <colgroup>
-                                        <col style="width: 24%" />
-                                        <col style="width: 17%" />
-                                        <col style="width: 10%" />
+                                        <col style="width: 28%" />
+                                        <col style="width: 20%" />
                                         <col style="width: 13%" />
                                         <col style="width: 17%" />
-                                        <col style="width: 19%" />
+                                        <col style="width: 22%" />
                                     </colgroup>
                                     <thead>
                                         <tr>
@@ -268,31 +270,43 @@ const news = [
                                             <th>Origin / Station</th>
                                             <th>Volume</th>
                                             <th>Offer Price</th>
-                                            <th>Opportunity Context</th>
                                             <th class="gd-table__end">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <tr v-for="row in opportunities" :key="row.ref">
+                                        <tr v-for="row in pagedOpportunities" :key="row.id">
                                             <td>
                                                 <div class="gd-strong">{{ row.coffee }}</div>
                                                 <div class="gd-mono gd-muted gd-small">{{ row.ref }}</div>
                                             </td>
                                             <td>
                                                 <div class="gd-strong gd-small">{{ row.origin }}</div>
-                                                <div class="gd-muted gd-small">{{ row.station }}</div>
+                                                <div v-if="row.station" class="gd-muted gd-small">{{ row.station }}</div>
                                             </td>
                                             <td class="gd-mono gd-strong gd-small">{{ row.volume }}</td>
                                             <td class="gd-mono gd-strong gd-small">{{ row.price }}</td>
-                                            <td><span class="gd-tag" :class="`gd-tag--${row.tagTone}`">{{ row.tag }}</span></td>
                                             <td class="gd-table__end">
                                                 <div class="gd-row-actions">
-                                                    <button v-for="a in row.actions" :key="a" type="button" class="gd-mini-btn" :class="{ 'gd-mini-btn--primary': a === 'Make Offer' }">{{ a }}</button>
+                                                    <Link :href="route('market.show', row.id)" class="gd-mini-btn gd-mini-btn--primary">View Lot</Link>
                                                 </div>
                                             </td>
                                         </tr>
+                                        <tr v-if="opportunityRows.length === 0">
+                                            <td colspan="5" class="gd-muted gd-small" style="text-align: center; padding: 24px;">No live listings right now.</td>
+                                        </tr>
                                     </tbody>
                                 </table>
+                            </div>
+                            <div v-if="opportunityRows.length > oppPageSize" class="gd-pager">
+                                <span class="gd-muted gd-small">Page {{ oppPage }} of {{ oppTotalPages }}</span>
+                                <div class="gd-pager__btns">
+                                    <button type="button" class="gd-btn gd-btn--muted gd-btn--sm" :disabled="oppPage === 1" @click="oppPage--">
+                                        <span class="bi bi-chevron-left"></span> Prev
+                                    </button>
+                                    <button type="button" class="gd-btn gd-btn--muted gd-btn--sm" :disabled="oppPage === oppTotalPages" @click="oppPage++">
+                                        Next <span class="bi bi-chevron-right"></span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </section>
@@ -301,11 +315,11 @@ const news = [
                     <section class="gd-section-sm">
                         <div class="gd-section__head">
                             <div class="gd-panel__head-left">
-                                <span class="material-symbols-outlined gd-tone-text">inventory_2</span>
+                                <span class="bi bi-box2 gd-tone-text"></span>
                                 <h2 class="gd-panel__title">My Coffee • Physical Batches</h2>
                             </div>
                             <button type="button" class="gd-btn gd-btn--primary gd-btn--sm">
-                                <span class="material-symbols-outlined">add</span> Add Coffee
+                                <span class="bi bi-plus-lg"></span> Add Coffee
                             </button>
                         </div>
 
@@ -372,7 +386,7 @@ const news = [
                     <section class="gd-section-sm">
                         <div class="gd-section__head">
                             <div class="gd-panel__head-left">
-                                <span class="material-symbols-outlined gd-tone-text">swap_horiz</span>
+                                <span class="bi bi-arrow-left-right gd-tone-text"></span>
                                 <h2 class="gd-panel__title">Trading Activity • Live Ledger</h2>
                             </div>
                             <span class="gd-muted gd-small">FOB and Ex-Warehouse settlement states</span>
@@ -423,7 +437,7 @@ const news = [
                     <section class="gd-card">
                         <div class="gd-card__head">
                             <div class="gd-card__head-left">
-                                <span class="gd-card__icon"><span class="material-symbols-outlined">smart_toy</span></span>
+                                <span class="gd-card__icon"><span class="bi bi-robot"></span></span>
                                 <h2 class="gd-card__title">Bean Origin AI</h2>
                             </div>
                             <span class="gd-mono gd-tone-text gd-strong gd-tiny">Llama-3 Fine-tuned</span>
@@ -443,7 +457,7 @@ const news = [
                         </div>
                         <Link :href="route('apps.index')" class="gd-btn gd-btn--primary gd-btn--block">
                             <span>Open AI Commerce Copilot</span>
-                            <span class="material-symbols-outlined">arrow_forward</span>
+                            <span class="bi bi-arrow-right"></span>
                         </Link>
                     </section>
 
@@ -451,23 +465,16 @@ const news = [
                     <section class="gd-card">
                         <div class="gd-card__head">
                             <div class="gd-card__head-left">
-                                <span class="material-symbols-outlined gd-tone-text">anchor</span>
+                                <span class="bi bi-geo-alt-fill gd-tone-text"></span>
                                 <h2 class="gd-card__title">Logistics Snapshot</h2>
                             </div>
                             <span class="gd-link gd-link--sm">Full Map</span>
                         </div>
-                        <div class="gd-logi-row">
-                            <div><span class="gd-eyebrow-xs">Port Congestion</span><p class="gd-strong gd-small">Dubai (Jebel Ali)</p></div>
+                        <div v-for="pc in portCongestion" :key="pc.port" class="gd-logi-row">
+                            <div><span class="gd-eyebrow-xs">Port Congestion</span><p class="gd-strong gd-small">{{ pc.port }}</p></div>
                             <div class="gd-logi-row__right">
-                                <span class="gd-tag gd-tag--secondary">Moderate</span>
-                                <span class="gd-muted gd-tiny">2.1 days wait</span>
-                            </div>
-                        </div>
-                        <div class="gd-logi-row">
-                            <div><span class="gd-eyebrow-xs">Corridor Transit Time</span><p class="gd-strong gd-small">Mombasa → Dubai</p></div>
-                            <div class="gd-logi-row__right">
-                                <span class="gd-mono gd-strong gd-small">18–22 days</span>
-                                <span class="gd-tone-text gd-tiny">Normal routing</span>
+                                <span class="gd-tag" :class="congestionTagClass(pc.congestion_level)">{{ congestionLabel(pc.congestion_level) }}</span>
+                                <span v-if="pc.average_wait_days != null" class="gd-muted gd-tiny">{{ pc.average_wait_days }} days wait</span>
                             </div>
                         </div>
                         <div class="gd-logi-block">
@@ -476,19 +483,19 @@ const news = [
                                 <span class="gd-tag gd-tag--fixed">30 Sep</span>
                             </div>
                             <p class="gd-strong gd-small">20 MT Uganda Robusta Screen 18</p>
-                            <p class="gd-muted gd-small gd-mono"><span class="material-symbols-outlined">directions_boat</span> Vessel: MSC Geneva (Voyage 804W)</p>
+                            <p class="gd-muted gd-small gd-mono"><span class="bi bi-water"></span> Vessel: MSC Geneva (Voyage 804W)</p>
                         </div>
-                        <button type="button" class="gd-btn gd-btn--muted gd-btn--block">
+                        <Link :href="route('logistics.index')" class="gd-btn gd-btn--muted gd-btn--block">
                             <span>View Logistics Intelligence</span>
-                            <span class="material-symbols-outlined">arrow_forward</span>
-                        </button>
+                            <span class="bi bi-arrow-right"></span>
+                        </Link>
                     </section>
 
                     <!-- Upcoming & Deadlines -->
                     <section class="gd-card">
                         <div class="gd-card__head">
                             <div class="gd-card__head-left">
-                                <span class="material-symbols-outlined gd-tone-secondary">event_upcoming</span>
+                                <span class="bi bi-calendar-event gd-tone-secondary"></span>
                                 <h2 class="gd-card__title">Upcoming &amp; Deadlines</h2>
                             </div>
                             <span class="gd-muted gd-tiny">EAT (UTC+3)</span>
@@ -507,7 +514,7 @@ const news = [
                     <section class="gd-card">
                         <div class="gd-card__head">
                             <div class="gd-card__head-left">
-                                <span class="material-symbols-outlined gd-tone-text">history</span>
+                                <span class="bi bi-clock-history gd-tone-text"></span>
                                 <h2 class="gd-card__title">Recent Activity</h2>
                             </div>
                             <span class="gd-muted gd-tiny">Audit Stream</span>
@@ -525,7 +532,7 @@ const news = [
                     <section class="gd-card">
                         <div class="gd-card__head">
                             <div class="gd-card__head-left">
-                                <span class="material-symbols-outlined gd-tone-text">newspaper</span>
+                                <span class="bi bi-newspaper gd-tone-text"></span>
                                 <h2 class="gd-card__title">Desk Dispatch • News</h2>
                             </div>
                             <span class="gd-tone-text gd-strong gd-tiny">Live Wire</span>
@@ -542,7 +549,7 @@ const news = [
                         </div>
                         <button type="button" class="gd-btn gd-btn--muted gd-btn--block">
                             <span>View Coffee News Wire</span>
-                            <span class="material-symbols-outlined">open_in_new</span>
+                            <span class="bi bi-box-arrow-up-right"></span>
                         </button>
                     </section>
                 </div>
@@ -554,7 +561,7 @@ const news = [
 </template>
 
 <style scoped>
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; line-height: 1; }
+.bi { line-height: 1; }
 
 .gd-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 24px; color: var(--dp-on-surface); }
 .gd-mono { font-family: var(--dp-font-mono); }
@@ -574,16 +581,17 @@ const news = [
 .gd-subtitle { font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); margin: 4px 0 0; }
 .gd-hero__actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .gd-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--dp-surface-container-low); padding: 7px 12px; border-radius: 8px; font-size: var(--dp-content-font-size); }
-.gd-pill .material-symbols-outlined { font-size: 16px; }
+.gd-pill .bi { font-size: 16px; }
 .gd-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; white-space: nowrap; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); }
 .gd-tag--fixed { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
 .gd-tag--primary { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
 .gd-tag--secondary { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
 .gd-tag--neutral { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
+.gd-tag--error { background: var(--dp-error-container); color: var(--dp-on-error-container); }
 .gd-tag--mono { font-family: var(--dp-font-mono); }
 
 .gd-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 8px; border: none; font-size: var(--dp-content-font-size); font-weight: 700; cursor: pointer; white-space: nowrap; font-family: var(--dp-font-sans); text-decoration: none; transition: opacity .12s ease, background .12s ease; }
-.gd-btn .material-symbols-outlined { font-size: 16px; }
+.gd-btn .bi { font-size: 16px; }
 .gd-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
 .gd-btn--primary:hover { opacity: .9; }
 .gd-btn--muted { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
@@ -598,7 +606,7 @@ const news = [
 .gd-panel__head-left { display: flex; align-items: center; gap: 8px; }
 .gd-panel__title { font-size: .8125rem; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; color: var(--dp-on-surface); margin: 0; }
 .gd-link { display: inline-flex; align-items: center; gap: 4px; font-size: var(--dp-content-font-size); font-weight: 700; color: var(--dp-primary); text-decoration: none; }
-.gd-link .material-symbols-outlined { font-size: 14px; }
+.gd-link .bi { font-size: 14px; }
 .gd-link--sm { font-size: 11px; cursor: pointer; }
 
 /* Shortcuts */
@@ -613,7 +621,7 @@ const news = [
 .gd-shortcut__desc { font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); line-height: 1.5; margin: 0; }
 .gd-shortcut__btn { display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--dp-surface-container); color: var(--dp-on-surface); font-size: var(--dp-content-font-size); font-weight: 700; padding: 8px 12px; border-radius: 6px; text-decoration: none; transition: background .12s ease, color .12s ease; }
 .gd-shortcut__btn:hover { background: var(--dp-primary); color: var(--dp-on-primary); }
-.gd-shortcut__btn .material-symbols-outlined { font-size: 14px; }
+.gd-shortcut__btn .bi { font-size: 14px; }
 
 /* KPI row */
 .gd-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
@@ -623,7 +631,7 @@ const news = [
 .gd-kpi__value > span:first-child { font-size: 1.375rem; font-weight: 800; color: var(--dp-on-surface); }
 .gd-kpi__unit { font-size: 11px; font-weight: 700; color: var(--dp-on-surface-variant); }
 .gd-kpi__trend { display: flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--dp-primary); margin-top: 2px; }
-.gd-kpi__trend .material-symbols-outlined { font-size: 14px; }
+.gd-kpi__trend .bi { font-size: 14px; }
 .gd-kpi__note { display: block; font-size: 11px; color: var(--dp-on-surface-variant); margin-top: 2px; }
 .gd-kpi__btn { flex-shrink: 0; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-size: 11px; font-weight: 700; padding: 7px 11px; border-radius: 6px; text-decoration: none; }
 .gd-kpi__btn:hover { background: var(--dp-surface-container-high); }
@@ -647,7 +655,7 @@ const news = [
 .gd-alert__title { font-size: var(--dp-content-font-size); font-weight: 600; color: var(--dp-on-surface); margin: 0; }
 .gd-alert__meta { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--dp-on-surface-variant); margin-top: 3px; flex-wrap: wrap; }
 .gd-alert__btn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; font-size: var(--dp-content-font-size); font-weight: 700; padding: 7px 12px; border-radius: 6px; border: none; cursor: pointer; font-family: var(--dp-font-sans); }
-.gd-alert__btn .material-symbols-outlined { font-size: 14px; }
+.gd-alert__btn .bi { font-size: 14px; }
 .gd-alert__btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
 .gd-alert__btn--muted { background: var(--dp-surface-container); color: var(--dp-on-surface); }
 .gd-alert__btn--muted:hover { background: var(--dp-surface-container-high); }
@@ -669,10 +677,14 @@ const news = [
 .gd-table__end { text-align: right; }
 .gd-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 
-.gd-mini-btn { padding: 6px 10px; border-radius: 6px; border: none; background: var(--dp-surface-container); color: var(--dp-on-surface); font-size: 10.5px; font-weight: 700; cursor: pointer; font-family: var(--dp-font-sans); white-space: nowrap; }
+.gd-mini-btn { display: inline-flex; align-items: center; padding: 6px 10px; border-radius: 6px; border: none; background: var(--dp-surface-container); color: var(--dp-on-surface); font-size: 10.5px; font-weight: 700; cursor: pointer; font-family: var(--dp-font-sans); white-space: nowrap; text-decoration: none; }
 .gd-mini-btn:hover { background: var(--dp-surface-container-high); }
 .gd-mini-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
 .gd-mini-btn--primary:hover { opacity: .9; }
+
+.gd-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-top: 1px solid var(--dp-outline-variant); }
+.gd-pager__btns { display: flex; align-items: center; gap: 8px; }
+.gd-btn:disabled { opacity: .4; cursor: not-allowed; pointer-events: none; }
 
 /* Lifecycle strip */
 .gd-lifecycle { background: var(--dp-surface-container-low); border: 1px solid var(--dp-outline-variant); border-radius: 10px; padding: 14px; }
@@ -696,7 +708,7 @@ const news = [
 .gd-card__head-left { display: flex; align-items: center; gap: 8px; }
 .gd-card__title { font-size: .8125rem; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; color: var(--dp-on-surface); margin: 0; }
 .gd-card__icon { width: 24px; height: 24px; border-radius: 6px; background: var(--dp-primary); color: var(--dp-on-primary); display: flex; align-items: center; justify-content: center; }
-.gd-card__icon .material-symbols-outlined { font-size: 14px; }
+.gd-card__icon .bi { font-size: 14px; }
 
 .gd-ai-prompt { background: var(--dp-surface-container-lowest); border-radius: 8px; padding: 12px; }
 .gd-ai-prompt p { font-size: 11px; color: var(--dp-on-surface); line-height: 1.5; margin: 0; font-style: italic; }
@@ -712,7 +724,7 @@ const news = [
 .gd-logi-block { background: var(--dp-surface-container-lowest); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
 .gd-logi-block__head { display: flex; align-items: center; justify-content: space-between; }
 .gd-logi-block p { margin: 0; }
-.gd-logi-block .material-symbols-outlined { font-size: 13px; vertical-align: -2px; margin-right: 2px; }
+.gd-logi-block .bi { font-size: 13px; vertical-align: -2px; margin-right: 2px; }
 
 .gd-deadline { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--dp-surface-container-lowest); border-radius: 8px; padding: 10px; }
 .gd-deadline + .gd-deadline { margin-top: 8px; }
