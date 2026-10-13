@@ -411,6 +411,8 @@ Route::middleware([
     // calculator, and real port congestion telemetry.
     Route::prefix('logistics')->name('logistics.')->group(function () {
         Route::get('/', [LogisticsController::class, 'index'])->name('index');
+        Route::post('/quote-requests', [LogisticsController::class, 'storeQuoteRequest'])->name('quote-requests.store');
+        Route::post('/freight-cost-calculator', [LogisticsController::class, 'calculateFreightCost'])->name('freight-cost-calculator.calculate');
     });
 
     // Escrow — the ledger of held/released order funds. Accounts are

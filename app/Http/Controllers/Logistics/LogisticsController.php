@@ -2,9 +2,15 @@
 
 namespace App\Http\Controllers\Logistics;
 
+use App\Helpers\FreightCostCalculator;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\LogisticsQuoteRequestResource;
 use App\Models\CoffeeGrowingRegion;
 use App\Models\PortCongestionStatus;
+use App\Services\LogisticsQuoteRequestService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,7 +29,7 @@ class LogisticsController extends Controller
      * service-provider directory have no backing model yet in this app,
      * so they stay illustrative, same convention as Purchase/PurchasePage.
      */
-    public function index(): Response
+    public function index(Request $request, LogisticsQuoteRequestService $quoteRequests): Response
     {
         $congestion = PortCongestionStatus::query()
             ->with('shippingPort')
@@ -62,6 +68,49 @@ class LogisticsController extends Controller
                 'at_risk_count' => $atRiskCount,
                 'top_port' => $congestion->first(),
             ],
+            'quoteRequests' => LogisticsQuoteRequestResource::collection($quoteRequests->forUser($request->user()))->resolve(),
         ]);
+    }
+
+    /**
+     * Submit a new freight quote request, backed by LogisticsQuoteRequestService.
+     */
+    public function storeQuoteRequest(Request $request, LogisticsQuoteRequestService $service): RedirectResponse
+    {
+        $validated = $request->validate([
+            'origin_region_id' => ['required', 'integer', 'exists:coffee_growing_regions,id'],
+            'origin_detail' => ['required', 'string', 'max:255'],
+            'export_port_id' => ['required', 'integer', 'exists:shipping_ports,id'],
+            'destination_port_id' => ['required', 'integer', 'different:export_port_id', 'exists:shipping_ports,id'],
+            'cargo_description' => ['required', 'string', 'max:255'],
+            'net_weight_kg' => ['required', 'integer', 'min:1'],
+            'packaging_format' => ['required', 'string', 'max:255'],
+            'transport_mode' => ['required', 'string', 'in:ocean,road,rail,air'],
+            'target_ship_date' => ['required', 'date', 'after_or_equal:today'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $service->create($request->user(), $validated);
+
+        return back()->with('success', 'Quote request submitted.');
+    }
+
+    /**
+     * Compute a freight/landed-cost estimate for the Freight Cost
+     * Calculator drawer, via App\Helpers\FreightCostCalculator. Pure
+     * calculation — nothing here is persisted to the database.
+     */
+    public function calculateFreightCost(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'weight_mt' => ['required', 'numeric', 'min:0'],
+            'cargo_value' => ['required', 'numeric', 'min:0'],
+            'freight_rate' => ['required', 'numeric', 'min:0'],
+            'insurance_rate' => ['required', 'numeric', 'min:0'],
+            'inland_haulage' => ['required', 'numeric', 'min:0'],
+            'thc_docs' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        return response()->json(FreightCostCalculator::calculate($validated));
     }
 }
