@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import RequestQuoteModal from '@/Components/Logistics/RequestQuoteModal.vue';
 import FreightCostCalculatorDrawer from '@/Components/Logistics/FreightCostCalculatorDrawer.vue';
@@ -135,9 +136,9 @@ const costBreakdown = [
                     <button type="button" class="log-btn log-btn--primary" @click="drawerOpen = true">
                         <span class="bi bi-plus-square"></span> Book a Shipment
                     </button>
-                    <button type="button" class="log-btn log-btn--muted">
+                    <Link :href="route('logistics.providers')" class="log-btn log-btn--muted">
                         <span class="bi bi-truck"></span> Find Provider
-                    </button>
+                    </Link>
                     <button type="button" class="log-btn log-btn--muted">
                         <span class="bi bi-send"></span> Track Consignment
                     </button>

@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\LogisticsQuoteRequestResource;
 use App\Models\CoffeeGrowingRegion;
 use App\Models\PortCongestionStatus;
+use App\Models\ShippingPort;
 use App\Services\LogisticsQuoteRequestService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -52,17 +54,9 @@ class LogisticsController extends Controller
 
         $atRiskCount = $congestion->whereIn('congestion_level', ['high', 'severe'])->count();
 
-        $origins = CoffeeGrowingRegion::query()
-            ->where('country', 'Uganda')
-            ->where('status', 'active')
-            ->orderBy('region')
-            ->get(['id', 'region'])
-            ->map(fn (CoffeeGrowingRegion $region): array => ['id' => $region->id, 'label' => $region->region])
-            ->values();
-
         return Inertia::render('Logistics/Index', [
             'ports' => $congestion,
-            'originRegions' => $origins,
+            'originRegions' => $this->originRegions(),
             'summary' => [
                 'port_count' => $congestion->count(),
                 'at_risk_count' => $atRiskCount,
@@ -70,6 +64,49 @@ class LogisticsController extends Controller
             ],
             'quoteRequests' => LogisticsQuoteRequestResource::collection($quoteRequests->forUser($request->user()))->resolve(),
         ]);
+    }
+
+    /**
+     * Display the Find Logistics Provider page — carrier discovery, route
+     * search, and side-by-side comparison.
+     *
+     * Real data: origin regions and the active shipping-port directory
+     * (both also feed the reused RequestQuoteModal's selects), plus the
+     * authenticated user's own quote-request ledger. The provider
+     * directory itself and the comparison matrix have no backing model
+     * in this app yet, so they stay illustrative — same convention as
+     * the Marketplace tab on the main Logistics page.
+     */
+    public function providers(Request $request, LogisticsQuoteRequestService $quoteRequests): Response
+    {
+        $ports = ShippingPort::query()
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'country', 'region'])
+            ->values();
+
+        return Inertia::render('Logistics/Providers', [
+            'originRegions' => $this->originRegions(),
+            'ports' => $ports,
+            'quoteRequests' => LogisticsQuoteRequestResource::collection($quoteRequests->forUser($request->user()))->resolve(),
+        ]);
+    }
+
+    /**
+     * Active Uganda coffee-growing regions, for the origin-region selects
+     * shared by the Logistics dashboard and the Find Provider page.
+     *
+     * @return Collection<int, array{id: int, label: string}>
+     */
+    private function originRegions(): Collection
+    {
+        return CoffeeGrowingRegion::query()
+            ->where('country', 'Uganda')
+            ->where('status', 'active')
+            ->orderBy('region')
+            ->get(['id', 'region'])
+            ->map(fn (CoffeeGrowingRegion $region): array => ['id' => $region->id, 'label' => $region->region])
+            ->values();
     }
 
     /**
