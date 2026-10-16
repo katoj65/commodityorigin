@@ -412,6 +412,8 @@ Route::middleware([
     Route::prefix('logistics')->name('logistics.')->group(function () {
         Route::get('/', [LogisticsController::class, 'index'])->name('index');
         Route::get('/providers', [LogisticsController::class, 'providers'])->name('providers');
+        Route::post('/providers/search', [LogisticsController::class, 'searchProviders'])->name('providers.search');
+        Route::get('/consignment-tracker', [LogisticsController::class, 'consignmentTracker'])->name('consignment-tracker');
         Route::post('/quote-requests', [LogisticsController::class, 'storeQuoteRequest'])->name('quote-requests.store');
         Route::post('/freight-cost-calculator', [LogisticsController::class, 'calculateFreightCost'])->name('freight-cost-calculator.calculate');
     });

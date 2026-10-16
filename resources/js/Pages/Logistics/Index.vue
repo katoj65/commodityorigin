@@ -5,6 +5,7 @@ import MainLayout from '@/Layouts/MainLayout.vue';
 import RequestQuoteModal from '@/Components/Logistics/RequestQuoteModal.vue';
 import FreightCostCalculatorDrawer from '@/Components/Logistics/FreightCostCalculatorDrawer.vue';
 import QuoteRequestDetailsModal from '@/Components/Logistics/QuoteRequestDetailsModal.vue';
+import TrackConsignmentModal from '@/Components/Logistics/TrackConsignmentModal.vue';
 
 /* ── Structural/visual port of the uploaded "Logistics Intelligence &
    Shipping Management" mockup (code.html + DESIGN.md), restyled with this
@@ -38,6 +39,7 @@ function openQuoteRequestDetails(request) {
 const drawerOpen = ref(false);
 const quoteModalOpen = ref(false);
 const freightCalcOpen = ref(false);
+const trackModalOpen = ref(false);
 
 /* ── My Quote Requests KPI — real, derived from the quoteRequests prop
    (not dummy like the rest of this strip). */
@@ -126,11 +128,6 @@ const costBreakdown = [
                 <div class="log-header__text">
                     <h1 class="log-title">Logistics</h1>
                     <p class="log-subtitle">End-to-end East African coffee export corridor orchestration, multimodal container telemetry, and freight intelligence.</p>
-                    <div class="log-badges">
-                        <span class="log-badge log-badge--fixed"><span class="log-badge__dot"></span>Northern Corridor: Optimal</span>
-                        <span class="log-badge"><span class="bi bi-reception-4"></span>Active Telemetry: 14 Nodes</span>
-                        <span class="log-badge"><span class="bi bi-patch-check-fill"></span>Live Carrier Index: 98.4%</span>
-                    </div>
                 </div>
                 <div class="log-header__actions">
                     <button type="button" class="log-btn log-btn--primary" @click="drawerOpen = true">
@@ -139,7 +136,7 @@ const costBreakdown = [
                     <Link :href="route('logistics.providers')" class="log-btn log-btn--muted">
                         <span class="bi bi-truck"></span> Find Provider
                     </Link>
-                    <button type="button" class="log-btn log-btn--muted">
+                    <button type="button" class="log-btn log-btn--muted" @click="trackModalOpen = true">
                         <span class="bi bi-send"></span> Track Consignment
                     </button>
                     <button type="button" class="log-btn log-btn--muted" @click="quoteModalOpen = true">
@@ -438,6 +435,7 @@ const costBreakdown = [
         <RequestQuoteModal v-model="quoteModalOpen" :origin-regions="originRegions" :ports="ports" />
         <FreightCostCalculatorDrawer v-model="freightCalcOpen" />
         <QuoteRequestDetailsModal v-model="quoteDetailsOpen" :request="selectedQuoteRequest" />
+        <TrackConsignmentModal v-model="trackModalOpen" />
     </MainLayout>
 </template>
 
@@ -460,11 +458,6 @@ const costBreakdown = [
 .log-header__text { display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
 .log-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; color: var(--dp-on-surface); margin: 2px 0 0; }
 .log-subtitle { font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); margin: 0; line-height: 1.5; }
-.log-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-.log-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 5px; font-size: 10px; font-weight: 800; background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
-.log-badge--fixed { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
-.log-badge--live { font-size: 11px; padding: 4px 10px; border-radius: 6px; margin-bottom: 0; }
-.log-badge__dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
 .log-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 .log-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 8px; border: none; font-size: var(--dp-content-font-size); font-weight: 700; cursor: pointer; white-space: nowrap; font-family: var(--dp-font-sans); text-decoration: none; transition: opacity .12s ease, background .12s ease; }

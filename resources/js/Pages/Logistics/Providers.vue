@@ -1,41 +1,55 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { ElMessage } from 'element-plus';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import RequestQuoteModal from '@/Components/Logistics/RequestQuoteModal.vue';
-import QuoteRequestDetailsModal from '@/Components/Logistics/QuoteRequestDetailsModal.vue';
 
 /* ── Structural/visual port of the uploaded "Find Logistics Provider"
    mockup (code.html + DESIGN.md), restyled with this app's own --dp-*
-   theme tokens and Bootstrap Icons. Real data: originRegions/ports feed
-   the reused RequestQuoteModal's selects, and quoteRequests is the
-   authenticated user's own real quote-request ledger (the bottom "My
-   Active Logistics Quote Requests" table + the header badge count). The
-   provider directory, the route-search prefill, the filter sidebar, and
-   the comparison matrix have no backing model in this app yet, so they
-   stay illustrative — same convention as the Marketplace tab on the
-   main Logistics page. The mockup's own standalone RFQ modal is not
+   theme tokens, Element Plus fields, and Bootstrap Icons. Real data:
+   originRegions/ports feed the search panel and the reused
+   RequestQuoteModal's selects; providers is the illustrative directory
+   now served by App\Helpers\LogisticsProviderDirectory (one source of
+   truth for the initial load and the search-panel filter); quoteRequests
+   is the authenticated user's own real quote-request count. The
+   search-panel fields without real backing data (dry mill, staging
+   depot, berth, commodity, quantity, moisture max, service terms) are
+   collected for a realistic form but aren't applied by the server-side
+   filter — see LogisticsProviderDirectory::search() for exactly which
+   criteria narrow results. The mockup's own standalone RFQ modal is not
    reimplemented here: "Request Formal Quote" instead opens the real,
    independent RequestQuoteModal component already built for this. ──── */
 const props = defineProps({
     originRegions: { type: Array, default: () => [] },
     ports: { type: Array, default: () => [] },
+    providers: { type: Array, default: () => [] },
     quoteRequests: { type: Array, default: () => [] },
 });
 
 const searchPanel = ref(null);
-const ledger = ref(null);
 const scrollTo = (el) => el?.scrollIntoView({ behavior: 'smooth' });
 
-const prefillCleared = ref(false);
+/* The current working set — starts as the full directory from the
+   server, replaced by whatever the search panel's backend call returns. */
+const providerList = ref([...props.providers]);
 
-const transportModeOptions = [
-    { key: 'multimodal', label: 'Multimodal (Road+Rail+Sea)', count: 8, checked: true },
-    { key: 'ocean', label: 'Pure Ocean Freight', count: 5, checked: true },
-    { key: 'air', label: 'Air Express Cargo', count: 3, checked: true },
-    { key: 'road', label: 'Cross-Border Road Fleet', count: 6, checked: false },
-];
-const transportModeChecks = ref(Object.fromEntries(transportModeOptions.map((o) => [o.key, o.checked])));
+/* ── Carrier Filters — functional: every control below actually narrows
+   filteredProviders. Counts are computed from the full server-provided
+   directory (not the current search result) and from the real 4-provider
+   illustrative set rather than the mockup's own fictional numbers, which
+   didn't correspond to anything in this app. */
+const transportModeOptions = ['multimodal', 'ocean', 'air', 'road'].map((key) => ({
+    key,
+    label: { multimodal: 'Multimodal (Road+Rail+Sea)', ocean: 'Pure Ocean Freight', air: 'Air Express Cargo', road: 'Cross-Border Road Fleet' }[key],
+    count: props.providers.filter((p) => p.mode === key).length,
+}));
+/* Unchecked = no restriction from that facet (standard filter-panel
+   convention). Starting empty means every provider shows until the
+   user actively narrows — checking all 4 defaults to "all selected"
+   would have hidden Bolloré/Emirates on load, since the mockup's own
+   default checkbox states were only ever decorative. */
+const transportModeChecks = ref({ multimodal: false, ocean: false, air: false, road: false });
 
 const serviceTermOptions = [
     { key: 'door-port', label: 'Door-to-Port (Kampala → Jebel Ali)' },
@@ -45,16 +59,116 @@ const serviceTermOptions = [
 const serviceTerm = ref('door-port');
 
 const specializedRequirements = [
-    { key: 'telemetry', label: 'Live IoT Telemetry (Temp & Moisture)', checked: true },
-    { key: 'eudr', label: 'EUDR Geolocation & Phyto Filing', checked: true },
-    { key: 'rects', label: 'RECTS Electronic Cargo Tracking Seal', checked: true },
-    { key: 'ebl', label: 'Instant Digital Bill of Lading (eBL)', checked: false },
+    { key: 'telemetry', label: 'Live IoT Telemetry (Temp & Moisture)' },
+    { key: 'eudr', label: 'EUDR Geolocation & Phyto Filing' },
+    { key: 'rects', label: 'RECTS Electronic Cargo Tracking Seal' },
+    { key: 'ebl', label: 'Instant Digital Bill of Lading (eBL)' },
 ];
-const specializedChecks = ref(Object.fromEntries(specializedRequirements.map((o) => [o.key, o.checked])));
+const specializedChecks = ref({ telemetry: false, eudr: false, rects: false, ebl: false });
 
-const transitHorizon = ref(24);
+const transitHorizon = ref(30);
 const costTargetMin = ref(0.15);
-const costTargetMax = ref(0.25);
+const costTargetMax = ref(1);
+const carrierSearch = ref('');
+
+function resetFilters() {
+    transportModeChecks.value = { multimodal: false, ocean: false, air: false, road: false };
+    specializedChecks.value = { telemetry: false, eudr: false, rects: false, ebl: false };
+    serviceTerm.value = 'door-port';
+    transitHorizon.value = 30;
+    costTargetMin.value = 0.15;
+    costTargetMax.value = 1;
+    carrierSearch.value = '';
+}
+
+/* ── Search panel — Element Plus fields, backed by real metadata
+   (originRegions, ports) where it exists. "Search Verified Providers"
+   calls the logistics.providers.search endpoint, which runs through
+   App\Helpers\LogisticsProviderDirectory::search() server-side and
+   replaces providerList with the result. Fields with no per-provider
+   backing data (dry mill, staging depot, berth, commodity, packaging,
+   quantity, moisture max, service terms) are collected but not sent —
+   sending them would silently do nothing on the server, which is worse
+   than being upfront that they're informational only for now. */
+const defaultJebelAliPort = props.ports.find((p) => p.code === 'AEJEA') ?? props.ports[0] ?? null;
+
+const searchOriginRegionId = ref(props.originRegions[0]?.id ?? null);
+const searchOriginDetail = ref('Masaka Union Dry Mill, Plot 14');
+const searchStagingDepot = ref('Kampala Bonded ICD (Nakawa)');
+const searchDestinationPortId = ref(defaultJebelAliPort?.id ?? null);
+const searchBerth = ref('Jebel Ali FZE Berth 14 - DMCC Coffee Centre');
+const searchCommodity = ref('Robusta FAQ Sc.18');
+const searchPackagingFormat = ref('GrainPro Hermetic Bags (60kg)');
+const searchQuantity = ref("320 Bags (1x 20' FCL)");
+const searchNetWeightKg = ref(19200);
+const searchMoistureMax = ref(12.5);
+const searchTransportMode = ref('multimodal');
+const searchTargetDate = ref(null);
+
+const searchTransportModeOptions = [
+    { value: 'multimodal', label: 'Multimodal: Road + SGR + Ocean via Mombasa' },
+    { value: 'ocean', label: 'Direct Road + Ocean via Mombasa' },
+    { value: 'road', label: 'Central Corridor via Dar es Salaam' },
+    { value: 'air', label: 'Priority Air Freight (Direct EBB → DWC)' },
+];
+const packagingFormatOptions = [
+    'GrainPro Hermetic Bags (60kg)',
+    'Standard Jute Sacks (60kg)',
+    'Dry Bulk Liner Container (21.6 MT)',
+    'Air Freight Thermo-Insulated Box',
+];
+
+const searching = ref(false);
+function searchProviders() {
+    searching.value = true;
+
+    window.axios.post(route('logistics.providers.search'), {
+        destination_port_id: searchDestinationPortId.value,
+        transport_mode: searchTransportMode.value,
+    })
+        .then(({ data }) => {
+            providerList.value = data.providers;
+            providerPage.value = 1;
+        })
+        .catch(() => {
+            ElMessage.error('Could not search providers. Please try again.');
+        })
+        .finally(() => {
+            searching.value = false;
+        });
+}
+
+function resetSearchPanel() {
+    searchOriginRegionId.value = props.originRegions[0]?.id ?? null;
+    searchOriginDetail.value = 'Masaka Union Dry Mill, Plot 14';
+    searchStagingDepot.value = 'Kampala Bonded ICD (Nakawa)';
+    searchDestinationPortId.value = defaultJebelAliPort?.id ?? null;
+    searchBerth.value = 'Jebel Ali FZE Berth 14 - DMCC Coffee Centre';
+    searchCommodity.value = 'Robusta FAQ Sc.18';
+    searchPackagingFormat.value = 'GrainPro Hermetic Bags (60kg)';
+    searchQuantity.value = "320 Bags (1x 20' FCL)";
+    searchNetWeightKg.value = 19200;
+    searchMoistureMax.value = 12.5;
+    searchTransportMode.value = 'multimodal';
+    searchTargetDate.value = null;
+    providerList.value = [...props.providers];
+    providerPage.value = 1;
+}
+
+const filteredProviders = computed(() => {
+    const activeModes = Object.entries(transportModeChecks.value).filter(([, on]) => on).map(([key]) => key);
+    const activeReqs = Object.entries(specializedChecks.value).filter(([, on]) => on).map(([key]) => key);
+    const search = carrierSearch.value.trim().toLowerCase();
+
+    return providerList.value.filter((p) => {
+        if (activeModes.length && !activeModes.includes(p.mode)) return false;
+        if (activeReqs.length && !activeReqs.some((r) => p.requirements.includes(r))) return false;
+        if (p.transitDays > transitHorizon.value) return false;
+        if (p.perKgValue < costTargetMin.value || p.perKgValue > costTargetMax.value) return false;
+        if (search && !p.name.toLowerCase().includes(search)) return false;
+        return true;
+    });
+});
 
 const sortOptions = [
     { key: 'recommended', label: 'Recommended' },
@@ -62,91 +176,22 @@ const sortOptions = [
     { key: 'fastest-transit', label: 'Fastest Transit' },
 ];
 const sortBy = ref('recommended');
-const viewMode = ref('grid');
-
-const transportModeDisplay = ref('multimodal');
-
-const providers = [
-    {
-        key: 'agl', code: 'AGL', name: 'AGL East Africa (Africa Global Logistics)',
-        badge: 'Top Match: Best Moisture Control', badgeTone: 'fp-badge--primary',
-        sealIcon: 'shield-fill', sealLabel: 'UCDA Grade-A Carrier Seal',
-        metaLine: 'Direct MSC Vessel Booking Slot', reliability: '99.2% On-Time Reliability',
-        priceLabel: 'Indicative Multimodal Rate', price: '$3,850', perKgLabel: '$0.2005 / kg · Spot Valid 7 Days', priceTone: 'fp-tone-primary',
-        perKgValue: 0.2005, transitDays: 21,
-        route: [
-            { title: 'Kampala Bonded ICD', note: 'Road Pick-up & Customs Seal', state: 'done', connector: 'truck' },
-            { title: 'Naivasha SGR Terminal', note: 'Rail Transfer to Kilindini', state: 'pending', connector: 'train-front' },
-            { title: 'Mombasa Kilindini Port', note: 'MSC Altair Feeder Vessel', state: 'pending', connector: 'water' },
-            { title: 'Jebel Ali Port (Berth 14)', note: 'Discharge & DMCC Gate-in', state: 'final' },
-        ],
-        features: [
-            { icon: 'clock', label: '21 Days (Gate-to-Discharge)' },
-            { icon: 'broadcast', label: 'RECTS GPS Telemetry' },
-            { icon: 'patch-check-fill', label: 'EUDR Polygon Compliant' },
-            { label: 'Hermetic Dry-Van Desiccant Pack' },
-        ],
-    },
-    {
-        key: 'maersk', code: 'MAERSK', name: 'Maersk Line Eastern Africa',
-        badge: 'Global Carrier', badgeTone: 'fp-badge--fixed',
-        sealIcon: 'broadcast', sealLabel: 'Captain Peter Live IoT Included',
-        metaLine: 'Guaranteed Container Allocation', reliability: 'Fastest Sea Loop',
-        priceLabel: 'Guaranteed Spot Price', price: '$4,120', perKgLabel: '$0.2145 / kg · Spot Rate Lock Available', priceTone: '',
-        perKgValue: 0.2145, transitDays: 19,
-        corridor: 'Masaka Mill → Kampala ICD → Mombasa Berth 16 → Salalah Transshipment → Jebel Ali',
-        corridorNote: 'Vessel Departure: Weekly (Every Tuesday)',
-        features: [
-            { icon: 'droplet-half', label: 'Relative Humidity Monitoring (≤62%)' },
-            { icon: 'credit-card', label: 'Escrow Cargo Release Ready' },
-            { label: 'Direct Phyto Inspection Desk' },
-        ],
-    },
-    {
-        key: 'bollore', code: 'BOLLORÉ', name: 'Bolloré Transport & Logistics / CMA CGM Desk',
-        badge: 'Lowest Rate', badgeTone: 'fp-badge--secondary',
-        sealIcon: 'building', sealLabel: 'Bonded Storage at Mombasa Kilindini',
-        metaLine: 'UCDA Export Phyto Expeditor Desk', reliability: null,
-        priceLabel: 'Economy Forwarder Rate', price: '$3,690', perKgLabel: '$0.1921 / kg · Standard Ocean Slot', priceTone: 'fp-tone-primary',
-        perKgValue: 0.1921, transitDays: 24,
-        corridor: 'Kampala Nakawa Hub → Malaba OSBP Border → Mombasa → Jebel Ali',
-        corridorNote: 'Includes 7 Days Free Dwell at Kilindini',
-        features: [
-            { icon: 'shield-check', label: 'Customs Bonded Escort Included' },
-            { label: 'All-Risk Cargo Insurance Options' },
-        ],
-    },
-    {
-        key: 'emirates', code: 'EMIRATES', name: 'Emirates SkyCargo Express (Air Freight)',
-        badge: 'Micro-Lot Priority', badgeTone: 'fp-badge--error',
-        sealIcon: 'airplane-fill', sealLabel: "Direct Entebbe (EBB) → Dubai (DWC)",
-        metaLine: 'Climate-Controlled Cargo Hold (18°C Stable)', reliability: null,
-        priceLabel: 'Priority Air Tariff', price: '$18,240', perKgLabel: '$0.9500 / kg · 2.5 Days Arrival', priceTone: 'fp-tone-error',
-        perKgValue: 0.95, transitDays: 2.5,
-        corridor: "Entebbe Int'l Airport (EBB) → Direct Cargo Freighter EK9231 → Dubai World Central (DWC)",
-        corridorNote: 'Rapid 4h Customs Clearance',
-        features: [
-            { icon: 'thermometer-half', label: 'Zero Moisture Risk' },
-            { label: 'Q-Grader Cupping Lot Recommended' },
-        ],
-        compareDefault: false,
-    },
-];
 
 const sortedProviders = computed(() => {
-    const list = [...providers];
+    const list = [...filteredProviders.value];
     if (sortBy.value === 'lowest-rate') return list.sort((a, b) => a.perKgValue - b.perKgValue);
     if (sortBy.value === 'fastest-transit') return list.sort((a, b) => a.transitDays - b.transitDays);
     return list;
 });
 
-const compareSet = ref(new Set(providers.filter((p) => p.compareDefault !== false).map((p) => p.key)));
-const compareCount = computed(() => compareSet.value.size);
-function toggleCompare(key) {
-    const next = new Set(compareSet.value);
-    next.has(key) ? next.delete(key) : next.add(key);
-    compareSet.value = next;
-}
+const providerPage = ref(1);
+const providerPageSize = 10;
+const providerTotalPages = computed(() => Math.max(1, Math.ceil(sortedProviders.value.length / providerPageSize)));
+const pagedProviders = computed(() => {
+    const start = (providerPage.value - 1) * providerPageSize;
+    return sortedProviders.value.slice(start, start + providerPageSize);
+});
+watch([sortedProviders, sortBy], () => { providerPage.value = 1; });
 
 const savedSet = ref(new Set());
 function toggleSaved(key) {
@@ -155,43 +200,18 @@ function toggleSaved(key) {
     savedSet.value = next;
 }
 
-const comparisonFeatures = [
-    { label: 'Total Indicative Cost', agl: '$3,850 USD', maersk: '$4,120 USD', bollore: '$3,690 USD (Lowest)' },
-    { label: 'Unit Freight Rate ($/kg)', agl: '$0.2005 / kg', maersk: '$0.2145 / kg', bollore: '$0.1921 / kg' },
-    { label: 'Estimated Transit Window', agl: '21 Days (Road + SGR + Sea)', maersk: '19 Days (Express Ocean)', bollore: '24 Days (Standard Corridor)' },
-    { label: 'Live IoT Telemetry', agl: { text: 'GPS + Geofence E-Seal', icon: 'check-circle-fill', tone: 'fp-tone-primary' }, maersk: { text: 'Captain Peter Temp/RH Sensors', icon: 'check-circle-fill', tone: 'fp-tone-primary' }, bollore: { text: 'Checkpoint Scanning Only', icon: 'dash-circle', tone: 'fp-muted' } },
-    { label: 'Customs Pre-Clearance', agl: 'Automated Single-Window Uganda/Kenya', maersk: 'Digital eBL & Phyto Expedited', bollore: 'Manual Bond Brokerage at Malaba' },
-    { label: 'Smart Escrow Integration', agl: { text: 'Native Bean Origin Smart Contract Release', tone: 'fp-tone-primary' }, maersk: { text: 'Native Bean Origin Smart Contract Release', tone: 'fp-tone-primary' }, bollore: { text: 'Requires Buyer Paperwork Endorsement', tone: 'fp-muted' } },
-    { label: 'Insurance Coverage', agl: 'Marine Cargo All-Risk (ICC Class A)', maersk: 'Maersk Cargo Protect (Included)', bollore: 'Standard Carrier Liability + $180 Optional' },
-];
-const comparisonCell = (cell) => (typeof cell === 'string' ? { text: cell } : cell);
+const corridorSummary = (p) => p.corridor ?? p.route.map((step) => step.title).join(' → ');
+
+/* Cap visible feature tags so rows stay an even height regardless of how
+   many features a provider lists (AGL has 4, Emirates has 2). */
+const MAX_VISIBLE_FEATURES = 3;
+const visibleFeatures = (p) => p.features.slice(0, MAX_VISIBLE_FEATURES);
+const extraFeatureCount = (p) => Math.max(0, p.features.length - MAX_VISIBLE_FEATURES);
 
 /* ── Request Formal Quote — opens the real, independent RequestQuoteModal
    (same component used on the main Logistics page), not the mockup's
    own static RFQ modal. */
 const quoteModalOpen = ref(false);
-
-/* ── My Active Logistics Quote Requests — real data. */
-const statusMeta = (status) => ({
-    pending: { tag: 'fp-tag--neutral', label: 'Pending Tender' },
-    quoted: { tag: 'fp-tag--fixed', label: 'Quote Received' },
-    accepted: { tag: 'fp-tag--primary', label: 'Accepted' },
-    declined: { tag: 'fp-tag--error', label: 'Declined' },
-}[status] ?? { tag: 'fp-tag--neutral', label: status ?? 'Unknown' });
-
-const corridorFor = (q) => {
-    const from = q.export_port?.name ?? q.origin_detail ?? '—';
-    const to = q.destination_port?.name ?? '—';
-    return `${from} → ${to}`;
-};
-const quoteAmountFor = (q) => (q.quoted_amount != null ? `${q.quoted_currency ?? 'USD'} ${Number(q.quoted_amount).toLocaleString()}` : 'Awaiting Quote');
-
-const selectedQuoteRequest = ref(null);
-const quoteDetailsOpen = ref(false);
-function openQuoteRequestDetails(request) {
-    selectedQuoteRequest.value = request;
-    quoteDetailsOpen.value = true;
-}
 </script>
 
 <template>
@@ -202,17 +222,16 @@ function openQuoteRequestDetails(request) {
                 <div class="fp-header__text">
                     <div class="fp-title-row">
                         <h1 class="fp-title">Find Logistics Provider</h1>
-                        <span class="fp-pill">Northern Corridor Live</span>
                     </div>
                     <p class="fp-subtitle">Discover vetted commodity freight handlers, benchmark dry-chain corridors, and negotiate bonded origin-to-destination transit terms.</p>
                 </div>
                 <div class="fp-header__actions">
                     <button type="button" class="fp-btn fp-btn--muted">
-                        <span class="bi bi-bookmark"></span> Saved Providers <span class="fp-count">3</span>
+                        <span class="bi bi-bookmark"></span> Saved Providers <span class="fp-count">{{ savedSet.size }}</span>
                     </button>
-                    <button type="button" class="fp-btn fp-btn--muted" @click="scrollTo(ledger)">
+                    <Link :href="route('logistics.index')" class="fp-btn fp-btn--muted">
                         <span class="bi bi-receipt"></span> My Quote Requests <span class="fp-count fp-count--primary">{{ quoteRequests.length }}</span>
-                    </button>
+                    </Link>
                     <button type="button" class="fp-btn fp-btn--primary" @click="scrollTo(searchPanel)">
                         <span class="bi bi-search"></span> Find a Provider
                     </button>
@@ -221,46 +240,35 @@ function openQuoteRequestDetails(request) {
 
             <!-- ── Search panel ───────────────────────────────────────────── -->
             <section ref="searchPanel" class="fp-card fp-search">
-                <div v-if="!prefillCleared" class="fp-prefill">
-                    <div class="fp-prefill__text">
-                        <span class="bi bi-box2"></span>
-                        <span>Prefilled from Lot: <strong>LOT-UG-RB-00482</strong> (Ugandan Robusta Screen 18 · Grade 1 Export)</span>
-                    </div>
-                    <div class="fp-prefill__actions">
-                        <span class="fp-muted fp-tiny">UCDA Quality Certificate: #Q-2026-9941</span>
-                        <button type="button" class="fp-link-btn" @click="prefillCleared = true">Clear Prefill</button>
-                    </div>
-                </div>
-
                 <div class="fp-search-grid">
                     <div class="fp-search-col">
                         <div class="fp-search-col__head fp-tone-primary"><span class="bi bi-send-fill"></span> Origin Hub</div>
                         <div class="fp-field">
                             <label class="fp-field__label">Country & Sub-Region</label>
-                            <div class="fp-field__static">Uganda (Central / Buganda) <span class="bi bi-chevron-down"></span></div>
+                            <el-select v-model="searchOriginRegionId" size="small" class="fp-el-field" placeholder="Select region" filterable>
+                                <el-option v-for="r in originRegions" :key="r.id" :label="`Uganda (${r.label})`" :value="r.id" />
+                            </el-select>
                         </div>
                         <div class="fp-field">
                             <label class="fp-field__label">Dry Mill / Collection Point</label>
-                            <input type="text" value="Masaka Union Dry Mill, Plot 14" />
+                            <el-input v-model="searchOriginDetail" size="small" class="fp-el-field" />
                         </div>
                         <div class="fp-field">
                             <label class="fp-field__label">Staging Depot / ICD</label>
-                            <input type="text" value="Kampala Bonded ICD (Nakawa)" />
+                            <el-input v-model="searchStagingDepot" size="small" class="fp-el-field" />
                         </div>
                     </div>
                     <div class="fp-search-col">
                         <div class="fp-search-col__head fp-tone-secondary"><span class="bi bi-pin-map-fill"></span> Destination Port</div>
                         <div class="fp-field">
-                            <label class="fp-field__label">Destination Country</label>
-                            <div class="fp-field__static">United Arab Emirates (UAE) <span class="bi bi-chevron-down"></span></div>
-                        </div>
-                        <div class="fp-field">
-                            <label class="fp-field__label">City / Receiving Port</label>
-                            <input type="text" value="Dubai / Jebel Ali Port (AEJEA)" />
+                            <label class="fp-field__label">Destination Port</label>
+                            <el-select v-model="searchDestinationPortId" size="small" class="fp-el-field" placeholder="Select port" filterable>
+                                <el-option v-for="p in ports" :key="p.id" :label="`${p.name} (${p.country})`" :value="p.id" />
+                            </el-select>
                         </div>
                         <div class="fp-field">
                             <label class="fp-field__label">Berth / Bonded Warehouse</label>
-                            <input type="text" value="Jebel Ali FZE Berth 14 - DMCC Coffee Centre" />
+                            <el-input v-model="searchBerth" size="small" class="fp-el-field" />
                         </div>
                     </div>
                     <div class="fp-search-col">
@@ -268,29 +276,28 @@ function openQuoteRequestDetails(request) {
                         <div class="fp-field-row">
                             <div class="fp-field">
                                 <label class="fp-field__label">Commodity</label>
-                                <div class="fp-field__static fp-field__static--sm">Robusta FAQ Sc.18</div>
+                                <el-input v-model="searchCommodity" size="small" class="fp-el-field" />
                             </div>
                             <div class="fp-field">
                                 <label class="fp-field__label">Packaging</label>
-                                <div class="fp-field__static fp-field__static--sm">GrainPro 60kg</div>
+                                <el-select v-model="searchPackagingFormat" size="small" class="fp-el-field" filterable>
+                                    <el-option v-for="f in packagingFormatOptions" :key="f" :label="f" :value="f" />
+                                </el-select>
                             </div>
                         </div>
                         <div class="fp-field-row">
                             <div class="fp-field">
                                 <label class="fp-field__label">Quantity</label>
-                                <input type="text" value="320 Bags (1x 20' FCL)" />
+                                <el-input v-model="searchQuantity" size="small" class="fp-el-field" />
                             </div>
                             <div class="fp-field">
-                                <label class="fp-field__label">Net Weight</label>
-                                <input type="text" value="19,200 KG (19.2 MT)" />
+                                <label class="fp-field__label">Net Weight (kg)</label>
+                                <el-input v-model.number="searchNetWeightKg" size="small" type="number" :min="0" class="fp-el-field" />
                             </div>
                         </div>
                         <div class="fp-field">
-                            <label class="fp-field__label">Moisture Max</label>
-                            <div class="fp-field__static fp-field__static--between">
-                                <span>12.5% Target Dry-Chain</span>
-                                <span class="fp-tone-primary fp-strong">Standard OK</span>
-                            </div>
+                            <label class="fp-field__label">Moisture Max (%)</label>
+                            <el-input v-model.number="searchMoistureMax" size="small" type="number" :min="0" :max="100" :step="0.1" class="fp-el-field" />
                         </div>
                     </div>
                     <div class="fp-search-col fp-search-col--actions">
@@ -298,26 +305,35 @@ function openQuoteRequestDetails(request) {
                             <div class="fp-search-col__head" style="color: var(--dp-secondary);"><span class="bi bi-sliders"></span> Corridor Preferences</div>
                             <div class="fp-field">
                                 <label class="fp-field__label">Transport Mode</label>
-                                <el-select v-model="transportModeDisplay" size="small" class="fp-el-select" disabled>
-                                    <el-option label="Multimodal: Road + SGR + Ocean via Mombasa" value="multimodal" />
+                                <el-select v-model="searchTransportMode" size="small" class="fp-el-field">
+                                    <el-option v-for="o in searchTransportModeOptions" :key="o.value" :label="o.label" :value="o.value" />
                                 </el-select>
                             </div>
-                            <div class="fp-field-row">
-                                <div class="fp-field">
-                                    <label class="fp-field__label">Terms</label>
-                                    <div class="fp-field__static fp-field__static--sm">Door-to-Port</div>
-                                </div>
-                                <div class="fp-field">
-                                    <label class="fp-field__label">Target Departure</label>
-                                    <div class="fp-field__static fp-field__static--sm">Oct 18, 2026</div>
+                            <div class="fp-field">
+                                <label class="fp-field__label">Terms</label>
+                                <el-select v-model="serviceTerm" size="small" class="fp-el-field" filterable>
+                                    <el-option v-for="o in serviceTermOptions" :key="o.key" :label="o.label" :value="o.key" />
+                                </el-select>
+                            </div>
+                            <div class="fp-field">
+                                <label class="fp-field__label">Target Departure</label>
+                                <div class="fp-date-box">
+                                    <span class="bi bi-calendar-event fp-date-box__icon"></span>
+                                    <input
+                                        v-model="searchTargetDate"
+                                        type="date"
+                                        placeholder="Select date"
+                                        class="fp-date-box__native"
+                                    />
                                 </div>
                             </div>
                         </div>
                         <div class="fp-search-actions">
-                            <button type="button" class="fp-btn fp-btn--primary fp-btn--block">
-                                <span class="bi bi-search"></span> Search Verified Providers
+                            <button type="button" class="fp-btn fp-btn--primary fp-btn--block" :disabled="searching" @click="searchProviders">
+                                <span v-if="!searching" class="bi bi-search"></span>
+                                <span>{{ searching ? 'Searching…' : 'Search Verified Providers' }}</span>
                             </button>
-                            <button type="button" class="fp-icon-btn" title="Reset Filters"><span class="bi bi-arrow-clockwise"></span></button>
+                            <button type="button" class="fp-icon-btn" title="Reset Search" @click="resetSearchPanel"><span class="bi bi-arrow-clockwise"></span></button>
                         </div>
                     </div>
                 </div>
@@ -345,24 +361,6 @@ function openQuoteRequestDetails(request) {
                 </div>
             </section>
 
-            <!-- ── AI Logistics Provider Advisor ──────────────────────────── -->
-            <section class="fp-ai">
-                <div class="fp-ai__icon"><span class="bi bi-robot"></span></div>
-                <div class="fp-ai__body">
-                    <div class="fp-ai__eyebrow">
-                        <span>Copilot Logistics Intelligence</span>
-                        <span class="fp-ai__badge">Live Corridor Advisory</span>
-                    </div>
-                    <p>
-                        For <strong>19.2 MT of Robusta Screen 18</strong> departing mid-October via Mombasa, <strong>AGL East Africa</strong> provides the optimum dry-van integrity against high monsoon relative humidity in the Indian Ocean transit segment at <strong>$0.2005 / kg</strong>. If your buyer at DMCC Coffee Centre requires certified real-time moisture telematics to release irrevocable L/C funds, select <strong>Maersk Line</strong> equipped with Captain Peter sensors.
-                    </p>
-                </div>
-                <div class="fp-ai__actions">
-                    <button type="button" class="fp-chip"><span class="bi bi-clock"></span> Compare Port Dwell (Mombasa)</button>
-                    <button type="button" class="fp-chip"><span class="bi bi-shield-check"></span> EUDR & Phyto Expedited Desks</button>
-                    <button type="button" class="fp-chip fp-chip--secondary"><span class="bi bi-file-earmark-text"></span> Draft Multi-Carrier RFQ</button>
-                </div>
-            </section>
 
             <!-- ── Split view: filters + results ──────────────────────────── -->
             <div class="fp-split">
@@ -370,14 +368,14 @@ function openQuoteRequestDetails(request) {
                 <aside class="fp-card fp-filters">
                     <div class="fp-filters__head">
                         <h2 class="fp-card__title">Carrier Filters</h2>
-                        <button type="button" class="fp-link-btn">Reset All</button>
+                        <button type="button" class="fp-link-btn" @click="resetFilters">Reset All</button>
                     </div>
 
                     <div class="fp-field">
                         <label class="fp-field__label">Carrier Search</label>
                         <div class="fp-search-input">
                             <span class="bi bi-search"></span>
-                            <input type="text" placeholder="e.g. Bollore, MSC, AGL..." />
+                            <input v-model="carrierSearch" type="text" placeholder="e.g. Bollore, MSC, AGL..." />
                         </div>
                     </div>
 
@@ -445,189 +443,90 @@ function openQuoteRequestDetails(request) {
                             <button v-for="o in sortOptions" :key="o.key" type="button" class="fp-sort-btn" :class="{ 'fp-sort-btn--active': sortBy === o.key }" @click="sortBy = o.key">{{ o.label }}</button>
                         </div>
                         <div class="fp-view-controls__right">
-                            <div class="fp-compare-indicator"><span class="bi bi-arrow-left-right"></span> <strong>{{ compareCount }}</strong> Selected for Comparison</div>
-                            <div class="fp-view-toggle">
-                                <button type="button" class="fp-view-toggle__btn" :class="{ 'fp-view-toggle__btn--active': viewMode === 'grid' }" title="Card View" @click="viewMode = 'grid'"><span class="bi bi-grid-3x3-gap"></span></button>
-                                <button type="button" class="fp-view-toggle__btn" :class="{ 'fp-view-toggle__btn--active': viewMode === 'table' }" title="Table View" @click="viewMode = 'table'"><span class="bi bi-table"></span></button>
-                            </div>
+                            <span class="fp-muted fp-small">Showing {{ pagedProviders.length }} of {{ filteredProviders.length }} matching providers</span>
                         </div>
                     </div>
 
-                    <div v-for="p in sortedProviders" :key="p.key" class="fp-card fp-provider">
-                        <span v-if="p.badge" class="fp-provider__ribbon" :class="p.badgeTone">{{ p.badge }}</span>
-                        <div class="fp-provider__top">
-                            <div class="fp-provider__identity">
-                                <div class="fp-provider__logo">{{ p.code }}</div>
-                                <div>
-                                    <div class="fp-provider__name-row">
-                                        <h3 class="fp-provider__name">{{ p.name }}</h3>
-                                        <span class="bi bi-patch-check-fill fp-tone-primary" title="UCDA Verified Carrier"></span>
-                                    </div>
-                                    <div class="fp-provider__meta">
-                                        <span><span class="bi" :class="`bi-${p.sealIcon}`"></span> {{ p.sealLabel }}</span>
-                                        <span>·</span>
-                                        <span>{{ p.metaLine }}</span>
-                                        <template v-if="p.reliability">
-                                            <span>·</span>
-                                            <span class="fp-tone-primary fp-strong">{{ p.reliability }}</span>
-                                        </template>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="fp-provider__price">
-                                <span class="fp-field__label">{{ p.priceLabel }}</span>
-                                <div class="fp-provider__price-value" :class="p.priceTone">{{ p.price }} <span class="fp-muted fp-tiny">total</span></div>
-                                <span class="fp-tone-secondary fp-small fp-strong">{{ p.perKgLabel }}</span>
-                            </div>
+                    <div class="fp-card">
+                        <div class="fp-table-wrap">
+                            <table class="fp-table">
+                                <colgroup>
+                                    <col style="width: 26%" /><col style="width: 20%" /><col style="width: 12%" /><col style="width: 24%" /><col style="width: 18%" />
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th>Provider</th>
+                                        <th>Route & Transit</th>
+                                        <th>Rate</th>
+                                        <th>Features</th>
+                                        <th class="fp-table__end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-if="pagedProviders.length === 0">
+                                        <td colspan="5" class="fp-empty-row">
+                                            <span class="bi bi-search" style="font-size: 18px;"></span>
+                                            <span>No providers match your current filters. Try widening the cost target or transit horizon.</span>
+                                        </td>
+                                    </tr>
+                                    <tr v-for="p in pagedProviders" :key="p.key">
+                                        <td>
+                                            <span v-if="p.badge" class="fp-provider__badge" :class="p.badgeTone">{{ p.badge }}</span>
+                                            <div class="fp-provider__name-row">
+                                                <span class="fp-strong fp-small fp-clamp-2" :title="p.name">{{ p.name }}</span>
+                                                <span class="bi bi-patch-check-fill fp-tone-primary fp-provider__verified" title="UCDA Verified Carrier"></span>
+                                            </div>
+                                            <div class="fp-muted fp-tiny"><span class="bi" :class="`bi-${p.sealIcon}`"></span> {{ p.sealLabel }}</div>
+                                            <div class="fp-muted fp-tiny">{{ p.metaLine }}</div>
+                                            <div v-if="p.reliability" class="fp-tone-primary fp-strong fp-tiny">{{ p.reliability }}</div>
+                                        </td>
+                                        <td>
+                                            <div class="fp-muted fp-tiny fp-clamp-2" :title="corridorSummary(p)">{{ corridorSummary(p) }}</div>
+                                            <div class="fp-tone-primary fp-strong fp-small" style="margin-top: 3px;">{{ p.transitDays }} Days</div>
+                                        </td>
+                                        <td>
+                                            <div class="fp-strong fp-small" :class="p.priceTone">{{ p.price }}</div>
+                                            <div class="fp-tone-secondary fp-tiny fp-strong">{{ p.perKgLabel }}</div>
+                                        </td>
+                                        <td>
+                                            <div class="fp-provider__features">
+                                                <span v-for="f in visibleFeatures(p)" :key="f.label" class="fp-feature-tag">
+                                                    <span v-if="f.icon" class="bi fp-tone-primary" :class="`bi-${f.icon}`"></span> {{ f.label }}
+                                                </span>
+                                                <span v-if="extraFeatureCount(p)" class="fp-feature-tag fp-feature-tag--more">+{{ extraFeatureCount(p) }} more</span>
+                                            </div>
+                                        </td>
+                                        <td class="fp-table__end">
+                                            <div class="fp-row-actions--stack">
+                                                <button type="button" class="fp-mini-btn" @click="quoteModalOpen = true">Request Quote</button>
+                                                <button type="button" class="fp-mini-btn fp-mini-btn--primary">Book Shipment</button>
+                                                <button type="button" class="fp-icon-btn" title="Save Provider" @click="toggleSaved(p.key)">
+                                                    <span class="bi" :class="savedSet.has(p.key) ? 'bi-bookmark-fill fp-tone-primary' : 'bi-bookmark'"></span>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
-
-                        <div v-if="p.route" class="fp-route-visualizer">
-                            <template v-for="(step, i) in p.route" :key="step.title">
-                                <div class="fp-route-visualizer__step">
-                                    <span class="fp-route-visualizer__marker" :class="{ 'fp-route-visualizer__marker--active': step.state === 'done', 'fp-route-visualizer__marker--final': step.state === 'final' }">{{ i + 1 }}</span>
-                                    <div>
-                                        <div class="fp-strong fp-small">{{ step.title }}</div>
-                                        <div class="fp-muted fp-tiny">{{ step.note }}</div>
-                                    </div>
-                                </div>
-                                <div v-if="i < p.route.length - 1" class="fp-route-visualizer__connector">
-                                    <span v-if="step.connector" class="bi" :class="`bi-${step.connector}`"></span>
-                                </div>
-                            </template>
-                        </div>
-                        <div v-else class="fp-corridor-strip">
-                            <div><span class="fp-strong">Corridor:</span> <span class="fp-muted">{{ p.corridor }}</span></div>
-                            <div class="fp-corridor-strip__right">
-                                <span class="fp-tone-primary fp-strong">{{ p.transitDays }} Days Total</span>
-                                <span class="fp-muted">·</span>
-                                <span class="fp-muted">{{ p.corridorNote }}</span>
-                            </div>
-                        </div>
-
-                        <div class="fp-provider__bottom">
-                            <div class="fp-provider__features">
-                                <span v-for="f in p.features" :key="f.label" class="fp-feature-tag">
-                                    <span v-if="f.icon" class="bi fp-tone-primary" :class="`bi-${f.icon}`"></span> {{ f.label }}
-                                </span>
-                            </div>
-                            <div class="fp-provider__actions">
-                                <label class="fp-compare-check">
-                                    <input type="checkbox" :checked="compareSet.has(p.key)" @change="toggleCompare(p.key)" /> Compare
-                                </label>
-                                <button type="button" class="fp-icon-btn" title="Save Provider" @click="toggleSaved(p.key)">
-                                    <span class="bi" :class="savedSet.has(p.key) ? 'bi-bookmark-fill fp-tone-primary' : 'bi-bookmark'"></span>
+                        <div v-if="sortedProviders.length > providerPageSize" class="fp-pager">
+                            <span class="fp-muted fp-small">Page {{ providerPage }} of {{ providerTotalPages }}</span>
+                            <div class="fp-pager__btns">
+                                <button type="button" class="fp-mini-btn" :disabled="providerPage === 1" @click="providerPage--">
+                                    <span class="bi bi-chevron-left"></span> Prev
                                 </button>
-                                <button type="button" class="fp-btn fp-btn--muted fp-btn--sm" @click="quoteModalOpen = true">Request Formal Quote</button>
-                                <button type="button" class="fp-btn fp-btn--primary fp-btn--sm">Book Shipment</button>
+                                <button type="button" class="fp-mini-btn" :disabled="providerPage === providerTotalPages" @click="providerPage++">
+                                    Next <span class="bi bi-chevron-right"></span>
+                                </button>
                             </div>
                         </div>
                     </div>
                 </section>
             </div>
 
-            <!-- ── Carrier Comparison Matrix ──────────────────────────────── -->
-            <section class="fp-card">
-                <div class="fp-card__head">
-                    <div>
-                        <div class="fp-card__title-row">
-                            <h2 class="fp-card__title">Carrier Comparison Matrix</h2>
-                            <span class="fp-pill">{{ compareCount }} Providers Selected</span>
-                        </div>
-                        <p class="fp-card__subtitle">Benchmark metrics for Lot: LOT-UG-RB-00482 (19,200 kg Robusta Screen 18)</p>
-                    </div>
-                    <div class="fp-card__head-actions">
-                        <button type="button" class="fp-btn fp-btn--muted"><span class="bi bi-download"></span> Export PDF Sheet</button>
-                        <button type="button" class="fp-btn fp-btn--primary">Request Joint RFQ</button>
-                    </div>
-                </div>
-
-                <div class="fp-table-wrap">
-                    <table class="fp-table">
-                        <colgroup>
-                            <col style="width: 25%" /><col style="width: 25%" /><col style="width: 25%" /><col style="width: 25%" />
-                        </colgroup>
-                        <thead>
-                            <tr>
-                                <th>Feature & Metric</th>
-                                <th class="fp-tone-primary">AGL East Africa (Recommended)</th>
-                                <th class="fp-tone-text-tertiary">Maersk Line Eastern Africa</th>
-                                <th class="fp-tone-secondary">Bolloré Logistics / CMA</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="row in comparisonFeatures" :key="row.label">
-                                <td class="fp-strong">{{ row.label }}</td>
-                                <td>
-                                    <span :class="comparisonCell(row.agl).tone ?? 'fp-tone-primary'" class="fp-strong">
-                                        <span v-if="comparisonCell(row.agl).icon" class="bi" :class="`bi-${comparisonCell(row.agl).icon}`"></span>
-                                        {{ comparisonCell(row.agl).text }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <span :class="comparisonCell(row.maersk).tone ?? ''">
-                                        <span v-if="comparisonCell(row.maersk).icon" class="bi" :class="`bi-${comparisonCell(row.maersk).icon}`"></span>
-                                        {{ comparisonCell(row.maersk).text }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <span :class="comparisonCell(row.bollore).tone ?? ''">
-                                        <span v-if="comparisonCell(row.bollore).icon" class="bi" :class="`bi-${comparisonCell(row.bollore).icon}`"></span>
-                                        {{ comparisonCell(row.bollore).text }}
-                                    </span>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <!-- ── My Active Logistics Quote Requests (real data) ─────────── -->
-            <section ref="ledger" class="fp-card">
-                <div class="fp-card__head">
-                    <div>
-                        <h2 class="fp-card__title">My Active Logistics Quote Requests (RFQs)</h2>
-                        <p class="fp-card__subtitle">Live carrier quotes, validity countdowns, and booking actions.</p>
-                    </div>
-                    <Link :href="route('logistics.index')" class="fp-link">View All Requests <span class="bi bi-arrow-right"></span></Link>
-                </div>
-
-                <div v-if="quoteRequests.length" class="fp-table-wrap">
-                    <table class="fp-table">
-                        <thead>
-                            <tr>
-                                <th>RFQ Identifier</th>
-                                <th>Carrier / Desk</th>
-                                <th>Cargo Spec</th>
-                                <th>Route Corridor</th>
-                                <th>Indicative Quote</th>
-                                <th>Status</th>
-                                <th class="fp-table__end">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="q in quoteRequests" :key="q.id">
-                                <td class="fp-strong fp-mono fp-small">{{ q.reference }}</td>
-                                <td>{{ q.quoted_by?.name ?? 'Pending Assignment' }}</td>
-                                <td class="fp-muted fp-small">{{ q.cargo_description }}</td>
-                                <td class="fp-muted fp-small">{{ corridorFor(q) }}</td>
-                                <td class="fp-strong fp-tone-primary fp-small">{{ quoteAmountFor(q) }}</td>
-                                <td><span class="fp-tag" :class="statusMeta(q.status).tag">{{ statusMeta(q.status).label }}</span></td>
-                                <td class="fp-table__end">
-                                    <button type="button" class="fp-mini-btn" @click="openQuoteRequestDetails(q)">View Details</button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div v-else class="fp-empty">
-                    <span class="bi bi-receipt" style="font-size: 20px;"></span>
-                    <span>No quote requests yet. Use "Request Formal Quote" on a provider above to submit one.</span>
-                </div>
-            </section>
         </div>
 
         <RequestQuoteModal v-model="quoteModalOpen" :origin-regions="originRegions" :ports="ports" />
-        <QuoteRequestDetailsModal v-model="quoteDetailsOpen" :request="selectedQuoteRequest" />
     </MainLayout>
 </template>
 
@@ -642,7 +541,6 @@ function openQuoteRequestDetails(request) {
 .fp-tone-primary { color: var(--dp-primary); }
 .fp-tone-secondary { color: var(--dp-on-secondary-container); }
 .fp-tone-error { color: var(--dp-error); }
-.fp-tone-text-tertiary { color: var(--dp-tertiary, var(--dp-on-secondary-container)); }
 
 /* Header */
 .fp-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
@@ -664,26 +562,21 @@ function openQuoteRequestDetails(request) {
 .fp-btn--muted:hover { background: var(--dp-surface-container-highest); }
 .fp-btn--sm { height: 30px; padding: 0 11px; font-size: 11px; }
 .fp-btn--block { width: 100%; }
+.fp-btn:disabled { opacity: .6; cursor: not-allowed; pointer-events: none; }
 .fp-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: none; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); cursor: pointer; flex-shrink: 0; }
 .fp-icon-btn:hover { color: var(--dp-primary); }
 .fp-link-btn { border: none; background: none; color: var(--dp-primary); font-size: 11px; font-weight: 700; cursor: pointer; padding: 0; }
 .fp-link-btn:hover { text-decoration: underline; }
-.fp-link { display: inline-flex; align-items: center; gap: 4px; font-size: var(--dp-content-font-size); font-weight: 700; color: var(--dp-primary); text-decoration: none; }
-.fp-mini-btn { display: inline-flex; align-items: center; padding: 6px 10px; border-radius: 6px; border: none; background: var(--dp-surface-container-high); color: var(--dp-on-surface); font-size: 10.5px; font-weight: 700; cursor: pointer; font-family: var(--dp-font-sans); }
+.fp-mini-btn { display: inline-flex; align-items: center; justify-content: center; padding: 6px 10px; border-radius: 6px; border: none; background: var(--dp-surface-container-high); color: var(--dp-on-surface); font-size: 10.5px; font-weight: 700; cursor: pointer; font-family: var(--dp-font-sans); white-space: nowrap; }
 .fp-mini-btn:hover { background: var(--dp-surface-container-highest); }
+.fp-mini-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
+.fp-mini-btn--primary:hover { opacity: .9; }
 
 /* Card shell */
 .fp-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-.fp-card__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.fp-card__title-row { display: flex; align-items: center; gap: 8px; }
 .fp-card__title { font-size: .875rem; font-weight: 800; color: var(--dp-on-surface); margin: 0; }
-.fp-card__subtitle { font-size: 11px; color: var(--dp-on-surface-variant); margin: 2px 0 0; }
-.fp-card__head-actions { display: flex; align-items: center; gap: 8px; }
 
 /* Search panel */
-.fp-prefill { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: var(--dp-surface-container-low); border-radius: 8px; font-size: 11.5px; }
-.fp-prefill__text { display: flex; align-items: center; gap: 8px; color: var(--dp-primary); font-weight: 600; }
-.fp-prefill__actions { display: flex; align-items: center; gap: 12px; }
 .fp-search-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
 .fp-search-col { display: flex; flex-direction: column; gap: 10px; }
 .fp-search-col--actions { justify-content: space-between; }
@@ -691,17 +584,47 @@ function openQuoteRequestDetails(request) {
 .fp-field { display: flex; flex-direction: column; gap: 4px; }
 .fp-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .fp-field__label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: var(--dp-on-surface-variant); }
-.fp-field__static { padding: 8px 10px; background: var(--dp-surface-container-low); border-radius: 8px; font-size: var(--dp-content-font-size); font-weight: 600; color: var(--dp-on-surface); display: flex; align-items: center; justify-content: space-between; }
-.fp-field__static--sm { font-size: 11px; display: block; }
-.fp-field__static--between { justify-content: space-between; font-size: 11px; }
-.fp-field input[type="text"] { width: 100%; padding: 8px 10px; background: var(--dp-surface-container-low); border: none; border-radius: 8px; font-size: var(--dp-content-font-size); font-weight: 600; color: var(--dp-on-surface); font-family: var(--dp-font-sans); }
-.fp-field input[type="text"]:focus { outline: 2px solid var(--dp-primary); outline-offset: -1px; }
-.fp-el-select { width: 100%; }
-.fp-el-select :deep(.el-select__wrapper) { background: var(--dp-surface-container-low); box-shadow: none !important; border-radius: 8px; min-height: 34px !important; padding: 0 10px !important; }
-.fp-el-select :deep(.el-select__selected-item) { font-size: var(--dp-content-font-size) !important; font-weight: 600; }
 .fp-search-actions { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 1100px) { .fp-search-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { .fp-search-grid { grid-template-columns: 1fr; } }
+
+/* Element Plus size="small" override — resources/css/element-overrides.css
+   forces every field to min-height:48px/14px !important globally, so
+   this page's own !important wins on specificity for the compact
+   32px-tall fields used by the rest of the app's filter bars. */
+.fp-el-field { width: 100%; }
+.fp-el-field :deep(.el-select__wrapper),
+.fp-el-field :deep(.el-input__wrapper) { background: var(--dp-surface-container-low); box-shadow: 0 0 0 1px var(--dp-outline-variant) inset !important; border-radius: 8px; min-height: 32px !important; height: 32px !important; padding: 0 10px !important; }
+.fp-el-field :deep(.el-select__wrapper.is-focused),
+.fp-el-field :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 1.5px var(--dp-primary) inset !important; }
+.fp-el-field :deep(.el-select__selected-item),
+.fp-el-field :deep(.el-select__placeholder),
+.fp-el-field :deep(.el-input__inner) { font-size: var(--dp-content-font-size) !important; font-weight: 600; color: var(--dp-on-surface); height: 32px !important; line-height: 32px !important; }
+.fp-el-field :deep(.el-select__selected-item) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+
+/* Target Departure — el-date-picker's internal root/wrapper structure
+   proved unreliable to target via scoped CSS (confirmed across three
+   attempts, including an inline !important style on the component
+   itself). Replaced with a plain native <input type="date">: no
+   Element Plus internals left to fight, so this page's own CSS applies
+   directly with no :deep() indirection at all. */
+.fp-date-box { position: relative; width: 100%; height: 32px; display: flex; align-items: center; background: var(--dp-surface-container-low); border-radius: 8px; box-shadow: 0 0 0 1px var(--dp-outline-variant) inset; }
+.fp-date-box:focus-within { box-shadow: 0 0 0 1.5px var(--dp-primary) inset; }
+.fp-date-box__icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--dp-on-surface-variant); font-size: 12px; pointer-events: none; z-index: 2; }
+.fp-date-box__native {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    padding: 0 10px 0 28px;
+    font-family: inherit;
+    font-size: var(--dp-content-font-size);
+    font-weight: 600;
+    color: var(--dp-on-surface);
+}
+.fp-date-box__native::-webkit-calendar-picker-indicator { filter: var(--dp-icon-filter, none); opacity: 0.6; cursor: pointer; }
 
 /* Route strip */
 .fp-route-strip { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: 10px; padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -709,19 +632,6 @@ function openQuoteRequestDetails(request) {
 .fp-route-strip__icon { width: 32px; height: 32px; border-radius: 999px; background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .fp-route-strip__line { display: flex; align-items: center; gap: 8px; font-size: var(--dp-content-font-size); flex-wrap: wrap; }
 .fp-route-strip__sep { color: var(--dp-outline-variant); }
-
-/* AI advisor */
-.fp-ai { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; background: var(--dp-surface-container-low); border-radius: 12px; padding: 18px 20px; }
-.fp-ai__icon { width: 36px; height: 36px; border-radius: 10px; background: var(--dp-primary); color: var(--dp-on-primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.fp-ai__body { flex: 1; min-width: 240px; }
-.fp-ai__eyebrow { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.fp-ai__eyebrow span:first-child { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-primary); }
-.fp-ai__badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface-variant); }
-.fp-ai__body p { font-size: var(--dp-content-font-size); color: var(--dp-on-surface); line-height: 1.6; margin: 0; }
-.fp-ai__actions { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
-.fp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 6px; border: none; background: var(--dp-surface-container-lowest); color: var(--dp-primary); font-size: 11px; font-weight: 600; cursor: pointer; font-family: var(--dp-font-sans); }
-.fp-chip:hover { background: var(--dp-surface-container-high); }
-.fp-chip--secondary { color: var(--dp-on-secondary-container); }
 
 /* Split layout */
 .fp-split { display: grid; grid-template-columns: minmax(230px, 3fr) minmax(0, 9fr); gap: 16px; align-items: start; }
@@ -755,48 +665,31 @@ function openQuoteRequestDetails(request) {
 .fp-sort-btn { padding: 5px 10px; border-radius: 6px; border: none; background: var(--dp-surface-container-low); color: var(--dp-on-surface); font-size: 11px; font-weight: 700; cursor: pointer; font-family: var(--dp-font-sans); }
 .fp-sort-btn--active { background: var(--dp-primary); color: var(--dp-on-primary); }
 .fp-view-controls__right { display: flex; align-items: center; gap: 12px; }
-.fp-compare-indicator { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--dp-primary); }
-.fp-view-toggle { display: flex; align-items: center; background: var(--dp-surface-container-low); border-radius: 8px; padding: 2px; gap: 2px; }
-.fp-view-toggle__btn { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; border: none; background: transparent; color: var(--dp-on-surface-variant); cursor: pointer; }
-.fp-view-toggle__btn--active { background: var(--dp-surface-container-lowest); color: var(--dp-primary); }
 
-/* Provider card */
-.fp-provider { position: relative; gap: 16px; }
-.fp-provider__ribbon { position: absolute; top: 0; right: 0; padding: 5px 12px; border-radius: 0 10px 0 10px; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
+/* Provider table */
+.fp-provider__badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; background: var(--dp-surface-container-high); color: var(--dp-on-surface); margin-bottom: 4px; }
 .fp-badge--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
 .fp-badge--fixed { background: var(--dp-tertiary-fixed, var(--dp-secondary-fixed)); color: var(--dp-on-tertiary-fixed, var(--dp-on-secondary-fixed)); }
 .fp-badge--secondary { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
 .fp-badge--error { background: var(--dp-error-container); color: var(--dp-on-error-container); }
-.fp-provider__top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; }
-.fp-provider__identity { display: flex; align-items: flex-start; gap: 14px; }
-.fp-provider__logo { width: 52px; height: 52px; border-radius: 10px; background: var(--dp-surface-container-low); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: .9rem; color: var(--dp-primary); text-align: center; padding: 4px; flex-shrink: 0; }
-.fp-provider__name-row { display: flex; align-items: center; gap: 6px; }
-.fp-provider__name { font-size: .9375rem; font-weight: 800; color: var(--dp-on-surface); margin: 0; }
-.fp-provider__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--dp-on-surface-variant); margin-top: 3px; }
-.fp-provider__meta .bi { color: var(--dp-on-secondary-container); font-size: 12px; }
-.fp-provider__price { text-align: right; }
-.fp-provider__price-value { font-size: 1.25rem; font-weight: 800; color: var(--dp-on-surface); }
+.fp-provider__name-row { display: flex; align-items: flex-start; gap: 6px; }
+.fp-provider__verified { flex-shrink: 0; margin-top: 2px; font-size: 11px; }
+.fp-provider__features { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; }
+.fp-feature-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 5px; background: var(--dp-surface-container-high); font-size: 10px; font-weight: 600; color: var(--dp-on-surface); max-width: 100%; }
+.fp-feature-tag--more { background: transparent; color: var(--dp-on-surface-variant); font-weight: 700; padding-left: 2px; white-space: nowrap; }
+.fp-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+.fp-empty-row { text-align: center; padding: 32px 20px !important; color: var(--dp-on-surface-variant); font-size: 12px; }
+.fp-empty-row .bi { display: block; margin: 0 auto 8px; }
 
-/* Route visualizer */
-.fp-route-visualizer { display: flex; align-items: center; background: var(--dp-surface-container-low); border-radius: 10px; padding: 14px; flex-wrap: wrap; gap: 8px; }
-.fp-route-visualizer__step { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 150px; }
-.fp-route-visualizer__marker { width: 24px; height: 24px; border-radius: 999px; background: var(--dp-surface-container-high); color: var(--dp-on-surface); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.fp-route-visualizer__marker--active { background: var(--dp-primary); color: var(--dp-on-primary); }
-.fp-route-visualizer__marker--final { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
-.fp-route-visualizer__connector { flex: 0.6; height: 1px; background: var(--dp-outline-variant); position: relative; min-width: 24px; display: flex; align-items: center; justify-content: center; }
-.fp-route-visualizer__connector .bi { background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: 13px; padding: 0 4px; }
+.fp-row-actions--stack { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
+.fp-row-actions--stack .fp-mini-btn { white-space: normal; text-align: center; line-height: 1.3; min-width: 0; word-break: break-word; }
+.fp-row-actions--stack .fp-icon-btn { align-self: center; width: 28px; height: 28px; flex-shrink: 0; }
 
-.fp-corridor-strip { background: var(--dp-surface-container-low); border-radius: 10px; padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--dp-content-font-size); }
-.fp-corridor-strip__right { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.fp-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 4px 0; }
+.fp-pager__btns { display: flex; align-items: center; gap: 8px; }
+.fp-mini-btn:disabled { opacity: .4; cursor: not-allowed; pointer-events: none; }
 
-.fp-provider__bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.fp-provider__features { display: flex; flex-wrap: wrap; gap: 6px; }
-.fp-feature-tag { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 6px; background: var(--dp-surface-container-high); font-size: 11px; font-weight: 600; color: var(--dp-on-surface); }
-.fp-provider__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.fp-compare-check { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--dp-on-surface); cursor: pointer; margin-right: 4px; }
-.fp-compare-check input { accent-color: var(--dp-primary); }
-
-/* Comparison / ledger tables */
+/* Comparison matrix table */
 .fp-table-wrap { overflow-x: auto; }
 .fp-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: var(--dp-content-font-size); }
 .fp-table thead tr { background: var(--dp-surface-container-low); }
@@ -804,17 +697,9 @@ function openQuoteRequestDetails(request) {
 .fp-table th:first-child { border-radius: 8px 0 0 8px; }
 .fp-table th:last-child { border-radius: 0 8px 8px 0; }
 .fp-table td { padding: 12px; vertical-align: middle; border-bottom: 1px solid var(--dp-outline-variant); overflow-wrap: break-word; }
+.fp-table__end { text-align: right; }
 .fp-table tbody tr:last-child td { border-bottom: none; }
 .fp-table tbody tr:hover { background: color-mix(in srgb, var(--dp-surface-container-low) 60%, transparent); }
-.fp-table__end { text-align: right; }
-
-.fp-tag { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; white-space: nowrap; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); }
-.fp-tag--fixed { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
-.fp-tag--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
-.fp-tag--neutral { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
-.fp-tag--error { background: var(--dp-error); color: #fff; }
-
-.fp-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px 20px; text-align: center; color: var(--dp-on-surface-variant); font-size: 12px; line-height: 1.5; background: var(--dp-surface-container-low); border-radius: 10px; }
 
 @media (max-width: 640px) {
     .fp-header__actions { width: 100%; }

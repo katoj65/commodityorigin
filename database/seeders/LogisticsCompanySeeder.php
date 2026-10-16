@@ -17,7 +17,7 @@ class LogisticsCompanySeeder extends Seeder
             ['name' => 'Kuehne+Nagel Uganda', 'coverage_area' => 'Uganda · EU · North America', 'contact_email' => 'kampala@kuehne-nagel.com', 'contact_phone' => '+256 312 264 500', 'rating' => 4.4],
             ['name' => 'DHL Global Forwarding', 'coverage_area' => 'Global', 'contact_email' => 'forwarding.ug@dhl.com', 'contact_phone' => '+256 417 112 200', 'rating' => 4.3],
             ['name' => 'Bolloré Logistics', 'coverage_area' => 'East & Central Africa', 'contact_email' => 'kampala@bollore.com', 'contact_phone' => '+256 414 344 015', 'rating' => 4.1],
-            ['name' => 'Freight In Time (Fitrucks)', 'coverage_area' => 'East Africa Regional', 'contact_email' => 'info@fitrucks.com', 'contact_phone' => '+256 776 100 200', 'rating' => 3.9],
+            ['name' => 'Agility Logistics', 'coverage_area' => 'Global · East Africa Hub', 'contact_email' => 'kampala@agility.com', 'contact_phone' => '+256 312 265 300', 'rating' => 4.0],
         ];
 
         foreach ($companies as $company) {

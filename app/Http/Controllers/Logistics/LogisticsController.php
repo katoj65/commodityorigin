@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Logistics;
 
 use App\Helpers\FreightCostCalculator;
+use App\Helpers\LogisticsProviderDirectory;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LogisticsQuoteRequestResource;
 use App\Models\CoffeeGrowingRegion;
@@ -71,11 +72,13 @@ class LogisticsController extends Controller
      * search, and side-by-side comparison.
      *
      * Real data: origin regions and the active shipping-port directory
-     * (both also feed the reused RequestQuoteModal's selects), plus the
-     * authenticated user's own quote-request ledger. The provider
-     * directory itself and the comparison matrix have no backing model
-     * in this app yet, so they stay illustrative — same convention as
-     * the Marketplace tab on the main Logistics page.
+     * (both also feed the reused RequestQuoteModal's selects and the
+     * search panel), plus the authenticated user's own quote-request
+     * ledger. The provider directory (App\Helpers\LogisticsProviderDirectory)
+     * has no backing model in this app yet, so it stays illustrative —
+     * same convention as the Marketplace tab on the main Logistics page
+     * — but now lives behind a helper so the initial load and the
+     * search-panel filter share one source of truth.
      */
     public function providers(Request $request, LogisticsQuoteRequestService $quoteRequests): Response
     {
@@ -88,7 +91,60 @@ class LogisticsController extends Controller
         return Inertia::render('Logistics/Providers', [
             'originRegions' => $this->originRegions(),
             'ports' => $ports,
+            'providers' => LogisticsProviderDirectory::all(),
             'quoteRequests' => LogisticsQuoteRequestResource::collection($quoteRequests->forUser($request->user()))->resolve(),
+        ]);
+    }
+
+    /**
+     * Filter the provider directory from the Find Provider page's search
+     * panel. Pure read/filter — nothing persisted. See
+     * LogisticsProviderDirectory::search() for which criteria actually
+     * narrow results versus which are collected for a realistic form but
+     * not yet differentiated in the illustrative data.
+     */
+    public function searchProviders(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'destination_port_id' => ['nullable', 'integer', 'exists:shipping_ports,id'],
+            'transport_mode' => ['nullable', 'string', 'in:multimodal,ocean,road,air'],
+        ]);
+
+        $destinationPortCode = isset($validated['destination_port_id'])
+            ? ShippingPort::query()->whereKey($validated['destination_port_id'])->value('code')
+            : null;
+
+        return response()->json([
+            'providers' => LogisticsProviderDirectory::search([
+                'destination_port_code' => $destinationPortCode,
+                'transport_mode' => $validated['transport_mode'] ?? null,
+            ]),
+        ]);
+    }
+
+    /**
+     * Display the Consignment Tracker page — reached by submitting the
+     * "Track Consignment" modal (Index.vue / Providers.vue), or the
+     * page's own search bar, which both redirect here with ?tracking=.
+     *
+     * Static-mockup pass: this intentionally makes no database query at
+     * all. `tracking` is passed straight through as the raw string the
+     * user searched for; the Vue page matches it against its own local
+     * dummy dataset (the exact-content port of the uploaded "Consignment
+     * Tracker" mockup) and renders entirely client-side. No helper, no
+     * model, no Eloquent call — on purpose, for this pass. Real,
+     * database-backed search (App\Helpers\ConsignmentTrackingHelper /
+     * App\Models\ShippingConsignment) exists and works, but is
+     * deliberately not wired into this route yet.
+     */
+    public function consignmentTracker(Request $request): Response
+    {
+        $validated = $request->validate([
+            'tracking' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        return Inertia::render('Logistics/ConsignmentTracker', [
+            'tracking' => $validated['tracking'] ?? null,
         ]);
     }
 
