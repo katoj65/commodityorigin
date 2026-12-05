@@ -78,6 +78,9 @@ const sideSections = computed(() => [
             { label: 'Season', href: route('season.index'), active: route().current('season.*'), icon: Calendar },
             { label: 'All Lots', href: route('lot.index'), active: route().current('lot.index'), icon: CoffeeCup },
             { label: 'Batches', href: route('batch.index'), active: route().current('batch.*'), icon: Box },
+            { label: 'Farmers', href: '/farmer', active: route().current('farmer'), icon: User },
+            { label: 'Cooperatives', href: '/cooperatives', active: route().current('cooperatives'), icon: School },
+            { label: 'Exporters', href: '/exporters', active: route().current('exporters'), icon: Tickets },
         ],
     },
     {
@@ -168,6 +171,30 @@ function go(item) {
                 >
                     <el-icon :size="18"><Shop /></el-icon>
                     <span class="app-nav-item__label">Inventory</span>
+                </div>
+                <div
+                    class="app-nav-item"
+                    :class="{ 'app-nav-item--active': route().current('farmer') }"
+                    @click="router.visit('/farmer')"
+                >
+                    <el-icon :size="18"><User /></el-icon>
+                    <span class="app-nav-item__label">Farmers</span>
+                </div>
+                <div
+                    class="app-nav-item"
+                    :class="{ 'app-nav-item--active': route().current('cooperatives') }"
+                    @click="router.visit('/cooperatives')"
+                >
+                    <el-icon :size="18"><School /></el-icon>
+                    <span class="app-nav-item__label">Cooperatives</span>
+                </div>
+                <div
+                    class="app-nav-item"
+                    :class="{ 'app-nav-item--active': route().current('exporters') }"
+                    @click="router.visit('/exporters')"
+                >
+                    <el-icon :size="18"><Tickets /></el-icon>
+                    <span class="app-nav-item__label">Exporters</span>
                 </div>
                 <div
                     class="app-nav-item"

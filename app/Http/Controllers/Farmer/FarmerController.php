@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Farmer;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\FarmerResource;
 use App\Http\Resources\FarmResource;
+use App\Helpers\ExcelImportHelper;
+use App\Helpers\FarmerImportHelper;
 use App\Models\Batch;
 use App\Models\BatchFarmCollection;
 use App\Models\Cooperative;
@@ -78,7 +80,12 @@ class FarmerController extends Controller
 
         $pipeline = $this->traceabilityPipeline($user->id, $allFarms, $collections);
 
-        return Inertia::render('Dashboards/DashboardFarmer', [
+        // Farmer directory — all registered farmers, eager-loaded with their
+        // cooperative, newest first. Paginated client-side on the page at 10
+        // per page.
+        $farmers = Farmer::query()->with('cooperative')->latest()->get();
+
+        return Inertia::render('Farmer/FarmersPage', [
             'title' => 'Farmer Dashboard',
             'hasProfile' => $hasProfile,
             'currentRole' => $user->role,
@@ -95,6 +102,7 @@ class FarmerController extends Controller
                     'to' => $farms->lastItem(),
                 ],
             ],
+            'farmers' => FarmerResource::collection($farmers)->resolve(),
             'farmKpis' => [
                 'farm_count' => $farmCount,
                 'pending_farm_count' => $pendingFarmCount,
@@ -105,6 +113,7 @@ class FarmerController extends Controller
                 'avg_price_per_kg' => $avgPricePerKg !== null ? round($avgPricePerKg, 2) : null,
             ],
             'pipeline' => $pipeline,
+            'cooperatives' => Cooperative::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -231,6 +240,41 @@ class FarmerController extends Controller
         return redirect()
             ->route('farmer.show', $farmer)
             ->with('success', 'Farmer registered successfully.');
+    }
+
+    /**
+     * Bulk-import farmers from an uploaded Excel (.xlsx / .xls) file.
+     * Parsing is delegated to ExcelImportHelper; row-to-record creation is
+     * delegated to FarmerImportHelper.
+     */
+    public function import(Request $request): RedirectResponse
+    {
+        Gate::authorize('create', Farmer::class);
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls', 'max:5120'],
+        ]);
+
+        $rows = ExcelImportHelper::readRows($request->file('file'));
+
+        if ($rows === []) {
+            return back()->with('error', 'The file has no data rows to import.');
+        }
+
+        $result = FarmerImportHelper::importRows($rows, $request->user()->id);
+
+        session()->flash('farmer_import_result', $result);
+
+        if ($result['imported'] === 0) {
+            return back()->with('error', 'No farmers were imported — every row had errors.');
+        }
+
+        $message = $result['imported'].' farmer'.($result['imported'] === 1 ? '' : 's').' imported successfully.';
+        if ($result['errors'] !== []) {
+            $message .= ' '.count($result['errors']).' row(s) were skipped due to errors.';
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

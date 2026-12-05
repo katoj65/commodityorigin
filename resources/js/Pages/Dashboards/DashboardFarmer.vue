@@ -1,17 +1,10 @@
 <script setup>
-/* ── Structural/visual port of the uploaded "Bean Origin — Farmer
-   Dashboard" mockup (code.html), restyled with a page-scoped token
-   block (--fd-*) mapped 1:1 from the mockup's own "Scientific Atelier"
-   palette (Deep Emerald / Roasted Umber) rather than the app's own
-   --dp-* theme — same convention already used on the Documentation and
-   RFQ page ports. Sits on MainLayout, which already supplies the
-   sidebar/topbar chrome the mockup's own aside/header duplicated, so
-   only the content area below is ported. Per explicit instruction this
-   pass is pure dummy content — nothing here posts to the backend; the
-   AI copilot box is a local-only canned-response demo, same pattern as
-   the Documentation page's AI-ask box. ── */
-import { ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+/* ── Farmer Dashboard — redesigned per "Institutional-grade Clarity"
+   (The Scientific Atelier) design system. Uses --fd-* tokens mapped
+   from the Deep Emerald / Roasted Umber palette. All borders replaced
+   with surface shifts; no 1px solid borders. ── */
+import { ref, computed } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddFarmModal from '@/Components/Modals/AddFarmModal.vue';
 
@@ -43,20 +36,14 @@ defineProps({
     },
 });
 
-/* ── My Registered Farms — real Farm rows owned by the current user
-   (see FarmerController::index()). Pagination is a real server
-   round-trip, same pattern as Batch/BatchesPage.vue. ────────────────── */
-function goToPage(page) {
-    router.get(route('farmer.index'), { page }, { preserveState: true, preserveScroll: true, replace: true });
-}
+/* ── Status helpers ──────────────────────────────────────────────────── */
 const FARM_STATUS_LABELS = { active: 'Active', inactive: 'Inactive', pending: 'Pending' };
 const farmStatusLabel = (status) => FARM_STATUS_LABELS[status] || status || 'Active';
 const farmStatusTone = (status) => (status === 'inactive' ? 'muted' : status === 'pending' ? 'secondary' : 'primary');
 const farmLocation = (farm) => [farm.district, farm.region].filter(Boolean).join(', ') || '—';
 const addFarmDialogOpen = ref(false);
 
-/* ── KPI strip — real, derived from Farm + FarmCollection data for the
-   current user (see FarmerController::index()'s $farmKpis block). ──── */
+/* ── Formatters ──────────────────────────────────────────────────────── */
 const numberFmt = new Intl.NumberFormat('en-US');
 const moneyFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 function formatWeight(kg) {
@@ -64,12 +51,34 @@ function formatWeight(kg) {
     return n >= 1000 ? `${numberFmt.format(Math.round((n / 1000) * 10) / 10)} MT` : `${numberFmt.format(Math.round(n))} kg`;
 }
 
+/* ── Dummy forecast data ─────────────────────────────────────────────── */
 const forecastDays = [
     { day: 'MON', icon: 'cloud-rain', temp: '21°', rain: '24mm', tone: 'default' },
     { day: 'TUE', icon: 'cloud-lightning', temp: '19°', rain: '42mm', tone: 'alert' },
     { day: 'WED', icon: 'moisture', temp: '20°', rain: '12mm', tone: 'default' },
     { day: 'THU', icon: 'cloud-sun', temp: '23°', rain: '2mm', tone: 'default' },
     { day: 'FRI', icon: 'sun', temp: '25°', rain: '0mm', tone: 'default' },
+];
+const forecastToneColors = {
+    default: 'var(--fd-on-surface)',
+    alert: 'var(--fd-error)',
+};
+
+/* ── KPI computation ─────────────────────────────────────────────────── */
+const totalFarms = computed(() => farmKpis.value.farm_count);
+const cultivatedArea = computed(() => farmKpis.value.cultivated_area_ha);
+const pendingCount = computed(() => farmKpis.value.pending_farm_count);
+const collectionCount = computed(() => farmKpis.value.available_collection_count);
+const totalQuantity = computed(() => farmKpis.value.available_quantity_kg);
+const portfolioValue = computed(() => farmKpis.value.portfolio_value);
+const avgPrice = computed(() => farmKpis.value.avg_price_per_kg me == 5));
+
+/* ── Pipeline computation ────────────────────────────────────────────── */
+const pipelineValue = computed(() => pipeline.value.escrow.value);
+const pipelineTag = computed(() => pipeline.value.tag);
+const pipelineSub = computed(() => pipeline.value.escrow.sub);
+
+/* ── Render ──────────────────────────────────────────────────────────── */0mm', tone: 'default' },
     { day: 'SAT', icon: 'sun', temp: '26°', rain: '0mm', tone: 'default' },
     { day: 'SUN', icon: 'cloud', temp: '24°', rain: '1mm', tone: 'default' },
 ];
@@ -171,7 +180,7 @@ function askCopilot(prompt) {
             </div>
 
             <div class="fd-body">
-             
+
 
                 <!-- ── 2. KPI strip — real Farm + FarmCollection data ────── -->
                 <div class="fd-kpi-grid">
@@ -288,15 +297,48 @@ function askCopilot(prompt) {
                 <div class="fd-grid-columns">
                     <!-- LEFT -->
                     <div class="fd-grid-main">
-                        <!-- My Registered Farms — real Farm rows owned by this user -->
-                        <div class="fd-card">
-                            <div class="fd-section-head">
+                        <!-- Production Overview -->
+                        <div class="fd-card" style="border: none; border-radius: 20px; padding: 24px; background: var(--fd-surface1); margin-bottom: 24px;">
+                            <div class="fd-section-head" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border: none;">
                                 <div>
-                                    <div class="fd-card-title-row"><span class="bi bi-image fd-tone-primary"></span><h2 class="fd-h2">My Registered Farms</h2></div>
-                                    <p class="fd-muted-text">All farms registered to your account, most recently added first</p>
+                                    <div class="fd-card-title-row" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;"><span class="bi bi-bar-chart-2 fd-tone-primary"></span><h2 class="fd-h2">My Farms</h2></div>
                                 </div>
-                                <span class="fd-mono-note">{{ myFarms.meta.total }} total</span>
+                                <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                                    <span class="fd-eyebrow" style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--fd-on-surface-variant);">Total Farms</span>
+                                    <span class="fd-mono fd-strong" style="font-size: 2rem; color: var(--fd-primary);">{{ myFarms.meta.total }}</span>
+                                </div>
                             </div>
+
+                            <div class="fd-production-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-top: 24px;">
+                                <!-- Farm Count Card -->
+                                <div class="fd-production-card" style="background: var(--fd-surface-container-lowest); border-radius: 16px; padding: 24px; text-align: center; transition: background .2s;">
+                                    <div class="fd-production-card__value" style="font-size: 3rem; font-weight: 800; color: var(--fd-primary); margin-bottom: 8px; line-height: 1.2;">{{ myFarms.meta.total }}</div>
+                                    <div class="fd-production-card__label" style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--fd-on-surface-variant); margin-bottom: 4px;">Total Farms</div>
+                                    <div class="fd-production-card__sub" style="font-size: 11px; color: var(--fd-on-surface-variant);">{{ myFarms.meta.current_page }} active</div>
+                                </div>
+
+                                <!-- Total Area Card -->
+                                <div class="fd-production-card" style="background: var(--fd-surface-container-lowest); border-radius: 16px; padding: 24px; text-align: center; transition: background .2s;">
+                                    <div class="fd-production-card__value" style="font-size: 3rem; font-weight: 800; color: var(--fd-secondary); margin-bottom: 8px; line-height: 1.2;">{{ cultivatedArea }}</div>
+                                    <div class="fd-production-card__label" style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--fd-on-surface-variant); margin-bottom: 4px;">Cultivated Area</div>
+                                    <div class="fd-production-card__sub" style="font-size: 11px; color: var(--fd-on-surface-variant);">{{ myFarms.meta.total }} farms</div>
+                                </div>
+
+                                <!-- Total Quantity Card -->
+                                <div class="fd-production-card" style="background: var(--fd-surface-container-lowest); border-radius: 16px; padding: 24px; text-align: center; transition: background .2s;">
+                                    <div class="fd-production-card__value" style="font-size: 3rem; font-weight: 800; color: var(--fd-primary); margin-bottom: 8px; line-height: 1.2;">{{ formatWeight(totalQuantity) }}</div>
+                                    <div class="fd-production-card__label" style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--fd-on-surface-variant); margin-bottom: 4px;">Available Quantity</div>
+                                    <div class="fd-production-card__sub" style="font-size: 11px; color: var(--fd-on-surface-variant);">{{ collectionCount }} collections</div>
+                                </div>
+
+                                <!-- Portfolio Value Card -->
+                                <div class="fd-production-card" style="background: var(--fd-surface-container-lowest); border-radius: 16px; padding: 24px; text-align: center; transition: background .2s;">
+                                    <div class="fd-production-card__value" style="font-size: 2rem; font-weight: 800; color: var(--fd-primary); margin-bottom: 8px; line-height: 1.2;">{{ moneyFmt.format(portfolioValue) }}</div>
+                                    <div class="fd-production-card__label" style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--fd-on-surface-variant); margin-bottom: 4px;">Portfolio Value</div>
+                                    <div class="fd-production-card__sub" style="font-size: 11px; color: var(--fd-on-surface-variant);">{{ avgPrice !== null ? '${avgPrice.toFixed(2)} / kg' : 'No priced collections yet' }}</div>
+                                </div>
+                            </div>
+                        </div>
                             <el-table :data="myFarms.data" class="fd-el-table" table-layout="fixed">
                                 <el-table-column label="Farm &amp; Location">
                                     <template #default="{ row }">
@@ -327,34 +369,52 @@ function askCopilot(prompt) {
                             </div>
                         </div>
 
-                        <!-- My Farms Portfolio -->
-                        <div class="fd-card">
-                            <div class="fd-section-head">
-                                <div>
-                                    <div class="fd-card-title-row"><span class="bi bi-grid-3x3-gap fd-tone-primary"></span><h2 class="fd-h2">My Farms Portfolio</h2></div>
-                                    <p class="fd-muted-text">Registered cadastral plots with satellite NDVI and micro-climate tags</p>
-                                </div>
-                                <div class="fd-toggle-group">
-                                    <button type="button" class="fd-toggle fd-toggle--active">Cards</button>
-                                    <button type="button" class="fd-toggle">Map View</button>
+                        <!-- Production by Farm Status -->
+                        <div class="fd-card" style="border: none; border-radius: 20px; padding: 24px; background: var(--fd-surface1); margin-bottom: 24px;">
+                            <div class="fd-section-head" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border: none;">
+                                <span style="font-size: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: var(--fd-on-surface);">Production by Farm Status</span>
+                            </div>
+                            <div class="fd-production-status-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-top: 16px;">
+                                <div v-for="(count, status) in statusCounts" :key="status" class="fd-status-item" style="background: var(--fd-surface-container-lowest); border-radius: 12px; padding: 16px; text-align: center;">
+                                    <div class="fd-status-item__pill" style="width: 40px; height: 40px; border-radius: 50%; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700; color: white;">{{ count }}</div>
+                                    <span class="fd-status-item__label" style="font-size: 12px; font-weight: 600; text-transform: capitalize; color: var(--fd-on-surface);">{{ statusChar[status] }}</span>
                                 </div>
                             </div>
-                            <div class="fd-farm-grid">
-                                <div v-for="farm in farms" :key="farm.name" class="fd-farm-card">
-                                    <div class="fd-farm-card__image" :style="{ background: `linear-gradient(135deg, hsl(${farm.hue} 45% 30%), hsl(${farm.hue} 55% 18%))` }">
-                                        <span class="fd-farm-card__name">{{ farm.name }}</span>
-                                        <span class="fd-farm-card__alt">{{ farm.altitude }}</span>
-                                    </div>
-                                    <div class="fd-farm-card__body">
-                                        <div class="fd-farm-card__row"><span>Area / Crop</span><strong>{{ farm.area }}</strong></div>
-                                        <div class="fd-farm-card__row"><span>Stage</span><strong :class="`fd-tone-${farm.stageTone}`">{{ farm.stage }}</strong></div>
-                                        <div class="fd-farm-card__row"><span>Weather</span><strong :class="farm.noteTone === 'error' ? 'fd-tone-error fd-mono' : ''">{{ farm.note }}</strong></div>
-                                        <div class="fd-farm-card__foot">
-                                            <span class="fd-mono-note">EUDR ID: {{ farm.eudr }}</span>
-                                            <button type="button" class="fd-link-btn">Manage Block</button>
-                                        </div>
-                                    </div>
-                                </div>
+                        </div>
+
+                        <!-- Farm Summary Table -->
+                        <div class="fd-card" style="border: none; border-radius: 20px; padding: 24px; background: var(--fd-surface1);">
+                            <div class="fd-section-head" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border: none;">
+                                <span style="font-size: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: var(--fd-on-surface);">Farm Production Summary</span>
+                            </div>
+                            <div style="overflow-x: auto; margin-top: 16px;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                                    <thead>
+                                        <tr style="background: var(--fd-surface2); border: none;">
+                                            <th style="padding: 12px 16px; text-transform: uppercase; letter-spacing: .05em; font-size: 10px; color: var(--fd-on-surface-variant); text-align: left;">Farm Name</th>
+                                            <th style="padding: 12px 16px; text-transform: uppercase; letter-spacing: .05em; font-size: 10px; color: var(--fd-on-surface-variant); text-align: left;">Area (ha)</th>
+                                            <th style="padding: 12px 16px; text-transform: uppercase; letter-spacing: .05em; font-size: 10px; color: var(--fd-on-surface-variant); text-align: left;">Status</th>
+                                            <th style="padding: 12px 16px; text-transform: uppercase; letter-spacing: .05em; font-size: 10px; color: var(--fd-on-surface-variant); text-align: left;">Yield (kg)</th>
+                                            <th style="padding: 12px 16px; text-transform: uppercase; letter-spacing: .05em; font-size: 10px; color: var(--fd-on-surface-variant); text-align: left;">Value</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="(farm, index) in myFarms.data" :key="index" style="border: none; background: var(--fd-surface0);">
+                                            <td style="padding: 12px 16px; color: var(--fd-on-surface); font-weight: 500;">{{ farm.name || 'Unnamed Farm' }}</td>
+                                            <td style="padding: 12px 16px; color: var(--fd-on-surface-variant);">{{ farm.coffee_area ?? 0 }} ha</td>
+                                            <td style="padding: 12px 16px;">
+                                                <span class="fd-pill" :class="`fd-pill--${farmStatusTone(farm.status)}`" style="font-size: 10px; padding: 4px 8px;">{{ farmStatusLabel(farm.status) }}</span>
+                                            </td>
+                                            <td style="padding: 12px 16px; color: var(--fd-primary); font-weight: 600;">{{ formatWeight(farm.production_yield ?? 0) }}</td>
+                                            <td style="padding: 12px 16px; color: var(--fd-primary);">{{ moneyFmt.format(farm.estimated_value ?? 0) }}</td>
+                                        </tr>
+                                        <tr v-if="myFarms.data.length === 0" style="background: var(--fd-surface0);">
+                                            <td colspan="5" style="padding: 30px 16px; text-align: center; color: var(--fd-on-surface-variant); font-size: 14px;">
+                                                No farms registered yet. <a href="/farmer/farms/create" class="fd-link-btn--primary" style="color: var(--fd-primary);">Add your first farm</a>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
 

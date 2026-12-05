@@ -8,7 +8,7 @@
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-38BDF8?style=flat&logo=tailwindcss&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=flat&logo=mysql&logoColor=white)
 
-🌐 **Live:** [commodityorigin.com](https://commodityorigin.com/) &nbsp;|&nbsp; 📁 **Repo:** [github.com/yourusername/commodity-origin](https://github.com/yourusername/commodity-origin)
+🌐 **Live:** [commodityorigin.com](https://commodityorigin.com/) &nbsp;|&nbsp; 📁 **Repo:** [github.com/katoj65/commodityorigin](https://github.com/katoj65/commodityorigin)
 
 ---
 
@@ -41,11 +41,11 @@ Commodity Origin digitises the entire coffee supply chain — from farm registra
 
 | Layer | Technology |
 |---|---|
-| Backend | Laravel 10 |
-| Frontend | Vue.js 3 + Inertia.js |
-| Styling | Tailwind CSS |
+| Backend | Laravel 13, PHP 8.3+ |
+| Frontend | Vue.js 3 + Inertia.js 2 |
+| Styling | Tailwind CSS, Bootstrap, Element Plus |
 | Database | MySQL |
-| Architecture | Monolith SPA via Inertia (no separate API layer) |
+| Architecture | Laravel monolith with Inertia-driven Vue pages |
 
 ---
 
@@ -67,17 +67,17 @@ Commodity Origin digitises the entire coffee supply chain — from farm registra
 
 ### Prerequisites
 
-- PHP >= 8.1
+- PHP >= 8.3
 - Composer
-- Node.js >= 18
+- Node.js (current LTS recommended)
 - MySQL
 
 ### Installation
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/yourusername/commodityorigin.git
-cd commodity-origin
+git clone https://github.com/katoj65/commodityorigin.git
+cd commodityorigin
 
 # 2. Install PHP dependencies
 composer install
@@ -89,15 +89,14 @@ npm install
 cp .env.example .env
 php artisan key:generate
 
-# 5. Configure your database in .env
-DB_DATABASE=commodity_origin
-DB_USERNAME=your_db_user
-DB_PASSWORD=your_db_password
+# 5. Configure your database connection in .env
+# .env.example uses MySQL at 127.0.0.1:8889 with database `commodityorigin`.
+# Change DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and DB_PASSWORD as needed.
 
 # 6. Run migrations and seed sample data
 php artisan migrate --seed
 
-# 7. Build frontend assets
+# 7. Start Vite while developing (use `npm run build` for production assets)
 npm run dev
 
 # 8. Start the development server
@@ -144,8 +143,8 @@ commodity-origin/
 
 Built by **[Joshua Kato]** — a full-stack developer based in Uganda with 6 years of experience building web and mobile applications.
 
-- 💼 [linkedin.com/in/yourprofile](https://www.linkedin.com/in/joshua-kato-3b09966a/)
-- 🐙 [github.com/yourusername](https://github.com/katoj65)
+- 💼 [linkedin.com/in/joshua-kato-3b09966a](https://www.linkedin.com/in/joshua-kato-3b09966a/)
+- 🐙 [github.com/katoj65](https://github.com/katoj65)
 
 ---
 

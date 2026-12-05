@@ -216,13 +216,14 @@ Route::middleware([
         Route::get('/', [FarmerController::class, 'index'])->name('index');
         Route::get('/create', [FarmerController::class, 'create'])->name('create');
         Route::post('/', [FarmerController::class, 'store'])->name('store');
+        Route::post('/import', [FarmerController::class, 'import'])->name('import');
         Route::get('/{farmer}', [FarmerController::class, 'show'])->name('show');
         Route::patch('/{farmer}', [FarmerController::class, 'update'])->name('update');
         Route::delete('/{farmer}', [FarmerController::class, 'destroy'])->name('destroy');
     });
 
     // Cooperative workspace routes.
-    Route::prefix('cooperative')->name('cooperative.')->middleware('role:farmer,admin')->group(function () {
+    Route::prefix('cooperatives')->name('cooperative.')->middleware('auth')->group(function () {
         Route::get('/', [CooperativeController::class, 'index'])->name('index');
         Route::get('/create', [CooperativeController::class, 'create'])->name('create');
         Route::post('/', [CooperativeController::class, 'store'])->name('store');
@@ -309,7 +310,7 @@ Route::middleware([
 
     // Batch workspace routes: creating a lot from a batch stays a
     // production-side action (farmer/admin only).
-    Route::prefix('batch')->name('batch.')->middleware('role:farmer,admin')->group(function () {
+    Route::prefix('batch')->name('batch.')->middleware('auth')->group(function () {
         Route::get('/{batch}/create-lot', [LotController::class, 'createLot'])->name('create-lot');
         Route::post('/{batch}/create-lot', [LotController::class, 'storeFromBatch'])->name('store-lot');
     });
@@ -334,7 +335,7 @@ Route::middleware([
     });
 
     // Season workspace routes.
-    Route::prefix('season')->name('season.')->middleware('role:farmer,admin')->group(function () {
+    Route::prefix('season')->name('season.')->middleware('auth')->group(function () {
         Route::get('/', [SeasonController::class, 'index'])->name('index');
         Route::get('/create', [SeasonController::class, 'create'])->name('create');
         Route::post('/', [SeasonController::class, 'store'])->name('store');
@@ -544,7 +545,7 @@ Route::middleware([
     });
 
     // Seller workspace routes.
-    Route::prefix('seller')->name('seller.')->middleware('role:farmer,admin')->group(function () {
+    Route::prefix('seller')->name('seller.')->middleware('auth')->group(function () {
         Route::get('/', [SellController::class, 'index'])->name('index');
     });
 
@@ -572,3 +573,9 @@ Route::middleware([
     });
 
 });
+// Exporters workspace routes.
+    Route::prefix('exporters')->name('exporters.')->group(function () {
+        Route::get('/', [ExporterController::class, 'index'])->name('index');
+    });
+
+
