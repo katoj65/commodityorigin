@@ -59,6 +59,7 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 // Design preview — a literal port of a Stitch mockup, kept isolated from
 // the real app shell so it can be inspected without touching production
 // pages. Not linked from anywhere; visit directly.
+Route::get('/test', fn () => Inertia::render('Test/Index'))->name('test.index');
 Route::get('/test/design', fn () => Inertia::render('Test/DesignPreview'))->name('test.design');
 Route::get('/origins', [OriginController::class, 'index'])->name('origin.index');
 
