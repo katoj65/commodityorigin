@@ -1,21 +1,11 @@
 <script setup>
-/* Public, no-login Exchange Snapshot — now scoped entirely to Ugandan
-   coffee. Every "items for display" section (benchmarks, featured lots,
-   live offers, buyer RFQs, region explorer, ledger events) is driven by
-   the real `uganda` data bundle from ExchangeSnapshotController (backed by
-   MarketService::ugandaSnapshot(), itself reading the live `markets`/
-   `lots`/`lot_requests` tables) — nothing in those sections is invented.
-   Only the structural/process sections (traceability steps, pillars, how
-   it works) stay as static illustrative copy, same convention as the
-   sibling OuterLayout pages: plain Tailwind + literal hex arbitrary
-   values, no scoped <style> block beyond the marquee keyframes, el-icon
-   from @element-plus/icons-vue. */
 import { ref, computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import {
-    ArrowDown, ArrowRight, Box, Shop, Connection,
+    ArrowRight, Box, Shop,
     CircleCheck, TrendCharts, MapLocation,
-    DataLine, Ticket, Medal, Lock, Cpu, Coin,
+    Ticket, Medal, Lock, Cpu, Coin,
+    CaretTop, CaretBottom,
 } from '@element-plus/icons-vue';
 import OuterLayout from '@/Layouts/OuterLayout.vue';
 
@@ -33,153 +23,301 @@ const offers = computed(() => u.value.offers ?? []);
 const rfqs = computed(() => u.value.rfqs ?? []);
 const ledgerEvents = computed(() => u.value.ledger_events ?? []);
 
-/* ── Formatting / tone helpers ──────────────────────────────────────── */
+const totalLiveVolumeKg = computed(() =>
+    regions.value.reduce((sum, r) => sum + Number(r.volume_kg ?? 0), 0)
+);
+
+const benchmarkAvgPrice = computed(() => {
+    const priced = regions.value.filter((r) => r.average_price_per_kg != null);
+    if (!priced.length) return null;
+    return priced.reduce((sum, r) => sum + Number(r.average_price_per_kg), 0) / priced.length;
+});
+
+const maxRegionPrice = computed(() => {
+    const prices = regions.value
+        .map((r) => Number(r.average_price_per_kg ?? 0))
+        .filter((p) => p > 0);
+    return prices.length ? Math.max(...prices) : 0;
+});
+
+function priceBarWidth(price) {
+    if (!price || !maxRegionPrice.value) return '0%';
+    const pct = Math.min(100, Math.max(16, Math.round((Number(price) / maxRegionPrice.value) * 100)));
+    return `${pct}%`;
+}
+
+/* Formatting helpers */
 const fmtInt = (n) => (n ?? 0).toLocaleString();
 const fmtKg = (n) => (n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
 const fmtPrice = (n) => (n === null || n === undefined) ? 'N/A' : `$${Number(n).toFixed(2)}`;
-const fmtPct = (n) => (n === null || n === undefined) ? 'N/A' : `${n > 0 ? '+' : ''}${n}%`;
+const fmtPct = (n) => (n === null || n === undefined) ? '0%' : `${n > 0 ? '+' : ''}${n}%`;
 const demandTone = (tier) => ({ high: 'primary', medium: 'secondary', low: 'neutral' }[tier] ?? 'muted');
-const demandLabel = (tier) => ({ high: 'High Demand', medium: 'Active Sourcing', low: 'Limited Demand' }[tier] ?? 'Unspecified');
+const demandLabel = (tier) => ({ high: 'High demand', medium: 'Active', low: 'Quiet' }[tier] ?? 'Standard');
 const deltaTone = (pct) => (pct > 0 ? 'primary' : pct < 0 ? 'error' : 'neutral');
-const qualityLabel = (score) => (score >= 85 ? 'Excellent' : score >= 75 ? 'Good' : score >= 50 ? 'Fair' : 'Unrated');
+const qualityLabel = (score) => (score >= 85 ? 'Specialty' : score >= 75 ? 'Grade 1' : score >= 50 ? 'Standard' : 'Unrated');
 const qualityTone = (score) => (score >= 85 ? 'primary' : score >= 75 ? 'secondary' : 'neutral');
 
-/* ── Live market opportunities ──────────────────────────────────────── */
-const opportunityTabs = computed(() => [
-    { key: 'offers', label: 'Live Offers', count: offers.value.length, icon: Shop },
-    { key: 'rfqs', label: 'Buyer RFQs', count: rfqs.value.length, icon: Ticket },
+/* Unified Exchange Board Tabs */
+const activeBoardTab = ref('featured');
+const boardTabs = computed(() => [
+    { key: 'featured', label: 'Featured Lots', count: featuredLots.value.length, icon: Medal },
+    { key: 'offers', label: 'Seller Offers', count: offers.value.length, icon: Shop },
+    { key: 'rfqs', label: 'Buyer Requests', count: rfqs.value.length, icon: Ticket },
 ]);
-const activeOppTab = ref('offers');
 
-/* ── Traceability, farm to shipment ─────────────────────────────────── */
-const traceSteps = [
-    { n: 1, title: 'Farm Mapped', note: 'Verified by satellite, zero deforestation' },
-    { n: 2, title: 'Cherry Collected', note: 'Weighed and logged at the farm' },
-    { n: 3, title: 'Milled & Graded', note: 'Checked for defects at the mill' },
-    { n: 4, title: 'Lot Registered', note: 'Given an ID and a cupping score' },
-    { n: 5, title: 'Matched to Buyer', note: 'Sold at a fair, visible price' },
-    { n: 6, title: 'Paid & Shipped', note: 'Released once documents clear' },
-];
-const pillars = [
-    { icon: Medal, title: 'Verified Sellers', body: "Every seller is registered with Uganda's Coffee Development Authority (UCDA), so their export certificates and grower credentials are real." },
-    { icon: MapLocation, title: 'Mapped Farms', body: "We map every farm by satellite and check it against EU deforestation cutoff dates, so you know exactly where your coffee came from." },
-    { icon: Cpu, title: 'Lab-Tested Quality', body: 'Licensed Q-Graders score each lot for cupping quality, moisture, and screen size against SCA standards.' },
-    { icon: Lock, title: 'Secure Payments', body: 'Your money stays in escrow until the coffee passes inspection and the shipping paperwork checks out.' },
-];
-
-/* ── How the exchange works ─────────────────────────────────────────── */
-const howItWorks = [
-    { n: '01', title: 'Discover', body: 'Browse verified Ugandan lots and see real prices and demand across every region.' },
-    { n: '02', title: 'Evaluate', body: 'Check cupping scores, moisture readings, farm maps, and mill certificates.' },
-    { n: '03', title: 'Connect', body: 'Respond to a live offer, or send a request straight to a verified cooperative or mill.' },
-    { n: '04', title: 'Trade', body: 'Sign a binding agreement, backed by secure escrow from start to finish.' },
-    { n: '05', title: 'Fulfil', body: 'Track loading, certification, and clearance all the way to port.' },
+/* Quality and verification checks */
+const safeguards = [
+    {
+        icon: Medal,
+        title: 'UCDA Licensed Sellers',
+        body: 'Cooperatives and exporters are verified against Uganda Coffee Development Authority records.',
+    },
+    {
+        icon: MapLocation,
+        title: 'Mapped Farm Plots',
+        body: 'GPS farm boundaries are recorded at cherry intake and screened for EUDR compliance.',
+    },
+    {
+        icon: Cpu,
+        title: 'Cupping & Moisture',
+        body: 'Every lot includes screen size, moisture readings, and licensed Q-Grader cupping notes.',
+    },
+    {
+        icon: Lock,
+        title: 'Escrow Settlement',
+        body: 'Buyer funds stay protected until pre-shipment inspection and export documents clear.',
+    },
 ];
 
-const toneText = { primary: 'text-[#0d631b]', secondary: 'text-[#b45309]', tertiary: 'text-[#1e40af]', error: 'text-[#b91c1c]', neutral: 'text-[#181d17]', muted: 'text-[#6b7568]' };
-const toneBg = { primary: 'bg-[#0d631b]', secondary: 'bg-[#b45309]', tertiary: 'bg-[#1e40af]', error: 'bg-[#b91c1c]', neutral: 'bg-[#9ca69a]', muted: 'bg-[#d8ded3]' };
-const toneTagBg = { primary: 'bg-[#e6f4ee] text-[#0d631b]', secondary: 'bg-[#fdecd3] text-[#b45309]', tertiary: 'bg-[#e0e7ff] text-[#1e40af]', error: 'bg-[#fee2e2] text-[#b91c1c]', neutral: 'bg-[#eef1ec] text-[#40493d]', muted: 'bg-[#eef1ec] text-[#6b7568]' };
+const toneText = {
+    primary: 'text-[#10261f]',
+    secondary: 'text-[#8a6522]',
+    error: 'text-[#b91c1c]',
+    neutral: 'text-[#131c18]',
+    muted: 'text-[#66706a]',
+};
+
+const toneTagBg = {
+    primary: 'bg-[#e6f0ea] text-[#10261f]',
+    secondary: 'bg-[#f6ecd7] text-[#7c5818]',
+    error: 'bg-[#fee2e2] text-[#b91c1c]',
+    neutral: 'bg-[#f4f1ea] text-[#4a554f]',
+    muted: 'bg-[#f4f1ea] text-[#66706a]',
+};
+
+const cardLift = 'shadow-[0_1px_3px_rgba(16,38,31,0.04),0_1px_2px_rgba(16,38,31,0.02)]';
+const pillLift = 'shadow-[0_1px_2px_rgba(16,38,31,0.035)]';
 </script>
 
 <template>
-    <OuterLayout title="Bean Origin Exchange · Uganda">
-        <div class="wp-snapshot bg-white">
+    <OuterLayout title="Uganda Coffee Exchange · Bean Origin">
+        <div class="wp-snapshot bg-[#faf8f4] text-[#131c18]">
 
-            <!-- 1. LIVE MARKET STATUS BAR -->
-            <section class="w-full bg-[#121611] flex items-stretch overflow-hidden">
-                <div class="shrink-0 flex items-center gap-2 pl-4 sm:pl-6 lg:pl-12 pr-4 sm:pr-6 bg-[#0d631b]">
+            <!-- 1. LIVE MARKET TICKER -->
+            <div class="w-full bg-[#091813] flex items-stretch overflow-hidden">
+                <div class="shrink-0 flex items-center gap-2 pl-4 sm:pl-6 lg:pl-10 pr-4 bg-[#10261f]">
                     <span class="relative flex h-2 w-2">
-                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                        <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#d4af63] opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-[#d4af63]"></span>
                     </span>
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-white">Live</span>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-[#d4af63]">Live</span>
                 </div>
                 <div class="flex-1 overflow-hidden">
-                    <div class="wp-marquee flex items-center gap-10 font-mono text-[11px] whitespace-nowrap text-[#8b9686] py-2.5 pl-6">
+                    <div class="wp-marquee flex items-center gap-8 font-mono text-[11px] whitespace-nowrap text-[#a3afa9] py-2.5 pl-6">
                         <template v-for="rep in 2" :key="rep">
-                            <span class="inline-flex items-center gap-2">
-                                <span class="text-white font-semibold">Bean Origin Exchange</span>
-                                <span>Uganda Market Open</span>
-                            </span>
-                            <span class="text-[#3a4435]">•</span>
-                            <span><span class="text-white font-semibold">{{ fmtInt(u.total_listings) }}</span> Uganda Lots Live</span>
-                            <span class="text-[#3a4435]">•</span>
-                            <span><span class="text-white font-semibold">{{ offers.length + rfqs.length }}</span> Open Opportunities</span>
-                            <span class="text-[#3a4435]">•</span>
+                            <span class="text-[#faf8f4] font-semibold">Uganda Coffee Exchange</span>
+                            <span>{{ fmtInt(u.total_listings) }} lots listed</span>
+                            <span>{{ offers.length + rfqs.length }} open deals</span>
                             <template v-for="r in regions.slice(0, 5)" :key="rep + '-' + r.region">
                                 <span class="inline-flex items-center gap-1.5">
-                                    <span class="text-white font-semibold">{{ r.region }}</span>
+                                    <span class="text-[#faf8f4] font-semibold">{{ r.region }}</span>
                                     <span>{{ fmtPrice(r.average_price_per_kg) }}/kg</span>
-                                    <span v-if="r.price_delta_pct" class="font-bold inline-flex items-center gap-0.5" :class="r.price_delta_pct < 0 ? 'text-[#ff8178]' : 'text-[#a3f69c]'">{{ r.price_delta_pct < 0 ? '▼' : '▲' }} {{ fmtPct(r.price_delta_pct) }} vs avg</span>
+                                    <span
+                                        v-if="r.price_delta_pct"
+                                        class="font-semibold"
+                                        :class="r.price_delta_pct < 0 ? 'text-[#fca5a5]' : 'text-[#86efac]'"
+                                    >
+                                        {{ fmtPct(r.price_delta_pct) }}
+                                    </span>
                                 </span>
-                                <span class="text-[#3a4435]">•</span>
                             </template>
                         </template>
                     </div>
                 </div>
-            </section>
+            </div>
 
-            <!-- 2. HERO -->
-            <section class="w-full bg-[#f7fbf0] py-14 lg:py-20 px-4 sm:px-6 lg:px-12">
-                <div class="max-w-5xl mx-auto flex flex-col items-center text-center">
-                    <h1 class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#181d17] max-w-4xl leading-[1.15]">
-                        Discover Uganda's <span class="text-[#0d631b]">Coffee Market</span>
-                    </h1>
-                    <p class="mt-6 text-base sm:text-lg text-[#6b7568] max-w-2xl leading-relaxed">
-                        Browse traceable coffee lots from Bugisu, Mount Elgon, Kapchorwa, Rwenzori, and West Nile, with real UCDA-graded pricing and live market data in one place.
-                    </p>
+            <!-- 2. COMPACT PAGE HEADER & SUMMARY STRIP -->
+            <section class="w-full bg-white py-10 px-4 sm:px-6 lg:px-10">
+                <div class="max-w-6xl mx-auto">
+                    <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+                        <div class="max-w-xl">
+                            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#10261f]">
+                                Uganda Coffee Exchange
+                            </h1>
+                            <p class="mt-2 text-sm text-[#4a554f] leading-relaxed">
+                                Track regional asking prices, UCDA graded export lots, and live buyer requests across Uganda. Browse freely and sign in when you are ready to trade.
+                            </p>
+                        </div>
 
-                    <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
-                        <a href="#featured-lots" class="px-6 py-3.5 rounded-xl bg-[#0d631b] text-white font-semibold text-sm hover:bg-[#0a4f15] transition flex items-center gap-2 no-underline">
-                            <span>Explore Coffee Lots</span>
-                            <el-icon :size="16"><ArrowDown /></el-icon>
-                        </a>
-                        <Link :href="route('register')" class="px-6 py-3.5 rounded-xl bg-white border border-[#e2e8e0] text-[#181d17] font-semibold text-sm hover:bg-[#f0f4ee] transition flex items-center gap-2 no-underline">
-                            <span>Create Free Account</span>
-                            <el-icon :size="16"><ArrowRight /></el-icon>
-                        </Link>
+                        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                            <a
+                                href="#exchange-board"
+                                :class="pillLift"
+                                class="px-4 py-2.5 rounded-xl bg-[#10261f] text-[#faf8f4] font-semibold text-xs hover:bg-[#18382c] transition inline-flex items-center gap-2 no-underline"
+                            >
+                                <span>Browse {{ fmtInt(u.total_listings) }} lots</span>
+                                <el-icon :size="14"><ArrowRight /></el-icon>
+                            </a>
+                            <Link
+                                :href="route('register')"
+                                :class="pillLift"
+                                class="px-4 py-2.5 rounded-xl bg-[#faf8f4] text-[#10261f] font-semibold text-xs hover:bg-[#f3efe8] transition inline-flex items-center gap-2 no-underline"
+                            >
+                                <span>Create account</span>
+                            </Link>
+                        </div>
                     </div>
-                    <p class="mt-3 text-xs text-[#6b7568] font-medium">No account needed to browse. Sign up only when you're ready to trade.</p>
+
+                    <!-- Inline Market Metrics -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mt-8">
+                        <div :class="cardLift" class="px-4 py-3.5 rounded-xl bg-[#faf8f4] flex items-center gap-3">
+                            <span :class="pillLift" class="w-8 h-8 rounded-lg bg-white text-[#10261f] flex items-center justify-center shrink-0">
+                                <el-icon :size="15"><Box /></el-icon>
+                            </span>
+                            <div>
+                                <div class="text-[11px] text-[#66706a]">Active lots</div>
+                                <div class="text-lg font-extrabold font-mono tabular-nums text-[#10261f]">{{ fmtInt(u.total_listings) }}</div>
+                            </div>
+                        </div>
+
+                        <div :class="cardLift" class="px-4 py-3.5 rounded-xl bg-[#faf8f4] flex items-center gap-3">
+                            <span :class="pillLift" class="w-8 h-8 rounded-lg bg-white text-[#10261f] flex items-center justify-center shrink-0">
+                                <el-icon :size="15"><TrendCharts /></el-icon>
+                            </span>
+                            <div>
+                                <div class="text-[11px] text-[#66706a]">Listed volume</div>
+                                <div class="text-lg font-extrabold font-mono tabular-nums text-[#10261f]">
+                                    {{ fmtKg(totalLiveVolumeKg) }} <span class="text-xs font-normal text-[#66706a]">kg</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div :class="cardLift" class="px-4 py-3.5 rounded-xl bg-[#faf8f4] flex items-center gap-3">
+                            <span :class="pillLift" class="w-8 h-8 rounded-lg bg-white text-[#10261f] flex items-center justify-center shrink-0">
+                                <el-icon :size="15"><Coin /></el-icon>
+                            </span>
+                            <div>
+                                <div class="text-[11px] text-[#66706a]">District average</div>
+                                <div class="text-lg font-extrabold font-mono tabular-nums text-[#10261f]">
+                                    {{ fmtPrice(benchmarkAvgPrice) }}<span class="text-xs font-normal text-[#66706a]">/kg</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div :class="cardLift" class="px-4 py-3.5 rounded-xl bg-[#faf8f4] flex items-center gap-3">
+                            <span :class="pillLift" class="w-8 h-8 rounded-lg bg-white text-[#10261f] flex items-center justify-center shrink-0">
+                                <el-icon :size="15"><Shop /></el-icon>
+                            </span>
+                            <div>
+                                <div class="text-[11px] text-[#66706a]">Open deals</div>
+                                <div class="text-lg font-extrabold font-mono tabular-nums text-[#10261f]">{{ offers.length + rfqs.length }}</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </section>
 
-            <!-- 3. UGANDA COFFEE PRICE BENCHMARKS -->
-            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
-                <div class="max-w-7xl mx-auto">
-                    <div class="mb-8">
-                        <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">Uganda Coffee Price Benchmarks</h2>
-                        <p class="text-sm text-[#6b7568] mt-1">See how prices and demand compare across Uganda's coffee-growing districts, updated live.</p>
+            <!-- 3. REGIONAL PRICE BENCHMARKS -->
+            <section class="w-full py-12 px-4 sm:px-6 lg:px-10">
+                <div class="max-w-6xl mx-auto">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
+                        <div>
+                            <h2 class="text-xl font-extrabold text-[#10261f]">Regional Price Benchmarks</h2>
+                            <p class="text-sm text-[#66706a] mt-0.5">Average asking prices, available supply, and buyer demand by district.</p>
+                        </div>
+                        <span v-if="benchmarkAvgPrice != null" :class="pillLift" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white text-xs font-mono text-[#4a554f]">
+                            <span>Uganda avg:</span>
+                            <strong class="text-[#10261f]">{{ fmtPrice(benchmarkAvgPrice) }}/kg</strong>
+                        </span>
                     </div>
-                    <div class="w-full overflow-x-auto rounded-xl bg-white">
-                        <table class="w-full text-left text-sm text-[#181d17]">
-                            <thead class="bg-[#f0f4ee] text-xs uppercase font-semibold text-[#6b7568] tracking-wider">
+
+                    <div :class="cardLift" class="rounded-2xl bg-white overflow-hidden">
+                        <table class="w-full text-left text-sm text-[#131c18] border-collapse">
+                            <thead class="bg-[#f6f3ec] text-[11px] uppercase font-semibold text-[#66706a] tracking-wider">
                                 <tr>
-                                    <th class="py-3.5 px-4"><span class="inline-flex items-center gap-1.5"><el-icon :size="13"><MapLocation /></el-icon>Region</span></th>
-                                    <th class="py-3.5 px-4"><span class="inline-flex items-center gap-1.5"><el-icon :size="13"><Box /></el-icon>Sample Lot</span></th>
-                                    <th class="py-3.5 px-4 text-right"><span class="inline-flex items-center justify-end gap-1.5"><el-icon :size="13"><Coin /></el-icon>Price</span></th>
-                                    <th class="py-3.5 px-4 text-right"><span class="inline-flex items-center justify-end gap-1.5"><el-icon :size="13"><TrendCharts /></el-icon>vs UG Avg</span></th>
-                                    <th class="py-3.5 px-4 text-right"><span class="inline-flex items-center justify-end gap-1.5"><el-icon :size="13"><DataLine /></el-icon>Volume</span></th>
-                                    <th class="py-3.5 px-4 text-right"><span class="inline-flex items-center justify-end gap-1.5"><el-icon :size="13"><Medal /></el-icon>Quality</span></th>
-                                    <th class="py-3.5 px-4 text-center"><span class="inline-flex items-center justify-center gap-1.5"><el-icon :size="13"><CircleCheck /></el-icon>Liquidity</span></th>
+                                    <th class="py-3.5 px-4 sm:px-5">District</th>
+                                    <th class="py-3.5 px-4 hidden md:table-cell">Representative Lot</th>
+                                    <th class="py-3.5 px-4 text-right">Avg Price</th>
+                                    <th class="py-3.5 px-4 text-right hidden sm:table-cell">Supply</th>
+                                    <th class="py-3.5 px-4 sm:px-5 text-right">Demand</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="row in regions" :key="row.region" class="border-t border-[#f0f4ee] hover:bg-[#f7fbf0] transition-colors">
-                                    <td class="py-4 px-4 font-semibold">{{ row.region }}</td>
-                                    <td class="py-4 px-4">
-                                        <span>{{ row.sample_title }}</span>
-                                        <span class="block text-xs font-normal text-[#6b7568] font-mono">{{ row.listings }} listing{{ row.listings === 1 ? '' : 's' }} · {{ row.sample_process }}</span>
+                                <tr
+                                    v-for="row in regions"
+                                    :key="row.region"
+                                    class="odd:bg-white even:bg-[#faf8f4]/70 hover:bg-[#f3efe8]/70 transition-colors"
+                                >
+                                    <td class="py-3.5 px-4 sm:px-5 align-middle">
+                                        <div class="flex items-center gap-2.5">
+                                            <span :class="pillLift" class="w-7 h-7 rounded-lg bg-[#faf8f4] text-[#10261f] inline-flex items-center justify-center shrink-0">
+                                                <el-icon :size="13"><MapLocation /></el-icon>
+                                            </span>
+                                            <div class="min-w-0">
+                                                <div class="font-bold text-[#10261f] truncate">{{ row.region }}</div>
+                                                <div class="text-[11px] text-[#66706a] font-mono md:hidden truncate">
+                                                    {{ row.listings }} lot{{ row.listings === 1 ? '' : 's' }} · {{ fmtKg(row.volume_kg) }} kg
+                                                </div>
+                                            </div>
+                                        </div>
                                     </td>
-                                    <td class="py-4 px-4 text-right font-mono font-bold text-base">{{ fmtPrice(row.average_price_per_kg) }} <span class="text-xs font-normal text-[#6b7568]">/ kg</span></td>
-                                    <td class="py-4 px-4 text-right font-mono font-semibold" :class="toneText[deltaTone(row.price_delta_pct)]">{{ fmtPct(row.price_delta_pct) }} {{ row.price_delta_pct > 0 ? '▲' : row.price_delta_pct < 0 ? '▼' : '' }}</td>
-                                    <td class="py-4 px-4 text-right font-mono text-xs text-[#6b7568]">{{ fmtKg(row.volume_kg) }} kg</td>
-                                    <td class="py-4 px-4 text-right font-mono text-xs text-[#6b7568]">{{ row.top_quality_score }}</td>
-                                    <td class="py-4 px-4 text-center">
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium font-mono" :class="toneTagBg[demandTone(row.demand)]">{{ demandLabel(row.demand) }}</span>
+
+                                    <td class="py-3.5 px-4 align-middle hidden md:table-cell">
+                                        <div class="font-medium text-[#131c18] truncate max-w-[260px]">{{ row.sample_title }}</div>
+                                        <div class="text-xs text-[#66706a] font-mono mt-0.5">
+                                            {{ row.sample_process }} · Score {{ row.top_quality_score ?? 'N/A' }}
+                                        </div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-right align-middle font-mono tabular-nums">
+                                        <div class="flex items-center justify-end gap-2">
+                                            <span
+                                                v-if="row.price_delta_pct != null"
+                                                class="inline-flex items-center gap-0.5 text-[11px] font-semibold"
+                                                :class="toneText[deltaTone(row.price_delta_pct)]"
+                                            >
+                                                <el-icon v-if="row.price_delta_pct > 0" :size="11"><CaretTop /></el-icon>
+                                                <el-icon v-else-if="row.price_delta_pct < 0" :size="11"><CaretBottom /></el-icon>
+                                                <span>{{ fmtPct(row.price_delta_pct) }}</span>
+                                            </span>
+                                            <span class="font-bold text-[#10261f]">
+                                                {{ fmtPrice(row.average_price_per_kg) }}<span class="text-xs font-normal text-[#66706a]">/kg</span>
+                                            </span>
+                                        </div>
+                                        <div class="mt-1.5 ml-auto w-20 h-1 rounded-full bg-[#f4f1ea] overflow-hidden">
+                                            <div
+                                                class="h-full rounded-full bg-[#10261f]/75"
+                                                :style="{ width: priceBarWidth(row.average_price_per_kg) }"
+                                            ></div>
+                                        </div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-right align-middle font-mono tabular-nums hidden sm:table-cell">
+                                        <div class="text-xs font-semibold text-[#131c18]">{{ fmtKg(row.volume_kg) }} kg</div>
+                                        <div class="text-[11px] text-[#66706a]">{{ row.listings }} lot{{ row.listings === 1 ? '' : 's' }}</div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 sm:px-5 text-right align-middle">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap" :class="toneTagBg[demandTone(row.demand)]">
+                                            {{ demandLabel(row.demand) }}
+                                        </span>
                                     </td>
                                 </tr>
+
                                 <tr v-if="regions.length === 0">
-                                    <td colspan="7" class="py-8 px-4 text-center text-sm text-[#6b7568]">No live Ugandan listings yet. Benchmarks will appear here once sellers list coffee.</td>
+                                    <td colspan="5" class="py-10 px-5 text-center text-sm text-[#66706a]">
+                                        No live Ugandan listings yet. District benchmarks appear automatically once lots are published.
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -187,260 +325,367 @@ const toneTagBg = { primary: 'bg-[#e6f4ee] text-[#0d631b]', secondary: 'bg-[#fde
                 </div>
             </section>
 
-            <!-- 5. FEATURED SINGLE-ORIGIN LOTS -->
-            <section id="featured-lots" class="w-full bg-white py-16 px-4 sm:px-6 lg:px-12 scroll-mt-20">
-                <div class="max-w-7xl mx-auto">
-                    <div class="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-3">
+            <!-- 4. UNIFIED LIVE EXCHANGE BOARD -->
+            <section id="exchange-board" class="w-full bg-white py-12 px-4 sm:px-6 lg:px-10 scroll-mt-20">
+                <div class="max-w-6xl mx-auto">
+                    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
                         <div>
-                            <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">Featured Ugandan Lots</h2>
-                            <p class="text-sm text-[#6b7568] mt-1">Our best-cupped lots available right now, ranked by quality score.</p>
+                            <h2 class="text-xl font-extrabold text-[#10261f]">Live Exchange Board</h2>
+                            <p class="text-sm text-[#66706a] mt-0.5">Graded Ugandan lots, direct seller offers, and active buyer requests.</p>
                         </div>
-                        <span class="text-xs font-mono text-[#6b7568]">Showing {{ featuredLots.length }} of {{ fmtInt(u.total_listings) }} live Uganda lots</span>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div v-for="lot in featuredLots" :key="lot.code" class="rounded-xl bg-white shadow-sm p-4 flex flex-col hover:shadow-md transition">
-                            <!-- Region + quality rating -->
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-[#6b7568]">
-                                    <el-icon :size="11" class="text-[#9ca69a]"><MapLocation /></el-icon>
-                                    {{ lot.region }}, Uganda
-                                </span>
-                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0" :class="toneTagBg[qualityTone(lot.quality_score)]">
-                                    <el-icon :size="10"><Medal /></el-icon>
-                                    {{ qualityLabel(lot.quality_score) }} · {{ lot.quality_score }}
-                                </span>
-                            </div>
 
-                            <!-- Name + lot code -->
-                            <h3 class="font-bold text-sm text-[#181d17] leading-snug mt-2">{{ lot.title }}</h3>
-                            <span class="font-mono text-[10px] text-[#9ca69a]">{{ lot.code }}</span>
-
-                            <!-- Process + certifications -->
-                            <div class="flex flex-wrap gap-1 mt-2">
-                                <span class="px-1.5 py-0.5 rounded-full bg-[#f0f4ee] text-[#40493d] text-[10px] font-semibold capitalize">{{ lot.process ?? 'Processed' }}</span>
-                                <span v-for="b in lot.badges" :key="b" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#e6f4ee] text-[#0d631b] text-[10px] font-semibold">
-                                    <el-icon :size="9"><CircleCheck /></el-icon>{{ b }}
-                                </span>
-                            </div>
-
-                            <!-- Volume + destination, icon-led for quick scanning -->
-                            <div class="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-[#f0f4ee]">
-                                <div class="flex items-center gap-1.5">
-                                    <el-icon :size="14" class="text-[#9ca69a] shrink-0"><Box /></el-icon>
-                                    <div class="leading-tight">
-                                        <div class="text-[9px] text-[#9ca69a] uppercase tracking-wide">Available</div>
-                                        <div class="font-semibold text-[#181d17] text-xs font-mono">{{ fmtKg(lot.volume_kg) }} kg</div>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-1.5">
-                                    <el-icon :size="14" class="text-[#9ca69a] shrink-0"><Connection /></el-icon>
-                                    <div class="leading-tight">
-                                        <div class="text-[9px] text-[#9ca69a] uppercase tracking-wide">Shipping To</div>
-                                        <div class="font-semibold text-[#181d17] text-xs">{{ lot.target_market ?? 'Domestic' }}</div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Price, called out so it reads at a glance -->
-                            <div class="mt-3 p-2.5 rounded-lg bg-[#f7fbf0] flex items-center justify-between">
-                                <span class="text-[10px] text-[#6b7568]">Asking price</span>
-                                <span class="text-lg font-bold text-[#0d631b] font-mono">{{ fmtPrice(lot.price_per_kg) }}<span class="text-xs font-normal text-[#6b7568]"> / kg</span></span>
-                            </div>
-
-                            <Link :href="route('login')" class="mt-2.5 w-full py-2 rounded-lg bg-[#0d631b] hover:bg-[#0a4f15] text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 no-underline">
-                                <el-icon :size="13"><Lock /></el-icon>
-                                Sign In to Make Offer
-                            </Link>
+                        <div :class="pillLift" class="inline-flex items-center gap-1 p-1 bg-[#faf8f4] rounded-xl self-start md:self-auto">
+                            <button
+                                v-for="tab in boardTabs"
+                                :key="tab.key"
+                                type="button"
+                                class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 cursor-pointer"
+                                :class="activeBoardTab === tab.key ? 'bg-[#10261f] text-[#faf8f4]' : 'text-[#66706a] hover:text-[#10261f]'"
+                                @click="activeBoardTab = tab.key"
+                            >
+                                <el-icon :size="13"><component :is="tab.icon" /></el-icon>
+                                <span>{{ tab.label }} ({{ tab.count }})</span>
+                            </button>
                         </div>
-                        <div v-if="featuredLots.length === 0" class="col-span-full py-10 text-center text-sm text-[#6b7568]">No live Ugandan lots yet. Check back soon.</div>
                     </div>
-                    <div class="mt-10 text-center">
-                        <Link :href="route('login')" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#f0f4ee] text-[#181d17] hover:bg-[#e6ebe2] font-semibold text-sm transition no-underline">
-                            <span>View All {{ fmtInt(u.total_listings) }} Uganda Lots</span>
-                            <el-icon :size="16"><ArrowRight /></el-icon>
+
+                    <!-- TAB A: FEATURED LOTS TABLE -->
+                    <div v-if="activeBoardTab === 'featured'" :class="cardLift" class="rounded-2xl bg-white overflow-hidden">
+                        <table class="w-full text-left text-sm text-[#131c18] border-collapse">
+                            <thead class="bg-[#f6f3ec] text-[11px] uppercase font-semibold text-[#66706a] tracking-wider">
+                                <tr>
+                                    <th class="py-3.5 px-4 sm:px-5">Lot &amp; Origin</th>
+                                    <th class="py-3.5 px-4 hidden md:table-cell">Grade &amp; Process</th>
+                                    <th class="py-3.5 px-4 text-right hidden sm:table-cell">Volume</th>
+                                    <th class="py-3.5 px-4 text-right">Asking</th>
+                                    <th class="py-3.5 px-4 sm:px-5 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="lot in featuredLots"
+                                    :key="lot.code"
+                                    class="odd:bg-white even:bg-[#faf8f4]/70 hover:bg-[#f3efe8]/70 transition-colors"
+                                >
+                                    <td class="py-3.5 px-4 sm:px-5 align-middle">
+                                        <div class="font-bold text-[#10261f]">{{ lot.title }}</div>
+                                        <div class="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-[#66706a]">
+                                            <span class="font-mono">{{ lot.code }}</span>
+                                            <span>·</span>
+                                            <span class="inline-flex items-center gap-1">
+                                                <el-icon :size="11" class="text-[#8a6522]"><MapLocation /></el-icon>
+                                                {{ lot.region }}
+                                            </span>
+                                            <span class="sm:hidden font-mono">· {{ fmtKg(lot.volume_kg) }} kg</span>
+                                        </div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 align-middle hidden md:table-cell">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" :class="toneTagBg[qualityTone(lot.quality_score)]">
+                                                {{ qualityLabel(lot.quality_score) }} · {{ lot.quality_score }}
+                                            </span>
+                                            <span :class="pillLift" class="px-2 py-0.5 rounded-md bg-[#faf8f4] text-[#4a554f] text-[11px] font-medium capitalize">
+                                                {{ lot.process ?? 'Processed' }}
+                                            </span>
+                                            <span
+                                                v-for="b in (lot.badges ?? []).slice(0, 2)"
+                                                :key="b"
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#e6f0ea] text-[#10261f] text-[10px] font-semibold"
+                                            >
+                                                <el-icon :size="9"><CircleCheck /></el-icon>{{ b }}
+                                            </span>
+                                        </div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-right align-middle font-mono tabular-nums hidden sm:table-cell">
+                                        <div class="text-xs font-semibold text-[#131c18]">{{ fmtKg(lot.volume_kg) }} kg</div>
+                                        <div class="text-[11px] text-[#66706a]">{{ lot.target_market ?? 'Domestic' }}</div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-right align-middle font-mono tabular-nums">
+                                        <span class="font-bold text-[#10261f]">{{ fmtPrice(lot.price_per_kg) }}</span>
+                                        <span class="text-xs text-[#66706a]">/kg</span>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 sm:px-5 text-right align-middle">
+                                        <Link
+                                            :href="route('login')"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10261f] hover:bg-[#18382c] text-[#faf8f4] text-xs font-semibold transition no-underline whitespace-nowrap"
+                                        >
+                                            <el-icon :size="11"><Lock /></el-icon>
+                                            <span>Make offer</span>
+                                        </Link>
+                                    </td>
+                                </tr>
+
+                                <tr v-if="featuredLots.length === 0">
+                                    <td colspan="5" class="py-10 px-5 text-center text-sm text-[#66706a]">
+                                        No live Ugandan lots available right now. Check back soon.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- TAB B: SELLER OFFERS TABLE -->
+                    <div v-else-if="activeBoardTab === 'offers'" :class="cardLift" class="rounded-2xl bg-white overflow-hidden">
+                        <table class="w-full text-left text-sm text-[#131c18] border-collapse">
+                            <thead class="bg-[#f6f3ec] text-[11px] uppercase font-semibold text-[#66706a] tracking-wider">
+                                <tr>
+                                    <th class="py-3.5 px-4 sm:px-5">Offer</th>
+                                    <th class="py-3.5 px-4 hidden md:table-cell">Terms</th>
+                                    <th class="py-3.5 px-4 text-right hidden sm:table-cell">Volume</th>
+                                    <th class="py-3.5 px-4 text-right">Indicative</th>
+                                    <th class="py-3.5 px-4 sm:px-5 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="o in offers"
+                                    :key="o.code"
+                                    class="odd:bg-white even:bg-[#faf8f4]/70 hover:bg-[#f3efe8]/70 transition-colors"
+                                >
+                                    <td class="py-3.5 px-4 sm:px-5 align-middle">
+                                        <div class="flex items-center gap-2">
+                                            <span class="px-2 py-0.5 rounded bg-[#e6f0ea] text-[#10261f] font-mono font-bold text-[10px]">{{ o.tag }}</span>
+                                            <span class="font-bold text-[#10261f]">{{ o.title }}</span>
+                                        </div>
+                                        <div class="text-xs text-[#66706a] mt-0.5">
+                                            <span class="font-mono">{{ o.code }}</span> · {{ o.sub }}
+                                        </div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 align-middle font-mono text-xs text-[#4a554f] hidden md:table-cell">
+                                        {{ o.incoterm }}
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-right align-middle font-mono tabular-nums text-xs font-semibold hidden sm:table-cell">
+                                        {{ fmtKg(o.volume_kg) }} kg
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-right align-middle font-mono tabular-nums">
+                                        <span class="font-bold text-[#10261f]">{{ fmtPrice(o.price_per_kg) }}</span>
+                                        <span class="text-xs text-[#66706a]">/kg</span>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 sm:px-5 text-right align-middle">
+                                        <Link
+                                            :href="route('login')"
+                                            :class="pillLift"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#faf8f4] hover:bg-[#f3efe8] text-[#10261f] text-xs font-semibold transition no-underline whitespace-nowrap"
+                                        >
+                                            <el-icon :size="11"><Lock /></el-icon>
+                                            <span>Inspect</span>
+                                        </Link>
+                                    </td>
+                                </tr>
+
+                                <tr v-if="offers.length === 0">
+                                    <td colspan="5" class="py-10 px-5 text-center text-sm text-[#66706a]">
+                                        No open seller offers at this time.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- TAB C: BUYER RFQs TABLE -->
+                    <div v-else :class="cardLift" class="rounded-2xl bg-white overflow-hidden">
+                        <table class="w-full text-left text-sm text-[#131c18] border-collapse">
+                            <thead class="bg-[#f6f3ec] text-[11px] uppercase font-semibold text-[#66706a] tracking-wider">
+                                <tr>
+                                    <th class="py-3.5 px-4 sm:px-5">Buyer Request</th>
+                                    <th class="py-3.5 px-4 hidden md:table-cell">Route &amp; Terms</th>
+                                    <th class="py-3.5 px-4 text-right hidden sm:table-cell">Quantity</th>
+                                    <th class="py-3.5 px-4 text-right">Target Price</th>
+                                    <th class="py-3.5 px-4 sm:px-5 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="r in rfqs"
+                                    :key="r.code"
+                                    class="odd:bg-white even:bg-[#faf8f4]/70 hover:bg-[#f3efe8]/70 transition-colors"
+                                >
+                                    <td class="py-3.5 px-4 sm:px-5 align-middle">
+                                        <div class="flex items-center gap-2">
+                                            <span class="px-2 py-0.5 rounded bg-[#f6ecd7] text-[#7c5818] font-mono font-bold text-[10px]">{{ r.tag }}</span>
+                                            <span class="font-bold text-[#10261f]">{{ r.title }}</span>
+                                        </div>
+                                        <div class="text-xs text-[#66706a] mt-0.5">
+                                            <span class="font-mono">{{ r.code }}</span> · {{ r.buyer }}
+                                        </div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 align-middle text-xs text-[#4a554f] hidden md:table-cell">
+                                        <div>{{ r.origin }} to {{ r.destination }}</div>
+                                        <div class="font-mono text-[11px] text-[#66706a]">{{ r.incoterm }}</div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-right align-middle font-mono tabular-nums text-xs font-semibold hidden sm:table-cell">
+                                        {{ fmtKg(r.quantity_kg) }} kg
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-right align-middle font-mono tabular-nums">
+                                        <span class="font-bold text-[#10261f]">{{ fmtPrice(r.price_per_kg) }}</span>
+                                        <span v-if="r.price_per_kg" class="text-xs text-[#66706a]">/kg</span>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 sm:px-5 text-right align-middle">
+                                        <Link
+                                            :href="route('login')"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10261f] hover:bg-[#18382c] text-[#faf8f4] text-xs font-semibold transition no-underline whitespace-nowrap"
+                                        >
+                                            <el-icon :size="11"><Lock /></el-icon>
+                                            <span>Quote</span>
+                                        </Link>
+                                    </td>
+                                </tr>
+
+                                <tr v-if="rfqs.length === 0">
+                                    <td colspan="5" class="py-10 px-5 text-center text-sm text-[#66706a]">
+                                        No open buyer requests at the moment.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#66706a]">
+                        <span>Sign in to access full cupping reports, farm GPS maps, and verified seller profiles.</span>
+                        <Link
+                            :href="route('login')"
+                            class="inline-flex items-center gap-1.5 font-bold text-[#10261f] hover:underline no-underline"
+                        >
+                            <span>View all {{ fmtInt(u.total_listings) }} Uganda lots</span>
+                            <el-icon :size="13"><ArrowRight /></el-icon>
                         </Link>
                     </div>
                 </div>
             </section>
 
-            <!-- 6. LIVE MARKET OPPORTUNITIES -->
-            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
-                <div class="max-w-7xl mx-auto">
-                    <div class="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
-                        <div>
-                            <span class="text-xs uppercase tracking-widest text-[#b45309] font-extrabold">Open Deals</span>
-                            <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">Live Market Opportunities</h2>
-                            <p class="text-sm text-[#6b7568] mt-1">Real offers from Ugandan sellers and real requests from buyers, straight off the ledger.</p>
+            <!-- 5. GROWING DISTRICTS & RECENT ACTIVITY -->
+            <section class="w-full py-12 px-4 sm:px-6 lg:px-10">
+                <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                    <!-- Left: Growing Districts Directory (7 cols) -->
+                    <div class="lg:col-span-7">
+                        <div class="mb-5">
+                            <h2 class="text-lg font-extrabold text-[#10261f]">Growing Districts</h2>
+                            <p class="text-xs text-[#66706a] mt-0.5">Tracked coffee regions and live listing status across Uganda.</p>
                         </div>
-                        <div class="flex items-center gap-1 p-1 bg-white border border-[#e2e8e0] rounded-xl">
-                            <button
-                                v-for="tab in opportunityTabs"
-                                :key="tab.key"
-                                type="button"
-                                class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5"
-                                :class="activeOppTab === tab.key ? 'bg-[#f7fbf0] text-[#0d631b]' : 'text-[#6b7568] hover:text-[#181d17]'"
-                                @click="activeOppTab = tab.key"
+
+                        <div :class="cardLift" class="rounded-2xl bg-white overflow-hidden">
+                            <table class="w-full text-left text-xs text-[#131c18] border-collapse">
+                                <thead class="bg-[#f6f3ec] text-[10.5px] uppercase font-semibold text-[#66706a] tracking-wider">
+                                    <tr>
+                                        <th class="py-3 px-4">District</th>
+                                        <th class="py-3 px-4 text-right">Lots</th>
+                                        <th class="py-3 px-4 text-right">Avg Price</th>
+                                        <th class="py-3 px-4 text-right">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr
+                                        v-for="r in regionDirectory"
+                                        :key="r.region"
+                                        class="odd:bg-white even:bg-[#faf8f4]/70 hover:bg-[#f3efe8]/70 transition-colors"
+                                    >
+                                        <td class="py-3 px-4 font-bold text-[#10261f]">
+                                            <div>{{ r.region }}</div>
+                                            <div v-if="r.top_badge" class="text-[10.5px] font-normal text-[#18382c]">{{ r.top_badge }}</div>
+                                        </td>
+                                        <td class="py-3 px-4 text-right font-mono tabular-nums text-[#4a554f]">
+                                            {{ r.listings ?? 0 }}
+                                        </td>
+                                        <td class="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#10261f]">
+                                            {{ fmtPrice(r.average_price_per_kg) }}<span v-if="r.average_price_per_kg != null" class="font-normal text-[#66706a]">/kg</span>
+                                        </td>
+                                        <td class="py-3 px-4 text-right">
+                                            <span class="inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold" :class="toneTagBg[demandTone(r.demand)]">
+                                                {{ demandLabel(r.demand) }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    <tr v-if="regionDirectory.length === 0">
+                                        <td colspan="4" class="py-8 px-4 text-center text-[#66706a]">No growing regions registered yet.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Right: Recent Activity Log (5 cols) -->
+                    <div class="lg:col-span-5">
+                        <div class="flex items-center justify-between mb-5">
+                            <div>
+                                <h2 class="text-lg font-extrabold text-[#10261f]">Recent Activity</h2>
+                                <p class="text-xs text-[#66706a] mt-0.5">Latest lot updates on the exchange floor.</p>
+                            </div>
+                            <span :class="pillLift" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white text-[11px] font-mono text-[#4a554f]">
+                                <span class="w-1.5 h-1.5 rounded-full bg-[#10261f] animate-pulse"></span>
+                                <span>Live</span>
+                            </span>
+                        </div>
+
+                        <div :class="cardLift" class="rounded-2xl bg-white overflow-hidden font-mono text-xs">
+                            <div
+                                v-for="e in ledgerEvents"
+                                :key="e.text"
+                                class="px-4 py-3 odd:bg-white even:bg-[#faf8f4]/70 hover:bg-[#faf8f4] transition-colors flex items-start justify-between gap-3"
                             >
-                                <el-icon :size="14"><component :is="tab.icon" /></el-icon>
-                                {{ tab.label }} ({{ tab.count }})
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Live Offers -->
-                    <div v-if="activeOppTab === 'offers'" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div v-for="o in offers" :key="o.code" class="p-4 rounded-xl bg-white shadow-sm hover:shadow-md flex flex-col justify-between transition">
-                            <div>
-                                <div class="flex items-center justify-between text-xs mb-2">
-                                    <span class="px-1.5 py-0.5 rounded bg-[#e6f4ee] text-[#0d631b] font-mono font-semibold">{{ o.tag }}</span>
-                                    <span class="text-[#6b7568] font-mono">{{ o.code }}</span>
+                                <div class="min-w-0">
+                                    <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold mb-1" :class="toneTagBg.primary">
+                                        {{ e.tag }}
+                                    </span>
+                                    <div class="text-[#131c18] font-sans text-xs font-medium leading-snug">{{ e.text }}</div>
                                 </div>
-                                <h3 class="font-bold text-sm text-[#181d17]">{{ o.title }}</h3>
-                                <p class="text-xs text-[#6b7568] mt-0.5">{{ o.sub }}</p>
-                                <div class="mt-3 space-y-1 text-xs font-mono">
-                                    <div class="flex justify-between text-[#6b7568]"><span>Incoterm:</span><span class="font-semibold text-[#181d17]">{{ o.incoterm }}</span></div>
-                                    <div class="flex justify-between text-[#6b7568]"><span>Available:</span><span class="font-semibold text-[#181d17]">{{ fmtKg(o.volume_kg) }} kg</span></div>
-                                    <div class="flex justify-between text-[#6b7568]"><span>Indicative Price:</span><span class="font-semibold text-[#0d631b]">{{ fmtPrice(o.price_per_kg) }} / kg</span></div>
+                                <div class="text-right text-[10.5px] text-[#66706a] shrink-0">
+                                    <div>{{ e.time }}</div>
+                                    <div v-if="e.meta">{{ e.meta }}</div>
                                 </div>
                             </div>
-                            <Link :href="route('login')" class="mt-4 w-full py-2 rounded-lg bg-[#f0f4ee] hover:bg-[#e6ebe2] text-[#0d631b] text-xs font-semibold transition flex items-center justify-center gap-1.5 no-underline">
-                                <span>See Full Details</span>
-                                <el-icon :size="13"><Lock /></el-icon>
-                            </Link>
-                        </div>
-                        <div v-if="offers.length === 0" class="col-span-full py-10 text-center text-sm text-[#6b7568]">No other live offers right now. See the featured lots above.</div>
-                    </div>
 
-                    <!-- Buyer RFQs -->
-                    <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div v-for="r in rfqs" :key="r.code" class="p-4 rounded-xl bg-white shadow-sm hover:shadow-md transition flex flex-col justify-between">
-                            <div>
-                                <div class="flex items-center justify-between text-xs mb-2">
-                                    <span class="px-1.5 py-0.5 rounded bg-[#fdecd3] text-[#b45309] font-mono font-semibold">BUYER RFQ · {{ r.tag }}</span>
-                                    <span class="text-[#6b7568] font-mono">{{ r.code }}</span>
-                                </div>
-                                <h3 class="font-bold text-sm text-[#181d17]">{{ fmtKg(r.quantity_kg) }} kg {{ r.title }}</h3>
-                                <p class="text-xs text-[#6b7568] mt-0.5">Buyer: {{ r.buyer }}</p>
-                                <div class="mt-3 space-y-0.5 text-xs font-mono">
-                                    <p><span class="text-[#6b7568]">Preferred origin:</span> {{ r.origin }}</p>
-                                    <p><span class="text-[#6b7568]">Destination:</span> {{ r.destination }}</p>
-                                    <p><span class="text-[#6b7568]">Incoterm:</span> {{ r.incoterm }}</p>
-                                    <p v-if="r.price_per_kg"><span class="text-[#6b7568]">Indicative budget:</span> {{ fmtPrice(r.price_per_kg) }} / kg</p>
-                                </div>
+                            <div v-if="ledgerEvents.length === 0" class="py-8 px-4 text-center font-sans text-xs text-[#66706a]">
+                                No recent activity recorded yet.
                             </div>
-                            <Link :href="route('login')" class="mt-4 py-2 rounded-lg bg-[#0d631b] text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 no-underline">
-                                <span>Respond to This Request</span>
-                                <el-icon :size="13"><Lock /></el-icon>
-                            </Link>
-                        </div>
-                        <div v-if="rfqs.length === 0" class="col-span-full py-10 text-center text-sm text-[#6b7568]">No open buyer RFQs right now. Check back soon.</div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 7. EXPLORE UGANDA'S COFFEE REGIONS -->
-            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
-                <div class="max-w-7xl mx-auto">
-                    <div class="mb-10">
-                        <span class="text-xs uppercase tracking-widest text-[#b45309] font-extrabold">Growing Regions</span>
-                        <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">Explore Uganda's Coffee Regions</h2>
-                        <p class="text-sm text-[#6b7568] mt-1">Every district we track, with live prices and listing counts where we have them.</p>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                        <div v-for="r in regionDirectory" :key="r.region" class="p-4 rounded-xl bg-white shadow-sm hover:shadow-md transition flex flex-col justify-between">
-                            <div>
-                                <div class="w-7 h-7 rounded-lg flex items-center justify-center mb-2.5" :class="toneTagBg[demandTone(r.demand)]">
-                                    <el-icon :size="14"><MapLocation /></el-icon>
-                                </div>
-                                <h3 class="font-bold text-sm text-[#181d17]">{{ r.region }}</h3>
-                                <span class="text-[11px] font-semibold" :class="toneText[demandTone(r.demand)]">{{ demandLabel(r.demand) }}</span>
-                                <div class="mt-2 text-[11px] text-[#6b7568] space-y-0.5">
-                                    <p v-if="r.listings > 0">{{ r.listings }} live listing{{ r.listings === 1 ? '' : 's' }}</p>
-                                    <p v-else>No live listings yet</p>
-                                    <p v-if="r.average_price_per_kg != null">Avg price: {{ fmtPrice(r.average_price_per_kg) }} / kg</p>
-                                    <p v-if="r.volume_kg > 0">Volume: {{ fmtKg(r.volume_kg) }} kg</p>
-                                    <p v-if="r.top_badge">Top cert: {{ r.top_badge }}</p>
-                                </div>
-                            </div>
-                        </div>
-                        <div v-if="regionDirectory.length === 0" class="col-span-full py-10 text-center text-sm text-[#6b7568]">No Ugandan growing regions registered yet.</div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 9. SOVEREIGN TRACEABILITY ARCHITECTURE -->
-            <section class="w-full bg-white py-16 px-4 sm:px-6 lg:px-12">
-                <div class="max-w-7xl mx-auto">
-                    <div class="text-center max-w-2xl mx-auto mb-12">
-                        <span class="text-xs uppercase tracking-widest text-[#0d631b] font-extrabold">Trust & Verification</span>
-                        <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17] mt-1">Full Traceability, Every Step</h2>
-                        <p class="text-sm text-[#6b7568] mt-2">Every kilogram you see here is tied to a real farm plot, a verified export permit, and an escrow-protected payment.</p>
-                    </div>
-                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-8">
-                        <div v-for="s in traceSteps" :key="s.n" class="p-3 rounded-lg bg-[#f7fbf0] shadow-sm hover:shadow-md transition text-center flex flex-col items-center">
-                            <span class="w-6 h-6 rounded-full bg-[#0d631b] text-white text-[11px] font-bold flex items-center justify-center mb-1.5 font-mono">{{ s.n }}</span>
-                            <span class="text-[11px] font-bold text-[#181d17]">{{ s.title }}</span>
-                            <span class="text-[10px] text-[#6b7568] mt-0.5">{{ s.note }}</span>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div v-for="p in pillars" :key="p.title" class="p-4 rounded-xl bg-[#f7fbf0] shadow-sm hover:shadow-md transition">
-                            <div class="w-8 h-8 rounded-lg bg-[#e6f4ee] text-[#0d631b] flex items-center justify-center mb-3">
-                                <el-icon :size="16"><component :is="p.icon" /></el-icon>
-                            </div>
-                            <h3 class="font-bold text-sm text-[#181d17]">{{ p.title }}</h3>
-                            <p class="text-xs text-[#6b7568] mt-1.5 leading-relaxed">{{ p.body }}</p>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <!-- 10. HOW THE EXCHANGE WORKS -->
-            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
-                <div class="max-w-7xl mx-auto">
-                    <div class="mb-12">
-                        <span class="text-xs uppercase tracking-widest text-[#0d631b] font-extrabold">Getting Started</span>
-                        <h2 class="text-2xl lg:text-3xl font-extrabold text-[#181d17]">How the Exchange Works</h2>
-                        <p class="text-sm text-[#6b7568] mt-1">From browsing lots to the coffee landing at port.</p>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
-                        <div v-for="step in howItWorks" :key="step.n" class="p-4 rounded-xl bg-white shadow-sm hover:shadow-md transition">
-                            <span class="font-mono text-xl font-bold text-[#9ca69a]">{{ step.n }}</span>
-                            <h3 class="font-bold text-sm text-[#181d17] mt-1.5">{{ step.title }}</h3>
-                            <p class="text-xs text-[#6b7568] mt-1.5 leading-relaxed">{{ step.body }}</p>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 12. RECENT EXCHANGE LEDGER EVENTS -->
-            <section class="w-full bg-[#f7fbf0] py-16 px-4 sm:px-6 lg:px-12">
-                <div class="max-w-7xl mx-auto">
-                    <div class="flex items-center justify-between mb-8">
+            <!-- 6. VERIFICATION STANDARDS -->
+            <section class="w-full bg-white py-12 px-4 sm:px-6 lg:px-10">
+                <div class="max-w-6xl mx-auto">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
                         <div>
-                            <span class="text-xs uppercase tracking-widest text-[#0d631b] font-extrabold">Activity Log</span>
-                            <h2 class="text-2xl font-extrabold text-[#181d17]">Recent Activity</h2>
+                            <h2 class="text-lg font-extrabold text-[#10261f]">How Every Lot Is Verified</h2>
+                            <p class="text-xs text-[#66706a] mt-0.5">Standard checks attached to every lot before publication.</p>
                         </div>
-                        <div class="hidden sm:flex items-center gap-2 text-xs font-mono text-[#6b7568]">
-                            <span class="w-2 h-2 rounded-full bg-[#0d631b] animate-pulse"></span>
-                            Live Updates
-                        </div>
+                        <Link
+                            :href="route('how-it-works.index')"
+                            class="text-xs font-bold text-[#10261f] hover:underline inline-flex items-center gap-1 no-underline"
+                        >
+                            <span>Read full specification</span>
+                            <el-icon :size="13"><ArrowRight /></el-icon>
+                        </Link>
                     </div>
-                    <div class="space-y-2 font-mono text-xs">
-                        <div v-for="e in ledgerEvents" :key="e.text" class="p-2.5 rounded-lg bg-white shadow-sm hover:shadow-md transition flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div class="flex items-center gap-2.5">
-                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold" :class="toneTagBg.primary">
-                                    <el-icon :size="11"><CircleCheck /></el-icon>
-                                    {{ e.tag }}
-                                </span>
-                                <span class="text-[#181d17] font-medium">{{ e.text }}</span>
-                            </div>
-                            <div class="flex items-center gap-3 text-[#6b7568] text-[11px] shrink-0">
-                                <span>{{ e.meta }}</span>
-                                <span>{{ e.time }}</span>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div
+                            v-for="p in safeguards"
+                            :key="p.title"
+                            :class="cardLift"
+                            class="p-4 rounded-xl bg-[#faf8f4] flex items-start gap-3"
+                        >
+                            <span :class="pillLift" class="w-8 h-8 rounded-lg bg-[#e6f0ea] text-[#10261f] flex items-center justify-center shrink-0 mt-0.5">
+                                <el-icon :size="15"><component :is="p.icon" /></el-icon>
+                            </span>
+                            <div>
+                                <h3 class="font-bold text-xs text-[#10261f]">{{ p.title }}</h3>
+                                <p class="text-xs text-[#4a554f] mt-1 leading-relaxed">{{ p.body }}</p>
                             </div>
                         </div>
-                        <div v-if="ledgerEvents.length === 0" class="py-8 text-center text-[#6b7568]">No recent activity yet.</div>
                     </div>
                 </div>
             </section>
@@ -450,9 +695,6 @@ const toneTagBg = { primary: 'bg-[#e6f4ee] text-[#0d631b]', secondary: 'bg-[#fde
 </template>
 
 <style scoped>
-/* Seamless marquee loop for the live status bar — content above is
-   rendered twice (v-for="rep in 2") so translating exactly -50% hands
-   off from the first copy to the identical second copy with no gap. */
 @keyframes wp-marquee {
     from { transform: translateX(0); }
     to { transform: translateX(-50%); }

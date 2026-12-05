@@ -140,7 +140,7 @@ const platformPillars = [
         title: 'Verified Coffee Marketplace',
         subtitle: 'Graded lots, direct offers, and buyer RFQs backed by lot records.',
         description:
-            'List or source Ugandan Arabica and Robusta where every offer carries screen size, moisture %, cupping notes, and origin verification—not unverified broker claims.',
+            'List or source Ugandan Arabica and Robusta with screen size, moisture %, cupping notes, and origin verification on every offer, instead of relying on unverified broker claims.',
         capabilities: [
             'Browse washed and natural Arabica and Robusta lots with clear specs',
             'Inspect screen grades, moisture %, defect counts, and cupping notes',
@@ -157,7 +157,7 @@ const platformPillars = [
         title: 'Coffee Origins & Producer Groups',
         subtitle: 'See the district, washing station, and cooperative behind every bag.',
         description:
-            'Explore Uganda’s coffee-growing regions—from Mount Elgon and the Rwenzori slopes to the Lake Victoria basin—and review the producer groups behind each harvest.',
+            'Explore Uganda’s coffee-growing regions, from Mount Elgon and the Rwenzori slopes to the Lake Victoria basin, and review the producer groups behind each harvest.',
         capabilities: [
             'Browse producing districts by elevation, varietal, and harvest season',
             'Discover vetted farmer cooperatives and washing stations',
@@ -174,7 +174,7 @@ const platformPillars = [
         title: 'Market Intelligence',
         subtitle: 'Reference pricing, harvest conditions, and export corridor tracking.',
         description:
-            'Support fair, well-timed contracting with transparent benchmark tracking, regional weather outlooks, and Kampala–Mombasa transit updates.',
+            'Support fair, well-timed contracting with transparent benchmark tracking, regional weather outlooks, and Kampala to Mombasa transit updates.',
         capabilities: [
             'Follow global Arabica and Robusta reference prices and origin differentials',
             'Track harvest progression, rainfall patterns, and regional supply',
@@ -191,7 +191,7 @@ const platformPillars = [
         title: 'Traceability & Compliance',
         subtitle: 'Audit-ready farm-to-container custody for ethical import standards.',
         description:
-            'Prove where coffee was grown, who delivered the cherry, and how each batch was processed—structured for EUDR due diligence and roaster sourcing commitments.',
+            'Prove where coffee was grown, who delivered the cherry, and how each batch was processed. Records are structured for EUDR due diligence and roaster sourcing commitments.',
         capabilities: [
             'Persistent batch and lot numbers from cherry intake to export',
             'Farm GPS polygons demonstrating deforestation-free origin boundaries',
@@ -228,7 +228,7 @@ const valueChainStages = [
         actor: 'Producers & Collection Centers',
         headline: 'Cherry deliveries are weighed and credited to the grower.',
         whatHappens:
-            'When farmers deliver ripe cherry to a collection point or washing station, the weight, date, and grower ID are logged immediately—creating an auditable record of origin volume and farm-gate participation.',
+            'When farmers deliver ripe cherry to a collection point or washing station, the weight, date, and grower ID are logged immediately, creating an auditable record of origin volume and farm-gate participation.',
         proofRecorded: 'Digital Intake Receipt · Cherry Weight (kg) · Grower ID',
         ethicalCheck: 'Preserves transparent grower attribution and prevents unverified bulk mixing.',
         nextHandoff: 'Recorded intake lots enter wet or dry processing under a batch code.',
@@ -500,7 +500,7 @@ function onboardingHref(role) {
                             </h1>
 
                             <p class="bo-hero__subtitle">
-                                Source graded Arabica and Robusta backed by documented farm plots, grower cherry intake logs, and EUDR-ready provenance—connecting Ugandan producers and exporters directly with international buyers.
+                                Source graded Arabica and Robusta backed by documented farm plots, grower cherry intake logs, and EUDR-ready provenance. Connect Ugandan producers and exporters directly with international buyers.
                             </p>
 
                             <div class="bo-hero__ctas">
@@ -716,7 +716,7 @@ function onboardingHref(role) {
                         </h2>
                     </div>
                     <p class="bo-thesis__text">
-                        Responsible coffee buying breaks down when farm origin, grower deliveries, and quality sheets are lost between middlemen. Bean Origin keeps plot coordinates, cherry intake weights, batch grading, and export documents connected on one desk—so Ugandan producers get recognized for quality and buyers can prove ethical compliance.
+                        Responsible coffee buying breaks down when farm origin, grower deliveries, and quality sheets are lost between middlemen. Bean Origin keeps plot coordinates, cherry intake weights, batch grading, and export documents connected on one desk. This helps Ugandan producers get recognized for quality and buyers prove ethical compliance.
                     </p>
                 </div>
             </section>

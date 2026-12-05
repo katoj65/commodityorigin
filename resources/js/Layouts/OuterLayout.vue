@@ -1,326 +1,621 @@
 <script setup>
-import { Head, Link } from '@inertiajs/vue3';
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import ApplicationMark from '@/Components/ApplicationMark.vue';
+import { ref, computed } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 
 const props = defineProps({
     title: {
         type: String,
-        default: 'Bean Origin',
+        default: 'Bean Origin · Verifiable Coffee Trade & Ethical Sourcing',
+    },
+    canLogin: {
+        type: Boolean,
+        default: true,
+    },
+    canRegister: {
+        type: Boolean,
+        default: true,
     },
 });
 
-const pageRef = ref(null);
+const page = usePage();
+const isAuthenticated = computed(() => Boolean(page.props.auth?.user));
 const mobileNavOpen = ref(false);
-const scrolled = ref(false);
 
-const navLinks = [
-    { label: 'About', route: 'about.index' },
-    { label: 'Exchange', route: 'exchange-snapshot.index' },
-    { label: 'Marketplace', route: 'market.live' },
-    { label: 'Market Intelligence', route: 'market-intelligence.index' },
-    { label: 'How It Works', route: 'how-it-works.index' },
-];
-
-let revealObserver;
-let revealTimeout;
-
-function handleScroll() {
-    scrolled.value = window.scrollY > 8;
+function safeRoute(name, params = {}, fallback = '/') {
+    try {
+        if (typeof route === 'function') {
+            return route(name, params);
+        }
+    } catch {
+        // Fallback when route is conditionally disabled
+    }
+    return fallback;
 }
 
-function initializeRevealAnimation() {
-    if (!pageRef.value) {
-        return;
-    }
+const isHomePage = computed(() => {
+    const url = page.url || '/';
+    return url === '/' || url.startsWith('/?') || url.startsWith('/#');
+});
 
-    revealTimeout = window.setTimeout(() => {
-        const elements = pageRef.value?.querySelectorAll('.wp-reveal') || [];
-
-        elements.forEach((element) => element.classList.add('wp-reveal--armed'));
-
-        revealObserver = new IntersectionObserver(
-            (entries) => {
-                entries.forEach((entry) => {
-                    if (entry.isIntersecting) {
-                        entry.target.classList.add('wp-reveal--visible');
-                        revealObserver?.unobserve(entry.target);
-                    }
-                });
-            },
-            { threshold: 0.1 },
-        );
-
-        elements.forEach((element) => revealObserver?.observe(element));
-    }, 60);
+function sectionHref(hash) {
+    return isHomePage.value ? `#${hash}` : `/#${hash}`;
 }
 
-onMounted(async () => {
-    await nextTick();
-    initializeRevealAnimation();
-    document.documentElement.classList.add('wp-smooth-scroll');
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-});
+const marketplaceHref = computed(() =>
+    isAuthenticated.value
+        ? safeRoute('market.index', {}, '/market')
+        : safeRoute('exchange-snapshot.index', {}, '/exchange-snapshot')
+);
 
-onBeforeUnmount(() => {
-    if (revealTimeout) {
-        window.clearTimeout(revealTimeout);
-    }
+const joinHref = computed(() =>
+    isAuthenticated.value
+        ? safeRoute('dashboard', {}, '/dashboard')
+        : safeRoute('register', {}, '/register')
+);
 
-    if (revealObserver) {
-        revealObserver.disconnect();
-    }
+const secondaryCtaLabel = computed(() =>
+    isAuthenticated.value ? 'Open Workspace' : 'Join Bean Origin'
+);
 
-    document.documentElement.classList.remove('wp-smooth-scroll');
-    window.removeEventListener('scroll', handleScroll);
-});
+const navItems = computed(() => [
+    { label: 'Exchange Floor', href: sectionHref('exchange-board'), isAnchor: isHomePage.value },
+    { label: 'Marketplace', href: marketplaceHref.value, isAnchor: false },
+    { label: 'How It Works', href: safeRoute('how-it-works.index', {}, '/how-it-works'), isAnchor: false },
+    { label: 'Origins', href: safeRoute('origin.index', {}, '/origins'), isAnchor: false },
+    { label: 'Ethical Sourcing', href: sectionHref('traceability'), isAnchor: isHomePage.value },
+    { label: 'Participants', href: sectionHref('onboarding'), isAnchor: isHomePage.value },
+]);
 </script>
 
 <template>
-    <Head :title="props.title">
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-            rel="stylesheet"
-        />
-    </Head>
+    <Head :title="title" />
 
-    <div id="top" ref="pageRef" class="wp-page min-h-screen bg-[#f7fbf0] text-[#181d17]">
-        <!-- HEADER -->
-        <header
-            class="fixed top-0 w-full z-50 backdrop-blur-xl transition-all duration-300"
-            :class="scrolled ? 'bg-[#121611]/95 shadow-[0_4px_20px_rgba(0,0,0,0.25)] border-b border-[#bfcaba]/10' : 'bg-[#121611]/80 shadow-[0_1px_8px_rgba(0,0,0,0.1)] border-b border-transparent'"
-        >
-            <div class="h-20 max-w-7xl mx-auto px-4 md:px-8 flex items-center justify-between">
-                <Link :href="route('home')" class="flex items-center gap-2 md:gap-3 flex-shrink-0 no-underline">
-                    <span class="wp-mark-wrap">
-                        <ApplicationMark class="wp-mark" />
+    <div class="bo-layout">
+        <!-- INSTITUTIONAL TOP BAR -->
+        <header class="bo-nav">
+            <div class="bo-container bo-nav__inner">
+                <Link :href="safeRoute('home', {}, '/')" class="bo-brand" aria-label="Bean Origin Home">
+                    <span class="bo-brand__mark" aria-hidden="true">
+                        <span class="bo-brand__bean" />
                     </span>
-                    <span class="text-base md:text-lg font-bold text-white tracking-tight whitespace-nowrap">Bean Origin</span>
+                    <span class="bo-brand__text">
+                        <span class="bo-brand__name">Bean Origin</span>
+                        <span class="bo-brand__by">by Coffee Pulse</span>
+                    </span>
                 </Link>
 
-                <nav class="hidden lg:flex items-center gap-8">
-                    <template v-for="link in navLinks" :key="link.label">
+                <nav class="bo-nav__links" aria-label="Primary navigation">
+                    <template v-for="item in navItems" :key="item.label">
                         <a
-                            v-if="!link.route"
-                            :href="link.href"
-                            class="wp-nav-link text-sm transition-colors no-underline"
-                            :class="link.active ? 'wp-nav-link--active text-[#a3f69c] font-semibold' : 'text-[#bfcaba] hover:text-[#a3f69c]'"
-                        >{{ link.label }}</a>
-                        <Link v-else :href="route(link.route)" class="wp-nav-link text-sm text-[#bfcaba] hover:text-[#a3f69c] transition-colors no-underline">{{ link.label }}</Link>
+                            v-if="item.isAnchor"
+                            :href="item.href"
+                            class="bo-nav__link"
+                        >
+                            {{ item.label }}
+                        </a>
+                        <Link
+                            v-else
+                            :href="item.href"
+                            class="bo-nav__link"
+                        >
+                            {{ item.label }}
+                        </Link>
                     </template>
                 </nav>
 
-                <div class="flex items-center gap-3 md:gap-6">
-                    <div class="hidden md:flex items-center gap-4">
-                        <Link :href="route('login')" class="text-sm font-medium text-[#bfcaba] hover:text-white no-underline transition-colors">Sign in</Link>
+                <div class="bo-nav__actions">
+                    <template v-if="isAuthenticated">
+                        <Link :href="safeRoute('dashboard', {}, '/dashboard')" class="bo-btn bo-btn--primary bo-btn--sm">
+                            <span>Trading Desk</span>
+                            <svg class="bo-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </Link>
+                    </template>
+                    <template v-else>
                         <Link
-                            :href="route('register')"
-                            class="text-sm font-semibold text-[#002204] bg-[#a3f69c] hover:bg-[#88d982] px-4 py-2 rounded no-underline transition-all active:scale-[0.97]"
-                        >Create account</Link>
-                    </div>
+                            v-if="canLogin"
+                            :href="safeRoute('login', {}, '/login')"
+                            class="bo-nav__signin"
+                        >
+                            Sign In
+                        </Link>
+                        <Link
+                            v-if="canRegister"
+                            :href="safeRoute('register', {}, '/register')"
+                            class="bo-btn bo-btn--primary bo-btn--sm"
+                        >
+                            <span>Join Bean Origin</span>
+                        </Link>
+                    </template>
+
                     <button
                         type="button"
+                        class="bo-mobile-toggle"
+                        :aria-expanded="mobileNavOpen"
                         aria-label="Toggle navigation menu"
-                        class="relative w-9 h-9 rounded bg-[#1a2018] flex items-center justify-center border border-[#bfcaba]/20 lg:hidden transition-colors hover:border-[#a3f69c]/40"
                         @click="mobileNavOpen = !mobileNavOpen"
                     >
-                        <span class="wp-burger" :class="{ 'wp-burger--open': mobileNavOpen }">
-                            <span></span><span></span><span></span>
-                        </span>
+                        <svg v-if="mobileNavOpen" class="bo-ico-lg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                        </svg>
+                        <svg v-else class="bo-ico-lg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                            <path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                        </svg>
                     </button>
                 </div>
             </div>
 
-            <Transition name="wp-mobile-nav">
-                <div v-if="mobileNavOpen" class="lg:hidden bg-[#121611] border-t border-[#bfcaba]/10 px-4 py-4 flex flex-col gap-1 origin-top">
-                    <Link :href="route('about.index')" class="text-sm text-[#bfcaba] hover:text-[#a3f69c] no-underline py-2.5 transition-colors" @click="mobileNavOpen = false">About</Link>
-                    <Link :href="route('exchange-snapshot.index')" class="text-sm text-[#bfcaba] hover:text-[#a3f69c] no-underline py-2.5 transition-colors" @click="mobileNavOpen = false">Exchange</Link>
-                    <Link :href="route('market.live')" class="text-sm text-[#bfcaba] hover:text-[#a3f69c] no-underline py-2.5 transition-colors" @click="mobileNavOpen = false">Marketplace</Link>
-                    <Link :href="route('market-intelligence.index')" class="text-sm text-[#bfcaba] hover:text-[#a3f69c] no-underline py-2.5 transition-colors" @click="mobileNavOpen = false">Market Intelligence</Link>
-                    <Link :href="route('how-it-works.index')" class="text-sm text-[#bfcaba] hover:text-[#a3f69c] no-underline py-2.5 transition-colors" @click="mobileNavOpen = false">How It Works</Link>
-                    <div class="flex items-center gap-4 pt-3 mt-2 border-t border-[#bfcaba]/10">
-                        <Link :href="route('login')" class="text-sm text-[#bfcaba] no-underline">Sign in</Link>
-                        <Link :href="route('register')" class="bg-[#a3f69c] text-[#002204] px-3 py-1.5 rounded text-sm font-semibold no-underline">Create account</Link>
-                    </div>
+            <!-- Mobile Navigation Drawer -->
+            <div v-if="mobileNavOpen" class="bo-mobile-menu">
+                <template v-for="item in navItems" :key="item.label">
+                    <a
+                        v-if="item.isAnchor"
+                        :href="item.href"
+                        class="bo-mobile-menu__link"
+                        @click="mobileNavOpen = false"
+                    >
+                        {{ item.label }}
+                    </a>
+                    <Link
+                        v-else
+                        :href="item.href"
+                        class="bo-mobile-menu__link"
+                        @click="mobileNavOpen = false"
+                    >
+                        {{ item.label }}
+                    </Link>
+                </template>
+
+                <div class="bo-mobile-menu__ctas">
+                    <Link
+                        v-if="!isAuthenticated && canLogin"
+                        :href="safeRoute('login', {}, '/login')"
+                        class="bo-btn bo-btn--outline"
+                        @click="mobileNavOpen = false"
+                    >
+                        Sign In
+                    </Link>
+                    <Link
+                        :href="joinHref"
+                        class="bo-btn bo-btn--primary"
+                        @click="mobileNavOpen = false"
+                    >
+                        {{ secondaryCtaLabel }}
+                    </Link>
                 </div>
-            </Transition>
+            </div>
         </header>
 
-        <main class="w-full pt-20">
-            <slot></slot>
+        <!-- PAGE CONTENT SLOT -->
+        <main class="bo-main">
+            <slot />
         </main>
 
         <!-- FOOTER -->
-        <footer class="w-full bg-[#f1f5eb] mt-12 py-16">
-            <div class="max-w-7xl mx-auto px-4 md:px-8">
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
-                    <div class="col-span-1">
-                        <div class="flex items-center gap-2 mb-6">
-                            <ApplicationMark class="h-8 w-8 flex-shrink-0 opacity-80" />
-                            <span class="text-base font-bold text-[#181d17]">Bean Origin</span>
+        <footer class="bo-footer">
+            <div class="bo-container">
+                <div class="bo-footer__top">
+                    <div class="bo-footer__brand">
+                        <div class="bo-brand">
+                            <span class="bo-brand__mark" aria-hidden="true">
+                                <span class="bo-brand__bean" />
+                            </span>
+                            <span class="bo-brand__text">
+                                <span class="bo-brand__name">Bean Origin</span>
+                                <span class="bo-brand__by">Verifiable Coffee Trade &amp; Ethical Sourcing</span>
+                            </span>
                         </div>
-                        <p class="text-sm text-[#40493d]">The premier destination for specialty bean exchange and agricultural market intelligence.</p>
+                        <p class="bo-footer__mission">
+                            Digital coffee trading, farm-to-lot traceability, and market intelligence connecting coffee-producing origins with international buyers.
+                        </p>
                     </div>
-                    <div>
-                        <h4 class="text-xs font-semibold text-[#181d17] mb-6 uppercase tracking-wider">Platform</h4>
-                        <ul class="space-y-4 list-none p-0 m-0">
-                            <li><Link :href="route('login')" class="text-sm text-[#40493d] hover:text-[#0d631b] transition-colors no-underline">Trading Terminal</Link></li>
-                            <li><Link :href="route('origin.index')" class="text-sm text-[#40493d] hover:text-[#0d631b] transition-colors no-underline">Origin Directory</Link></li>
-                            <li><Link :href="route('market.live')" class="text-sm text-[#40493d] hover:text-[#0d631b] transition-colors no-underline">Live Pricing</Link></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <h4 class="text-xs font-semibold text-[#181d17] mb-6 uppercase tracking-wider">Company</h4>
-                        <ul class="space-y-4 list-none p-0 m-0">
-                            <li><span class="text-sm text-[#40493d]">Our Mission</span></li>
-                            <li><span class="text-sm text-[#40493d]">Compliance</span></li>
-                            <li><span class="text-sm text-[#40493d]">Contact Us</span></li>
-                        </ul>
-                    </div>
-                    <div class="flex flex-col gap-6">
-                        <div>
-                            <h4 class="text-xs font-semibold text-[#181d17] mb-6 uppercase tracking-wider">Connect</h4>
-                            <div class="flex gap-2">
-                                <span class="w-9 h-9 rounded-full bg-[#e5eadf] flex items-center justify-center text-[#40493d] hover:bg-[#0d631b] hover:text-white cursor-pointer transition-colors">
-                                    <span class="bi bi-globe2 text-[18px]"></span>
-                                </span>
-                                <span class="w-9 h-9 rounded-full bg-[#e5eadf] flex items-center justify-center text-[#40493d] hover:bg-[#0d631b] hover:text-white cursor-pointer transition-colors">
-                                    <span class="bi bi-people-fill text-[18px]"></span>
-                                </span>
-                                <span class="w-9 h-9 rounded-full bg-[#e5eadf] flex items-center justify-center text-[#40493d] hover:bg-[#0d631b] hover:text-white cursor-pointer transition-colors">
-                                    <span class="bi bi-newspaper text-[18px]"></span>
-                                </span>
-                            </div>
+
+                    <div class="bo-footer__cols">
+                        <div class="bo-footer-col">
+                            <h3 class="bo-footer-col__title">Platform</h3>
+                            <ul>
+                                <li>
+                                    <Link :href="safeRoute('about.index', {}, '/about')">About Bean Origin</Link>
+                                </li>
+                                <li>
+                                    <Link :href="marketplaceHref">Coffee Marketplace</Link>
+                                </li>
+                                <li>
+                                    <Link :href="safeRoute('market-intelligence.index', {}, '/market-intelligence')">Market Intelligence</Link>
+                                </li>
+                                <li>
+                                    <Link :href="safeRoute('how-it-works.index', {}, '/how-it-works')">Traceability</Link>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="bo-footer-col">
+                            <h3 class="bo-footer-col__title">Governance &amp; Support</h3>
+                            <ul>
+                                <li>
+                                    <Link :href="safeRoute('contact.index', {}, '/contact')">Contact</Link>
+                                </li>
+                                <li>
+                                    <a href="/privacy-policy">Privacy Policy</a>
+                                </li>
+                                <li>
+                                    <a href="/terms-of-service">Terms of Service</a>
+                                </li>
+                            </ul>
                         </div>
                     </div>
                 </div>
-                <div class="border-t border-[#bfcaba]/40 pt-8 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-[#40493d]">
-                    <p class="m-0">© 2026 Bean Origin Global Exchange. All rights reserved.</p>
-                    <div class="flex gap-8">
-                        <span class="hover:text-[#0d631b] transition-colors cursor-pointer">Terms of Service</span>
-                        <span class="hover:text-[#0d631b] transition-colors cursor-pointer">Privacy Policy</span>
-                        <span class="hover:text-[#0d631b] transition-colors cursor-pointer">Cookie Policy</span>
-                    </div>
+
+                <div class="bo-footer__bottom">
+                    <p class="bo-footer__attribution">
+                        Bean Origin is a digital coffee trading platform by <strong>Coffee Pulse</strong>.
+                    </p>
+                    <p class="bo-footer__copy">
+                        © {{ new Date().getFullYear() }} Coffee Pulse. All rights reserved.
+                    </p>
                 </div>
             </div>
         </footer>
     </div>
 </template>
 
-<style>
-.wp-page {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    position: relative;
+<style scoped>
+/* ── Palette: Deep Forest Green, Roasted Brown, Muted Gold, Cream ─── */
+.bo-layout {
+    --bo-forest-950: #091813;
+    --bo-forest-900: #10261f;
+    --bo-forest-800: #18382c;
+    --bo-forest-700: #234d3d;
+    --bo-coffee-800: #4a2e20;
+    --bo-gold-500: #b68d40;
+    --bo-gold-400: #d4af63;
+    --bo-cream-50: #faf8f4;
+    --bo-cream-100: #f3efe8;
+    --bo-cream-200: #e3dcd0;
+    --bo-ink-900: #131c18;
+    --bo-ink-600: #4a554f;
+    --bo-ink-500: #66706a;
+
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bo-cream-50);
+    color: var(--bo-ink-900);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
 }
 
-/* ── Logo mark — mirrors MainLayout's .dp-aside__mark-wrap (same
-   white badge treatment) so the header reads as the same product. ──── */
-.wp-page .wp-mark-wrap {
+.bo-layout *,
+.bo-layout *::before,
+.bo-layout *::after {
+    box-sizing: border-box;
+}
+
+.bo-main {
+    flex: 1;
+}
+
+.bo-ico {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+}
+
+.bo-ico-lg {
+    width: 20px;
+    height: 20px;
+}
+
+.bo-container {
+    width: 100%;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+@media (min-width: 768px) {
+    .bo-container {
+        padding: 0 28px;
+    }
+}
+
+/* ── Navigation ──────────────────────────────────────────────────── */
+.bo-nav {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(250, 248, 244, 0.94);
+    backdrop-filter: blur(12px);
+}
+
+.bo-nav__inner {
+    height: 66px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.bo-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    text-decoration: none;
+    color: inherit;
+}
+
+.bo-brand__mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--bo-forest-900);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 38px;
-    height: 38px;
-    flex-shrink: 0;
-    border-radius: 10px;
-    background: #ffffff;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-    overflow: hidden;
-}
-.wp-page .wp-mark {
-    height: 30px;
-    width: 30px;
     flex-shrink: 0;
 }
 
-.wp-page .wp-display {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    font-feature-settings: 'ss01' on, 'cv01' on;
-}
-
-html.wp-smooth-scroll {
-    scroll-behavior: smooth;
-}
-
-/* ── Nav underline indicator ─────────────────────────────────────────── */
-.wp-nav-link {
+.bo-brand__bean {
+    width: 12px;
+    height: 17px;
+    border-radius: 50%;
+    border: 2px solid var(--bo-gold-400);
+    transform: rotate(-22deg);
     position: relative;
-    padding-bottom: 2px;
 }
 
-.wp-nav-link::after {
+.bo-brand__bean::after {
     content: '';
     position: absolute;
-    left: 0;
-    right: 100%;
-    bottom: -4px;
-    height: 2px;
-    background: #a3f69c;
-    border-radius: 1px;
-    transition: right 0.25s ease;
+    top: 2px;
+    bottom: 2px;
+    left: 50%;
+    width: 1.5px;
+    background: var(--bo-gold-400);
+    transform: translateX(-50%);
 }
 
-.wp-nav-link:hover::after,
-.wp-nav-link--active::after {
-    right: 0;
+.bo-brand__text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
 }
 
-/* ── Mobile hamburger <-> close animation ────────────────────────────── */
-.wp-burger {
-    position: relative;
-    width: 18px;
-    height: 13px;
-    display: inline-block;
+.bo-brand__name {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--bo-forest-900);
 }
 
-.wp-burger span {
-    position: absolute;
-    left: 0;
-    width: 100%;
-    height: 1.5px;
-    background: #fff;
-    border-radius: 1px;
-    transition: transform 0.25s ease, opacity 0.2s ease, top 0.25s ease;
+.bo-brand__by {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--bo-coffee-800);
 }
 
-.wp-burger span:nth-child(1) { top: 0; }
-.wp-burger span:nth-child(2) { top: 5.5px; }
-.wp-burger span:nth-child(3) { top: 11px; }
-
-.wp-burger--open span:nth-child(1) { top: 5.5px; transform: rotate(45deg); }
-.wp-burger--open span:nth-child(2) { opacity: 0; }
-.wp-burger--open span:nth-child(3) { top: 5.5px; transform: rotate(-45deg); }
-
-/* ── Mobile nav panel transition ─────────────────────────────────────── */
-.wp-mobile-nav-enter-active,
-.wp-mobile-nav-leave-active {
-    transition: opacity 0.2s ease, transform 0.2s ease;
+.bo-nav__links {
+    display: none;
+    align-items: center;
+    gap: 22px;
 }
 
-.wp-mobile-nav-enter-from,
-.wp-mobile-nav-leave-to {
-    opacity: 0;
-    transform: translateY(-6px);
-}
-
-
-.wp-page .wp-reveal {
-    opacity: 0;
-    transform: translateY(10px);
-    transition: opacity 0.6s ease-out, transform 0.6s ease-out;
-}
-
-.wp-page .wp-reveal.wp-reveal--visible {
-    opacity: 1;
-    transform: translateY(0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .wp-page .wp-reveal {
-        transition: none;
+@media (min-width: 1024px) {
+    .bo-nav__links {
+        display: flex;
     }
+}
+
+.bo-nav__link {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--bo-ink-600);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.bo-nav__link:hover {
+    color: var(--bo-forest-900);
+}
+
+.bo-nav__actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.bo-nav__signin {
+    display: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--bo-forest-900);
+    text-decoration: none;
+}
+
+@media (min-width: 640px) {
+    .bo-nav__signin {
+        display: inline-block;
+    }
+}
+
+.bo-mobile-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: none;
+    background: var(--bo-cream-100);
+    color: var(--bo-forest-900);
+    cursor: pointer;
+}
+
+@media (min-width: 1024px) {
+    .bo-mobile-toggle {
+        display: none;
+    }
+}
+
+.bo-mobile-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px 20px 20px;
+    background: var(--bo-cream-50);
+}
+
+.bo-mobile-menu__link {
+    padding: 10px 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--bo-ink-900);
+    text-decoration: none;
+}
+
+.bo-mobile-menu__ctas {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────── */
+.bo-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.bo-btn--sm {
+    padding: 8px 14px;
+    font-size: 12.5px;
+}
+
+.bo-btn--primary {
+    background: var(--bo-forest-900);
+    color: #faf8f4;
+    padding: 10px 18px;
+}
+
+.bo-btn--primary:hover {
+    background: var(--bo-forest-800);
+}
+
+.bo-btn--outline {
+    background: #ffffff;
+    border-color: var(--bo-cream-200);
+    color: var(--bo-forest-900);
+    padding: 10px 16px;
+}
+
+/* ── Footer ──────────────────────────────────────────────────────── */
+.bo-footer {
+    background: var(--bo-forest-950);
+    color: rgba(250, 248, 244, 0.78);
+    padding: 52px 0 34px;
+}
+
+.bo-footer__top {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding-bottom: 32px;
+}
+
+@media (min-width: 900px) {
+    .bo-footer__top {
+        grid-template-columns: 1.2fr 1fr;
+    }
+}
+
+.bo-footer .bo-brand__name {
+    color: #faf8f4;
+}
+
+.bo-footer .bo-brand__by {
+    color: var(--bo-gold-400);
+}
+
+.bo-footer__mission {
+    margin: 12px 0 0;
+    max-width: 440px;
+    font-size: 13.5px;
+    line-height: 1.62;
+    color: rgba(250, 248, 244, 0.66);
+}
+
+.bo-footer__cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+}
+
+.bo-footer-col__title {
+    margin: 0 0 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #faf8f4;
+}
+
+.bo-footer-col ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.bo-footer-col a {
+    font-size: 13.5px;
+    color: rgba(250, 248, 244, 0.72);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.bo-footer-col a:hover {
+    color: var(--bo-gold-400);
+}
+
+.bo-footer__bottom {
+    padding-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12.5px;
+}
+
+@media (min-width: 768px) {
+    .bo-footer__bottom {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+}
+
+.bo-footer__attribution {
+    margin: 0;
+    color: rgba(250, 248, 244, 0.85);
+}
+
+.bo-footer__attribution strong {
+    color: var(--bo-gold-400);
+}
+
+.bo-footer__copy {
+    margin: 0;
+    color: rgba(250, 248, 244, 0.52);
 }
 </style>
