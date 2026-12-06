@@ -19,7 +19,6 @@ use App\Models\LotBatch;
 use App\Models\Market;
 use App\Models\RoleMetadata;
 use App\Services\FarmerService;
-use Illuminate\Support\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -65,25 +64,44 @@ class FarmerController extends Controller
         // batched/unbatched lifecycle flag set in BatchService::attach()
         // ('pending' = still available stock, 'batched' = already
         // consumed into a batch), which is what "available" means here.
-        $allFarms = Farm::query()->where('user_id', $user->id)->get(['id', 'status', 'total_area', 'coffee_area', 'latitude', 'longitude']);
-        $farmCount = $allFarms->count();
-        $pendingFarmCount = $allFarms->where('status', 'pending')->count();
-        $cultivatedAreaHa = $allFarms->sum(fn (Farm $farm) => $farm->coffee_area ?? $farm->total_area ?? 0);
+        $ownedFarmIds = Farm::query()->where('user_id', $user->id)->select('id');
+        $farmStats = Farm::query()
+            ->where('user_id', $user->id)
+            ->selectRaw('COUNT(*) as farm_count')
+            ->selectRaw("SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_farm_count")
+            ->selectRaw('SUM(CASE WHEN latitude IS NOT NULL AND longitude IS NOT NULL THEN 1 ELSE 0 END) as gps_mapped_farm_count')
+            ->selectRaw('SUM(COALESCE(coffee_area, total_area, 0)) as cultivated_area_ha')
+            ->first();
 
-        $collections = FarmCollection::query()
-            ->whereIn('farm_id', $allFarms->pluck('id'))
-            ->get(['id', 'status', 'quantity', 'collection_price']);
-        $availableCollections = $collections->where('status', 'pending');
-        $availableQuantityKg = (float) $availableCollections->sum('quantity');
-        $portfolioValue = (float) $availableCollections->sum(fn (FarmCollection $c) => (float) ($c->collection_price ?? 0) * (float) $c->quantity);
+        $availableCollectionStats = FarmCollection::query()
+            ->whereIn('farm_id', $ownedFarmIds)
+            ->where('status', 'pending')
+            ->selectRaw('COUNT(*) as collection_count')
+            ->selectRaw('COALESCE(SUM(quantity), 0) as quantity_kg')
+            ->selectRaw('COALESCE(SUM(COALESCE(collection_price, 0) * quantity), 0) as portfolio_value')
+            ->first();
+
+        $farmCount = (int) ($farmStats->farm_count ?? 0);
+        $pendingFarmCount = (int) ($farmStats->pending_farm_count ?? 0);
+        $cultivatedAreaHa = (float) ($farmStats->cultivated_area_ha ?? 0);
+        $availableCollectionCount = (int) ($availableCollectionStats->collection_count ?? 0);
+        $availableQuantityKg = (float) ($availableCollectionStats->quantity_kg ?? 0);
+        $portfolioValue = (float) ($availableCollectionStats->portfolio_value ?? 0);
         $avgPricePerKg = $availableQuantityKg > 0 ? $portfolioValue / $availableQuantityKg : null;
 
-        $pipeline = $this->traceabilityPipeline($user->id, $allFarms, $collections);
+        $pipeline = $this->traceabilityPipeline($user->id);
 
-        // Farmer directory — all registered farmers, eager-loaded with their
-        // cooperative, newest first. Paginated client-side on the page at 10
-        // per page.
-        $farmers = Farmer::query()->with('cooperative')->latest()->get();
+        // Keep the directory response bounded as the registry grows.
+        $farmersPerPage = (int) $request->query('farmers_per_page', 10);
+        if (! in_array($farmersPerPage, [10, 25, 50], true)) {
+            $farmersPerPage = 10;
+        }
+
+        $farmers = Farmer::query()
+            ->with('cooperative')
+            ->latest()
+            ->paginate($farmersPerPage, ['*'], 'farmers_page')
+            ->withQueryString();
 
         return Inertia::render('Farmer/FarmersPage', [
             'title' => 'Farmer Dashboard',
@@ -102,12 +120,19 @@ class FarmerController extends Controller
                     'to' => $farms->lastItem(),
                 ],
             ],
-            'farmers' => FarmerResource::collection($farmers)->resolve(),
+            'farmers' => FarmerResource::collection($farmers->items())->resolve(),
+            'farmerPagination' => [
+                'current_page' => $farmers->currentPage(),
+                'last_page' => $farmers->lastPage(),
+                'per_page' => $farmers->perPage(),
+                'total' => $farmers->total(),
+            ],
+            'importResult' => session('farmer_import_result'),
             'farmKpis' => [
                 'farm_count' => $farmCount,
                 'pending_farm_count' => $pendingFarmCount,
                 'cultivated_area_ha' => round($cultivatedAreaHa, 2),
-                'available_collection_count' => $availableCollections->count(),
+                'available_collection_count' => $availableCollectionCount,
                 'available_quantity_kg' => round($availableQuantityKg, 2),
                 'portfolio_value' => round($portfolioValue, 2),
                 'avg_price_per_kg' => $avgPricePerKg !== null ? round($avgPricePerKg, 2) : null,
@@ -127,43 +152,51 @@ class FarmerController extends Controller
      * and no replacement exists, so the chain goes straight from Farm to
      * Collection.
      *
-     * @param  \Illuminate\Support\Collection<int, Farm>  $farms
-     * @param  \Illuminate\Support\Collection<int, FarmCollection>  $collections
      * @return array<int, array<string, mixed>>
      */
-    private function traceabilityPipeline(int $userId, Collection $farms, Collection $collections): array
+    private function traceabilityPipeline(int $userId): array
     {
-        $gpsMappedFarmCount = $farms->filter(fn (Farm $f) => $f->latitude !== null && $f->longitude !== null)->count();
-        $activeFarmCount = $farms->where('status', 'active')->count();
-        $cultivatedAreaHa = round($farms->sum(fn (Farm $f) => $f->coffee_area ?? $f->total_area ?? 0), 2);
+        $ownedFarmIds = Farm::query()->where('user_id', $userId)->select('id');
+        $ownedCollectionIds = FarmCollection::query()->whereIn('farm_id', $ownedFarmIds)->select('id');
+        $farmStats = Farm::query()
+            ->where('user_id', $userId)
+            ->selectRaw("SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_farm_count")
+            ->selectRaw('SUM(CASE WHEN latitude IS NOT NULL AND longitude IS NOT NULL THEN 1 ELSE 0 END) as gps_mapped_farm_count')
+            ->selectRaw('SUM(COALESCE(coffee_area, total_area, 0)) as cultivated_area_ha')
+            ->first();
 
-        $collectionIds = $collections->pluck('id');
-        $batchedCollectionCount = BatchFarmCollection::query()
-            ->whereIn('farm_collection_id', $collectionIds)
-            ->pluck('farm_collection_id')
-            ->unique()
-            ->count();
-        $totalCollectionKg = (float) $collections->sum('quantity');
+        $collectionStats = FarmCollection::query()
+            ->whereIn('farm_id', $ownedFarmIds)
+            ->selectRaw('COALESCE(SUM(quantity), 0) as total_quantity_kg')
+            ->first();
 
-        $batchIds = BatchFarmCollection::query()
-            ->whereIn('farm_collection_id', $collectionIds)
-            ->pluck('batch_id')
-            ->unique();
-        $batches = Batch::query()->whereIn('id', $batchIds)->latest()->get(['id', 'batch_number', 'weight', 'processing_method']);
-        $latestBatch = $batches->first();
+        $batchLinks = BatchFarmCollection::query()->whereIn('farm_collection_id', $ownedCollectionIds);
+        $batchedCollectionCount = (clone $batchLinks)->distinct()->count('farm_collection_id');
+        $batchIds = (clone $batchLinks)->select('batch_id')->distinct();
+        $batches = Batch::query()->whereIn('id', $batchIds);
+        $latestBatch = (clone $batches)->latest()->first(['id', 'batch_number', 'weight', 'processing_method']);
+        $totalBatchWeight = (clone $batches)->sum('weight');
 
-        $lotLinks = LotBatch::query()->whereIn('batch_id', $batchIds)->get(['lot_id']);
-        $lotIds = $lotLinks->pluck('lot_id')->unique();
-        $lots = Lot::query()->whereIn('id', $lotIds)->get(['id', 'grade', 'process', 'net_weight_kg']);
+        $lotIds = LotBatch::query()->whereIn('batch_id', $batchIds)->select('lot_id')->distinct();
+        $lots = Lot::query()->whereIn('id', $lotIds);
+        $totalLotWeight = (clone $lots)->sum('net_weight_kg');
+        $firstLotProcess = (clone $lots)->orderBy('id')->value('process');
         $tokenisedLotCount = Lot::query()
             ->join('blockchains', 'blockchains.lot_id', '=', 'lots.id')
             ->whereIn('lots.id', $lotIds)
             ->count();
 
-        $liveMarkets = Market::query()->whereIn('lot_id', $lotIds)->where('status', 'live')->get(['id', 'price_per_unit', 'currency']);
-        $avgListedPrice = $liveMarkets->count() > 0 ? $liveMarkets->avg('price_per_unit') : null;
+        $liveMarkets = Market::query()->whereIn('lot_id', $lotIds)->where('status', 'live');
+        $liveMarketCount = (clone $liveMarkets)->count();
+        $avgListedPrice = $liveMarketCount > 0 ? (clone $liveMarkets)->avg('price_per_unit') : null;
 
-        $escrowHolds = EscrowAccount::query()->where('seller_id', $userId)->where('status', 'held')->get(['id', 'amount']);
+        $escrowHolds = EscrowAccount::query()->where('seller_id', $userId)->where('status', 'held');
+        $escrowHoldCount = (clone $escrowHolds)->count();
+        $escrowHoldValue = (clone $escrowHolds)->sum('amount');
+        $gpsMappedFarmCount = (int) ($farmStats->gps_mapped_farm_count ?? 0);
+        $activeFarmCount = (int) ($farmStats->active_farm_count ?? 0);
+        $cultivatedAreaHa = round((float) ($farmStats->cultivated_area_ha ?? 0), 2);
+        $totalCollectionKg = (float) ($collectionStats->total_quantity_kg ?? 0);
 
         return [
             'nodes' => [
@@ -183,30 +216,30 @@ class FarmerController extends Controller
                 ],
                 [
                     'step' => '3. Batch Mill',
-                    'value' => (float) $batches->sum('weight'),
+                    'value' => (float) $totalBatchWeight,
                     'value_unit' => 'kg',
                     'sub' => $latestBatch?->processing_method ?? 'Awaiting milling',
                     'tag' => $latestBatch?->batch_number ?? 'No Batches Yet',
                 ],
                 [
                     'step' => '4. Export Lot',
-                    'value' => (float) $lots->sum('net_weight_kg'),
+                    'value' => (float) $totalLotWeight,
                     'value_unit' => 'kg',
-                    'sub' => $lots->first()?->process ?? 'Not yet lotted',
+                    'sub' => $firstLotProcess ?? 'Not yet lotted',
                     'tag' => "{$tokenisedLotCount} Tokenised",
                     'tone' => 'tertiary',
                 ],
                 [
                     'step' => '5. Exchange',
-                    'value' => $liveMarkets->count() > 0 ? 'Listed' : 'Not Listed',
+                    'value' => $liveMarketCount > 0 ? 'Listed' : 'Not Listed',
                     'sub' => $avgListedPrice !== null ? '$' . number_format((float) $avgListedPrice, 2) . ' / kg' : 'No active listings',
-                    'tag' => $liveMarkets->count() > 0 ? "{$liveMarkets->count()} Live in Marketplace" : 'No Listings',
+                    'tag' => $liveMarketCount > 0 ? "{$liveMarketCount} Live in Marketplace" : 'No Listings',
                 ],
             ],
             'escrow' => [
-                'value' => (float) $escrowHolds->sum('amount'),
+                'value' => (float) $escrowHoldValue,
                 'sub' => 'Smart Escrow Hold',
-                'tag' => $escrowHolds->count() > 0 ? "{$escrowHolds->count()} Active Holds" : 'No Active Holds',
+                'tag' => $escrowHoldCount > 0 ? "{$escrowHoldCount} Active Holds" : 'No Active Holds',
             ],
         ];
     }

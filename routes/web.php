@@ -6,7 +6,6 @@ use App\Http\Controllers\AI\AiChatController;
 use App\Http\Controllers\Analysis\AnalysisController;
 use App\Http\Controllers\Auction\AuctionController;
 use App\Http\Controllers\Auth\GoogleAuthController;
-use App\Http\Controllers\Batch\BatchController;
 use App\Http\Controllers\Bid\BidController;
 use App\Http\Controllers\Business\BusinessController;
 use App\Http\Controllers\Buy\BuyController;
@@ -20,9 +19,9 @@ use App\Http\Controllers\Documentation\DocumentationController;
 use App\Http\Controllers\Escrow\EscrowController;
 use App\Http\Controllers\Exchange\ExchangeController;
 use App\Http\Controllers\Exchange\ExchangeSnapshotController;
+use App\Http\Controllers\ExporterController;
 use App\Http\Controllers\Farm\FarmController;
 use App\Http\Controllers\Farm\GeocodeController;
-use App\Http\Controllers\FarmCollection\FarmCollectionController;
 use App\Http\Controllers\Farmer\FarmerController;
 use App\Http\Controllers\Forecast\ForecastController;
 use App\Http\Controllers\Gallery\GalleryController;
@@ -32,7 +31,6 @@ use App\Http\Controllers\HowItWorks\HowItWorksController;
 use App\Http\Controllers\Input\AgriculturalInputController;
 use App\Http\Controllers\Inspection\InspectionController;
 use App\Http\Controllers\Logistics\LogisticsController;
-use App\Http\Controllers\Lot\LotController;
 use App\Http\Controllers\Market\MarketController;
 use App\Http\Controllers\MarketIntelligence\MarketIntelligenceController;
 use App\Http\Controllers\Notification\NotificationController;
@@ -45,7 +43,6 @@ use App\Http\Controllers\Search\SearchController;
 use App\Http\Controllers\Season\SeasonController;
 use App\Http\Controllers\Sell\SellController;
 use App\Http\Controllers\Settings\SettingsController;
-use App\Http\Controllers\Inventory\InventoryController;
 use App\Http\Controllers\Store\StoreController;
 use App\Http\Controllers\Task\TaskController;
 use App\Http\Controllers\Wallet\WalletController;
@@ -100,6 +97,11 @@ Route::middleware([
 
     // Main dashboard.
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
+
+    // Exporter workspace.
+    Route::prefix('exporters')->name('exporters.')->middleware('role:exporter')->group(function () {
+        Route::get('/', [ExporterController::class, 'index'])->name('index');
+    });
 
     // KPI drill-down pages — one per headline KPI on the general dashboard.
     Route::get('/dashboard/{kpi}', [DashboardController::class, 'kpi'])->name('dashboard.kpi');
@@ -252,10 +254,6 @@ Route::middleware([
         Route::post('/', [FarmController::class, 'store'])->name('store');
         Route::get('/{farm}', [FarmController::class, 'show'])->name('show');
         Route::patch('/{farm}', [FarmController::class, 'update'])->name('update');
-        Route::post('/{farm}/collections', [FarmController::class, 'storeCollection'])->name('collections.store');
-        Route::post('/{farm}/collections/import', [FarmController::class, 'importCollections'])->name('collections.import');
-        Route::patch('/{farm}/collections/{collection}', [FarmController::class, 'updateCollection'])->name('collections.update');
-        Route::delete('/{farm}/collections/{collection}', [FarmController::class, 'destroyCollection'])->name('collections.destroy');
         Route::post('/{farm}/documents', [FarmController::class, 'storeDocument'])->name('documents.store');
         Route::delete('/{farm}/documents/{document}', [FarmController::class, 'destroyDocument'])->name('documents.destroy');
         Route::post('/{farm}/sustainability-practices', [FarmController::class, 'storeSustainabilityPractice'])->name('sustainability-practices.store');
@@ -266,73 +264,9 @@ Route::middleware([
         Route::delete('/{farm}', [FarmController::class, 'destroy'])->name('destroy');
     });
 
-    // Farm Collection detail routes.
-    Route::prefix('inventory/farm-collections')->name('farm-collection.')->group(function () {
-        Route::get('/', [FarmCollectionController::class, 'index'])->name('index');
-        Route::get('/find-by-code', [FarmCollectionController::class, 'findByCode'])->name('find-by-code');
-        Route::get('/{collection}', [FarmCollectionController::class, 'show'])->name('show');
-        Route::post('/{collection}/activities', [FarmCollectionController::class, 'storeActivity'])->name('activities.store');
-        Route::delete('/{collection}/activities/{activity}', [FarmCollectionController::class, 'destroyActivity'])->name('activities.destroy');
-    });
-
-    // Lot workspace routes.
-    Route::prefix('lot')->name('lot.')->middleware('role:farmer,admin,buyer')->group(function () {
-        Route::get('/', [LotController::class, 'index'])->name('index');
-        Route::get('/create', [LotController::class, 'create'])->name('create');
-        Route::post('/request', [LotController::class, 'storeLotRequest'])->name('request.store')->middleware('role:farmer,admin,buyer');
-        Route::get('/requests', [LotController::class, 'lotRequestIndex'])->name('requests.index')->middleware('role:farmer,admin,buyer');
-        Route::get('/request/{lotRequest}', [LotController::class, 'showLotRequest'])->name('request.show')->middleware('role:farmer,admin,buyer');
-        Route::put('/request/{lotRequest}', [LotController::class, 'updateLotRequest'])->name('request.update')->middleware('role:farmer,admin,buyer');
-        Route::delete('/request/{lotRequest}', [LotController::class, 'destroyLotRequest'])->name('request.destroy')->middleware('role:farmer,admin,buyer');
-    });
-
-    // Lot create/view/publish/attach-batch: open to any authenticated
-    // user — anyone can create a lot; only its creator (or an admin) can
-    // edit or delete it, enforced by LotPolicy, not by role.
-    Route::prefix('lot')->name('lot.')->group(function () {
-        Route::post('/', [LotController::class, 'store'])->name('store');
-        Route::get('/{lot}/traceability', [LotController::class, 'lotTraceability'])->name('traceability');
-        Route::get('/{lot}/qr-code', [LotController::class, 'downloadQr'])->name('qr.download');
-        Route::get('/{lot}', [LotController::class, 'show'])->name('show');
-        Route::patch('/{lot}', [LotController::class, 'update'])->name('update');
-        Route::delete('/{lot}', [LotController::class, 'destroy'])->name('destroy');
-        Route::post('/{lot}/publish', [LotController::class, 'publish'])->name('publish');
-        Route::delete('/{lot}/publish', [LotController::class, 'unpublish'])->name('unpublish');
-        Route::post('/{lot}/images', [LotController::class, 'storeImages'])->name('images.store');
-        Route::delete('/{lot}/images/{image}', [LotController::class, 'destroyImage'])->name('images.destroy');
-        Route::post('/{lot}/batches', [LotController::class, 'attachBatch'])->name('batches.store');
-        Route::delete('/{lot}/batches/{batch}', [LotController::class, 'detachBatch'])->name('batches.destroy');
-        Route::post('/{lot}/activities', [LotController::class, 'storeActivity'])->name('activities.store');
-        Route::delete('/{lot}/activities/{activity}', [LotController::class, 'destroyActivity'])->name('activities.destroy');
-        Route::post('/{lot}/sustainability-verifications', [LotController::class, 'storeSustainabilityVerification'])->name('sustainability-verifications.store');
-        Route::delete('/{lot}/sustainability-verifications/{sustainabilityVerification}', [LotController::class, 'destroySustainabilityVerification'])->name('sustainability-verifications.destroy');
-    });
-
-    // Batch workspace routes: creating a lot from a batch stays a
-    // production-side action (farmer/admin only).
-    Route::prefix('batch')->name('batch.')->middleware('auth')->group(function () {
-        Route::get('/{batch}/create-lot', [LotController::class, 'createLot'])->name('create-lot');
-        Route::post('/{batch}/create-lot', [LotController::class, 'storeFromBatch'])->name('store-lot');
-    });
-
-    // Batch create/view/update/delete: open to any authenticated user —
-    // ownership (or admin) is enforced by BatchPolicy, not by role, since a
-    // batch's own owner needs to reach and edit it regardless of role. The
-    // directory (index) is scoped to the creator's own batches in
-    // BatchService, so it's safe to open the same way.
-    Route::prefix('batch')->name('batch.')->group(function () {
-        Route::get('/', [BatchController::class, 'index'])->name('index');
-        Route::get('/create', [BatchController::class, 'create'])->name('create');
-        Route::post('/', [BatchController::class, 'store'])->name('store');
-        Route::get('/find-by-number', [BatchController::class, 'findByNumber'])->name('find-by-number');
-        Route::patch('/{batch}', [BatchController::class, 'update'])->name('update');
-        Route::delete('/{batch}', [BatchController::class, 'destroy'])->name('destroy');
-        Route::get('/{batch}', [BatchController::class, 'show'])->name('show');
-        Route::post('/{batch}/farm-collections', [BatchController::class, 'attachFarmCollection'])->name('farm-collections.store');
-        Route::post('/{batch}/storage', [BatchController::class, 'storeStorage'])->name('storage.store');
-        Route::post('/{batch}/activities', [BatchController::class, 'storeActivity'])->name('activities.store');
-        Route::delete('/{batch}/activities/{activity}', [BatchController::class, 'destroyActivity'])->name('activities.destroy');
-    });
+    // Coffee inventory routes live in a dedicated web route file. Requiring
+    // it here keeps the authenticated web middleware and existing URLs.
+    require __DIR__.'/inventory.php';
 
     // Season workspace routes.
     Route::prefix('season')->name('season.')->middleware('auth')->group(function () {
@@ -486,15 +420,6 @@ Route::middleware([
         Route::delete('/items/{storeItem}', [StoreController::class, 'destroyItem'])->name('items.destroy');
     });
 
-    // Inventory — new landing page the sidebar's "Inventory" link points
-    // to, separate from the store.* routes above.
-    Route::prefix('inventory')->name('inventory.')->group(function () {
-        Route::get('/', [InventoryController::class, 'index'])->name('index');
-        Route::get('/batches', [StoreController::class, 'batches'])->name('batches');
-        Route::get('/lots', [StoreController::class, 'lots'])->name('lots');
-        Route::get('/tokenised', [StoreController::class, 'tokenised'])->name('tokenised');
-    });
-
     // Currencies — every logged-in user may browse them to set their own
     // settlement currency; only admins may create, edit, or delete them.
     Route::prefix('currencies')->name('currencies.')->group(function () {
@@ -573,9 +498,5 @@ Route::middleware([
     });
 
 });
-// Exporters workspace routes.
-    Route::prefix('exporters')->name('exporters.')->group(function () {
-        Route::get('/', [ExporterController::class, 'index'])->name('index');
-    });
 
 

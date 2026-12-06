@@ -2,18 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Home\Dashboard as DashboardController;
 use App\Http\Requests\StoreExporterRequest;
 use App\Http\Requests\UpdateExporterRequest;
 use App\Models\Models\Exporter;
+use Illuminate\Http\Request;
+use Inertia\Response;
 
 class ExporterController extends Controller
 {
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request): Response
     {
-        //
+        return DashboardController::exporterDashboard($request);
     }
 
     /**

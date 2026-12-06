@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 
 class ChatService
 {
+    private const SHARED_MESSAGE_LIMIT = 50;
+
     /**
      * Get a base query builder for chat messages.
      */
@@ -18,7 +20,7 @@ class ChatService
     }
 
     /**
-     * Get every message for a user, oldest first.
+     * Get the most recent messages for a user, in chronological order.
      *
      * @return Collection<int, Chat>
      */
@@ -26,8 +28,12 @@ class ChatService
     {
         return Chat::query()
             ->where('user_id', $userId)
-            ->oldest('created_at')
-            ->get();
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(self::SHARED_MESSAGE_LIMIT)
+            ->get()
+            ->reverse()
+            ->values();
     }
 
     /**

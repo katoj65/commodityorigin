@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import { ElMessage } from 'element-plus';
 import {
@@ -14,23 +14,30 @@ import ImportFarmersDialog from '@/Components/Modals/ImportFarmersDialog.vue';
 const props = defineProps({
     cooperatives: { type: Array, default: () => [] },
     farmers: { type: Array, default: () => [] },
+    farmerPagination: { type: Object, default: () => ({ current_page: 1, per_page: 10, total: 0 }) },
+    importResult: { type: Object, default: null },
 });
 
 const newFarmerDialog = ref(false);
 const importFarmersDialog = ref(false);
 const isRefreshing = ref(false);
 
-const farmersPage = ref(1);
-const farmersPageSize = ref(10);
+const pagedFarmers = computed(() => props.farmers || []);
 
-const pagedFarmers = computed(() => {
-    const start = (farmersPage.value - 1) * farmersPageSize.value;
-    return (props.farmers || []).slice(start, start + farmersPageSize.value);
-});
+function farmerPageQuery(page) {
+    const currentQuery = Object.fromEntries(new URLSearchParams(window.location.search));
 
-watch(() => props.farmers.length, () => {
-    farmersPage.value = 1;
-});
+    return { ...currentQuery, farmers_page: page, farmers_per_page: 10 };
+}
+
+function changeFarmersPage(page) {
+    router.get(route('farmer.index'), farmerPageQuery(page), {
+        only: ['farmers', 'farmerPagination'],
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+}
 
 function openNewFarmerDialog() {
     newFarmerDialog.value = true;
@@ -42,18 +49,26 @@ function openImportFarmersDialog() {
 
 function handleNewFarmerSaved() {
     newFarmerDialog.value = false;
-    router.reload({ only: ['farmers'] });
+    router.get(route('farmer.index'), farmerPageQuery(1), {
+        only: ['farmers', 'farmerPagination'],
+        preserveState: true,
+        preserveScroll: true,
+    });
 }
 
 function handleImportFarmersSaved() {
     importFarmersDialog.value = false;
-    router.reload({ only: ['farmers'] });
+    router.get(route('farmer.index'), farmerPageQuery(1), {
+        only: ['farmers', 'farmerPagination'],
+        preserveState: true,
+        preserveScroll: true,
+    });
 }
 
 function refreshFarmers() {
     isRefreshing.value = true;
     router.reload({
-        only: ['farmers'],
+        only: ['farmers', 'farmerPagination'],
         onSuccess: () => ElMessage.success('Farmer registry refreshed.'),
         onFinish: () => {
             isRefreshing.value = false;
@@ -90,6 +105,7 @@ function getCooperativeName(farmer) {
         <!-- Bulk farmer upload modal -->
         <ImportFarmersDialog
             v-model="importFarmersDialog"
+            :import-result="importResult"
             @saved="handleImportFarmersSaved"
         />
 
@@ -140,7 +156,7 @@ function getCooperativeName(farmer) {
                         <span class="fd-divider" />
                         <span class="mkt-muted mkt-flex-icon">
                             <el-icon :size="13"><User /></el-icon>
-                            Total Registered: <strong class="mkt-on">{{ props.farmers.length }}</strong>
+                            Total Registered: <strong class="mkt-on">{{ props.farmerPagination.total }}</strong>
                         </span>
                         <span class="mkt-muted mkt-flex-icon">
                             <el-icon :size="13"><OfficeBuilding /></el-icon>
@@ -176,7 +192,7 @@ function getCooperativeName(farmer) {
                         <div>
                             <h2 class="fd-section-title mkt-strong">Producer Directory</h2>
                             <p class="dp-caption mkt-muted">
-                                {{ props.farmers.length }} registered farmers · Click any row to inspect origin passport
+                                {{ props.farmerPagination.total }} registered farmers · Click any row to inspect origin passport
                             </p>
                         </div>
                     </div>
@@ -311,14 +327,14 @@ function getCooperativeName(farmer) {
                     </table>
                 </div>
 
-                <div v-if="props.farmers.length" class="mkt-pagination">
+                <div v-if="props.farmerPagination.total" class="mkt-pagination">
                     <el-pagination
-                        v-model:current-page="farmersPage"
-                        v-model:page-size="farmersPageSize"
-                        :page-sizes="[10, 25, 50]"
-                        :total="props.farmers.length"
-                        layout="total, sizes, prev, pager, next"
+                        :current-page="props.farmerPagination.current_page"
+                        :page-size="props.farmerPagination.per_page"
+                        :total="props.farmerPagination.total"
+                        layout="total, prev, pager, next"
                         background
+                        @current-change="changeFarmersPage"
                     />
                 </div>
             </section>
