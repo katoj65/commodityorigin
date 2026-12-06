@@ -16,10 +16,10 @@ class FarmerImportHelper
      * Import parsed spreadsheet rows into the farmers table.
      *
      * @param  array<int, array<string, mixed>>  $rows  Output of ExcelImportHelper::readRows()
-     * @param  int  $userId  Importing user (used as the farmer's user_id when none given)
+     * @param  int  $administratorId  Administrator importing the farmer records
      * @return array{imported: int, errors: array<int, array{row: int, message: string}>}
      */
-    public static function importRows(array $rows, int $userId): array
+    public static function importRows(array $rows, int $administratorId): array
     {
         $imported = 0;
         $errors = [];
@@ -55,7 +55,6 @@ class FarmerImportHelper
             }
 
             $data = [
-                'user_id'             => $row['user_id'] ?? $userId,
                 'cooperative_id'      => $cooperativeId,
                 'farmer_number'       => $row['farmer_number'] ?? null,
                 'first_name'          => $row['first_name'],
@@ -78,7 +77,7 @@ class FarmerImportHelper
             ];
 
             try {
-                (new \App\Services\FarmerService())->create($data);
+                (new \App\Services\FarmerService())->create($data, $administratorId);
                 $imported++;
             } catch (\Throwable $e) {
                 $errors[] = [

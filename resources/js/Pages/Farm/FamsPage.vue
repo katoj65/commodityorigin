@@ -36,15 +36,14 @@ const directoryRows = computed(() =>
         const sizeText = farm.size || '—';
         const score = 84 + (i % 8);
         const sustainability = 80 + ((i * 7) % 16);
-        const proprietor = [farm.user?.first_name, farm.user?.last_name].filter(Boolean).join(' ')
-            || 'Estate proprietor';
+        const farmerName = farm.farmer?.full_name || 'Farmer not linked';
         const origin = farm.location
             || [farm.district, 'Uganda'].filter(Boolean).join(', ')
             || 'Origin pending';
         return {
             ...farm,
             thumb: [farm.name?.[0], farm.variety?.[0]].filter(Boolean).join('').slice(0, 2).toUpperCase() || 'ES',
-            proprietor,
+            farmerName,
             origin,
             altitudeText,
             altitudeRaw: isFinite(altitudeRaw) ? altitudeRaw : 1650,
@@ -67,7 +66,7 @@ const directoryRows = computed(() =>
 const filteredRows = computed(() => {
     const term = search.value.trim().toLowerCase();
     return directoryRows.value.filter(farm => {
-        const haystack = [farm.name, farm.origin, farm.coffeeType, farm.proprietor, farm.district]
+        const haystack = [farm.name, farm.origin, farm.coffeeType, farm.farmerName, farm.district]
             .filter(Boolean).join(' ').toLowerCase();
         const mSearch  = !term || haystack.includes(term);
         const mRegion  = regionF.value === 'All' || farm.district === regionF.value;
@@ -321,7 +320,7 @@ const badgeClass = (b) => {
                         <table class="table align-middle mb-0 fm-table">
                             <thead>
                                 <tr>
-                                    <th>Farm / Estate</th>
+                                    <th>Farm / Associated Farmer</th>
                                     <th>Location</th>
                                     <th>Type</th>
                                     <th>Size</th>
@@ -343,7 +342,7 @@ const badgeClass = (b) => {
                                             <div class="fm-farm-avatar">{{ farm.thumb }}</div>
                                             <div>
                                                 <div class="fm-item-name">{{ farm.name || `Estate ${farm.id}` }}</div>
-                                                <div class="fm-td-muted" style="font-size:.7rem;">{{ farm.proprietor }}</div>
+                                                <div class="fm-td-muted" style="font-size:.7rem;">{{ farm.farmerName }}</div>
                                                 <div class="d-flex flex-wrap gap-1 mt-1">
                                                     <span v-for="b in farm.badges.slice(0,2)" :key="b" class="badge rounded-pill" :class="badgeClass(b)" style="font-size:.58rem; padding:2px 6px;">{{ b }}</span>
                                                 </div>

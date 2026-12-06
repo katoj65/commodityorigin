@@ -7,48 +7,31 @@ use App\Models\User;
 
 class FarmerPolicy
 {
-    /**
-     * Determine whether the user can view the farmer directory. Open to
-     * every authenticated user.
-     */
+    /** Only authorized administrators can access managed farmer records. */
     public function viewAny(User $user): bool
     {
-        return true;
+        return $user->isAdmin();
     }
 
-    /**
-     * Determine whether the user can view a single farmer profile. Open to
-     * every authenticated user.
-     */
     public function view(User $user, Farmer $farmer): bool
     {
-        return true;
+        return $user->isAdmin();
     }
 
-    /**
-     * Determine whether the user can register a farmer profile. Open to
-     * every authenticated user.
-     */
     public function create(User $user): bool
     {
-        return true;
+        return $user->isAdmin();
     }
 
-    /**
-     * Determine whether the user can update the farmer profile. Admin or
-     * owner only.
-     */
+    /** Only administrators can update managed farmer records. */
     public function update(User $user, Farmer $farmer): bool
     {
-        return $user->isAdmin() || $farmer->user_id === $user->id;
+        return $user->isAdmin();
     }
 
-    /**
-     * Determine whether the user can delete the farmer profile. Admin or
-     * owner only.
-     */
+    /** Only administrators can delete managed farmer records. */
     public function delete(User $user, Farmer $farmer): bool
     {
-        return $user->isAdmin() || $farmer->user_id === $user->id;
+        return $user->isAdmin();
     }
 }

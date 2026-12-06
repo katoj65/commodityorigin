@@ -13,6 +13,7 @@ import {
 
 const props = defineProps({
     farms: { type: Array, default: () => [] },
+    farmers: { type: Array, default: () => [] },
     varietyOptions: { type: Array, default: () => [] },
     canCreateFarm: { type: Boolean, default: false },
 });
@@ -87,7 +88,7 @@ const filteredFarms = computed(() => {
     const q = search.value.trim().toLowerCase();
     if (!q) return props.farms;
     return props.farms.filter((f) => {
-        const hay = [f.name, f.farm_code, f.district, f.region, f.country].filter(Boolean).join(' ').toLowerCase();
+        const hay = [f.name, f.farm_code, f.farmer?.full_name, f.farmer?.farmer_number, f.district, f.region, f.country].filter(Boolean).join(' ').toLowerCase();
         return hay.includes(q);
     });
 });
@@ -343,11 +344,11 @@ function deleteFarm() {
                                     </div>
                                 </td>
                                 <td class="mf-cell-truncate">
-                                    <template v-if="farm.owner">
-                                        <div class="mf-table-strong mf-ellipsis">{{ farm.owner.name || '—' }}</div>
-                                        <div class="mf-muted mf-ellipsis">{{ farm.owner.ownership_percentage !== null ? `${farm.owner.ownership_percentage}%` : (farm.owner.is_primary ? 'Primary' : 'Owner') }}</div>
+                                    <template v-if="farm.farmer">
+                                        <div class="mf-table-strong mf-ellipsis">{{ farm.farmer.full_name || '—' }}</div>
+                                        <div class="mf-muted mf-ellipsis">{{ farm.farmer.farmer_number || 'Associated farmer' }}</div>
                                     </template>
-                                    <span v-else class="mf-muted">No owner</span>
+                                    <span v-else class="mf-muted">Farmer not linked</span>
                                 </td>
                                 <td class="text-end">
                                     <div class="mf-table-strong">{{ farm.total_area !== null && farm.total_area !== undefined ? `${farm.total_area} ha` : '—' }}</div>
@@ -428,7 +429,7 @@ function deleteFarm() {
                         <div class="min-w-0">
                             <span class="mf-grid-card__code fp-mono">{{ farm.farm_code || '—' }}</span>
                             <h3 class="mf-grid-card__name">{{ farm.name }}</h3>
-                            <p class="mf-grid-card__sub">{{ farmLocation(farm) }}<template v-if="farm.owner"> · {{ farm.owner.name }}</template></p>
+                            <p class="mf-grid-card__sub">{{ farmLocation(farm) }}<template v-if="farm.farmer"> · {{ farm.farmer.full_name }}</template></p>
                         </div>
                         <span class="mf-badge" :class="hasCoordinates(farm) ? 'mf-badge--good' : 'mf-badge--neutral'">{{ hasCoordinates(farm) ? 'Located' : 'Not Located' }}</span>
                     </div>
@@ -455,7 +456,7 @@ function deleteFarm() {
             </div>
 
             <!-- ── Add Farm modal ───────────────────────────────────────── -->
-            <AddFarmModal v-model="addDialogOpen" />
+            <AddFarmModal v-model="addDialogOpen" :farmers="farmers" />
 
             <!-- ── Edit Farm modal — borrows the fp-modal design language ── -->
             <el-dialog v-model="editDialogOpen" width="min(680px, calc(100vw - 2rem))" align-center class="fp-modal">

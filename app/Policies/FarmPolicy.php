@@ -22,7 +22,7 @@ class FarmPolicy
 
     /**
      * Determine whether the user can view a single farm profile. Admins,
-     * the farm's creator, and anyone who has recorded a farm collection
+     * the farm's creator or legacy linked user, and anyone who has recorded a farm collection
      * against this farm (e.g. via "View Farm Profile" on a Farm Collection
      * they don't otherwise own) can all view it.
      */
@@ -32,22 +32,18 @@ class FarmPolicy
             return true;
         }
 
-        if ((int) $farm->user_id === (int) $user->id) {
+        if ((int) $farm->created_by_user_id === (int) $user->id
+            || (int) $farm->user_id === (int) $user->id) {
             return true;
         }
 
         return $farm->collections()->where('user_id', $user->id)->exists();
     }
 
-    /**
-     * Determine whether the user can create a farm. Admins and anyone
-     * subscribed to the Farmer Agent may self-register a farm (the create
-     * form itself decides whether they're the farmer or are registering
-     * one).
-     */
+    /** Only administrators may create farms for managed farmer records. */
     public function create(User $user): bool
     {
-        return $this->allowed($user);
+        return $user->isAdmin();
     }
 
     /**
@@ -55,7 +51,9 @@ class FarmPolicy
      */
     public function update(User $user, Farm $farm): bool
     {
-        return $user->isAdmin() || $farm->user_id === $user->id;
+        return $user->isAdmin()
+            || (int) $farm->created_by_user_id === (int) $user->id
+            || (int) $farm->user_id === (int) $user->id;
     }
 
     /**
@@ -63,7 +61,9 @@ class FarmPolicy
      */
     public function delete(User $user, Farm $farm): bool
     {
-        return $user->isAdmin() || $farm->user_id === $user->id;
+        return $user->isAdmin()
+            || (int) $farm->created_by_user_id === (int) $user->id
+            || (int) $farm->user_id === (int) $user->id;
     }
 
     /**

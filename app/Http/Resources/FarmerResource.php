@@ -39,6 +39,15 @@ class FarmerResource extends JsonResource
             'verification_status' => $this->verification_status,
             'created_at' => optional($this->created_at)?->toDateTimeString(),
             'updated_at' => optional($this->updated_at)?->toDateTimeString(),
+            'registration' => $this->whenLoaded('registration', fn () => $this->registration ? [
+                'id' => $this->registration->id,
+                'admin_user' => $this->registration->relationLoaded('adminUser') && $this->registration->adminUser ? [
+                    'id' => $this->registration->adminUser->id,
+                    'name' => $this->registration->adminUser->name,
+                    'email' => $this->registration->adminUser->email,
+                ] : null,
+                'created_at' => optional($this->registration->created_at)?->toDateTimeString(),
+            ] : null),
             'cooperative' => $this->whenLoaded('cooperative', fn () => $this->cooperative ? [
                 'id' => $this->cooperative->id,
                 'name' => $this->cooperative->name,

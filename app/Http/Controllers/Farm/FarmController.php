@@ -20,12 +20,11 @@ use App\Models\FarmCollection;
 use App\Models\FarmDocument;
 use App\Models\FarmSoilProfile;
 use App\Models\FarmSustainabilityPractice;
+use App\Models\Farmer;
 use App\Models\Lot;
 use App\Models\LotBatch;
 use App\Models\SoilProfileMetadata;
 use App\Models\SustainabilityPracticesMetadata;
-use App\Models\User;
-use App\Models\UserDesignationMetadata;
 use App\Models\UserFarmOwnership;
 use App\Services\ClimateZoneMetadataService;
 use App\Services\FarmCollectionService;
@@ -39,8 +38,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -77,11 +74,24 @@ class FarmController extends Controller
     public function myFarms(Request $request): Response
     {
         $farms = $this->farms->listForUser($request->user()->id);
+        $canCreateFarm = Gate::allows('create', Farm::class);
 
         return Inertia::render('Farm/MyFarms', [
             'farms' => $this->farmSummaries($farms),
+            'farmers' => $canCreateFarm ? Farmer::query()
+                ->where('status', 'active')
+                ->orderBy('last_name')
+                ->orderBy('first_name')
+                ->get(['id', 'farmer_number', 'first_name', 'middle_name', 'last_name', 'district'])
+                ->map(fn (Farmer $farmer): array => [
+                    'id' => $farmer->id,
+                    'farmer_number' => $farmer->farmer_number,
+                    'full_name' => trim(collect([$farmer->first_name, $farmer->middle_name, $farmer->last_name])->filter()->implode(' ')),
+                    'district' => $farmer->district,
+                ])
+                ->values() : [],
             'varietyOptions' => $this->farms->activeVarietyOptions(),
-            'canCreateFarm' => Gate::allows('create', Farm::class),
+            'canCreateFarm' => $canCreateFarm,
         ]);
     }
 
@@ -170,7 +180,9 @@ class FarmController extends Controller
                     'unit' => $latest->unit,
                     'status' => $latest->status,
                 ] : null,
-                'owner' => $owner ? UserFarmOwnershipResource::make($owner)->resolve() : null,
+                'legacyOwner' => $owner
+                    ? UserFarmOwnershipResource::make($owner)->resolve()
+                    : null,
             ]);
         })->values()->all();
     }
@@ -202,15 +214,13 @@ class FarmController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage. The farm is owned directly
-     * by the authenticated user — no farmer profile is required.
-     */
+    /** Store a farm linked to an existing managed farmer record. */
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('create', Farm::class);
 
         $validated = $request->validate([
+            'farmer_id' => ['required', 'integer', Rule::exists('farmers', 'id')->where('status', 'active')],
             'name' => ['required', 'string', 'max:255'],
             'country' => ['required', 'string', 'max:255'],
             'region' => ['required', 'string', 'max:255'],
@@ -238,76 +248,13 @@ class FarmController extends Controller
             'crop_variety_ids.*' => ['integer', 'exists:crop_variety_metadata,id'],
             'certification_ids' => ['nullable', 'array'],
             'certification_ids.*' => ['integer', 'exists:certification_metadata,id'],
-            'is_self_owner' => ['nullable', 'boolean'],
-            'owner_first_name' => ['required_if:is_self_owner,false', 'nullable', 'string', 'max:255'],
-            'owner_middle_name' => ['required_if:is_self_owner,false', 'nullable', 'string', 'max:255'],
-            'owner_last_name' => ['required_if:is_self_owner,false', 'nullable', 'string', 'max:255'],
-            'owner_national_id' => ['required_if:is_self_owner,false', 'nullable', 'string', 'max:100'],
-            'owner_tel' => ['required_if:is_self_owner,false', 'nullable', 'string', 'max:50'],
-            'owner_email' => ['required_if:is_self_owner,false', 'nullable', 'email', 'max:255'],
-            'owner_ownership_percentage' => ['required_if:is_self_owner,false', 'nullable', 'numeric', 'between:0,100'],
         ]);
 
-        $isSelfOwner = (bool) ($validated['is_self_owner'] ?? false);
-        $ownerFields = [
-            'is_self_owner', 'owner_first_name', 'owner_middle_name', 'owner_last_name',
-            'owner_national_id', 'owner_tel', 'owner_email', 'owner_ownership_percentage',
-        ];
-        $farmData = collect($validated)->except($ownerFields)->all();
-
-        $farm = $this->farms->create([
-            ...$farmData,
-            'user_id' => $request->user()->id,
-        ]);
-
-        $ownerUser = $isSelfOwner
-            ? $request->user()
-            : $this->resolveOwnerUser($validated, $request->user()->id);
-
-        if ($ownerUser->user_designation_metadata_id === null) {
-            $ownerUser->forceFill([
-                'user_designation_metadata_id' => UserDesignationMetadata::query()->where('slug', 'farmer')->value('id'),
-            ])->save();
-        }
-
-        UserFarmOwnership::query()->create([
-            'farm_id' => $farm->id,
-            'user_id' => $ownerUser->id,
-            'ownership_percentage' => $validated['owner_ownership_percentage'] ?? null,
-            'is_primary' => true,
-        ]);
+        $this->farms->create([
+            ...$validated,
+        ], $request->user()->id);
 
         return back()->with('success', 'Farm added successfully.');
-    }
-
-    /**
-     * Find an existing user by the submitted owner email, or create one —
-     * the farm ownership form posts owner details straight into the
-     * `users` table so the owner is a real account, tagged as a farmer.
-     *
-     * @param  array<string, mixed>  $validated
-     */
-    private function resolveOwnerUser(array $validated, int $recordedByUserId): User
-    {
-        $existing = User::query()->where('email', $validated['owner_email'])->first();
-
-        if ($existing) {
-            return $existing;
-        }
-
-        $lastName = trim(collect([$validated['owner_middle_name'] ?? null, $validated['owner_last_name']])->filter()->implode(' '));
-
-        return User::query()->create([
-            'first_name' => $validated['owner_first_name'],
-            'last_name' => $lastName,
-            'national_id' => $validated['owner_national_id'] ?? null,
-            'telephone' => $validated['owner_tel'],
-            'email' => $validated['owner_email'],
-            'password' => Hash::make(Str::random(40)),
-            'role' => 'user',
-            'user_designation_metadata_id' => UserDesignationMetadata::query()->where('slug', 'farmer')->value('id'),
-            'created_by_user_id' => $recordedByUserId,
-        ]);
     }
 
     /**

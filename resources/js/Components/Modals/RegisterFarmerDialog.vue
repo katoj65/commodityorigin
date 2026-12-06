@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import { Close, Loading, User } from '@element-plus/icons-vue';
+import { useFarmerDuplicateCheck } from '@/Composables/useFarmerDuplicateCheck';
 
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
@@ -37,6 +38,13 @@ const form = useForm({
     cooperative_id: '',
 });
 
+const {
+    duplicateCandidates,
+    duplicateCheckError,
+    checkingDuplicates,
+    confirmRegistration,
+} = useFarmerDuplicateCheck(form);
+
 const contentReady = ref(false);
 
 function onDialogOpened() {
@@ -49,7 +57,9 @@ function closeDialog() {
     dialogVisible.value = false;
 }
 
-function submit() {
+async function submit() {
+    if (!(await confirmRegistration())) return;
+
     form.post(route('farmer.store'), {
         preserveScroll: true,
         onSuccess: () => {
@@ -108,6 +118,20 @@ function submit() {
                 <span>Preparing form…</span>
             </div>
             <template v-else>
+            <div v-if="duplicateCandidates.length" class="rfd-duplicate-warning" role="alert">
+                <strong>Possible existing farmer records</strong>
+                <p>Review these matches before registering another record:</p>
+                <ul>
+                    <li v-for="candidate in duplicateCandidates" :key="candidate.id">
+                        {{ candidate.full_name }} · {{ candidate.farmer_number }} · {{ candidate.district }}
+                        <span>Matched by {{ candidate.match_reasons.join(', ') }}</span>
+                        <a :href="route('farmer.show', candidate.id)">Open profile</a>
+                    </li>
+                </ul>
+            </div>
+            <p v-else-if="duplicateCheckError" class="rfd-duplicate-error" role="status">{{ duplicateCheckError }}</p>
+            <p v-else-if="checkingDuplicates" class="rfd-duplicate-checking" role="status">Checking for possible matches…</p>
+
             <div class="rfd-grid">
                 <div class="rfd-field">
                     <label class="rfd-field__label">First Name <span class="rfd-req">*</span></label>
@@ -396,6 +420,22 @@ function submit() {
     background: #f9fafb;
     border-top: 1px solid #f3f4f6;
 }
+
+.rfd-duplicate-warning {
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border: 1px solid #f2cc7d;
+    border-radius: 8px;
+    background: #fff8e8;
+    color: #713f12;
+    font-size: 0.8125rem;
+}
+.rfd-duplicate-warning p { margin: 4px 0 6px; }
+.rfd-duplicate-warning ul { margin: 0; padding-left: 18px; }
+.rfd-duplicate-warning li + li { margin-top: 5px; }
+.rfd-duplicate-warning li span { display: block; color: #8a5a15; font-size: 0.75rem; }
+.rfd-duplicate-error,
+.rfd-duplicate-checking { margin: 0 0 12px; color: #6b7280; font-size: 0.75rem; }
 
 .rfd-btn-primary {
     background: linear-gradient(135deg, #271310, #3e2723);

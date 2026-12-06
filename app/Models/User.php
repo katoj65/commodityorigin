@@ -144,6 +144,12 @@ class User extends Authenticatable
         return $this->hasMany(LotRequest::class);
     }
 
+    /** Original farmer registrations performed by this administrator. */
+    public function farmerRegistrations(): HasMany
+    {
+        return $this->hasMany(FarmerRegistration::class, 'admin_user_id');
+    }
+
     public function wallet(): HasOne
     {
         return $this->hasOne(Wallet::class);

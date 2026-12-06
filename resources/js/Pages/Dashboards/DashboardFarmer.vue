@@ -4,11 +4,11 @@
    from the Deep Emerald / Roasted Umber palette. All borders replaced
    with surface shifts; no 1px solid borders. ── */
 import { ref, computed } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddFarmModal from '@/Components/Modals/AddFarmModal.vue';
 
-defineProps({
+const props = defineProps({
     title: { type: String, default: 'Farmer Dashboard' },
     hasProfile: { type: Boolean, default: false },
     currentRole: { type: String, default: null },
@@ -58,6 +58,8 @@ const forecastDays = [
     { day: 'WED', icon: 'moisture', temp: '20°', rain: '12mm', tone: 'default' },
     { day: 'THU', icon: 'cloud-sun', temp: '23°', rain: '2mm', tone: 'default' },
     { day: 'FRI', icon: 'sun', temp: '25°', rain: '0mm', tone: 'default' },
+    { day: 'SAT', icon: 'sun', temp: '26°', rain: '0mm', tone: 'default' },
+    { day: 'SUN', icon: 'cloud', temp: '24°', rain: '1mm', tone: 'default' },
 ];
 const forecastToneColors = {
     default: 'var(--fd-on-surface)',
@@ -65,23 +67,29 @@ const forecastToneColors = {
 };
 
 /* ── KPI computation ─────────────────────────────────────────────────── */
-const totalFarms = computed(() => farmKpis.value.farm_count);
-const cultivatedArea = computed(() => farmKpis.value.cultivated_area_ha);
-const pendingCount = computed(() => farmKpis.value.pending_farm_count);
-const collectionCount = computed(() => farmKpis.value.available_collection_count);
-const totalQuantity = computed(() => farmKpis.value.available_quantity_kg);
-const portfolioValue = computed(() => farmKpis.value.portfolio_value);
-const avgPrice = computed(() => farmKpis.value.avg_price_per_kg me == 5));
+const totalFarms = computed(() => props.farmKpis.farm_count);
+const cultivatedArea = computed(() => props.farmKpis.cultivated_area_ha);
+const pendingCount = computed(() => props.farmKpis.pending_farm_count);
+const collectionCount = computed(() => props.farmKpis.available_collection_count);
+const totalQuantity = computed(() => props.farmKpis.available_quantity_kg);
+const portfolioValue = computed(() => props.farmKpis.portfolio_value);
+const avgPrice = computed(() => props.farmKpis.avg_price_per_kg);
 
 /* ── Pipeline computation ────────────────────────────────────────────── */
-const pipelineValue = computed(() => pipeline.value.escrow.value);
-const pipelineTag = computed(() => pipeline.value.tag);
-const pipelineSub = computed(() => pipeline.value.escrow.sub);
+const pipelineValue = computed(() => props.pipeline.escrow.value);
+const pipelineTag = computed(() => props.pipeline.tag);
+const pipelineSub = computed(() => props.pipeline.escrow.sub);
 
-/* ── Render ──────────────────────────────────────────────────────────── */0mm', tone: 'default' },
-    { day: 'SAT', icon: 'sun', temp: '26°', rain: '0mm', tone: 'default' },
-    { day: 'SUN', icon: 'cloud', temp: '24°', rain: '1mm', tone: 'default' },
-];
+const statusChar = { active: 'A', inactive: 'I', pending: 'P' };
+const statusCounts = computed(() => props.myFarms.data.reduce((counts, farm) => {
+    const status = farm.status || 'active';
+    counts[status] = (counts[status] || 0) + 1;
+    return counts;
+}, {}));
+
+function goToPage(page) {
+    router.get(route('farm.mine'), { page }, { preserveState: true, preserveScroll: true });
+}
 
 /* ── Traceability pipeline node value display — nodes carry a raw kg
    number plus value_unit: 'kg' for weight-based steps (see
@@ -338,7 +346,8 @@ function askCopilot(prompt) {
                                     <div class="fd-production-card__sub" style="font-size: 11px; color: var(--fd-on-surface-variant);">{{ avgPrice !== null ? '${avgPrice.toFixed(2)} / kg' : 'No priced collections yet' }}</div>
                                 </div>
                             </div>
-                        </div>
+                </div>
+                        <div class="fd-card">
                             <el-table :data="myFarms.data" class="fd-el-table" table-layout="fixed">
                                 <el-table-column label="Farm &amp; Location">
                                     <template #default="{ row }">

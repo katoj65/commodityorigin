@@ -19,7 +19,7 @@ class FarmDocumentService
      */
     public function all(): Collection
     {
-        return FarmDocument::query()->with(['farm', 'uploader'])->latest()->get();
+        return FarmDocument::query()->with(['farm.creator', 'farm.legacyUser', 'uploader'])->latest()->get();
     }
 
     /**

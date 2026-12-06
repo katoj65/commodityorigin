@@ -50,7 +50,7 @@ class FarmCollectionController extends Controller
     {
         $farmCollections = FarmCollection::query()
             ->where('user_id', $request->user()->id)
-            ->with(['farm.user', 'batchFarmCollections.batch'])
+            ->with(['farm.creator', 'farm.legacyUser', 'farm.farmer', 'batchFarmCollections.batch'])
             ->latest('collection_date')
             ->get();
 
@@ -99,7 +99,7 @@ class FarmCollectionController extends Controller
     {
         Gate::authorize('view', $collection);
 
-        $collection->load(['farm.certifications', 'user']);
+        $collection->load(['farm.certifications', 'farm.creator', 'farm.legacyUser', 'farm.farmer', 'user']);
 
         $farmOwner = $collection->farm_id
             ? UserFarmOwnership::query()
@@ -110,10 +110,14 @@ class FarmCollectionController extends Controller
                 ->first()
             : null;
 
+        $farmOwnerData = $farmOwner
+            ? UserFarmOwnershipResource::make($farmOwner)->resolve()
+            : null;
+
         return Inertia::render('FarmCollection/FarmCollectionProfile', [
             'collection' => FarmCollectionResource::make($collection)->resolve(),
             'custodyChain' => $this->custodyChain($collection),
-            'farmOwner' => $farmOwner ? UserFarmOwnershipResource::make($farmOwner)->resolve() : null,
+            'farmOwner' => $farmOwnerData,
             'coffeeTypeOptions' => CropVarietyMetadata::query()
                 ->where('is_active', true)
                 ->orderBy('sort_order')

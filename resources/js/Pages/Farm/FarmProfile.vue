@@ -67,9 +67,12 @@ const elevationLabel = computed(() => (props.farm.elevation !== null && props.fa
 
 const locationTrail = computed(() => [props.farm.country, props.farm.region, props.farm.district, props.farm.county].filter(Boolean).join(' › '));
 
-const primaryOwner = computed(() => props.owners?.[0] || null);
+const primaryOwner = computed(() => {
+    return props.owners?.[0] || null;
+});
 const coOwners = computed(() => props.owners?.slice(1) || []);
-const farmerName = computed(() => primaryOwner.value?.name || '');
+const farmerName = computed(() => props.farm.farmer?.full_name || '');
+const ownerName = computed(() => primaryOwner.value?.name || primaryOwner.value?.full_name || '');
 
 /* ── Agronomy — real, linked via soil_metadata_id / climate_zone_metadata_id
    / the farm_crop_varieties & farm_certifications pivots. Composed into
@@ -533,7 +536,12 @@ async function mountMap() {
     }
 }
 
-onMounted(mountMap);
+onMounted(() => {
+    mountMap();
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('edit') === '1' && props.canEdit) {
+        openEditDialog();
+    }
+});
 watch(() => [props.farm.latitude, props.farm.longitude], mountMap);
 
 /* ── Farm Weather — real, planting-season outlook for the matched
@@ -706,7 +714,9 @@ function formatEventDate(value) {
                         <span class="fp-identity__eyebrow">Registered Origin Asset</span>
                         <div class="fp-identity__name">{{ farmName }}</div>
                         <div class="fp-grid-3 fp-identity__grid">
-                            <div class="fp-stat-cell"><span><el-icon :size="12"><User /></el-icon> Owner</span><strong>{{ farmerName || '—' }}</strong></div>
+                            <div class="fp-stat-cell"><span><el-icon :size="12"><User /></el-icon> Legacy Owner</span><strong>{{ ownerName || 'Not recorded' }}</strong></div>
+                            <div class="fp-stat-cell"><span><el-icon :size="12"><User /></el-icon> Associated Farmer</span><strong>{{ farmerName || 'Not linked' }}</strong></div>
+                            <div class="fp-stat-cell"><span><el-icon :size="12"><User /></el-icon> Registered By</span><strong>{{ farm.creator?.name || 'Not recorded' }}</strong></div>
                             <div class="fp-stat-cell"><span><el-icon :size="12"><Aim /></el-icon> GPS Centroid</span><strong class="fp-mono">{{ latitudeLabel }}, {{ longitudeLabel }}</strong></div>
                             <div class="fp-stat-cell">
                                 <span><el-icon :size="12"><Grid /></el-icon> Total Area</span>
@@ -787,7 +797,7 @@ function formatEventDate(value) {
                                     </div>
                                 </div>
                                 <div class="fp-owner__body">
-                                    <div class="fp-owner__name">{{ farmerName }}</div>
+                                    <div class="fp-owner__name">{{ ownerName }}</div>
                                     <div v-if="primaryOwner.ownership_percentage !== null" class="fp-owner__share">{{ primaryOwner.ownership_percentage }}% ownership</div>
                                 </div>
                             </div>

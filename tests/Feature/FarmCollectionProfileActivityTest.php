@@ -6,7 +6,9 @@ use App\Models\Farm;
 use App\Models\FarmCollection;
 use App\Models\FarmCollectionActivity;
 use App\Models\FarmCollectionActivityMetadata;
+use App\Models\Farmer;
 use App\Models\User;
+use App\Models\UserProfile;
 use Database\Seeders\FarmCollectionActivityMetadataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -17,7 +19,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_the_creator_can_record_an_activity_via_the_http_endpoint(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile();
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -39,8 +41,8 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_a_non_creator_cannot_record_an_activity(): void
     {
-        $creator = User::factory()->create();
-        $stranger = User::factory()->create();
+        $creator = $this->userWithProfile();
+        $stranger = $this->userWithProfile();
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -54,7 +56,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_the_event_must_be_an_active_activity_metadata_slug(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile();
         $collection = $this->makeCollection($creator);
         FarmCollectionActivityMetadata::query()->create([
             'slug' => 'retired_stage',
@@ -76,7 +78,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_the_collection_profile_page_exposes_activities_most_recent_first_and_the_option_list(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile();
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -98,7 +100,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_the_creator_can_delete_an_activity(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile();
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -114,8 +116,8 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_a_non_creator_cannot_delete_an_activity(): void
     {
-        $creator = User::factory()->create();
-        $stranger = User::factory()->create();
+        $creator = $this->userWithProfile();
+        $stranger = $this->userWithProfile();
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -130,7 +132,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_an_activity_belonging_to_a_different_collection_cannot_be_deleted_through_this_collection(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile();
         $collection = $this->makeCollection($creator);
         $otherCollection = $this->makeCollection($creator, 'COL-OTHER-01');
         (new FarmCollectionActivityMetadataSeeder())->run();
@@ -144,9 +146,29 @@ class FarmCollectionProfileActivityTest extends TestCase
         $this->assertDatabaseHas('farm_collection_activities', ['id' => $activity->id]);
     }
 
-    private function makeCollection(User $user, string $code = 'COL-TEST-01'): FarmCollection
+    public function test_collection_profile_keeps_managed_farmer_separate_from_legacy_ownership(): void
     {
-        $farm = Farm::query()->create(['user_id' => $user->id, 'name' => 'Test Farm']);
+        $creator = $this->userWithProfile();
+        $farmer = Farmer::factory()->create(['user_id' => null]);
+        $collection = $this->makeCollection($creator, 'COL-MANAGED-FARMER-01', $farmer);
+
+        $this->actingAs($creator)->get(route('farm-collection.show', $collection))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('FarmCollection/FarmCollectionProfile')
+                ->where('farmOwner', null)
+                ->where('collection.farm.farmer.full_name', trim(collect([$farmer->first_name, $farmer->middle_name, $farmer->last_name])->filter()->implode(' ')))
+                ->where('collection.farm.farmer.email', $farmer->email)
+            );
+    }
+
+    private function makeCollection(User $user, string $code = 'COL-TEST-01', ?Farmer $farmer = null): FarmCollection
+    {
+        $farm = Farm::query()->create([
+            'user_id' => $user->id,
+            'farmer_id' => $farmer?->id,
+            'name' => 'Test Farm',
+        ]);
 
         return FarmCollection::query()->create([
             'user_id' => $user->id,
@@ -157,5 +179,13 @@ class FarmCollectionProfileActivityTest extends TestCase
             'coffee_type' => 'Arabica',
             'quantity' => 100,
         ]);
+    }
+
+    private function userWithProfile(): User
+    {
+        $user = User::factory()->create();
+        UserProfile::query()->create(['user_id' => $user->id]);
+
+        return $user;
     }
 }

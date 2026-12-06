@@ -1,14 +1,13 @@
 <script setup>
 import { computed, watch } from 'vue';
-import { useForm, usePage } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import { Close, House, Plus } from '@element-plus/icons-vue';
 
-const page = usePage();
-const currentUser = computed(() => page.props.auth.user);
-
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
+    farmers: { type: Array, default: () => [] },
+    farmerId: { type: [Number, String], default: null },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -20,6 +19,7 @@ const dialogVisible = computed({
 
 function emptyForm() {
     return {
+        farmer_id: props.farmerId ?? '',
         name: '',
         coffee_type: '',
         tel: '',
@@ -36,14 +36,6 @@ function emptyForm() {
         elevation: '',
         total_area: '',
         coffee_area: '',
-        is_self_owner: false,
-        owner_first_name: '',
-        owner_middle_name: '',
-        owner_last_name: '',
-        owner_national_id: '',
-        owner_tel: '',
-        owner_email: '',
-        owner_ownership_percentage: '',
     };
 }
 
@@ -67,10 +59,9 @@ function numericError(value, message) {
 function submit() {
     form.clearErrors();
 
-    // Every field on this form is now required — mirrors
-    // FarmController::store(), which was updated to require every farm
-    // field (and every owner field, when the owner isn't the current
-    // user) rather than treating most of them as optional.
+    // Keep basic required-field feedback close to the form; the server
+    // remains authoritative for farmer existence and all farm validation.
+    if (!form.farmer_id) form.setError('farmer_id', 'Select a registered farmer first.');
     if (!form.name) form.setError('name', 'Enter the farm name.');
     if (!form.coffee_type) form.setError('coffee_type', 'Enter the coffee type.');
     if (!form.tel) form.setError('tel', 'Enter a phone number.');
@@ -93,17 +84,6 @@ function submit() {
     if (totalAreaError) form.setError('total_area', totalAreaError);
     const coffeeAreaError = numericError(form.coffee_area, 'Enter the coffee area.');
     if (coffeeAreaError) form.setError('coffee_area', coffeeAreaError);
-
-    if (!form.is_self_owner) {
-        if (!form.owner_first_name) form.setError('owner_first_name', "Enter the owner's first name.");
-        if (!form.owner_middle_name) form.setError('owner_middle_name', "Enter the owner's middle name.");
-        if (!form.owner_last_name) form.setError('owner_last_name', "Enter the owner's last name.");
-        if (!form.owner_national_id) form.setError('owner_national_id', "Enter the owner's national ID.");
-        if (!form.owner_tel) form.setError('owner_tel', "Enter the owner's phone number.");
-        if (!form.owner_email) form.setError('owner_email', "Enter the owner's email address.");
-        const ownershipError = numericError(form.owner_ownership_percentage, "Enter the owner's ownership percentage.");
-        if (ownershipError) form.setError('owner_ownership_percentage', ownershipError);
-    }
 
     if (Object.keys(form.errors).length) return;
 
@@ -255,64 +235,35 @@ function submit() {
             </div>
 
             <div class="afm-section">
-                <div class="afm-section__title">Ownership</div>
-                <p class="afm-section__hint">Who owns this farm?</p>
+                <div class="afm-section__title">Farmer</div>
+                <p class="afm-section__hint">Select the registered farmer this farm belongs to. Farmers are managed as records and do not need login accounts.</p>
 
-                <div class="afm-owner-switch">
-                    <el-switch
-                        v-model="form.is_self_owner"
-                        active-text="I am the owner"
-                        inactive-text="Someone else owns it"
-                    />
+                <div v-if="farmers.length" class="afm-field">
+                    <label class="afm-field__label">Registered Farmer <span class="afm-req">*</span></label>
+                    <el-select
+                        v-model="form.farmer_id"
+                        filterable
+                        clearable
+                        :disabled="Boolean(farmerId)"
+                        placeholder="Search by farmer name or reference"
+                        class="afm-input"
+                        :class="{ 'afm-input--error': form.errors.farmer_id }"
+                    >
+                        <el-option
+                            v-for="farmer in farmers"
+                            :key="farmer.id"
+                            :value="farmer.id"
+                            :label="`${farmer.full_name} · ${farmer.farmer_number}`"
+                        >
+                            <span>{{ farmer.full_name }}</span>
+                            <span class="afm-field__hint">{{ farmer.farmer_number }} · {{ farmer.district }}</span>
+                        </el-option>
+                    </el-select>
+                    <span v-if="form.errors.farmer_id" class="afm-field__error">{{ form.errors.farmer_id }}</span>
                 </div>
-
-                <p v-if="form.is_self_owner" class="afm-section__hint">
-                    Ownership will be recorded under your account ({{ currentUser?.name }}).
-                </p>
-
-                <div v-else class="afm-grid" style="margin-top: 14px;">
-                    <div class="afm-field">
-                        <label class="afm-field__label">First Name <span class="afm-req">*</span></label>
-                        <el-input v-model="form.owner_first_name" placeholder="e.g. Jane" class="afm-input" :class="{ 'afm-input--error': form.errors.owner_first_name }" />
-                        <span v-if="form.errors.owner_first_name" class="afm-field__error">{{ form.errors.owner_first_name }}</span>
-                    </div>
-
-                    <div class="afm-field">
-                        <label class="afm-field__label">Middle Name <span class="afm-req">*</span></label>
-                        <el-input v-model="form.owner_middle_name" placeholder="e.g. Alice" class="afm-input" :class="{ 'afm-input--error': form.errors.owner_middle_name }" />
-                        <span v-if="form.errors.owner_middle_name" class="afm-field__error">{{ form.errors.owner_middle_name }}</span>
-                    </div>
-
-                    <div class="afm-field">
-                        <label class="afm-field__label">Last Name <span class="afm-req">*</span></label>
-                        <el-input v-model="form.owner_last_name" placeholder="e.g. Nakato" class="afm-input" :class="{ 'afm-input--error': form.errors.owner_last_name }" />
-                        <span v-if="form.errors.owner_last_name" class="afm-field__error">{{ form.errors.owner_last_name }}</span>
-                    </div>
-
-                    <div class="afm-field">
-                        <label class="afm-field__label">National ID <span class="afm-req">*</span></label>
-                        <el-input v-model="form.owner_national_id" placeholder="e.g. CM123456789ABC" class="afm-input" :class="{ 'afm-input--error': form.errors.owner_national_id }" />
-                        <span v-if="form.errors.owner_national_id" class="afm-field__error">{{ form.errors.owner_national_id }}</span>
-                    </div>
-
-                    <div class="afm-field">
-                        <label class="afm-field__label">Phone <span class="afm-req">*</span></label>
-                        <el-input v-model="form.owner_tel" placeholder="e.g. +256 700 000000" class="afm-input" :class="{ 'afm-input--error': form.errors.owner_tel }" />
-                        <span v-if="form.errors.owner_tel" class="afm-field__error">{{ form.errors.owner_tel }}</span>
-                    </div>
-
-                    <div class="afm-field">
-                        <label class="afm-field__label">Email <span class="afm-req">*</span></label>
-                        <el-input v-model="form.owner_email" placeholder="e.g. owner@example.com" class="afm-input" :class="{ 'afm-input--error': form.errors.owner_email }" />
-                        <span v-if="form.errors.owner_email" class="afm-field__error">{{ form.errors.owner_email }}</span>
-                        <span class="afm-field__hint">An account will be created for the owner using this email.</span>
-                    </div>
-
-                    <div class="afm-field afm-field--span2">
-                        <label class="afm-field__label">Ownership % <span class="afm-req">*</span></label>
-                        <el-input v-model="form.owner_ownership_percentage" type="number" min="0" max="100" step="0.01" placeholder="e.g. 100" class="afm-input" :class="{ 'afm-input--error': form.errors.owner_ownership_percentage }" />
-                        <span v-if="form.errors.owner_ownership_percentage" class="afm-field__error">{{ form.errors.owner_ownership_percentage }}</span>
-                    </div>
+                <div v-else class="afm-empty-farmers">
+                    <p>No active farmer records are available. Register a farmer before adding a farm.</p>
+                    <Link :href="route('farmer.create')" class="afm-empty-farmers__link">Register a farmer</Link>
                 </div>
             </div>
         </div>

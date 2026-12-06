@@ -19,7 +19,9 @@ use App\Models\LotBatch;
 use App\Models\Market;
 use App\Models\RoleMetadata;
 use App\Services\FarmerService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -31,15 +33,11 @@ class FarmerController extends Controller
     {
     }
 
-    /**
-     * Display the farmer's home dashboard at /farmer — the farmer
-     * directory listing this used to render moved out; every
-     * authenticated user lands on their own dashboard here, matching
-     * the pattern the other role dashboards use (see
-     * Dashboard::farmerDashboard(), which this mirrors).
-     */
+    /** Display the administrator-managed farmer directory. */
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', Farmer::class);
+
         $user = $request->user()->loadMissing('profile');
         $roles = RoleMetadata::query()
             ->where('is_active', true)
@@ -49,11 +47,10 @@ class FarmerController extends Controller
         $hasProfile = ! is_null($user->profile);
         $showSelectRoleModal = $hasProfile && $user->role === 'user';
 
-        // My Registered Farms — real Farm rows owned by this user
-        // (user_id, same scoping FarmService::listForUser() uses for the
-        // "My Farms" list page).
-        $farms = Farm::query()
-            ->where('user_id', $user->id)
+        // Include farms created by this administrator and historical rows
+        // still associated through farms.user_id. That legacy field remains
+        // unchanged until its historical meaning is reconciled.
+        $farms = $this->farmsForUser($user->id)
             ->latest()
             ->paginate(5)
             ->withQueryString();
@@ -64,9 +61,8 @@ class FarmerController extends Controller
         // batched/unbatched lifecycle flag set in BatchService::attach()
         // ('pending' = still available stock, 'batched' = already
         // consumed into a batch), which is what "available" means here.
-        $ownedFarmIds = Farm::query()->where('user_id', $user->id)->select('id');
-        $farmStats = Farm::query()
-            ->where('user_id', $user->id)
+        $ownedFarmIds = $this->farmsForUser($user->id)->select('id');
+        $farmStats = $this->farmsForUser($user->id)
             ->selectRaw('COUNT(*) as farm_count')
             ->selectRaw("SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_farm_count")
             ->selectRaw('SUM(CASE WHEN latitude IS NOT NULL AND longitude IS NOT NULL THEN 1 ELSE 0 END) as gps_mapped_farm_count')
@@ -156,10 +152,9 @@ class FarmerController extends Controller
      */
     private function traceabilityPipeline(int $userId): array
     {
-        $ownedFarmIds = Farm::query()->where('user_id', $userId)->select('id');
+        $ownedFarmIds = $this->farmsForUser($userId)->select('id');
         $ownedCollectionIds = FarmCollection::query()->whereIn('farm_id', $ownedFarmIds)->select('id');
-        $farmStats = Farm::query()
-            ->where('user_id', $userId)
+        $farmStats = $this->farmsForUser($userId)
             ->selectRaw("SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_farm_count")
             ->selectRaw('SUM(CASE WHEN latitude IS NOT NULL AND longitude IS NOT NULL THEN 1 ELSE 0 END) as gps_mapped_farm_count')
             ->selectRaw('SUM(COALESCE(coffee_area, total_area, 0)) as cultivated_area_ha')
@@ -245,6 +240,18 @@ class FarmerController extends Controller
     }
 
     /**
+     * Scope farms to an administrator's explicit creator attribution while
+     * retaining access to legacy farms linked through the ambiguous user_id.
+     */
+    private function farmsForUser(int $userId): Builder
+    {
+        return Farm::query()->where(function (Builder $query) use ($userId): void {
+            $query->where('created_by_user_id', $userId)
+                ->orWhere('user_id', $userId);
+        });
+    }
+
+    /**
      * Show the farmer registration form.
      */
     public function create(): Response
@@ -265,10 +272,7 @@ class FarmerController extends Controller
 
         $validated = $this->validated($request);
 
-        $farmer = $this->farmers->create([
-            ...$validated,
-            'user_id' => $request->user()?->id,
-        ]);
+        $farmer = $this->farmers->create($validated, $request->user()->id);
 
         return redirect()
             ->route('farmer.show', $farmer)
@@ -311,18 +315,55 @@ class FarmerController extends Controller
     }
 
     /**
+     * Return likely existing farmer records for the administrator to review
+     * before completing registration.
+     */
+    public function duplicateCheck(Request $request): JsonResponse
+    {
+        Gate::authorize('create', Farmer::class);
+
+        $criteria = $request->validate([
+            'first_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['nullable', 'string', 'max:255'],
+            'district' => ['nullable', 'string', 'max:255'],
+            'tel' => ['nullable', 'string', 'max:50'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'national_id' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        return response()->json([
+            'duplicates' => $this->farmers->possibleDuplicates($criteria),
+        ]);
+    }
+
+    /**
      * Display the specified resource.
      */
     public function show(Farmer $farmer): Response
     {
         Gate::authorize('view', $farmer);
 
-        $farmer->load('cooperative');
+        $farmer->load(['cooperative', 'registration.adminUser']);
+
+        // This relationship is the sole source of associated farms. Historical
+        // rows with a null farmer_id remain unlinked and are intentionally
+        // excluded, regardless of farms.user_id.
+        $farms = $farmer->farms()
+            ->with('cropVarieties:id,name,description')
+            ->withCount('collections')
+            ->withSum([
+                'collections as collected_quantity_kg' => fn ($query) => $query->where('unit', 'kg'),
+            ], 'quantity')
+            ->orderBy('name')
+            ->get();
 
         return Inertia::render('Farmer/FarmerProfile', [
             'farmer' => FarmerResource::make($farmer)->resolve(),
+            'farms' => FarmResource::collection($farms)->resolve(),
             'cooperatives' => Cooperative::query()->orderBy('name')->get(['id', 'name']),
-            'canCreateFarm' => Gate::allows('create', Farm::class),
+            'canCreateFarm' => Gate::allows('create', Farm::class) && $farmer->status === 'active',
+            'canEdit' => Gate::allows('update', $farmer),
+            'canEditFarms' => $farms->contains(fn (Farm $farm): bool => Gate::allows('update', $farm)),
         ]);
     }
 

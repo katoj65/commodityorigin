@@ -18,6 +18,8 @@ class Farm extends Model
      * @var array<int, string>
      */
     protected $fillable = [
+        'farmer_id',
+        'created_by_user_id',
         'user_id',
         'name',
         'farm_code',
@@ -56,12 +58,33 @@ class Farm extends Model
         'soil_health_index' => 'float',
     ];
 
+    /** The administrator who created this farm, when attribution is recorded. */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
     /**
-     * Get the user who owns this farm.
+     * Legacy farms.user_id relation. Its historical meaning is ambiguous;
+     * use creator() for attribution and farmer() for the managed farmer.
      */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** Explicitly named alias for the legacy farms.user_id relation. */
+    public function legacyUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * The managed farmer record associated with this farm.
+     */
+    public function farmer(): BelongsTo
+    {
+        return $this->belongsTo(Farmer::class);
     }
 
     /**

@@ -212,13 +212,13 @@ Route::middleware([
     Route::post('/profile/role', [ProfileController::class, 'updateRole'])->name('profile.role');
     Route::post('/profile/currency', [ProfileController::class, 'updateCurrency'])->name('profile.currency');
 
-    // Farmer workspace routes. Access is enforced by FarmerPolicy: open to
-    // every authenticated user; update/delete are admin-or-owner only.
+    // Farmer Management is restricted to administrators by FarmerPolicy.
     Route::prefix('farmer')->name('farmer.')->group(function () {
         Route::get('/', [FarmerController::class, 'index'])->name('index');
         Route::get('/create', [FarmerController::class, 'create'])->name('create');
         Route::post('/', [FarmerController::class, 'store'])->name('store');
         Route::post('/import', [FarmerController::class, 'import'])->name('import');
+        Route::post('/duplicate-check', [FarmerController::class, 'duplicateCheck'])->name('duplicate-check');
         Route::get('/{farmer}', [FarmerController::class, 'show'])->name('show');
         Route::patch('/{farmer}', [FarmerController::class, 'update'])->name('update');
         Route::delete('/{farmer}', [FarmerController::class, 'destroy'])->name('destroy');
@@ -244,8 +244,9 @@ Route::middleware([
         Route::delete('/{agriculturalInput}', [AgriculturalInputController::class, 'destroy'])->name('destroy');
     });
 
-    // Farm workspace routes. Access is enforced by FarmPolicy: admins have
-    // full access, everyone else must be subscribed to the Farmer Agent.
+    // Farm workspace routes. FarmPolicy controls directory/profile access,
+    // restricts creation to administrators, and retains existing
+    // administrator/creator update and delete checks.
     Route::prefix('farm')->name('farm.')->group(function () {
         Route::get('/', [FarmController::class, 'index'])->name('index');
         Route::get('/farm-list', [FarmController::class, 'myFarms'])->name('mine');

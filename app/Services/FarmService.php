@@ -7,6 +7,7 @@ use App\Models\CropVarietyMetadata;
 use App\Models\Farm;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class FarmService
@@ -20,12 +21,12 @@ class FarmService
     }
 
     /**
-     * Get every farm, with its owning user, newest first.
+     * Get every farm with its creator, legacy account link, and managed farmer.
      */
     public function list(): Collection
     {
         return $this->query()
-            ->with('user')
+            ->with(['creator', 'legacyUser', 'farmer'])
             ->latest()
             ->get();
     }
@@ -45,13 +46,17 @@ class FarmService
     }
 
     /**
-     * Get every farm owned by the given user, newest first.
+     * Get farms created by the user, plus legacy rows still linked through
+     * farms.user_id, newest first.
      */
     public function listForUser(int $userId): Collection
     {
         return $this->query()
-            ->where('user_id', $userId)
-            ->with(['certifications', 'cropVarieties'])
+            ->where(function (Builder $query) use ($userId): void {
+                $query->where('created_by_user_id', $userId)
+                    ->orWhere('user_id', $userId);
+            })
+            ->with(['certifications', 'cropVarieties', 'creator', 'legacyUser', 'farmer'])
             ->latest()
             ->get();
     }
@@ -103,25 +108,28 @@ class FarmService
      *
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data): Farm
+    public function create(array $data, int $administratorId): Farm
     {
         $cropVarietyIds = $data['crop_variety_ids'] ?? null;
         $certificationIds = $data['certification_ids'] ?? null;
         unset($data['crop_variety_ids'], $data['certification_ids']);
 
-        $farm = Farm::query()->create([
-            ...$data,
-            'farm_code' => $this->generateFarmCode(),
-        ]);
+        return DB::transaction(function () use ($data, $administratorId, $cropVarietyIds, $certificationIds): Farm {
+            $farm = Farm::query()->create([
+                ...$data,
+                'created_by_user_id' => $administratorId,
+                'farm_code' => $this->generateFarmCode(),
+            ]);
 
-        if ($cropVarietyIds !== null) {
-            $farm->cropVarieties()->sync($cropVarietyIds);
-        }
-        if ($certificationIds !== null) {
-            $farm->certifications()->sync($certificationIds);
-        }
+            if ($cropVarietyIds !== null) {
+                $farm->cropVarieties()->sync($cropVarietyIds);
+            }
+            if ($certificationIds !== null) {
+                $farm->certifications()->sync($certificationIds);
+            }
 
-        return $farm;
+            return $farm;
+        });
     }
 
     /**
@@ -138,12 +146,14 @@ class FarmService
     }
 
     /**
-     * Find a single farm by id, with its owning user and agronomy relations.
+     * Find a farm with explicit creator, legacy account, farmer, and agronomy relations.
      */
     public function show(Farm $farm): Farm
     {
         $farm->load([
-            'user',
+            'creator',
+            'legacyUser',
+            'farmer',
             'soil',
             'climateZone',
             'cropVarieties',

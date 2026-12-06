@@ -7,6 +7,7 @@ import {
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import InputError from '@/Components/InputError.vue';
+import { useFarmerDuplicateCheck } from '@/Composables/useFarmerDuplicateCheck';
 
 const props = defineProps({
     cooperatives: { type: Array, default: () => [] },
@@ -36,7 +37,16 @@ const form = useForm({
     cooperative_id:        '',
 });
 
-const submit = () => {
+const {
+    duplicateCandidates,
+    duplicateCheckError,
+    checkingDuplicates,
+    confirmRegistration,
+} = useFarmerDuplicateCheck(form);
+
+const submit = async () => {
+    if (!(await confirmRegistration())) return;
+
     form.post(route('farmer.store'), { preserveScroll: true });
 };
 </script>
@@ -64,6 +74,20 @@ const submit = () => {
                     </button>
                 </div>
             </div>
+
+            <div v-if="duplicateCandidates.length" class="fr-duplicate-warning" role="alert">
+                <strong>Possible existing farmer records</strong>
+                <p>Review these matches before registering another record:</p>
+                <ul>
+                    <li v-for="candidate in duplicateCandidates" :key="candidate.id">
+                        {{ candidate.full_name }} · {{ candidate.farmer_number }} · {{ candidate.district }}
+                        <span>Matched by {{ candidate.match_reasons.join(', ') }}</span>
+                        <a :href="route('farmer.show', candidate.id)">Open profile</a>
+                    </li>
+                </ul>
+            </div>
+            <p v-else-if="duplicateCheckError" class="fr-duplicate-error" role="status">{{ duplicateCheckError }}</p>
+            <p v-else-if="checkingDuplicates" class="fr-duplicate-checking" role="status">Checking for possible matches…</p>
 
             <!-- Grid ────────────────────────────────────────────────── -->
             <div class="fr-grid12">
@@ -294,6 +318,21 @@ const submit = () => {
 }
 .fr-req { color: var(--dp-error); }
 .fr-error { font-size: .75rem; color: var(--dp-error); margin-top: 2px; }
+.fr-duplicate-warning {
+    margin-bottom: 20px;
+    padding: 12px 16px;
+    border: 1px solid #f2cc7d;
+    border-radius: 10px;
+    background: #fff8e8;
+    color: #713f12;
+    font-size: .8125rem;
+}
+.fr-duplicate-warning p { margin: 4px 0 6px; }
+.fr-duplicate-warning ul { margin: 0; padding-left: 18px; }
+.fr-duplicate-warning li + li { margin-top: 5px; }
+.fr-duplicate-warning li span { display: block; font-size: .75rem; }
+.fr-duplicate-error,
+.fr-duplicate-checking { margin: 0 0 16px; color: var(--dp-on-surface-variant); font-size: .75rem; }
 
 /* ── Input overrides ─────────────────────────────────────────────── */
 .fr-input { width: 100%; }

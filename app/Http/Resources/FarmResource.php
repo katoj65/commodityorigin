@@ -14,8 +14,19 @@ class FarmResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $legacyUser = $this->whenLoaded('legacyUser', fn () => $this->legacyUser ? [
+            'id' => $this->legacyUser->id,
+            'first_name' => $this->legacyUser->first_name,
+            'last_name' => $this->legacyUser->last_name,
+            'full_name' => trim(collect([$this->legacyUser->first_name, $this->legacyUser->last_name])->filter()->implode(' ')),
+            'email' => $this->legacyUser->email,
+            'telephone' => $this->legacyUser->telephone,
+        ] : null);
+
         return [
             'id' => $this->id,
+            'farmer_id' => $this->farmer_id,
+            'created_by_user_id' => $this->created_by_user_id,
             'user_id' => $this->user_id,
             'name' => $this->name,
             'farm_code' => $this->farm_code,
@@ -56,13 +67,29 @@ class FarmResource extends JsonResource
             ])->all()),
             'created_at' => optional($this->created_at)?->toDateTimeString(),
             'updated_at' => optional($this->updated_at)?->toDateTimeString(),
-            'user' => $this->whenLoaded('user', fn () => $this->user ? [
-                'id' => $this->user->id,
-                'first_name' => $this->user->first_name,
-                'last_name' => $this->user->last_name,
-                'full_name' => trim(collect([$this->user->first_name, $this->user->last_name])->filter()->implode(' ')),
-                'email' => $this->user->email,
-                'telephone' => $this->user->telephone,
+            'collections_count' => isset($this->collections_count) ? (int) $this->collections_count : null,
+            'collected_quantity_kg' => isset($this->collected_quantity_kg) ? (float) $this->collected_quantity_kg : null,
+            'legacy_user' => $legacyUser,
+            // Keep the old key during the compatibility phase; new callers
+            // should use creator or farmer rather than treating this as owner.
+            'user' => $legacyUser,
+            'creator' => $this->whenLoaded('creator', fn () => $this->creator ? [
+                'id' => $this->creator->id,
+                'name' => $this->creator->name,
+                'first_name' => $this->creator->first_name,
+                'last_name' => $this->creator->last_name,
+                'email' => $this->creator->email,
+            ] : null),
+            'farmer' => $this->whenLoaded('farmer', fn () => $this->farmer ? [
+                'id' => $this->farmer->id,
+                'farmer_number' => $this->farmer->farmer_number,
+                'first_name' => $this->farmer->first_name,
+                'middle_name' => $this->farmer->middle_name,
+                'last_name' => $this->farmer->last_name,
+                'full_name' => trim(collect([$this->farmer->first_name, $this->farmer->middle_name, $this->farmer->last_name])->filter()->implode(' ')),
+                'tel' => $this->farmer->tel,
+                'email' => $this->farmer->email,
+                'district' => $this->farmer->district,
             ] : null),
         ];
     }

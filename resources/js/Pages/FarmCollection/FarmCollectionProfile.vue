@@ -202,13 +202,11 @@ const custodyStage = computed(() => {
     return { label: 'Awaiting Batch', detail: 'Not yet assembled' };
 });
 
-/* ── Producer Profile — the farm's real registered owner, from the
-   user_farm_ownership pivot (not the sparsely-populated Farmer
-   registry), so this reflects whoever actually holds the farm. ─────── */
+/* The managed farmer association and legacy account ownership are separate
+   relationships and are displayed independently. */
 const farmerName = computed(() => {
-    const o = props.farmOwner;
-    if (!o) return '';
-    return o.name || [o.first_name, o.last_name].filter(Boolean).join(' ');
+    const farmer = props.collection.farm?.farmer;
+    return farmer?.full_name || [farmer?.first_name, farmer?.middle_name, farmer?.last_name].filter(Boolean).join(' ');
 });
 const farmerInitials = computed(() => {
     const parts = farmerName.value.trim().split(/\s+/).filter(Boolean);
@@ -421,26 +419,44 @@ watch(() => [props.collection.farm?.latitude, props.collection.farm?.longitude],
                 </div>
 
                 <div class="fcp-card">
-                    <h2 class="fcp-card__title"><el-icon><User /></el-icon> Producer Profile</h2>
-                    <template v-if="farmOwner">
+                    <h2 class="fcp-card__title"><el-icon><User /></el-icon> Associated Farmer</h2>
+                    <template v-if="collection.farm?.farmer">
                         <div class="fcp-producer">
                             <div class="fcp-producer__avatar">{{ farmerInitials }}</div>
                             <div class="fcp-producer__body">
                                 <div class="fcp-producer__name">{{ farmerName }}</div>
                                 <div class="fcp-producer__meta">
-                                    {{ farmOwner.is_primary ? 'Primary Owner' : 'Owner' }}
-                                    <span v-if="farmOwner.ownership_percentage !== null"> · {{ farmOwner.ownership_percentage }}%</span>
+                                    Farmer record
+                                    <span v-if="collection.farm.farmer.farmer_number"> · {{ collection.farm.farmer.farmer_number }}</span>
                                 </div>
+                            </div>
+                        </div>
+                        <dl class="fcp-dl">
+                            <div v-if="collection.farm.farmer.tel" class="fcp-dl__row"><dt><el-icon :size="12"><Phone /></el-icon> Mobile</dt><dd>{{ collection.farm.farmer.tel }}</dd></div>
+                            <div v-if="collection.farm.farmer.email" class="fcp-dl__row"><dt><el-icon :size="12"><Message /></el-icon> Email</dt><dd>{{ collection.farm.farmer.email }}</dd></div>
+                            <div v-if="collection.farm.farmer.district" class="fcp-dl__row"><dt>District</dt><dd>{{ collection.farm.farmer.district }}</dd></div>
+                        </dl>
+                    </template>
+                    <p v-else class="fcp-empty">No farmer is associated with this farm.</p>
+                </div>
+
+                <div class="fcp-card">
+                    <h2 class="fcp-card__title"><el-icon><User /></el-icon> Legacy Account Ownership</h2>
+                    <template v-if="farmOwner">
+                        <div class="fcp-producer">
+                            <div class="fcp-producer__avatar">{{ (farmOwner.first_name?.[0] || '') + (farmOwner.last_name?.[0] || '') || '?' }}</div>
+                            <div class="fcp-producer__body">
+                                <div class="fcp-producer__name">{{ farmOwner.name || [farmOwner.first_name, farmOwner.last_name].filter(Boolean).join(' ') }}</div>
+                                <div class="fcp-producer__meta">{{ farmOwner.is_primary ? 'Primary owner' : 'Owner' }}<span v-if="farmOwner.ownership_percentage !== null"> · {{ farmOwner.ownership_percentage }}%</span></div>
                             </div>
                         </div>
                         <dl class="fcp-dl">
                             <div v-if="farmOwner.tel" class="fcp-dl__row"><dt><el-icon :size="12"><Phone /></el-icon> Mobile</dt><dd>{{ farmOwner.tel }}</dd></div>
                             <div v-if="farmOwner.email" class="fcp-dl__row"><dt><el-icon :size="12"><Message /></el-icon> Email</dt><dd>{{ farmOwner.email }}</dd></div>
-                            <div v-if="farmOwner.national_id" class="fcp-dl__row"><dt>National ID</dt><dd>{{ farmOwner.national_id }}</dd></div>
                             <div v-if="farmOwner.created_at" class="fcp-dl__row"><dt>Ownership Since</dt><dd>{{ formatDate(farmOwner.created_at?.slice(0, 10)) }}</dd></div>
                         </dl>
                     </template>
-                    <p v-else class="fcp-empty">No owner linked to this farm yet.</p>
+                    <p v-else class="fcp-empty">No legacy account ownership record is linked to this farm.</p>
                 </div>
 
                 <div class="fcp-card">
