@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ElMessage, ElNotification } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import {
     User, Plus, Location, Edit,
     Phone, Postcard, Message, OfficeBuilding,
@@ -135,11 +135,17 @@ function submitEditFarmer() {
             preserveScroll: true,
             onSuccess: () => {
                 editDialogVisible.value = false;
-                ElMessage.success('Farmer profile updated.');
+                ElNotification.success({
+                    title: 'Profile updated',
+                    message: 'Farmer profile saved successfully.',
+                });
                 router.reload({ only: ['farmer', 'farms'] });
             },
             onError: () => {
-                ElMessage.error('Please review the highlighted fields.');
+                ElNotification.error({
+                    title: 'Unable to update profile',
+                    message: 'Please review the highlighted fields.',
+                });
             },
         });
 }
