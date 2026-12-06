@@ -1273,67 +1273,10 @@ function formatEventDate(value) {
                         </div>
                     </div>
                 </div>
-
-                <div class="fp-modal__section">
-                    <div class="fp-modal__section-title">Agronomy</div>
-                    <div class="fp-grid-2">
-                        <div class="fp-field">
-                            <label class="fp-field__label">Soil Type <span class="fp-field__optional">(from list)</span></label>
-                            <el-select v-model="editForm.soil_metadata_id" placeholder="Select soil type" clearable class="fp-field-input w-100">
-                                <el-option v-for="opt in soilTypeOptions" :key="opt.id" :label="opt.name" :value="opt.id" />
-                            </el-select>
-                        </div>
-                        <div class="fp-field">
-                            <label class="fp-field__label">Soil Type <span class="fp-field__optional">(free text)</span></label>
-                            <el-input v-model="editForm.soil_type" placeholder="e.g. Volcanic Loam" class="fp-field-input" :class="{ 'fp-field-input--error': editForm.errors.soil_type }" />
-                            <InputError class="fp-field__error" :message="editForm.errors.soil_type" />
-                        </div>
-                        <div class="fp-field fp-field--span2">
-                            <label class="fp-field__label">Climate Zone</label>
-                            <el-select v-model="editForm.climate_zone_metadata_id" placeholder="Select climate zone" clearable class="fp-field-input w-100">
-                                <el-option v-for="opt in climaticZoneOptions" :key="opt.id" :label="opt.name" :value="opt.id" />
-                            </el-select>
-                        </div>
-                        <div class="fp-field fp-field--span2">
-                            <label class="fp-field__label">Varietals Grown</label>
-                            <el-select v-model="editForm.crop_variety_ids" multiple placeholder="Select varieties" class="fp-field-input w-100">
-                                <el-option v-for="opt in cropVarietyOptions" :key="opt.id" :label="opt.name" :value="opt.id" />
-                            </el-select>
-                        </div>
-                        <div class="fp-field fp-field--span2">
-                            <label class="fp-field__label">Certifications</label>
-                            <el-select v-model="editForm.certification_ids" multiple placeholder="Select certifications" class="fp-field-input w-100">
-                                <el-option v-for="opt in certificationOptions" :key="opt.id" :label="opt.name" :value="opt.id" />
-                            </el-select>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="fp-modal__section">
-                    <div class="fp-modal__section-title">Sustainability &amp; Traceability</div>
-                    <div class="fp-grid-3">
-                        <div class="fp-field">
-                            <label class="fp-field__label">Water Conservation %</label>
-                            <el-input v-model="editForm.water_conservation_percentage" type="number" min="0" max="100" step="0.1" class="fp-field-input" :class="{ 'fp-field-input--error': editForm.errors.water_conservation_percentage }" />
-                            <InputError class="fp-field__error" :message="editForm.errors.water_conservation_percentage" />
-                        </div>
-                        <div class="fp-field">
-                            <label class="fp-field__label">Carbon Sequestration <span class="fp-field__optional">(tCO2e/ha)</span></label>
-                            <el-input v-model="editForm.carbon_sequestration" type="number" min="0" step="0.1" class="fp-field-input" :class="{ 'fp-field-input--error': editForm.errors.carbon_sequestration }" />
-                            <InputError class="fp-field__error" :message="editForm.errors.carbon_sequestration" />
-                        </div>
-                        <div class="fp-field">
-                            <label class="fp-field__label">Soil Health Index <span class="fp-field__optional">(0–5)</span></label>
-                            <el-input v-model="editForm.soil_health_index" type="number" min="0" max="5" step="0.1" class="fp-field-input" :class="{ 'fp-field-input--error': editForm.errors.soil_health_index }" />
-                            <InputError class="fp-field__error" :message="editForm.errors.soil_health_index" />
-                        </div>
-                    </div>
-                </div>
             </form>
 
             <template #footer>
                 <div class="fp-modal__footer">
-                    <button type="button" class="fp-btn fp-btn--outline" @click="editDialogOpen = false">Cancel</button>
                     <button type="submit" form="edit-farm-form" class="fp-btn fp-btn--primary" :disabled="editForm.processing">
                         {{ editForm.processing ? 'Saving…' : 'Save Changes' }}
                     </button>

@@ -2,13 +2,10 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
-    Bell, Box, Calendar, Close, CoffeeCup, Coin, Compass, Document, FirstAidKit, Grid,
-    Histogram, House, MagicStick, Menu, Message, Odometer, Picture, Postcard, School, Setting, Shop,
-    ShoppingBag, ShoppingCart, Sunny, SwitchButton, Tickets, TrendCharts, Trophy, User, Van, Wallet,
+    Bell, Document, Grid, MagicStick, Menu, Message, Odometer, Setting, ShoppingCart, SwitchButton, User,
 } from '@element-plus/icons-vue';
-import ApplicationMark from '@/Components/ApplicationMark.vue';
+import AppAside from '@/Components/Aside/AppAside.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
-import { resolveIcon } from '@/utils/icon';
 
 defineProps({
     title: { type: String, default: 'Bean Origin' },
@@ -26,133 +23,7 @@ const unreadNotificationsCount = computed(() => page.props.unreadNotificationsCo
 const recentNotifications = computed(() => page.props.recentNotifications ?? []);
 const cartActiveCount = computed(() => page.props.cartActiveCount ?? 0);
 
-// Mirrors AppAside.vue's role-gated nav exactly (same section labels,
-// link labels, icons, and admin/non-admin branching) so this preview
-// reads as the same product — wired to the same real routes and the
-// same real `auth.user.role` / `subscribedAgents` shared props.
 const user = computed(() => page.props.auth?.user ?? null);
-const isAdmin = computed(() => user.value?.role === 'admin');
-const subscribedAgents = computed(() => page.props.subscribedAgents ?? []);
-
-function functionIsRoute(fn) {
-    return !!fn.slug;
-}
-
-// Built off Ziggy's own base URL (not a relative path) since the app can
-// be served from a subpath — matches AppAside.vue's exact helper.
-function functionHref(fn) {
-    return fn.slug ? `${Ziggy.url}/${fn.slug.replace(/^\/+/, '')}` : '#';
-}
-
-const adminNavSections = computed(() => [
-    {
-        label: 'Main',
-        items: [
-            { index: 'dashboard', label: 'Dashboard', icon: Grid, href: route('dashboard'), active: route().current('dashboard') },
-        ],
-    },
-    {
-        label: 'Marketplace',
-        items: [
-            { index: 'market-browse', label: 'Browse Coffee', icon: Compass, href: route('market.index'), active: route().current('market.index') },
-            { index: 'market-live', label: 'Live Market', icon: TrendCharts, href: route('market.active'), active: route().current('market.active') },
-            { index: 'exchange', label: 'Exchange', icon: Histogram, href: route('exchange.index'), active: route().current('exchange.*') },
-            { index: 'auctions', label: 'Auctions', icon: Trophy, href: route('auction.index'), active: route().current('auction.*') },
-            { index: 'inventory', label: 'Inventory', icon: Shop, href: route('inventory.index'), active: route().current('inventory.*') },
-            { index: 'logistics', label: 'Logistics', icon: Van, href: route('logistics.index'), active: route().current('logistics.*') },
-        ],
-    },
-    {
-        label: 'Operations',
-        items: [
-            { index: 'calendar', label: 'Calendar', icon: Calendar, href: route('calendar.index'), active: route().current('calendar.*') },
-            { index: 'contacts', label: 'Contacts', icon: Postcard, href: route('contact.index'), active: route().current('contact.*') },
-            { index: 'orders', label: 'My Orders', icon: ShoppingBag, href: route('orders.index'), active: route().current('orders.*') },
-            { index: 'farmers', label: 'Farmers', icon: User, href: route('farmer.index'), active: route().current('farmer.index') },
-            { index: 'farms', label: 'Coffee Farms', icon: House, href: route('farm.index'), active: route().current('farm.index') },
-            { index: 'my-farms', label: 'My Farms', icon: House, href: route('farm.mine'), active: route().current('farm.mine') },
-            { index: 'inputs', label: 'Agricultural Inputs', icon: FirstAidKit, href: route('farm.inputs.index'), active: route().current('farm.inputs.*') },
-            { index: 'weather', label: 'Weather Forecast', icon: Sunny, href: route('farm.weather'), active: route().current('farm.weather') },
-            { index: 'cooperatives', label: 'Cooperatives', icon: School, href: route('cooperative.index'), active: route().current('cooperative.*') },
-            { index: 'season', label: 'Season', icon: Calendar, href: route('season.index'), active: route().current('season.*') },
-            { index: 'lots', label: 'All Lots', icon: CoffeeCup, href: route('lot.index'), active: route().current('lot.index') },
-            { index: 'batches', label: 'Batches', icon: Box, href: route('batch.index'), active: route().current('batch.*') },
-        ],
-    },
-    {
-        label: 'Financials',
-        items: [
-            { index: 'purchases', label: 'Purchases', icon: Tickets, href: route('purchases.index'), active: route().current('purchases.*') },
-            { index: 'wallet', label: 'Wallet', icon: Wallet, href: route('wallet.index'), active: route().current('wallet.*') },
-            { index: 'currencies', label: 'Currencies', icon: Coin, href: route('currencies.index'), active: route().current('currencies.*') },
-        ],
-    },
-    {
-        label: 'Analysis',
-        items: [
-            { index: 'documentation', label: 'Documentation', icon: Document, href: route('documentation.index'), active: route().current('documentation.*') },
-            { index: 'gallery', label: 'Gallery', icon: Picture, href: route('gallery.index'), active: route().current('gallery.*') },
-            { index: 'chat', label: 'AI Assistant', icon: MagicStick, tertiary: true, href: route('chat.index'), active: route().current('chat.*') },
-        ],
-    },
-]);
-
-const nonAdminNavSections = computed(() => {
-    const sections = [
-        {
-            label: 'Main',
-            items: [
-                { index: 'dashboard', label: 'Dashboard', icon: Grid, href: route('dashboard'), active: route().current('dashboard') },
-            ],
-        },
-        {
-            label: 'Marketplace',
-            items: [
-                { index: 'market', label: 'Market', icon: Compass, href: route('market.index'), active: route().current('market.*') },
-                { index: 'exchange', label: 'Exchange', icon: Histogram, href: route('exchange.index'), active: route().current('exchange.*') },
-                { index: 'inventory', label: 'Inventory', icon: Shop, href: route('inventory.index'), active: route().current('inventory.*') },
-                { index: 'logistics', label: 'Logistics', icon: Van, href: route('logistics.index'), active: route().current('logistics.*') },
-                { index: 'calendar', label: 'Calendar', icon: Calendar, href: route('calendar.index'), active: route().current('calendar.*') },
-                { index: 'farmers', label: 'Farmers', icon: User, href: '/farmer', active: route().current('farmer') },
-                { index: 'cooperatives', label: 'Cooperatives', icon: School, href: '/cooperatives', active: route().current('cooperatives') },
-                { index: 'exporters', label: 'Exporters', icon: Tickets, href: '/exporters', active: route().current('exporters') },
-                { index: 'contacts', label: 'Contacts', icon: Postcard, href: route('contact.index'), active: route().current('contact.*') },
-            ],
-        },
-    ];
-
-    if (subscribedAgents.value.length) {
-        sections.push({ label: 'My Agents', agents: subscribedAgents.value });
-    }
-
-    sections.push({
-        label: 'Financials',
-        items: [
-            { index: 'purchases', label: 'Purchases', icon: Tickets, href: route('purchases.index'), active: route().current('purchases.*') },
-            { index: 'wallet', label: 'Wallet', icon: Wallet, href: route('wallet.index'), active: route().current('wallet.*') },
-        ],
-    });
-
-    sections.push({
-        label: 'Analysis',
-        items: [
-            { index: 'chat', label: 'AI Assistant', icon: MagicStick, tertiary: true, href: route('chat.index'), active: route().current('chat.*') },
-        ],
-    });
-
-    return sections;
-});
-
-const navSections = computed(() => (isAdmin.value ? adminNavSections.value : nonAdminNavSections.value));
-
-const activeNavIndex = computed(() => {
-    for (const section of navSections.value) {
-        if (!section.items) continue;
-        const match = section.items.find((item) => item.active);
-        if (match) return match.index;
-    }
-    return '';
-});
 
 const accountMenuItems = [
     { label: 'Profile Settings', icon: User, href: route('profile.show') },
@@ -211,76 +82,9 @@ function markAllNotificationsRead() {
     <div class="dp-shell">
         <Head :title="title" />
 
-        <!-- ── Sidebar ──────────────────────────────────────────────────── -->
+        <!-- User Sidebar is the shared navigation for authenticated layouts. -->
         <div v-if="mobileNavOpen" class="dp-scrim" @click="mobileNavOpen = false" />
-
-        <aside class="dp-aside" :class="{ 'dp-aside--open': mobileNavOpen }">
-            <div class="dp-aside__brand">
-                <span class="dp-aside__mark-wrap">
-                    <ApplicationMark class="dp-aside__mark" />
-                </span>
-                <span class="dp-aside__brand-text">
-                    <span class="dp-aside__title">Bean Origin</span>
-                    <span class="dp-aside__tagline">Coffee Trade Platform</span>
-                </span>
-                <el-button text circle class="dp-aside__close" @click="mobileNavOpen = false">
-                    <el-icon :size="18"><Close /></el-icon>
-                </el-button>
-            </div>
-
-            <el-menu :default-active="activeNavIndex" class="dp-nav" @select="mobileNavOpen = false">
-                <template v-for="section in navSections" :key="section.label">
-                    <div class="dp-nav__label">{{ section.label }}</div>
-
-                    <template v-if="section.items">
-                        <el-menu-item
-                            v-for="item in section.items"
-                            :key="item.index"
-                            :index="item.index"
-                            class="dp-nav__item"
-                            :class="{ 'dp-nav__item--tertiary': item.tertiary }"
-                        >
-                            <Link :href="item.href" class="dp-nav__link">
-                                <span class="dp-nav__icon"><el-icon :size="16"><component :is="item.icon" /></el-icon></span>
-                                <span>{{ item.label }}</span>
-                            </Link>
-                        </el-menu-item>
-                    </template>
-
-                    <template v-else-if="section.agents">
-                        <div v-for="agent in section.agents" :key="agent.id" class="dp-nav__agent">
-                            <div class="dp-nav__item dp-nav__item--static">
-                                <span class="dp-nav__icon"><el-icon :size="16"><component :is="resolveIcon(agent.icon)" /></el-icon></span>
-                                <span>{{ agent.name }}</span>
-                            </div>
-                            <div v-if="agent.functions?.length" class="dp-nav__fn-list">
-                                <component
-                                    :is="functionIsRoute(fn) ? Link : 'span'"
-                                    v-for="fn in agent.functions"
-                                    :key="fn.id"
-                                    :href="functionIsRoute(fn) ? functionHref(fn) : undefined"
-                                    class="dp-nav__fn-item"
-                                >
-                                    <el-icon :size="14"><component :is="resolveIcon(fn.icon)" /></el-icon>
-                                    <span>{{ fn.name }}</span>
-                                </component>
-                            </div>
-                        </div>
-                    </template>
-                </template>
-            </el-menu>
-
-            <div class="dp-aside__footer">
-                <span class="dp-aside__avatar-wrap">
-                    <el-avatar :size="34" class="dp-avatar">{{ (user?.name ?? '').split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'CO' }}</el-avatar>
-                    <span class="dp-aside__status" />
-                </span>
-                <div class="dp-aside__user">
-                    <p class="dp-aside__user-name">{{ user?.name || 'Account' }}</p>
-                    <p class="dp-aside__user-role">{{ user?.role || 'Bean Origin' }}</p>
-                </div>
-            </div>
-        </aside>
+        <AppAside :embedded="true" :mobile-open="mobileNavOpen" @close="mobileNavOpen = false" />
 
         <div class="dp-content">
             <!-- ── Header ───────────────────────────────────────────────── -->
@@ -485,208 +289,6 @@ function markAllNotificationsRead() {
 .dp-shell .dp-caption { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.008em; margin: 0; }
 .dp-shell .dp-mono { font-family: var(--dp-font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
-/* ── Sidebar ──────────────────────────────────────────────────────────── */
-.dp-aside {
-    width: 288px;
-    flex-shrink: 0;
-    background: #121611;
-    border-right: 1px solid rgba(0, 0, 0, 0.12);
-    display: flex;
-    flex-direction: column;
-    padding-top: 28px;
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    overflow-y: auto;
-}
-
-/* ── Brand — mirrors the real AppAside.vue brand block (same logo mark,
-   title, and tagline) so this preview reads as the same product. ──── */
-.dp-aside__brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 0 20px;
-    margin-bottom: 36px;
-}
-.dp-aside__close.el-button { display: none; margin-left: auto; flex-shrink: 0; color: rgba(255, 255, 255, 0.75); }
-.dp-aside__mark-wrap {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 38px;
-    height: 38px;
-    flex-shrink: 0;
-    border-radius: 10px;
-    background: var(--dp-surface-container-lowest);
-    box-shadow: 0 2px 6px rgba(39, 19, 16, 0.1);
-    overflow: hidden;
-}
-.dp-aside__mark { height: 30px; width: 30px; flex-shrink: 0; }
-.dp-aside__brand-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.dp-aside__title {
-    font-size: 19px;
-    font-weight: 800;
-    line-height: 1.15;
-    letter-spacing: -0.01em;
-    color: #ffffff;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.dp-aside__tagline {
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.65);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.dp-nav__label {
-    padding: 0 12px;
-    margin: 20px 0 8px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.55);
-}
-.dp-nav__label:first-child { margin-top: 0; }
-
-.dp-nav.el-menu {
-    flex: 1;
-    border-right: none;
-    background: transparent;
-    padding: 0 16px;
-}
-.dp-nav .dp-nav__item.el-menu-item {
-    height: auto;
-    line-height: normal;
-    padding: 0 !important;
-    margin-bottom: 4px;
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: rgba(255, 255, 255, 0.75);
-    transition: all 0.2s ease;
-}
-.dp-nav__link {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    height: 100%;
-    padding: 10px 12px;
-    gap: 12px;
-    color: inherit;
-    text-decoration: none;
-}
-.dp-nav .dp-nav__item.el-menu-item:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
-}
-.dp-nav .dp-nav__item.el-menu-item.is-active {
-    background: #ffffff;
-    color: #121611;
-    font-weight: 700;
-}
-.dp-nav .dp-nav__item .el-icon { color: inherit; }
-
-/* Agent header row + its function links — plain divs (not el-menu-item),
-   since a dynamic function list doesn't fit el-menu's fixed-index model.
-   Mirrors AppAside.vue's .app-nav-item--static / .app-fn-item. */
-.dp-nav__agent { margin-bottom: 2px; }
-.dp-nav__item--static {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
-    margin-bottom: 2px;
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: rgba(255, 255, 255, 0.75);
-    cursor: default;
-}
-.dp-nav__fn-list {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    margin: 1px 0 4px;
-}
-.dp-nav__fn-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 12px 6px 18px;
-    border-radius: 8px;
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.55);
-    text-decoration: none;
-    transition: all 0.15s ease;
-}
-.dp-nav__fn-item:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
-}
-
-.dp-nav__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    flex-shrink: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: inherit;
-    transition: background 0.2s ease, color 0.2s ease;
-}
-.dp-nav .dp-nav__item.el-menu-item:hover .dp-nav__icon {
-    background: rgba(255, 255, 255, 0.16);
-    color: #ffffff;
-}
-.dp-nav .dp-nav__item.el-menu-item.is-active .dp-nav__icon {
-    background: rgba(13, 99, 27, 0.1);
-    color: #121611;
-}
-
-/* AI Assistant — matches AppAside.vue's tertiary nav-item treatment
-   (literal hex: this brand-tertiary plum isn't among the dp-* tokens). */
-.dp-nav .dp-nav__item--tertiary.el-menu-item { color: #923357; }
-.dp-nav .dp-nav__item--tertiary.el-menu-item:hover { background: rgba(146, 51, 87, 0.08); color: #923357; }
-.dp-nav .dp-nav__item--tertiary.el-menu-item:hover .dp-nav__icon { background: rgba(146, 51, 87, 0.14); color: #923357; }
-.dp-nav .dp-nav__item--tertiary.el-menu-item.is-active { background: #923357; color: #ffffff; }
-.dp-nav .dp-nav__item--tertiary.el-menu-item.is-active .dp-nav__icon { background: rgba(255, 255, 255, 0.2); color: #ffffff; }
-
-.dp-aside__footer {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 24px 20px 0;
-    padding: 12px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.08);
-}
-.dp-aside__avatar-wrap { position: relative; flex-shrink: 0; }
-.dp-aside__status {
-    position: absolute;
-    right: -1px;
-    bottom: -1px;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #6fe08a;
-    border: 2px solid #121611;
-}
-.dp-aside__user { min-width: 0; overflow: hidden; }
-.dp-aside__user-name { font-size: 14px; font-weight: 600; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
-.dp-aside__user-role { font-size: 12px; color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
-
 /* ── Content column ───────────────────────────────────────────────────── */
 .dp-content { flex: 1; min-width: 0; }
 
@@ -852,19 +454,6 @@ function markAllNotificationsRead() {
    disappearing entirely, so nav stays reachable below the desktop
    breakpoint. Opened via the header's hamburger button. ────────────── */
 @media (max-width: 1279.98px) {
-    .dp-aside {
-        display: flex;
-        position: fixed;
-        top: 0;
-        left: 0;
-        z-index: 40;
-        height: 100dvh;
-        transform: translateX(-100%);
-        box-shadow: 0 16px 40px rgba(39, 19, 16, 0.24);
-        transition: transform 0.25s ease;
-    }
-    .dp-aside--open { transform: translateX(0); }
-    .dp-aside__close.el-button { display: inline-flex; }
     .dp-menu-btn.el-button { display: inline-flex; }
     .dp-header { padding: 0 24px; }
     .dp-main { padding: 32px 24px; gap: 24px; }
@@ -876,7 +465,6 @@ function markAllNotificationsRead() {
     .dp-ask-ai-btn.el-button { padding: 0; width: 40px; justify-content: center; gap: 0; }
     .dp-header__actions { gap: 10px; padding-left: 0; }
     .dp-main { padding: 24px 16px; gap: 20px; }
-    .dp-aside { width: 84vw; max-width: 320px; }
 }
 
 @media (max-width: 479.98px) {

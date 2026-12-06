@@ -1,9 +1,10 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     Box,
     Calendar,
+    Close,
     CoffeeCup,
     Coin,
     Compass,
@@ -17,35 +18,33 @@ import {
     Postcard,
     School,
     Shop,
-    ShoppingBag,
     Sunny,
     Tickets,
     TrendCharts,
     Trophy,
     User,
-    Wallet,
 } from '@element-plus/icons-vue';
 import ApplicationMark from '@/Components/ApplicationMark.vue';
-import { resolveIcon } from '@/utils/icon';
+
+const props = defineProps({
+    embedded: { type: Boolean, default: false },
+    mobileOpen: { type: Boolean, default: false },
+});
+const emit = defineEmits(['close']);
 
 const page = usePage();
 
 const user = computed(() => page.props.auth.user);
 const isAdmin = computed(() => user.value?.role === 'admin');
-const subscribedAgents = computed(() => page.props.subscribedAgents ?? []);
+
+watch(() => page.url, () => {
+    if (props.embedded && props.mobileOpen) emit('close');
+});
 
 // A function's `slug` holds the URL path it links to (e.g. "farm/create"),
 // entered by the admin when the function was created/edited. Built off
 // Ziggy's own base URL (the global `Ziggy.url`) since the app can be
 // served from a subpath (e.g. http://localhost/commodityorigin).
-const functionIsRoute = (fn) => !!fn.slug;
-const functionHref = (fn) => (fn.slug ? `${Ziggy.url}/${fn.slug.replace(/^\/+/, '')}` : '#');
-const onFunctionClick = (fn, event) => {
-    if (!functionIsRoute(fn)) {
-        event.preventDefault();
-    }
-};
-
 const sideSections = computed(() => [
     {
         title: 'Main',
@@ -61,6 +60,7 @@ const sideSections = computed(() => [
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*'), icon: Histogram },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*'), icon: Trophy },
             { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*'), icon: Shop },
+            { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*'), icon: Tickets },
         ],
     },
     {
@@ -68,26 +68,20 @@ const sideSections = computed(() => [
         items: [
             { label: 'Calendar', href: route('calendar.index'), active: route().current('calendar.*'), icon: Calendar },
             { label: 'Contacts', href: route('contact.index'), active: route().current('contact.*'), icon: Postcard },
-            { label: 'My Orders', href: route('orders.index'), active: route().current('orders.*'), icon: ShoppingBag },
-            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.index'), icon: User },
-            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.index'), icon: House },
-            { label: 'My Farms', href: route('farm.mine'), active: route().current('farm.mine'), icon: House },
+            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.*'), icon: User },
+            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.index') || route().current('farm.show'), icon: House },
+            { label: 'Farm Collections', href: route('farm-collection.index'), active: route().current('farm-collection.*'), icon: Box },
             { label: 'Agricultural Inputs', href: route('farm.inputs.index'), active: route().current('farm.inputs.*'), icon: FirstAidKit },
             { label: 'Weather Forecast', href: route('farm.weather'), active: route().current('farm.weather'), icon: Sunny },
             { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*'), icon: School },
             { label: 'Season', href: route('season.index'), active: route().current('season.*'), icon: Calendar },
             { label: 'All Lots', href: route('lot.index'), active: route().current('lot.index'), icon: CoffeeCup },
             { label: 'Batches', href: route('batch.index'), active: route().current('batch.*'), icon: Box },
-            { label: 'Farmers', href: '/farmer', active: route().current('farmer'), icon: User },
-            { label: 'Cooperatives', href: '/cooperatives', active: route().current('cooperatives'), icon: School },
-            { label: 'Exporters', href: '/exporters', active: route().current('exporters'), icon: Tickets },
         ],
     },
     {
         title: 'Financials',
         items: [
-            { label: 'Purchases', href: route('purchases.index'), active: route().current('purchases.*'), icon: Tickets },
-            { label: 'Wallet', href: route('wallet.index'), active: route().current('wallet.*'), icon: Wallet },
             { label: 'Currencies', href: route('currencies.index'), active: route().current('currencies.*'), icon: Coin },
         ],
     },
@@ -107,16 +101,28 @@ function go(item) {
 </script>
 
 <template>
-    <aside class="app-aside">
-        <Link :href="route('dashboard')" class="app-aside__brand">
-            <span class="app-aside__mark-wrap">
-                <ApplicationMark class="app-aside__mark" />
-            </span>
-            <span class="app-aside__brand-text">
-                <span class="app-aside__title">Bean Origin</span>
-                <span class="app-aside__tagline">Coffee Trade Platform</span>
-            </span>
-        </Link>
+    <aside class="app-aside" :class="{ 'app-aside--embedded': props.embedded, 'app-aside--mobile-open': props.mobileOpen }">
+        <div class="app-aside__brand-row">
+            <Link :href="route('dashboard')" class="app-aside__brand">
+                <span class="app-aside__mark-wrap">
+                    <ApplicationMark class="app-aside__mark" />
+                </span>
+                <span class="app-aside__brand-text">
+                    <span class="app-aside__title">Bean Origin</span>
+                    <span class="app-aside__tagline">Coffee Trade Platform</span>
+                </span>
+            </Link>
+            <el-button
+                v-if="props.embedded && props.mobileOpen"
+                text
+                circle
+                class="app-aside__close"
+                aria-label="Close navigation"
+                @click="emit('close')"
+            >
+                <el-icon :size="18"><Close /></el-icon>
+            </el-button>
+        </div>
 
         <nav class="app-aside__nav">
             <template v-if="isAdmin">
@@ -190,14 +196,6 @@ function go(item) {
                 </div>
                 <div
                     class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('exporters') }"
-                    @click="router.visit('/exporters')"
-                >
-                    <el-icon :size="18"><Tickets /></el-icon>
-                    <span class="app-nav-item__label">Exporters</span>
-                </div>
-                <div
-                    class="app-nav-item"
                     :class="{ 'app-nav-item--active': route().current('calendar.*') }"
                     @click="router.visit(route('calendar.index'))"
                 >
@@ -211,49 +209,6 @@ function go(item) {
                 >
                     <el-icon :size="18"><Postcard /></el-icon>
                     <span class="app-nav-item__label">Contacts</span>
-                </div>
-
-                <template v-if="subscribedAgents.length">
-                    <div class="app-aside__label">My Agents</div>
-
-                    <div v-for="agent in subscribedAgents" :key="agent.id" class="app-aside__agent">
-                        <div class="app-nav-item app-nav-item--static">
-                            <el-icon :size="18"><component :is="resolveIcon(agent.icon)" /></el-icon>
-                            <span class="app-nav-item__label">{{ agent.name }}</span>
-                        </div>
-
-                        <div v-if="agent.functions?.length" class="app-aside__fn-list">
-                            <component
-                                :is="functionIsRoute(fn) ? Link : 'a'"
-                                v-for="fn in agent.functions"
-                                :key="fn.id"
-                                :href="functionHref(fn)"
-                                class="app-fn-item"
-                                @click="onFunctionClick(fn, $event)"
-                            >
-                                <el-icon :size="15"><component :is="resolveIcon(fn.icon)" /></el-icon>
-                                <span class="app-nav-item__label">{{ fn.name }}</span>
-                            </component>
-                        </div>
-                    </div>
-                </template>
-
-                <div class="app-aside__label">Financials</div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('purchases.*') }"
-                    @click="router.visit(route('purchases.index'))"
-                >
-                    <el-icon :size="18"><Tickets /></el-icon>
-                    <span class="app-nav-item__label">Purchases</span>
-                </div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('wallet.*') }"
-                    @click="router.visit(route('wallet.index'))"
-                >
-                    <el-icon :size="18"><Wallet /></el-icon>
-                    <span class="app-nav-item__label">Wallet</span>
                 </div>
 
                 <div class="app-aside__label">Analysis</div>
@@ -291,7 +246,7 @@ function go(item) {
     width: 288px;
     flex-direction: column;
     overflow-x: hidden;
-    overflow-y: auto;
+    overflow-y: hidden;
     border-right: 1px solid var(--border-subtle);
     background: var(--surface-container-lowest);
     scrollbar-width: none;
@@ -316,6 +271,13 @@ function go(item) {
     flex-shrink: 0;
     text-decoration: none;
     transition: background 0.15s ease;
+}
+
+.app-aside__brand-row {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding-right: 12px;
 }
 
 .app-aside__brand:focus,
@@ -379,7 +341,15 @@ function go(item) {
 
 .app-aside__nav {
     flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 4px 16px 16px;
+    scrollbar-width: none;
+}
+
+.app-aside__nav::-webkit-scrollbar {
+    display: none;
 }
 
 .app-aside__label {
@@ -389,34 +359,6 @@ function go(item) {
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
-}
-
-.app-aside__agent {
-    margin-bottom: 4px;
-}
-
-.app-aside__fn-list {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    margin-top: 1px;
-}
-
-.app-fn-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 16px 6px 20px;
-    border-radius: var(--radius-control);
-    font-size: 12px;
-    color: var(--text-muted);
-    text-decoration: none;
-    transition: all 0.15s ease;
-}
-
-.app-fn-item:hover {
-    background: var(--surface-container);
-    color: var(--text-main);
 }
 
 .app-nav-item {
@@ -430,10 +372,6 @@ function go(item) {
     color: var(--on-surface-variant);
     cursor: pointer;
     transition: all 0.15s ease;
-}
-
-.app-nav-item--static {
-    cursor: default;
 }
 
 .app-nav-item:hover {
@@ -505,5 +443,90 @@ function go(item) {
     font-size: 11px;
     text-transform: capitalize;
     color: var(--text-muted);
+}
+
+.app-aside--embedded {
+    position: sticky;
+    flex-shrink: 0;
+    display: flex;
+    background: #121611;
+    border-right-color: rgba(0, 0, 0, 0.12);
+}
+
+.app-aside--embedded .app-aside__title,
+.app-aside--embedded .app-aside__user-name {
+    color: #fff;
+}
+
+.app-aside--embedded .app-aside__tagline,
+.app-aside--embedded .app-aside__label,
+.app-aside--embedded .app-aside__user-role {
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.app-aside--embedded .app-nav-item {
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.app-aside--embedded .app-nav-item:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+}
+
+.app-aside--embedded .app-nav-item--active {
+    background: #fff;
+    color: #121611;
+}
+
+.app-aside--embedded .app-nav-item--tertiary {
+    color: #dba5bb;
+}
+
+.app-aside--embedded .app-nav-item--tertiary.app-nav-item--active {
+    background: #923357;
+    color: #fff;
+}
+
+.app-aside--embedded .app-aside__footer {
+    border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.app-aside__close {
+    display: none;
+}
+
+@media (max-width: 1279.98px) {
+    .app-aside--embedded {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 50;
+        height: 100dvh;
+        width: 288px;
+        max-width: 84vw;
+        transform: translateX(-100%);
+        box-shadow: 0 16px 40px rgba(39, 19, 16, 0.24);
+        transition: transform 0.25s ease;
+    }
+
+    .app-aside--embedded.app-aside--mobile-open {
+        transform: translateX(0);
+    }
+
+    .app-aside--embedded .app-aside__close {
+        display: inline-flex;
+        margin-left: auto;
+        flex-shrink: 0;
+        color: rgba(255, 255, 255, 0.75);
+    }
+}
+
+@media (min-width: 1280px) {
+    .app-aside--embedded {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        transform: none;
+    }
 }
 </style>

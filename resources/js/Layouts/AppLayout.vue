@@ -41,6 +41,7 @@ const page = usePage();
 const mobileMenuOpen = ref(false);
 
 const user = computed(() => page.props.auth.user);
+const isAdmin = computed(() => user.value?.role === 'admin');
 const avatarUrl = computed(() => (user.value?.role === 'business'
     ? user.value?.business_logo_url
     : user.value?.profile?.profile_photo_url));
@@ -67,7 +68,55 @@ const truncatedUserName = computed(() => {
     return name.length > 8 ? `${name.slice(0, 8)}...` : name;
 });
 
-const mobileNavSections = computed(() => [
+const mobileNavSections = computed(() => isAdmin.value ? [
+    {
+        title: 'Main',
+        items: [
+            { label: 'Dashboard', href: route('dashboard'), active: route().current('dashboard') },
+        ],
+    },
+    {
+        title: 'Marketplace',
+        items: [
+            { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
+            { label: 'Live Market', href: route('market.active'), active: route().current('market.active') },
+            { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
+            { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
+            { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') },
+            { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*') },
+        ],
+    },
+    {
+        title: 'Operations',
+        items: [
+            { label: 'Calendar', href: route('calendar.index'), active: route().current('calendar.*') },
+            { label: 'Contacts', href: route('contact.index'), active: route().current('contact.*') },
+            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.*') },
+            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.index') || route().current('farm.show') },
+            { label: 'Farm Collections', href: route('farm-collection.index'), active: route().current('farm-collection.*') },
+            { label: 'Agricultural Inputs', href: route('farm.inputs.index'), active: route().current('farm.inputs.*') },
+            { label: 'Weather Forecast', href: route('farm.weather'), active: route().current('farm.weather') },
+            { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*') },
+            { label: 'Season', href: route('season.index'), active: route().current('season.*') },
+            { label: 'All Lots', href: route('lot.index'), active: route().current('lot.index') },
+            { label: 'Batches', href: route('batch.index'), active: route().current('batch.*') },
+        ],
+    },
+    {
+        title: 'Financials',
+        items: [
+            { label: 'Currencies', href: route('currencies.index'), active: route().current('currencies.*') },
+        ],
+    },
+    {
+        title: 'Analysis',
+        items: [
+            { label: 'Documentation', href: route('documentation.index'), active: route().current('documentation.*') },
+            { label: 'Gallery', href: route('gallery.index'), active: route().current('gallery.*') },
+            { label: 'AI Assistant', href: route('chat.index'), active: route().current('chat.*') },
+        ],
+    },
+] : [
     {
         title: 'Main',
         items: [
@@ -85,7 +134,6 @@ const mobileNavSections = computed(() => [
     {
         title: 'Operations',
         items: [
-            { label: 'My Orders', href: route('orders.index'), active: route().current('orders.*') },
             { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.index') },
             { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.*') },
             { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*') },
@@ -96,7 +144,6 @@ const mobileNavSections = computed(() => [
     {
         title: 'Financials',
         items: [
-            { label: 'Wallet', href: route('wallet.index'), active: route().current('wallet.*') },
         ],
     },
     {
