@@ -426,7 +426,6 @@ const costBreakdown = [
                     </div>
                 </div>
                 <div class="log-drawer__foot">
-                    <button type="button" class="log-btn log-btn--muted" @click="drawerOpen = false">Cancel</button>
                     <button type="button" class="log-btn log-btn--primary" @click="drawerOpen = false">Confirm Booking & Issue B/L</button>
                 </div>
             </div>

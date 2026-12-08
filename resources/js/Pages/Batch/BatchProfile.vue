@@ -623,7 +623,6 @@ const reconciliationText = hasYieldPair
             confirm-text="Delete Batch"
             :auto-close="false"
             :loading="deleting"
-            :show-cancel="false"
             @confirm="deleteBatch"
         />
         <AttachFarmCollectionModal v-if="b.can_manage" v-model="attachModalOpen" :batch-id="b.id" />
@@ -637,7 +636,6 @@ const reconciliationText = hasYieldPair
             confirm-text="Remove Record"
             :loading="deletingActivity"
             :auto-close="false"
-            :show-cancel="false"
             @confirm="confirmDeleteActivity"
         />
     </MainLayout>

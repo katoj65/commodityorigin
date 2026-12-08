@@ -420,7 +420,6 @@ const milestones = [
                         </div>
                     </div>
                     <div class="tkc-modal__foot">
-                        <button type="button" class="tkc-btn tkc-btn--muted" @click="transferOpen = false">Cancel</button>
                         <button type="button" class="tkc-btn tkc-btn--primary" @click="transferOpen = false">
                             <span class="bi bi-send"></span> Execute Title Transfer
                         </button>

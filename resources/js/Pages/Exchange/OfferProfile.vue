@@ -408,7 +408,6 @@ function placeholderAction(label) {
             </div>
             <template #footer>
                 <div class="ex-actions-inline ex-actions-inline--end">
-                    <button type="button" class="ex-btn ex-btn--muted" @click="acceptOpen = false">Cancel</button>
                     <button type="button" class="ex-btn ex-btn--primary" @click="confirmAccept">Confirm &amp; Execute Trade</button>
                 </div>
             </template>
@@ -458,7 +457,6 @@ function placeholderAction(label) {
             </div>
             <template #footer>
                 <div class="ex-actions-inline ex-actions-inline--end">
-                    <button type="button" class="ex-btn ex-btn--muted" @click="counterOpen = false">Cancel</button>
                     <button type="button" class="ex-btn ex-btn--primary" @click="submitCounter">Dispatch Counter Proposal</button>
                 </div>
             </template>

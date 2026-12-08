@@ -17,14 +17,20 @@ class FarmSoilProfileService
      * Record a soil profile entry against a farm. `$item` should match
      * a slug in soil_profile_metadata.
      */
-    public function store(Farm $farm, string $item, ?string $description, ?int $userId): FarmSoilProfile
+    public function store(Farm $farm, array $data, ?int $userId): FarmSoilProfile
     {
         return FarmSoilProfile::query()->create([
             'farm_id' => $farm->id,
             'user_id' => $userId,
-            'item' => $item,
-            'description' => $description,
+            ...$data,
         ]);
+    }
+
+    public function update(FarmSoilProfile $profile, array $data): FarmSoilProfile
+    {
+        $profile->update($data);
+
+        return $profile->refresh();
     }
 
     /**
@@ -34,8 +40,7 @@ class FarmSoilProfileService
      */
     public function forFarm(Farm $farm): Collection
     {
-        return FarmSoilProfile::query()
-            ->where('farm_id', $farm->id)
+        return $farm->soilProfiles()
             ->with('user')
             ->orderByDesc('created_at')
             ->orderByDesc('id')

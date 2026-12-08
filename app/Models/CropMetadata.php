@@ -4,23 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CropMetadata extends Model
 {
     use HasFactory;
 
-    /**
-     * The table associated with the model.
-     *
-     * @var string
-     */
     protected $table = 'crop_metadata';
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
-     */
     protected $fillable = [
         'slug',
         'name',
@@ -29,16 +20,16 @@ class CropMetadata extends Model
         'is_active',
     ];
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
             'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function farmCropDistributions(): HasMany
+    {
+        return $this->hasMany(FarmCropDistribution::class, 'crop_metadata_id');
     }
 }

@@ -234,7 +234,6 @@ async function submit() {
 
         <template #footer>
             <div class="rfd-modal__footer">
-                <button type="button" class="rfd-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="rfd-btn-primary" :disabled="form.processing || !contentReady" @click="submit">
                     {{ form.processing ? 'Registering…' : 'Register Farmer' }}
                 </button>

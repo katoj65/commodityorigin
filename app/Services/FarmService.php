@@ -102,9 +102,9 @@ class FarmService
     }
 
     /**
-     * Create a new farm. `crop_variety_ids` / `certification_ids`, if
-     * present, are synced onto the farm's many-to-many relations rather
-     * than mass-assigned as plain columns.
+     * Create a new farm. Crop varieties are synced as a many-to-many relation;
+     * legacy certification catalogue selections create pending records without
+     * overwriting any existing certification status or audit data.
      *
      * @param  array<string, mixed>  $data
      */
@@ -125,7 +125,7 @@ class FarmService
                 $farm->cropVarieties()->sync($cropVarietyIds);
             }
             if ($certificationIds !== null) {
-                $farm->certifications()->sync($certificationIds);
+                $this->attachNewCertificationMetadata($farm, $certificationIds, $administratorId);
             }
 
             return $farm;
@@ -157,8 +157,13 @@ class FarmService
             'soil',
             'climateZone',
             'cropVarieties',
+            'cropDistributions.crop',
+            'cropDistributions.cropVariety',
             'certifications',
-            'documents' => fn ($query) => $query->with('uploader')->latest(),
+            'certificationRecords.metadata',
+            'certificationRecords.creator',
+            'certificationRecords.document',
+            'documents' => fn ($query) => $query->whereNull('farm_certification_id')->with('uploader')->latest(),
             'collections' => fn ($query) => $query->latest('collection_date'),
         ]);
 
@@ -166,35 +171,63 @@ class FarmService
     }
 
     /**
-     * Update an existing farm. `crop_variety_ids` / `certification_ids`,
-     * if present, are synced onto the farm's many-to-many relations
-     * rather than mass-assigned as plain columns.
+     * Update farm details and crop varieties. Legacy certification catalogue
+     * IDs only attach previously unrecorded certifications; managed records
+     * are changed through their dedicated workflow.
      *
      * @param  array<string, mixed>  $data
      */
-    public function update(Farm $farm, array $data): Farm
+    public function update(Farm $farm, array $data, ?int $administratorId = null): Farm
     {
         $cropVarietyIds = $data['crop_variety_ids'] ?? null;
         $certificationIds = $data['certification_ids'] ?? null;
         unset($data['crop_variety_ids'], $data['certification_ids']);
 
-        $farm->update($data);
+        return DB::transaction(function () use ($farm, $data, $cropVarietyIds, $certificationIds, $administratorId): Farm {
+            $farm->update($data);
 
-        if ($cropVarietyIds !== null) {
-            $farm->cropVarieties()->sync($cropVarietyIds);
+            if ($cropVarietyIds !== null) {
+                $farm->cropVarieties()->sync($cropVarietyIds);
+            }
+            if ($certificationIds !== null) {
+                $this->attachNewCertificationMetadata($farm, $certificationIds, $administratorId);
+            }
+
+            return $farm;
+        });
+    }
+
+    /** Attach legacy catalogue selections without overwriting certification records or status. */
+    private function attachNewCertificationMetadata(Farm $farm, array $certificationIds, ?int $administratorId): void
+    {
+        $certificationIds = collect($certificationIds)->map(fn ($id) => (int) $id)->unique()->values();
+        $existingIds = DB::table('farm_certifications')->where('farm_id', $farm->id)
+            ->whereIn('certification_metadata_id', $certificationIds)->pluck('certification_metadata_id')->map(fn ($id) => (int) $id);
+
+        $metadata = CertificationMetadata::query()->whereIn('id', $certificationIds)->whereNotIn('id', $existingIds)->get(['id', 'name']);
+
+        foreach ($metadata as $certification) {
+            $farm->certifications()->attach($certification->id, [
+                'certification_name' => $certification->name,
+                'status' => 'pending',
+                'created_by_user_id' => $administratorId,
+            ]);
         }
-        if ($certificationIds !== null) {
-            $farm->certifications()->sync($certificationIds);
-        }
+    }
+
+    /** Archive a farm without deleting its related collection and traceability history. */
+    public function archive(Farm $farm): Farm
+    {
+        $farm->forceFill(['archived_at' => now()])->save();
 
         return $farm;
     }
 
-    /**
-     * Delete a farm.
-     */
-    public function destroy(Farm $farm): void
+    /** Restore an archived farm without changing its previous active/inactive status. */
+    public function restore(Farm $farm): Farm
     {
-        $farm->delete();
+        $farm->forceFill(['archived_at' => null])->save();
+
+        return $farm;
     }
 }

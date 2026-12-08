@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Farm;
 use App\Models\FarmCollection;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -15,9 +16,9 @@ class FarmCollectionImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_creator_can_import_collections_from_a_spreadsheet(): void
+    public function test_an_administrator_can_import_collections_from_a_spreadsheet(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile('admin');
         $farm = $this->makeFarm($creator);
 
         $file = $this->makeSpreadsheet([
@@ -42,7 +43,7 @@ class FarmCollectionImportTest extends TestCase
 
     public function test_a_row_missing_a_required_field_is_skipped_and_reported(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile('admin');
         $farm = $this->makeFarm($creator);
 
         $file = $this->makeSpreadsheet([
@@ -63,7 +64,7 @@ class FarmCollectionImportTest extends TestCase
 
     public function test_a_row_without_coffee_type_falls_back_to_the_farms_own_coffee_type(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile('admin');
         $farm = $this->makeFarm($creator, ['coffee_type' => 'Arabica']);
 
         $file = $this->makeSpreadsheet([
@@ -77,10 +78,10 @@ class FarmCollectionImportTest extends TestCase
         $this->assertDatabaseHas('farm_collections', ['farm_id' => $farm->id, 'coffee_type' => 'Arabica']);
     }
 
-    public function test_a_non_creator_cannot_import_collections(): void
+    public function test_a_non_administrator_cannot_import_collections(): void
     {
-        $creator = User::factory()->create();
-        $stranger = User::factory()->create();
+        $creator = $this->userWithProfile('admin');
+        $stranger = $this->userWithProfile('buyer');
         $farm = $this->makeFarm($creator);
 
         $file = $this->makeSpreadsheet([
@@ -96,7 +97,7 @@ class FarmCollectionImportTest extends TestCase
 
     public function test_the_uploaded_file_must_be_a_spreadsheet(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile('admin');
         $farm = $this->makeFarm($creator);
 
         $response = $this->actingAs($creator)->post(route('farm.collections.import', $farm), [
@@ -132,5 +133,13 @@ class FarmCollectionImportTest extends TestCase
             'name' => 'Test Farm',
             ...$overrides,
         ]);
+    }
+
+    private function userWithProfile(string $role): User
+    {
+        $user = User::factory()->create(['role' => $role]);
+        UserProfile::query()->create(['user_id' => $user->id]);
+
+        return $user;
     }
 }

@@ -733,7 +733,6 @@ function saveAlert() {
                 </div>
             </div>
             <template #footer>
-                <el-button @click="alertOpen = false">Cancel</el-button>
                 <el-button class="mi-btn-primary" @click="saveAlert">Create Alert</el-button>
             </template>
         </el-dialog>

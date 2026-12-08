@@ -172,7 +172,6 @@ function submitRfq() {
 
             <template #footer>
                 <div class="rfq-modal__footer">
-                    <button type="button" class="rfq-btn-outline" :disabled="rfqForm.processing" @click="createRfqOpen = false">Cancel</button>
                     <button type="button" class="rfq-btn-primary" :disabled="rfqForm.processing" @click="submitRfq">
                         {{ rfqForm.processing ? 'Submitting…' : 'Submit' }}
                     </button>

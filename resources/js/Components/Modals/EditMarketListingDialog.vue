@@ -137,7 +137,6 @@ function submit() {
 
         <template #footer>
             <div class="eml-modal__footer">
-                <button type="button" class="eml-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="eml-btn-primary" :disabled="form.processing || !contentReady" @click="submit">
                     {{ form.processing ? 'Saving…' : 'Save Changes' }}
                 </button>

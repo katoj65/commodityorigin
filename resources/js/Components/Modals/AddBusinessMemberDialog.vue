@@ -289,7 +289,6 @@ function submit() {
 
         <template #footer>
             <div class="abm-modal__footer">
-                <button type="button" class="abm-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="abm-btn-primary" :disabled="form.processing || !contentReady" @click="submit">
                     {{ form.processing ? (isEdit ? 'Saving…' : 'Registering…') : (isEdit ? 'Save Changes' : 'Register Member') }}
                 </button>

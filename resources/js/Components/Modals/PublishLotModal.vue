@@ -299,7 +299,6 @@ function submit() {
 
         <template #footer>
             <div class="plm-modal__footer">
-                <button type="button" class="plm-btn-outline" :disabled="form.processing" @click="closeDialog">Cancel</button>
                 <button type="button" class="plm-btn-primary" :disabled="form.processing || !contentReady" @click="submit">
                     {{ form.processing ? 'Publishing…' : 'Publish Lot' }}
                 </button>

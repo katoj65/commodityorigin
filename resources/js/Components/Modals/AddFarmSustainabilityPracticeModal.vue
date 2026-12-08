@@ -91,7 +91,6 @@ function submit() {
 
         <template #footer>
             <div class="afsp-modal__footer">
-                <button type="button" class="afsp-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="afsp-btn-primary" :disabled="form.processing" @click="submit">
                     {{ form.processing ? 'Saving…' : 'Add Practice' }}
                 </button>

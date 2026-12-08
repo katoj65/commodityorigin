@@ -7,7 +7,6 @@ const props = defineProps({
     title: { type: String, default: 'Are you sure?' },
     message: { type: String, default: '' },
     confirmText: { type: String, default: 'Delete' },
-    cancelText: { type: String, default: 'Cancel' },
     danger: { type: Boolean, default: true },
     icon: { type: String, default: 'delete' },
     loading: { type: Boolean, default: false },
@@ -18,9 +17,6 @@ const props = defineProps({
     // must finish before navigating away) pass :auto-close="false" and close
     // the v-model themselves once their async work settles.
     autoClose: { type: Boolean, default: true },
-    // Shown by default everywhere; a caller can hide it when the header
-    // close button is the only dismiss path they want to offer.
-    showCancel: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['update:modelValue', 'confirm', 'cancel']);
@@ -61,7 +57,6 @@ function confirm() {
                         <p v-if="message" class="cfd-message">{{ message }}</p>
 
                         <div class="cfd-actions">
-                            <button v-if="showCancel" type="button" class="cfd-btn cfd-btn--ghost" :disabled="loading" @click="close">{{ cancelText }}</button>
                             <button type="button" class="cfd-btn" :class="danger ? 'cfd-btn--danger' : 'cfd-btn--primary'" :disabled="loading" @click="confirm">
                                 {{ loading ? loadingText : confirmText }}
                             </button>
@@ -75,7 +70,7 @@ function confirm() {
 
 <style scoped>
 /* Standing app-wide delete-confirmation style (2026-08-25) — icon-box +
-   eyebrow/title header row, confirm-text body, Cancel/Delete footer.
+   eyebrow/title header row, confirm-text body, and primary confirmation action.
    See reference_ui_md_design_system / feedback_inventory_creation_modals
    memory: literal UI.md hex tokens, matching every other modal's chrome. */
 .cfd-overlay {

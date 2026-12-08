@@ -261,7 +261,6 @@ function submit() {
 
         <template #footer>
             <div class="ebp-modal__footer">
-                <button type="button" class="ebp-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="ebp-btn-primary" :disabled="form.processing || !contentReady" @click="submit">
                     {{ form.processing ? 'Saving…' : 'Save Changes' }}
                 </button>

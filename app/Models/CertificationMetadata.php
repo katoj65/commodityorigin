@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CertificationMetadata extends Model
 {
@@ -40,5 +41,10 @@ class CertificationMetadata extends Model
             'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function farmCertifications(): HasMany
+    {
+        return $this->hasMany(FarmCertification::class, 'certification_metadata_id');
     }
 }

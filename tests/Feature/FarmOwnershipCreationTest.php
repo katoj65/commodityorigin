@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Farm;
+use App\Models\FarmCollection;
 use App\Models\Farmer;
 use App\Models\Agent;
 use App\Models\AgentSubscription;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Models\UserFarmOwnership;
 use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -256,6 +258,161 @@ class FarmOwnershipCreationTest extends TestCase
 
         $this->actingAs($unauthorizedUser)->get(route('farm.show', $farm))->assertForbidden();
         $this->actingAs($administrator)->get(route('farm.show', $farm))->assertOk();
+    }
+
+    public function test_administrator_can_edit_and_archive_a_farm_without_losing_collection_or_legacy_links(): void
+    {
+        $administrator = $this->userWithProfile('admin');
+        $legacyUser = User::factory()->create(['role' => 'buyer']);
+        $farmer = $this->farmer();
+        $farm = Farm::query()->create([
+            'farmer_id' => $farmer->id,
+            'created_by_user_id' => $administrator->id,
+            'user_id' => $legacyUser->id,
+            'name' => 'Retained Farm',
+            'status' => 'active',
+        ]);
+        $collection = FarmCollection::query()->create([
+            'farm_id' => $farm->id,
+            'user_id' => $administrator->id,
+            'collection_date' => now()->toDateString(),
+            'coffee_type' => 'Arabica',
+            'quantity' => 100,
+            'unit' => 'kg',
+        ]);
+
+        $this->actingAs($administrator)->patch(route('farm.update', $farm), [
+            'name' => 'Retained Farm Updated',
+            'district' => 'Masaka',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($administrator)->delete(route('farm.destroy', $farm))
+            ->assertRedirect(route('farmer.show', $farmer));
+
+        $this->assertDatabaseHas('farms', [
+            'id' => $farm->id,
+            'farmer_id' => $farmer->id,
+            'created_by_user_id' => $administrator->id,
+            'user_id' => $legacyUser->id,
+            'name' => 'Retained Farm Updated',
+            'status' => 'active',
+        ]);
+        $this->assertNotNull($farm->fresh()->archived_at);
+        $this->assertDatabaseHas('farm_collections', [
+            'id' => $collection->id,
+            'farm_id' => $farm->id,
+        ]);
+
+        $this->actingAs($administrator)->get(route('farm.show', $farm))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('farm.is_archived', true)
+                ->where('canEdit', false)
+                ->where('canRestore', true)
+                ->has('collections', 1));
+
+        $this->actingAs($administrator)->get(route('farmer.show', $farmer))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('farms', 1)
+                ->where('farms.0.is_archived', true));
+    }
+
+    public function test_administrator_can_restore_a_farm_and_its_previous_status_is_preserved(): void
+    {
+        $administrator = $this->userWithProfile('admin');
+        $farm = Farm::query()->create([
+            'name' => 'Inactive Archived Farm',
+            'status' => 'inactive',
+        ]);
+        $farm->forceFill(['archived_at' => now()])->save();
+
+        $this->actingAs($administrator)->patch(route('farm.restore', $farm))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('farms', [
+            'id' => $farm->id,
+            'status' => 'inactive',
+            'archived_at' => null,
+        ]);
+    }
+
+    public function test_database_rejects_hard_deletion_of_a_farm_with_history(): void
+    {
+        $farm = Farm::query()->create(['name' => 'Restricted Farm']);
+        $collection = FarmCollection::query()->create([
+            'farm_id' => $farm->id,
+            'collection_date' => now()->toDateString(),
+            'coffee_type' => 'Arabica',
+            'quantity' => 100,
+            'unit' => 'kg',
+        ]);
+
+        try {
+            $farm->delete();
+            $this->fail('A farm with dependent history must not be hard-deleted.');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('farms', ['id' => $farm->id]);
+            $this->assertDatabaseHas('farm_collections', ['id' => $collection->id, 'farm_id' => $farm->id]);
+        }
+    }
+
+    public function test_non_administrator_cannot_edit_or_archive_a_legacy_linked_farm(): void
+    {
+        $administrator = $this->userWithProfile('admin');
+        $legacyUser = $this->userWithProfile('buyer');
+        $farm = Farm::query()->create([
+            'created_by_user_id' => $administrator->id,
+            'user_id' => $legacyUser->id,
+            'name' => 'Protected Farm',
+        ]);
+
+        $this->actingAs($legacyUser)->patch(route('farm.update', $farm), ['name' => 'Changed'])
+            ->assertForbidden();
+        $this->actingAs($legacyUser)->delete(route('farm.destroy', $farm))->assertForbidden();
+        $this->actingAs($legacyUser)->get(route('farm.show', $farm))->assertForbidden();
+
+        $farm->forceFill(['archived_at' => now()])->save();
+        $this->actingAs($legacyUser)->patch(route('farm.restore', $farm))->assertForbidden();
+
+        $this->assertDatabaseHas('farms', [
+            'id' => $farm->id,
+            'user_id' => $legacyUser->id,
+            'name' => 'Protected Farm',
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_administrator_farm_workspace_lists_legacy_and_unlinked_farms_without_reassigning_them(): void
+    {
+        $administrator = $this->userWithProfile('admin');
+        $legacyAccount = User::factory()->create(['role' => 'buyer']);
+        $legacyFarm = Farm::query()->create([
+            'user_id' => $legacyAccount->id,
+            'name' => 'Legacy Farm',
+        ]);
+        $unlinkedFarm = Farm::query()->create([
+            'user_id' => null,
+            'farmer_id' => null,
+            'name' => 'Unlinked Historical Farm',
+        ]);
+
+        $this->actingAs($administrator)->get(route('farm.mine'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Farm/MyFarms')
+                ->has('farms', 2));
+
+        $this->assertDatabaseHas('farms', [
+            'id' => $legacyFarm->id,
+            'user_id' => $legacyAccount->id,
+            'farmer_id' => null,
+        ]);
+        $this->assertDatabaseHas('farms', [
+            'id' => $unlinkedFarm->id,
+            'user_id' => null,
+            'farmer_id' => null,
+        ]);
     }
 
     private function userWithProfile(string $role): User

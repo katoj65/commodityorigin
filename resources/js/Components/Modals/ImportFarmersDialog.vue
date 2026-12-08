@@ -212,7 +212,6 @@ function formatFileSize(bytes) {
 
         <template #footer>
             <div class="ifd-modal__footer">
-                <button type="button" class="ifd-btn-outline" :disabled="importing" @click="closeDialog">Cancel</button>
                 <button type="button" class="ifd-btn-primary" :disabled="importing || !selectedFile || !contentReady" @click="submit">
                     {{ importing ? 'Importing…' : 'Import Farmers' }}
                 </button>

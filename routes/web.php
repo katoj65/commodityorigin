@@ -244,9 +244,8 @@ Route::middleware([
         Route::delete('/{agriculturalInput}', [AgriculturalInputController::class, 'destroy'])->name('destroy');
     });
 
-    // Farm workspace routes. FarmPolicy controls directory/profile access,
-    // restricts creation to administrators, and retains existing
-    // administrator/creator update and delete checks.
+    // Farm workspace routes. FarmPolicy restricts directory access and all
+    // farm management operations to administrators.
     Route::prefix('farm')->name('farm.')->group(function () {
         Route::get('/', [FarmController::class, 'index'])->name('index');
         Route::get('/farm-list', [FarmController::class, 'myFarms'])->name('mine');
@@ -254,12 +253,26 @@ Route::middleware([
         Route::get('/weather', [WeatherForecastController::class, 'index'])->name('weather');
         Route::post('/', [FarmController::class, 'store'])->name('store');
         Route::get('/{farm}', [FarmController::class, 'show'])->name('show');
+        Route::patch('/{farm}/restore', [FarmController::class, 'restore'])->name('restore');
         Route::patch('/{farm}', [FarmController::class, 'update'])->name('update');
+        Route::post('/{farm}/crop-distributions', [FarmController::class, 'storeCropDistribution'])->name('crop-distributions.store');
+        Route::patch('/{farm}/crop-distributions/{distribution}', [FarmController::class, 'updateCropDistribution'])->name('crop-distributions.update');
+        Route::delete('/{farm}/crop-distributions/{distribution}', [FarmController::class, 'destroyCropDistribution'])->name('crop-distributions.destroy');
+        Route::patch('/{farm}/agro-ecological-metrics', [FarmController::class, 'updateAgroEcologicalMetrics'])->name('agro-ecological-metrics.update');
+        Route::delete('/{farm}/agro-ecological-metrics/climate', [FarmController::class, 'destroyClimateMetrics'])->name('agro-ecological-metrics.climate.destroy');
         Route::post('/{farm}/documents', [FarmController::class, 'storeDocument'])->name('documents.store');
         Route::delete('/{farm}/documents/{document}', [FarmController::class, 'destroyDocument'])->name('documents.destroy');
+        Route::post('/{farm}/certifications', [FarmController::class, 'storeCertification'])->name('certifications.store');
+        Route::patch('/{farm}/certifications/{certification}', [FarmController::class, 'updateCertification'])->name('certifications.update');
+        Route::delete('/{farm}/certifications/{certification}', [FarmController::class, 'destroyCertification'])->name('certifications.destroy');
+        Route::get('/{farm}/certifications/{certification}/document', [FarmController::class, 'downloadCertificationDocument'])->name('certifications.document');
         Route::post('/{farm}/sustainability-practices', [FarmController::class, 'storeSustainabilityPractice'])->name('sustainability-practices.store');
         Route::delete('/{farm}/sustainability-practices/{practice}', [FarmController::class, 'destroySustainabilityPractice'])->name('sustainability-practices.destroy');
+        Route::post('/{farm}/sustainability-metrics', [FarmController::class, 'storeSustainabilityMetric'])->name('sustainability-metrics.store');
+        Route::patch('/{farm}/sustainability-metrics/{metric}', [FarmController::class, 'updateSustainabilityMetric'])->name('sustainability-metrics.update');
+        Route::delete('/{farm}/sustainability-metrics/{metric}', [FarmController::class, 'destroySustainabilityMetric'])->name('sustainability-metrics.destroy');
         Route::post('/{farm}/soil-profiles', [FarmController::class, 'storeSoilProfile'])->name('soil-profiles.store');
+        Route::patch('/{farm}/soil-profiles/{profile}', [FarmController::class, 'updateSoilProfile'])->name('soil-profiles.update');
         Route::delete('/{farm}/soil-profiles/{profile}', [FarmController::class, 'destroySoilProfile'])->name('soil-profiles.destroy');
         Route::post('/geocode', GeocodeController::class)->name('geocode');
         Route::delete('/{farm}', [FarmController::class, 'destroy'])->name('destroy');

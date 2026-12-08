@@ -109,7 +109,6 @@ function submit() {
 
         <template #footer>
             <div class="ami-modal__footer">
-                <button type="button" class="ami-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="ami-btn-primary" :disabled="form.processing || !previews.length" @click="submit">
                     <el-icon v-if="!form.processing"><Upload /></el-icon>
                     {{ form.processing ? 'Uploading…' : 'Upload' }}

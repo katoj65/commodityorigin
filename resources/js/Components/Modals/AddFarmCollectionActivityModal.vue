@@ -91,7 +91,6 @@ function submit() {
 
         <template #footer>
             <div class="afca-modal__footer">
-                <button type="button" class="afca-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="afca-btn-primary" :disabled="form.processing" @click="submit">
                     {{ form.processing ? 'Saving…' : 'Record Activity' }}
                 </button>

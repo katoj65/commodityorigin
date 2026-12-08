@@ -191,7 +191,6 @@ function submit() {
 
         <template #footer>
             <div class="asi-modal__footer">
-                <button type="button" class="asi-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="asi-btn-primary" :disabled="form.processing || !contentReady" @click="submit">
                     {{ form.processing ? 'Saving…' : (isEdit ? 'Save Changes' : 'Add Item') }}
                 </button>

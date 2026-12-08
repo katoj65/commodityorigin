@@ -19,6 +19,11 @@ class FarmSoilProfileResource extends JsonResource
             'farm_id' => $this->farm_id,
             'item' => $this->item,
             'description' => $this->description,
+            'soil_ph' => $this->soil_ph,
+            'drainage' => $this->drainage,
+            'fertility_classification' => $this->fertility_classification,
+            'organic_matter_percentage' => $this->organic_matter_percentage,
+            'data_source' => $this->data_source,
             'recorded_by' => $this->whenLoaded('user', fn (): ?array => $this->user ? [
                 'id' => $this->user->id,
                 'name' => $this->user->name,

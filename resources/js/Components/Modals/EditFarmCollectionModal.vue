@@ -22,7 +22,12 @@ const dialogVisible = computed({
 /* Fixed option sets, matching FarmCollectionService::unitOptions() /
    paymentStatusOptions() exactly — same literals as AddFarmCollectionModal. */
 const unitOptions = ['kg', 'lbs', 'bags'];
-const paymentStatusOptions = ['pending', 'partial', 'paid', 'cancelled'];
+const paymentStatusOptions = [
+    { value: 'pending', label: 'Pending payment', description: 'No payment has been recorded.', tone: 'pending' },
+    { value: 'partial', label: 'Partially paid', description: 'Some payment remains outstanding.', tone: 'partial' },
+    { value: 'paid', label: 'Paid in full', description: 'Payment has been completed.', tone: 'paid' },
+    { value: 'cancelled', label: 'Cancelled', description: 'This collection payment was cancelled.', tone: 'cancelled' },
+];
 
 const form = useForm({
     collection_date: '',
@@ -194,8 +199,16 @@ function submit() {
                     </div>
                     <div class="afc-field afc-field--span2">
                         <label class="afc-field__label">Payment Status</label>
-                        <el-select v-model="form.payment_status" placeholder="Select status" class="afc-input w-100" :class="{ 'afc-input--error': form.errors.payment_status }">
-                            <el-option v-for="option in paymentStatusOptions" :key="option" :label="option.charAt(0).toUpperCase() + option.slice(1)" :value="option" />
+                        <el-select v-model="form.payment_status" placeholder="Select payment status" popper-class="afc-payment-status-popper" class="afc-input w-100" :class="{ 'afc-input--error': form.errors.payment_status }">
+                            <el-option v-for="option in paymentStatusOptions" :key="option.value" :label="option.label" :value="option.value">
+                                <div class="afc-status-option">
+                                    <span class="afc-status-option__dot" :class="`afc-status-option__dot--${option.tone}`"></span>
+                                    <span class="afc-status-option__copy">
+                                        <strong>{{ option.label }}</strong>
+                                        <small>{{ option.description }}</small>
+                                    </span>
+                                </div>
+                            </el-option>
                         </el-select>
                         <span v-if="form.errors.payment_status" class="afc-field__error">{{ form.errors.payment_status }}</span>
                     </div>
@@ -236,6 +249,7 @@ function submit() {
 .el-dialog.afc-modal .el-dialog__header { padding: 0; margin: 0; }
 .el-dialog.afc-modal .el-dialog__body { padding: 0; }
 .el-dialog.afc-modal .el-dialog__footer { padding: 0; }
+.el-select-dropdown.afc-payment-status-popper .el-select-dropdown__item { height: auto; min-height: 48px; line-height: normal; padding: 7px 12px; }
 
 /* Element Plus's default dialog-fade transition (and the --el-transition-duration
    it's keyed to) takes 0.3s, which reads as a perceptible delay before the
@@ -292,7 +306,6 @@ function submit() {
     transition: background 0.12s;
 }
 .afc-modal__close:hover { background: #E5E7EB; color: #121516; }
-
 .afc-modal__body { padding: 22px 24px 8px; max-height: 72vh; overflow-y: auto; }
 .afc-modal__loading {
     display: flex;
@@ -315,6 +328,15 @@ function submit() {
 .afc-field__label { font-size: 12px; font-weight: 600; color: #121516; }
 .afc-field__label small { font-weight: 500; color: #6F7677; text-transform: none; }
 .afc-field__error { font-size: 12px; font-weight: 500; color: #F85149; line-height: 1.4; }
+.afc-status-option { display: flex; align-items: center; gap: 10px; padding: 4px 0; white-space: normal; }
+.afc-status-option__dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+.afc-status-option__dot--pending { background: #D97706; }
+.afc-status-option__dot--partial { background: #2563EB; }
+.afc-status-option__dot--paid { background: #15803D; }
+.afc-status-option__dot--cancelled { background: #6B7280; }
+.afc-status-option__copy { display: flex; flex-direction: column; gap: 2px; }
+.afc-status-option__copy strong { color: #121516; font-size: 12px; font-weight: 650; line-height: 1.3; }
+.afc-status-option__copy small { color: #6F7677; font-size: 11px; line-height: 1.35; }
 
 .afc-input { width: 100%; }
 .afc-input :deep(.el-input__wrapper),

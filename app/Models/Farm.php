@@ -45,6 +45,14 @@ class Farm extends Model
         'carbon_sequestration',
         'soil_health_index',
         'soil_type',
+        'annual_rainfall_mm',
+        'average_temperature_c',
+        'minimum_temperature_c',
+        'maximum_temperature_c',
+        'relative_humidity_percent',
+        'climate_reference_year',
+        'climate_data_source',
+        'climate_notes',
     ];
 
     protected $casts = [
@@ -56,6 +64,13 @@ class Farm extends Model
         'water_conservation_percentage' => 'float',
         'carbon_sequestration' => 'float',
         'soil_health_index' => 'float',
+        'annual_rainfall_mm' => 'float',
+        'average_temperature_c' => 'float',
+        'minimum_temperature_c' => 'float',
+        'maximum_temperature_c' => 'float',
+        'relative_humidity_percent' => 'float',
+        'climate_reference_year' => 'integer',
+        'archived_at' => 'datetime',
     ];
 
     /** The administrator who created this farm, when attribution is recorded. */
@@ -119,12 +134,24 @@ class Farm extends Model
         return $this->belongsTo(ClimateZoneMetadata::class, 'climate_zone_metadata_id');
     }
 
+    /** Soil assessment records for this farm, newest first. */
+    public function soilProfiles(): HasMany
+    {
+        return $this->hasMany(FarmSoilProfile::class);
+    }
+
     /**
      * The crop varieties grown on this farm.
      */
     public function cropVarieties(): BelongsToMany
     {
         return $this->belongsToMany(CropVarietyMetadata::class, 'farm_crop_varieties');
+    }
+
+    /** Land allocation records for the farm's crop varieties. */
+    public function cropDistributions(): HasMany
+    {
+        return $this->hasMany(FarmCropDistribution::class)->orderBy('id');
     }
 
     /**
@@ -135,12 +162,24 @@ class Farm extends Model
         return $this->belongsToMany(CertificationMetadata::class, 'farm_certifications');
     }
 
+    /** Issued and historical certification records for this farm. */
+    public function certificationRecords(): HasMany
+    {
+        return $this->hasMany(FarmCertification::class)->orderByDesc('created_at')->orderByDesc('id');
+    }
+
     /**
      * The sustainability practices recorded against this farm.
      */
     public function sustainabilityPractices(): HasMany
     {
         return $this->hasMany(FarmSustainabilityPractice::class);
+    }
+
+    /** Structured, dated sustainability measurements recorded for this farm. */
+    public function sustainabilityMetrics(): HasMany
+    {
+        return $this->hasMany(FarmSustainabilityMetric::class);
     }
 
     /**

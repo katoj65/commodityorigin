@@ -228,7 +228,6 @@ function submit() {
 
         <template #footer>
             <div class="efd-modal__footer">
-                <button type="button" class="efd-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="efd-btn-primary" :disabled="form.processing || !contentReady" @click="submit">
                     {{ form.processing ? 'Saving…' : 'Save Changes' }}
                 </button>

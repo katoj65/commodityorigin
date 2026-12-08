@@ -17,9 +17,9 @@ class FarmCollectionProfileActivityTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_creator_can_record_an_activity_via_the_http_endpoint(): void
+    public function test_an_administrator_can_record_an_activity_via_the_http_endpoint(): void
     {
-        $creator = $this->userWithProfile();
+        $creator = $this->userWithProfile('admin');
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -39,10 +39,10 @@ class FarmCollectionProfileActivityTest extends TestCase
         ]);
     }
 
-    public function test_a_non_creator_cannot_record_an_activity(): void
+    public function test_a_non_administrator_cannot_record_an_activity(): void
     {
-        $creator = $this->userWithProfile();
-        $stranger = $this->userWithProfile();
+        $creator = $this->userWithProfile('admin');
+        $stranger = $this->userWithProfile('buyer');
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -56,7 +56,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_the_event_must_be_an_active_activity_metadata_slug(): void
     {
-        $creator = $this->userWithProfile();
+        $creator = $this->userWithProfile('admin');
         $collection = $this->makeCollection($creator);
         FarmCollectionActivityMetadata::query()->create([
             'slug' => 'retired_stage',
@@ -78,7 +78,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_the_collection_profile_page_exposes_activities_most_recent_first_and_the_option_list(): void
     {
-        $creator = $this->userWithProfile();
+        $creator = $this->userWithProfile('admin');
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -98,9 +98,9 @@ class FarmCollectionProfileActivityTest extends TestCase
             );
     }
 
-    public function test_the_creator_can_delete_an_activity(): void
+    public function test_an_administrator_can_delete_an_activity(): void
     {
-        $creator = $this->userWithProfile();
+        $creator = $this->userWithProfile('admin');
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -114,10 +114,10 @@ class FarmCollectionProfileActivityTest extends TestCase
         $this->assertDatabaseMissing('farm_collection_activities', ['id' => $activity->id]);
     }
 
-    public function test_a_non_creator_cannot_delete_an_activity(): void
+    public function test_a_non_administrator_cannot_delete_an_activity(): void
     {
-        $creator = $this->userWithProfile();
-        $stranger = $this->userWithProfile();
+        $creator = $this->userWithProfile('admin');
+        $stranger = $this->userWithProfile('buyer');
         $collection = $this->makeCollection($creator);
         (new FarmCollectionActivityMetadataSeeder())->run();
 
@@ -132,7 +132,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_an_activity_belonging_to_a_different_collection_cannot_be_deleted_through_this_collection(): void
     {
-        $creator = $this->userWithProfile();
+        $creator = $this->userWithProfile('admin');
         $collection = $this->makeCollection($creator);
         $otherCollection = $this->makeCollection($creator, 'COL-OTHER-01');
         (new FarmCollectionActivityMetadataSeeder())->run();
@@ -148,7 +148,7 @@ class FarmCollectionProfileActivityTest extends TestCase
 
     public function test_collection_profile_keeps_managed_farmer_separate_from_legacy_ownership(): void
     {
-        $creator = $this->userWithProfile();
+        $creator = $this->userWithProfile('admin');
         $farmer = Farmer::factory()->create(['user_id' => null]);
         $collection = $this->makeCollection($creator, 'COL-MANAGED-FARMER-01', $farmer);
 
@@ -181,9 +181,9 @@ class FarmCollectionProfileActivityTest extends TestCase
         ]);
     }
 
-    private function userWithProfile(): User
+    private function userWithProfile(string $role): User
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role' => $role]);
         UserProfile::query()->create(['user_id' => $user->id]);
 
         return $user;

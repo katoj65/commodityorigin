@@ -1,24 +1,20 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddFarmCollectionModal from '@/Components/Modals/AddFarmCollectionModal.vue';
 import ImportFarmCollectionsModal from '@/Components/Modals/ImportFarmCollectionsModal.vue';
 
-/* ── Structural/visual port of the uploaded "My Farm Collection" mockup
-   (code.html), restyled with this app's own --dp-* theme tokens rather
-   than the mockup's own Tailwind palette. The ledger table is real farm
-   collection data for the authenticated user (FarmCollectionController::
-   index); the KPI row and custody dossier are still illustrative dummy
-   data. "Record Collection" opens the same real AddFarmCollectionModal
-   already used on the Inventory page (reused, not rebuilt), wired to
-   real option lists from the controller. ─────────────────────────────── */
+/* Administrator collection workspace using the app's --dp-* theme tokens.
+   The ledger and KPI values are based on all farm collection records passed
+   by FarmCollectionController::index. The modal is shared with Inventory. */
 
 const props = defineProps({
     coffeeTypeOptions: { type: Array, default: () => [] },
     harvestSeasonOptions: { type: Array, default: () => [] },
     currencyOptions: { type: Array, default: () => [] },
     farmCollections: { type: Array, default: () => [] },
+    kpiCards: { type: Array, default: () => [] },
     collectionImportResult: { type: Object, default: null },
     seasons: { type: Array, default: () => [] },
     farms: { type: Array, default: () => [] },
@@ -29,13 +25,7 @@ const props = defineProps({
 const addCollectionOpen = ref(false);
 const importCollectionsOpen = ref(false);
 
-const kpiCards = [
-    { icon: 'receipt', label: 'Collections', value: '126', trailing: '+14 MoM', note: 'Total intake events' },
-    { icon: 'distribute-vertical', label: 'Coffee Collected', value: '482.6', unit: 'MT', note: 'Total physical intake' },
-    { icon: 'shield-fill-check', label: 'Pending Audit', value: '8', chip: 'Requires Audit', note: 'Lacking lab/scale evidence', tone: 'secondary' },
-    { icon: 'arrow-left-right', label: 'In Processing', value: '31', trailing: 'Batches active', note: 'Assigned to active washing' },
-    { icon: 'box-seam', label: 'Ready for Batching', value: '95.4', unit: 'MT', note: 'Unassigned buffer', valueTone: true },
-];
+const kpiCards = computed(() => props.kpiCards);
 
 function formatCollectionDate(value) {
     if (!value) return '—';

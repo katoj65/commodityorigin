@@ -91,7 +91,6 @@ function submit() {
 
         <template #footer>
             <div class="ala-modal__footer">
-                <button type="button" class="ala-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="ala-btn-primary" :disabled="form.processing" @click="submit">
                     {{ form.processing ? 'Saving…' : 'Record Activity' }}
                 </button>

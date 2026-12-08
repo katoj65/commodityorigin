@@ -339,14 +339,6 @@ function formatNumber(val) {
                     <div class="cd-dialog-footer__actions">
                         <button
                             type="button"
-                            class="mkt-btn mkt-btn--muted"
-                            :disabled="createForm.processing"
-                            @click="createDialogVisible = false"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
                             class="mkt-btn mkt-btn--primary"
                             :disabled="createForm.processing"
                             @click="submitCreateCooperative"
@@ -445,14 +437,6 @@ function formatNumber(val) {
                         Columns: name, registration_number, district, region
                     </span>
                     <div class="cd-dialog-footer__actions">
-                        <button
-                            type="button"
-                            class="mkt-btn mkt-btn--muted"
-                            :disabled="uploadForm.processing"
-                            @click="uploadDialogVisible = false"
-                        >
-                            Cancel
-                        </button>
                         <button
                             type="button"
                             class="mkt-btn mkt-btn--primary"

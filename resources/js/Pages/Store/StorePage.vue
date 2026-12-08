@@ -166,7 +166,6 @@ function submitReject() {
             </template>
             <el-input v-model="rejectForm.reason" type="textarea" :rows="3" placeholder="Explain why this store is being rejected (optional)" />
             <template #footer>
-                <button type="button" class="st-btn-outline" @click="rejectDialogOpen = false">Cancel</button>
                 <button type="button" class="st-btn-primary st-btn-primary--danger" :disabled="rejectForm.processing" @click="submitReject">
                     {{ rejectForm.processing ? 'Rejecting…' : 'Reject Store' }}
                 </button>

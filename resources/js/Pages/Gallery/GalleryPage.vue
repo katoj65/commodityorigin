@@ -325,7 +325,6 @@ function confirmDelete() {
 
             <template #footer>
                 <div class="gal-modal__footer">
-                    <button type="button" class="gal-btn-outline" @click="uploadOpen = false">Cancel</button>
                     <button type="button" class="gal-btn-primary" :disabled="uploadForm.processing" @click="submitUpload">
                         <el-icon v-if="!uploadForm.processing"><UploadFilled /></el-icon>
                         {{ uploadForm.processing ? 'Uploading…' : 'Upload Image' }}
@@ -373,7 +372,6 @@ function confirmDelete() {
 
             <template #footer>
                 <div class="gal-modal__footer">
-                    <button type="button" class="gal-btn-outline" @click="editOpen = false">Cancel</button>
                     <button type="button" class="gal-btn-primary" :disabled="editForm.processing" @click="submitEdit">
                         {{ editForm.processing ? 'Saving…' : 'Save Changes' }}
                     </button>

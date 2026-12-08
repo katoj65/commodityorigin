@@ -636,7 +636,6 @@ function confirmDeleteIndex() {
             title="Delete Account"
             message="Account deletion isn't self-service yet — email support@beanorigin.example from your registered address and our team will process the deactivation after reviewing any open escrow balances or contracts."
             confirm-text="Got it"
-            :show-cancel="false"
         />
 
         <!-- ── Market Data: Add Price Index modal (ported as-is) ─────────── -->

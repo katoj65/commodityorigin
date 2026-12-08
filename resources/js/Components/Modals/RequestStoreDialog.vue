@@ -88,7 +88,6 @@ function submit() {
 
         <template #footer>
             <div class="rsd-modal__footer">
-                <button type="button" class="rsd-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="rsd-btn-primary" :disabled="form.processing" @click="submit">
                     {{ form.processing ? 'Submitting…' : 'Confirm & Request' }}
                 </button>

@@ -299,7 +299,6 @@ function submitCreateAgent() {
 
             <template #footer>
                 <div class="ap-modal__footer">
-                    <button type="button" class="ap-btn ap-btn--outline" @click="installOpen = false">Cancel</button>
                     <button type="button" class="ap-btn ap-btn--primary" :disabled="subscribing === installApp?.id" @click="confirmInstall">
                         <el-icon><Download /></el-icon> Add to Workspace
                     </button>
@@ -369,7 +368,6 @@ function submitCreateAgent() {
                 </div>
 
                 <div class="ap-modal__footer">
-                    <button type="button" class="ap-btn ap-btn--outline" @click="createDialogOpen = false">Cancel</button>
                     <button type="submit" class="ap-btn ap-btn--primary" :disabled="createForm.processing">
                         <el-icon v-if="!createForm.processing"><Plus /></el-icon>
                         {{ createForm.processing ? 'Creating…' : 'Create Agent' }}

@@ -8,6 +8,8 @@ const props = defineProps({
     modelValue: { type: Boolean, default: false },
     farmers: { type: Array, default: () => [] },
     farmerId: { type: [Number, String], default: null },
+    soilTypeOptions: { type: Array, default: () => [] },
+    climaticZoneOptions: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -36,6 +38,16 @@ function emptyForm() {
         elevation: '',
         total_area: '',
         coffee_area: '',
+        soil_metadata_id: null,
+        climate_zone_metadata_id: null,
+        annual_rainfall_mm: '',
+        average_temperature_c: '',
+        minimum_temperature_c: '',
+        maximum_temperature_c: '',
+        relative_humidity_percent: '',
+        climate_reference_year: '',
+        climate_data_source: '',
+        climate_notes: '',
     };
 }
 
@@ -264,6 +276,35 @@ function submit() {
                 <div v-else class="afm-empty-farmers">
                     <p>No active farmer records are available. Register a farmer before adding a farm.</p>
                     <Link :href="route('farmer.create')" class="afm-empty-farmers__link">Register a farmer</Link>
+                </div>
+            </div>
+
+            <div class="afm-section">
+                <div class="afm-section__title">Agro-Ecological Information</div>
+                <p class="afm-section__hint">Record available soil and climate observations. These fields are optional.</p>
+                <div class="afm-grid">
+                    <div class="afm-field">
+                        <label class="afm-field__label">Soil Type</label>
+                        <el-select v-model="form.soil_metadata_id" clearable filterable placeholder="Select soil type" class="afm-input w-100">
+                            <el-option v-for="option in soilTypeOptions" :key="option.id" :label="option.name" :value="option.id" />
+                        </el-select>
+                        <span v-if="form.errors.soil_metadata_id" class="afm-field__error">{{ form.errors.soil_metadata_id }}</span>
+                    </div>
+                    <div class="afm-field">
+                        <label class="afm-field__label">Climate Classification</label>
+                        <el-select v-model="form.climate_zone_metadata_id" clearable filterable placeholder="Select climate zone" class="afm-input w-100">
+                            <el-option v-for="option in climaticZoneOptions" :key="option.id" :label="option.name" :value="option.id" />
+                        </el-select>
+                        <span v-if="form.errors.climate_zone_metadata_id" class="afm-field__error">{{ form.errors.climate_zone_metadata_id }}</span>
+                    </div>
+                    <div class="afm-field"><label class="afm-field__label">Annual Rainfall (mm)</label><el-input v-model="form.annual_rainfall_mm" type="number" min="0" step="0.01" class="afm-input" /><span v-if="form.errors.annual_rainfall_mm" class="afm-field__error">{{ form.errors.annual_rainfall_mm }}</span></div>
+                    <div class="afm-field"><label class="afm-field__label">Average Temperature (°C)</label><el-input v-model="form.average_temperature_c" type="number" step="0.01" class="afm-input" /><span v-if="form.errors.average_temperature_c" class="afm-field__error">{{ form.errors.average_temperature_c }}</span></div>
+                    <div class="afm-field"><label class="afm-field__label">Minimum Temperature (°C)</label><el-input v-model="form.minimum_temperature_c" type="number" step="0.01" class="afm-input" /><span v-if="form.errors.minimum_temperature_c" class="afm-field__error">{{ form.errors.minimum_temperature_c }}</span></div>
+                    <div class="afm-field"><label class="afm-field__label">Maximum Temperature (°C)</label><el-input v-model="form.maximum_temperature_c" type="number" step="0.01" class="afm-input" /><span v-if="form.errors.maximum_temperature_c" class="afm-field__error">{{ form.errors.maximum_temperature_c }}</span></div>
+                    <div class="afm-field"><label class="afm-field__label">Relative Humidity (%)</label><el-input v-model="form.relative_humidity_percent" type="number" min="0" max="100" step="0.01" class="afm-input" /><span v-if="form.errors.relative_humidity_percent" class="afm-field__error">{{ form.errors.relative_humidity_percent }}</span></div>
+                    <div class="afm-field"><label class="afm-field__label">Observation Year</label><el-input v-model="form.climate_reference_year" type="number" min="1900" max="2100" class="afm-input" /><span v-if="form.errors.climate_reference_year" class="afm-field__error">{{ form.errors.climate_reference_year }}</span></div>
+                    <div class="afm-field afm-field--span2"><label class="afm-field__label">Climate Data Source</label><el-input v-model="form.climate_data_source" placeholder="e.g. District agricultural office" class="afm-input" /><span v-if="form.errors.climate_data_source" class="afm-field__error">{{ form.errors.climate_data_source }}</span></div>
+                    <div class="afm-field afm-field--span2"><label class="afm-field__label">Climate Notes</label><el-input v-model="form.climate_notes" type="textarea" :rows="2" class="afm-input" /><span v-if="form.errors.climate_notes" class="afm-field__error">{{ form.errors.climate_notes }}</span></div>
                 </div>
             </div>
         </div>

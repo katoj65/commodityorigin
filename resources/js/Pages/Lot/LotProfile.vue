@@ -815,7 +815,6 @@ const aiInsight = {
             confirm-text="Delete Lot"
             :loading="deleteLoading"
             :auto-close="false"
-            :show-cancel="false"
             @confirm="confirmDelete"
         />
         <AttachBatchModal v-model="attachBatchModalOpen" :lot-id="l.id" />
@@ -828,7 +827,6 @@ const aiInsight = {
             confirm-text="Remove Batch"
             :loading="detachBatchLoading"
             :auto-close="false"
-            :show-cancel="false"
             @confirm="confirmDetachBatch"
         />
         <ConfirmDialog
@@ -839,7 +837,6 @@ const aiInsight = {
             confirm-text="Remove Verification"
             :loading="deleteVerificationLoading"
             :auto-close="false"
-            :show-cancel="false"
             @confirm="confirmDeleteVerification"
         />
     </MainLayout>

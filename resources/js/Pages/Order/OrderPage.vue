@@ -622,7 +622,6 @@ function openOrder(order) {
 
             <template #footer>
                 <div class="ord-modal__footer">
-                    <button type="button" class="ord-btn-outline" @click="createOpen = false">Cancel</button>
                     <button type="button" class="ord-btn-primary" :disabled="form.processing" @click="saveOrder">
                         <el-icon v-if="!form.processing"><Plus /></el-icon>
                         {{ form.processing ? 'Posting…' : (isOfferForm ? 'Post Offer' : 'Create Request') }}

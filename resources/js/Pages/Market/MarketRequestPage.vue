@@ -268,7 +268,6 @@ watch(filteredOrders, () => { currentPage.value = 1; });
 
             <template #footer>
                 <div class="ord-modal__footer">
-                    <button type="button" class="ord-btn-outline" @click="showForm = false">Cancel</button>
                     <button type="button" class="ord-btn-primary" :disabled="form.processing" @click="saveOrder">
                         <el-icon v-if="!form.processing"><Plus /></el-icon>
                         {{ form.processing ? 'Posting…' : 'Create Request' }}

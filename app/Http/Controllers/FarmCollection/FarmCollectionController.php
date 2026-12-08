@@ -40,25 +40,38 @@ class FarmCollectionController extends Controller
     ) {
     }
 
-    /**
-     * Display the Farm Collections index page. The ledger table, right-
-     * column farms list, seasons list, and weather outlook are all real
-     * data for the authenticated user; the KPI row is still illustrative
-     * dummy data.
-     */
-    public function index(Request $request): Response
+    /** Display the complete farm-collection workspace for administrators. */
+    public function index(): Response
     {
+        Gate::authorize('viewAny', FarmCollection::class);
+
         $farmCollections = FarmCollection::query()
-            ->where('user_id', $request->user()->id)
             ->with(['farm.creator', 'farm.legacyUser', 'farm.farmer', 'batchFarmCollections.batch'])
             ->latest('collection_date')
             ->get();
 
-        $farms = $this->farms->listForUser($request->user()->id);
+        $farms = $this->farms->list();
+        $collectionCount = $farmCollections->count();
+        $batchedCollectionCount = $farmCollections
+            ->filter(fn (FarmCollection $collection): bool => $collection->batchFarmCollections->isNotEmpty())
+            ->count();
+        $kpiCards = [
+            ['icon' => 'receipt', 'label' => 'Collections', 'value' => (string) $collectionCount, 'note' => 'Recorded farm intake events'],
+            [
+                'icon' => 'distribute-vertical',
+                'label' => 'Coffee Collected',
+                'value' => number_format((float) $farmCollections->where('unit', 'kg')->sum('quantity'), 2),
+                'unit' => 'kg',
+                'note' => 'Kilogram records only',
+            ],
+            ['icon' => 'cash-coin', 'label' => 'Pending Payment', 'value' => (string) $farmCollections->where('payment_status', 'pending')->count(), 'note' => 'Collection records awaiting payment'],
+            ['icon' => 'arrow-left-right', 'label' => 'Linked to Batches', 'value' => (string) $batchedCollectionCount, 'note' => 'Collections with a batch link'],
+            ['icon' => 'box-seam', 'label' => 'Awaiting Batching', 'value' => (string) ($collectionCount - $batchedCollectionCount), 'note' => 'Collections without a batch link'],
+        ];
 
         /* Weather is regional, not per-farm, and this page isn't scoped
-           to one farm — so the outlook shown is for this user's most
-           recently added farm's district, the same matchRegionFor()
+           to one farm — so the outlook shown is for the most recently
+           added farm's district, the same matchRegionFor()
            lookup FarmController::show() uses for a single farm. */
         $weatherRegion = $farms->isNotEmpty() ? $this->weather->matchRegionFor($farms->first()->district) : null;
         $weatherOutlook = $weatherRegion ? $this->weather->monthlyOutlookForRegion($weatherRegion) : collect();
@@ -88,6 +101,7 @@ class FarmCollectionController extends Controller
             'weatherRegion' => $weatherRegion,
             'weatherOutlook' => WeatherForecastResource::collection($weatherOutlook)->resolve(),
             'farmCollections' => FarmCollectionResource::collection($farmCollections)->resolve(),
+            'kpiCards' => $kpiCards,
             'collectionImportResult' => session('collection_import_result'),
         ]);
     }

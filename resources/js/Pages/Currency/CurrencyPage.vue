@@ -259,7 +259,6 @@ function confirmDelete() {
 
             <template #footer>
                 <div class="cur-modal__footer">
-                    <button type="button" class="cur-btn-outline" @click="dialogOpen = false">Cancel</button>
                     <button type="button" class="cur-btn-primary" :disabled="form.processing" @click="submitDialog">
                         {{ form.processing ? 'Saving…' : (dialogMode === 'create' ? 'Add Currency' : 'Save Changes') }}
                     </button>

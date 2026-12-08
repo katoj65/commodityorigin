@@ -18,6 +18,8 @@ const props = defineProps({
     canCreateFarm: { type: Boolean, default: false },
     canEdit: { type: Boolean, default: false },
     canEditFarms: { type: Boolean, default: false },
+    soilTypeOptions: { type: Array, default: () => [] },
+    climaticZoneOptions: { type: Array, default: () => [] },
 });
 
 const farms = computed(() => props.farms);
@@ -479,14 +481,6 @@ onMounted(() => {
                     <div class="fp-dialog-footer__actions">
                         <button
                             type="button"
-                            class="mkt-btn mkt-btn--muted"
-                            :disabled="editForm.processing"
-                            @click="editDialogVisible = false"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
                             class="mkt-btn mkt-btn--primary"
                             :disabled="editForm.processing"
                             @click="submitEditFarmer"
@@ -639,12 +633,12 @@ onMounted(() => {
                                 <thead><tr><th>Farm</th><th>Location</th><th>Area</th><th>Coffee varieties</th><th>Collections</th><th>Actions</th></tr></thead>
                                 <tbody>
                                     <tr v-for="farm in farms" :key="farm.id" class="fp-farm-row" tabindex="0" :aria-label="`Open ${farm.name || 'Unnamed farm'} profile`" @click="viewFarm(farm)" @keydown.enter.self="viewFarm(farm)">
-                                        <td data-label="Farm"><span class="fp-farm-name">{{ farm.name || 'Unnamed farm' }}</span><span v-if="farm.farm_code" class="fp-table-sub">{{ farm.farm_code }}</span></td>
+                                        <td data-label="Farm"><span class="fp-farm-name">{{ farm.name || 'Unnamed farm' }}</span><span v-if="farm.is_archived" class="fp-table-sub">Archived</span><span v-else-if="farm.farm_code" class="fp-table-sub">{{ farm.farm_code }}</span></td>
                                         <td data-label="Location">{{ farmLocation(farm) }}<span v-if="farmCoordinates(farm)" class="fp-table-sub">GPS: {{ farmCoordinates(farm) }}</span></td>
                                         <td data-label="Area"><span class="fp-nowrap">Total: {{ areaLabel(farm.total_area) }}</span><span class="fp-table-sub">Coffee: {{ areaLabel(farm.coffee_area) }}</span></td>
                                         <td data-label="Coffee varieties">{{ farmVarieties(farm) }}</td>
                                         <td data-label="Collections"><span v-if="farm.collections_count !== null && farm.collections_count !== undefined">{{ farm.collections_count }}<span v-if="farm.collected_quantity_kg !== null"> · {{ formatNumber(farm.collected_quantity_kg) }} kg</span></span><span v-else>Not recorded</span></td>
-                                        <td data-label="Actions"><div class="fp-row-actions"><button v-if="canEditFarms" type="button" class="mkt-link" @click.stop="editFarm(farm)">Edit</button></div></td>
+                                        <td data-label="Actions"><div class="fp-row-actions"><button v-if="farm.can_edit" type="button" class="mkt-link" @click.stop="editFarm(farm)">Edit</button></div></td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -760,6 +754,8 @@ onMounted(() => {
             v-model="addFarmDialogOpen"
             :farmers="farmerChoices"
             :farmer-id="farmer.id"
+            :soil-type-options="soilTypeOptions"
+            :climatic-zone-options="climaticZoneOptions"
         />
     </MainLayout>
 </template>

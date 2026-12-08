@@ -15,6 +15,8 @@ const props = defineProps({
     farms: { type: Array, default: () => [] },
     farmers: { type: Array, default: () => [] },
     varietyOptions: { type: Array, default: () => [] },
+    soilTypeOptions: { type: Array, default: () => [] },
+    climaticZoneOptions: { type: Array, default: () => [] },
     canCreateFarm: { type: Boolean, default: false },
 });
 
@@ -334,6 +336,7 @@ function deleteFarm() {
                                         <div class="mf-cell-truncate">
                                             <div class="mf-farm-cell__name mf-ellipsis">{{ farm.name }}</div>
                                             <div class="mf-farm-cell__code fp-mono">{{ farm.farm_code || '—' }}</div>
+                                            <span v-if="farm.is_archived" class="mf-badge mf-badge--neutral">Archived</span>
                                         </div>
                                     </div>
                                 </td>
@@ -385,12 +388,12 @@ function deleteFarm() {
                                                 <el-icon><View /></el-icon>
                                             </Link>
                                         </el-tooltip>
-                                        <el-tooltip content="Edit" placement="top">
+                                        <el-tooltip v-if="!farm.is_archived" content="Edit" placement="top">
                                             <button type="button" class="mf-act-btn mf-act-btn--edit" @click="openEditDialog(farm)">
                                                 <el-icon><Edit /></el-icon>
                                             </button>
                                         </el-tooltip>
-                                        <el-tooltip content="Delete" placement="top">
+                                        <el-tooltip v-if="!farm.is_archived" content="Archive" placement="top">
                                             <button type="button" class="mf-act-btn mf-act-btn--delete" @click="openDeleteDialog(farm)">
                                                 <el-icon><Delete /></el-icon>
                                             </button>
@@ -456,7 +459,7 @@ function deleteFarm() {
             </div>
 
             <!-- ── Add Farm modal ───────────────────────────────────────── -->
-            <AddFarmModal v-model="addDialogOpen" :farmers="farmers" />
+            <AddFarmModal v-model="addDialogOpen" :farmers="farmers" :soil-type-options="soilTypeOptions" :climatic-zone-options="climaticZoneOptions" />
 
             <!-- ── Edit Farm modal — borrows the fp-modal design language ── -->
             <el-dialog v-model="editDialogOpen" width="min(680px, calc(100vw - 2rem))" align-center class="fp-modal">
@@ -532,13 +535,13 @@ function deleteFarm() {
                 </template>
             </el-dialog>
 
-            <!-- ── Delete Farm modal — borrows the fp-modal design language ── -->
+            <!-- ── Archive Farm modal — borrows the fp-modal design language ── -->
             <ConfirmDialog
                 v-model="deleteDialogOpen"
                 eyebrow="Farm Workspace"
-                title="Delete Farm"
-                :message="farmToDelete ? `Are you sure you want to delete ${farmToDelete.name}? This action cannot be undone.` : ''"
-                confirm-text="Delete Farm"
+                title="Archive Farm"
+                :message="farmToDelete ? `Archive ${farmToDelete.name}? The farm and all collection and traceability history will remain available to administrators.` : ''"
+                confirm-text="Archive Farm"
                 :auto-close="false"
                 :loading="deletingFarm"
                 @confirm="deleteFarm"

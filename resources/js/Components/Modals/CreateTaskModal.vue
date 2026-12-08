@@ -104,7 +104,6 @@ function saveTask() {
 
         <template #footer>
             <div class="tsk-modal__footer">
-                <button type="button" class="tsk-btn-outline" @click="dialogVisible = false">Cancel</button>
                 <button type="button" class="tsk-btn-primary" :disabled="form.processing" @click="saveTask">
                     <el-icon v-if="!form.processing"><Plus /></el-icon>
                     {{ form.processing ? 'Saving…' : 'Create Task' }}

@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Farmer;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\FarmerResource;
 use App\Http\Resources\FarmResource;
+use App\Http\Resources\ClimateZoneMetadataResource;
+use App\Http\Resources\SoilMetadataResource;
 use App\Helpers\ExcelImportHelper;
 use App\Helpers\FarmerImportHelper;
 use App\Models\Batch;
@@ -12,6 +14,8 @@ use App\Models\BatchFarmCollection;
 use App\Models\Cooperative;
 use App\Models\EscrowAccount;
 use App\Models\Farm;
+use App\Models\ClimateZoneMetadata;
+use App\Models\SoilMetadata;
 use App\Models\FarmCollection;
 use App\Models\Farmer;
 use App\Models\Lot;
@@ -135,6 +139,8 @@ class FarmerController extends Controller
             ],
             'pipeline' => $pipeline,
             'cooperatives' => Cooperative::query()->orderBy('name')->get(['id', 'name']),
+            'soilTypeOptions' => SoilMetadataResource::collection(SoilMetadata::query()->active()->get())->resolve(),
+            'climaticZoneOptions' => ClimateZoneMetadataResource::collection(ClimateZoneMetadata::query()->active()->get())->resolve(),
         ]);
     }
 
@@ -359,7 +365,10 @@ class FarmerController extends Controller
 
         return Inertia::render('Farmer/FarmerProfile', [
             'farmer' => FarmerResource::make($farmer)->resolve(),
-            'farms' => FarmResource::collection($farms)->resolve(),
+            'farms' => $farms->map(fn (Farm $farm): array => [
+                ...FarmResource::make($farm)->resolve(),
+                'can_edit' => Gate::allows('update', $farm),
+            ])->values()->all(),
             'cooperatives' => Cooperative::query()->orderBy('name')->get(['id', 'name']),
             'canCreateFarm' => Gate::allows('create', Farm::class) && $farmer->status === 'active',
             'canEdit' => Gate::allows('update', $farmer),

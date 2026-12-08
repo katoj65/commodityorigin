@@ -218,7 +218,6 @@ const typeOptions = [
 
         <template #footer>
             <div class="evt-modal__footer">
-                <button type="button" class="evt-btn-outline" @click="dialogVisible = false">Cancel</button>
                 <button type="button" class="evt-btn-primary" :disabled="form.processing || !contentReady" @click="saveEvent">
                     <el-icon v-if="!form.processing"><Plus /></el-icon>
                     {{ form.processing ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Event' }}

@@ -165,7 +165,6 @@ function submit() {
 
         <template #footer>
             <div class="aai-modal__footer">
-                <button type="button" class="aai-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="aai-btn-primary" :disabled="form.processing" @click="submit">
                     <el-icon v-if="!form.processing"><Plus /></el-icon>
                     {{ form.processing ? 'Saving…' : 'Add Input' }}

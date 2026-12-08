@@ -20,6 +20,16 @@ class FarmSoilProfile extends Model
         'user_id',
         'item',
         'description',
+        'soil_ph',
+        'drainage',
+        'fertility_classification',
+        'organic_matter_percentage',
+        'data_source',
+    ];
+
+    protected $casts = [
+        'soil_ph' => 'float',
+        'organic_matter_percentage' => 'float',
     ];
 
     /**

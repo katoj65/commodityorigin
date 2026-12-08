@@ -641,7 +641,6 @@ const noActionsMessage = computed(() => {
 
             <template #footer>
                 <div class="osh-review-footer">
-                    <button type="button" class="osh-review-btn osh-review-btn--outline" @click="intentReviewOpen = false">Cancel</button>
                     <button type="button" class="osh-review-btn osh-review-btn--primary" @click="confirmSelectedIntent">
                         <el-icon :size="14"><CircleCheck /></el-icon> Confirm {{ counterpartyLabel }}
                     </button>

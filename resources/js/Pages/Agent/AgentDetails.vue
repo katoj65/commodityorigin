@@ -315,7 +315,6 @@ function deleteFunction(fn) {
                     </div>
 
                     <div class="agd-modal__footer">
-                        <button type="button" class="btn btn-sm agd-btn-outline" @click="editDialogOpen = false">Cancel</button>
                         <button type="submit" class="btn btn-sm agd-btn-primary" :disabled="editForm.processing">
                             {{ editForm.processing ? 'Saving…' : 'Save Changes' }}
                         </button>
@@ -371,7 +370,6 @@ function deleteFunction(fn) {
                     </div>
 
                     <div class="agd-modal__footer">
-                        <button type="button" class="btn btn-sm agd-btn-outline" @click="addFnDialogOpen = false">Cancel</button>
                         <button type="submit" class="btn btn-sm agd-btn-primary" :disabled="fnForm.processing">
                             {{ fnForm.processing ? 'Adding…' : 'Add Function' }}
                         </button>
@@ -427,7 +425,6 @@ function deleteFunction(fn) {
                     </div>
 
                     <div class="agd-modal__footer">
-                        <button type="button" class="btn btn-sm agd-btn-outline" @click="editFnDialogOpen = false">Cancel</button>
                         <button type="submit" class="btn btn-sm agd-btn-primary" :disabled="editFnForm.processing">
                             {{ editFnForm.processing ? 'Saving…' : 'Save Changes' }}
                         </button>

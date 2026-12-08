@@ -109,7 +109,6 @@ function submit() {
 
         <template #footer>
             <div class="ali-modal__footer">
-                <button type="button" class="ali-btn-outline" @click="closeDialog">Cancel</button>
                 <button type="button" class="ali-btn-primary" :disabled="form.processing || !previews.length" @click="submit">
                     <el-icon v-if="!form.processing"><Upload /></el-icon>
                     {{ form.processing ? 'Uploading…' : 'Upload' }}

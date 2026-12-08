@@ -5,41 +5,51 @@ import MainLayout from '@/Layouts/MainLayout.vue';
 import InputError from '@/Components/InputError.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import AddFarmSustainabilityPracticeModal from '@/Components/Modals/AddFarmSustainabilityPracticeModal.vue';
-import AddFarmSoilProfileModal from '@/Components/Modals/AddFarmSoilProfileModal.vue';
+import FarmSustainabilityMetricModal from '@/Components/Modals/FarmSustainabilityMetricModal.vue';
+import FarmCropDistributionModal from '@/Components/Modals/FarmCropDistributionModal.vue';
+import FarmCertificationModal from '@/Components/Modals/FarmCertificationModal.vue';
+import AgroEcologicalMetricsModal from '@/Components/Modals/AgroEcologicalMetricsModal.vue';
 import { isGoogleMapsConfigured, renderMap } from '@/services/googleMaps';
 import { ElNotification } from 'element-plus';
+import { Line } from 'vue-chartjs';
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend } from 'chart.js';
 import {
-    Box, ChatDotRound, CircleCheckFilled, Close, Coffee, Delete, Document, Download, Edit, Files,
+    Box, ChatDotRound, CircleCheckFilled, Close, Coffee, Delete, Download, Edit,
     Location, Plus, Promotion, User,
     Sunny, PartlyCloudy, Cloudy, Umbrella, Lightning, Grid,
-    Upload, UploadFilled, Warning, WarningFilled,
+    UploadFilled, Warning, WarningFilled,
     InfoFilled, LocationFilled, HomeFilled, Aim, Top,
     Calendar, Medal, Money, Ticket, Memo,
 } from '@element-plus/icons-vue';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
 const props = defineProps({
     farm: { type: Object, required: true },
     owners: { type: Array, default: () => [] },
     canEdit: { type: Boolean, default: false },
+    canRestore: { type: Boolean, default: false },
     varietyOptions: { type: Array, default: () => [] },
     cropVarietyOptions: { type: Array, default: () => [] },
     certificationOptions: { type: Array, default: () => [] },
     soilTypeOptions: { type: Array, default: () => [] },
     climaticZoneOptions: { type: Array, default: () => [] },
     harvestSeasonOptions: { type: Array, default: () => [] },
-    weatherRegion: { type: String, default: null },
-    weatherOutlook: { type: Array, default: () => [] },
+    weatherDashboard: { type: Object, default: () => ({ location: null, source_status: 'unavailable', current_conditions: {}, forecast_months: [], historical_observations: [] }) },
     documents: { type: Array, default: () => [] },
-    documentTypeOptions: { type: Array, default: () => [] },
     collections: { type: Array, default: () => [] },
     collectionUnitOptions: { type: Array, default: () => [] },
     collectionPaymentStatusOptions: { type: Array, default: () => [] },
     sustainabilityPractices: { type: Array, default: () => [] },
     sustainabilityPracticeOptions: { type: Array, default: () => [] },
+    sustainabilityMetrics: { type: Array, default: () => [] },
+    cropDistributions: { type: Array, default: () => [] },
+    cropOptions: { type: Array, default: () => [] },
+    certificationRecords: { type: Array, default: () => [] },
+    cropDistributionSummary: { type: Object, default: () => ({ allocated_percentage: 0, unallocated_percentage: 100, total_area_ha: null }) },
     soilProfiles: { type: Array, default: () => [] },
     soilProfileOptions: { type: Array, default: () => [] },
     collectionImportResult: { type: Object, default: null },
-    pipelineSummary: { type: Array, default: () => [] },
 });
 
 /* ── Real display computed — every value below comes straight from a
@@ -65,20 +75,182 @@ const latitudeLabel = computed(() => hasCoordinates.value ? `${props.farm.latitu
 const longitudeLabel = computed(() => hasCoordinates.value ? `${props.farm.longitude}°` : '—');
 const elevationLabel = computed(() => (props.farm.elevation !== null && props.farm.elevation !== undefined) ? `${props.farm.elevation}m` : '—');
 
+const collectionPaymentStatusMeta = {
+    pending: { label: 'Pending payment', description: 'No payment has been recorded.', tone: 'pending' },
+    partial: { label: 'Partially paid', description: 'Some payment remains outstanding.', tone: 'partial' },
+    paid: { label: 'Paid in full', description: 'Payment has been completed.', tone: 'paid' },
+    cancelled: { label: 'Cancelled', description: 'This collection payment was cancelled.', tone: 'cancelled' },
+};
+const collectionPaymentStatusOption = (value) => collectionPaymentStatusMeta[value] || {
+    label: value.charAt(0).toUpperCase() + value.slice(1), description: '', tone: 'pending',
+};
+
 const locationTrail = computed(() => [props.farm.country, props.farm.region, props.farm.district, props.farm.county].filter(Boolean).join(' › '));
 
-const primaryOwner = computed(() => {
-    return props.owners?.[0] || null;
-});
-const coOwners = computed(() => props.owners?.slice(1) || []);
-const farmerName = computed(() => props.farm.farmer?.full_name || '');
-const ownerName = computed(() => primaryOwner.value?.name || primaryOwner.value?.full_name || '');
+const primaryOwner = computed(() => props.farm.farmer || null);
+const farmerName = computed(() => primaryOwner.value?.full_name || '');
+const ownerName = computed(() => farmerName.value);
 
 /* ── Agronomy — real, linked via soil_metadata_id / climate_zone_metadata_id
    / the farm_crop_varieties & farm_certifications pivots. Composed into
    readable copy from the linked records' own real fields; nothing here
    is invented per-farm. ───────────────────────────────────────────────── */
-const certificationList = computed(() => props.farm.certifications || []);
+const certificationList = computed(() => [...props.certificationRecords].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')));
+const hasUnallocatedCropRecords = computed(() => props.cropDistributions.some((distribution) => distribution.percentage_occupied === null || distribution.percentage_occupied === undefined));
+
+const certificationModalOpen = ref(false);
+const certificationBeingEdited = ref(null);
+const certificationDetailsOpen = ref(false);
+const certificationInDetails = ref(null);
+const certificationDeleteOpen = ref(false);
+const certificationPendingDeletion = ref(null);
+const deletingCertification = ref(false);
+
+function openCertificationModal(certification = null) {
+    certificationBeingEdited.value = certification;
+    certificationModalOpen.value = true;
+}
+
+function viewCertification(certification) {
+    certificationInDetails.value = certification;
+    certificationDetailsOpen.value = true;
+}
+
+function certificationDate(value) {
+    return value ? formatDocDate(value) : 'No expiry date';
+}
+
+function certificationStatusTone(status) {
+    return ({ active: 'green', pending: 'amber', suspended: 'red', expired: 'muted', revoked: 'red' })[status] || 'muted';
+}
+
+function requestDeleteCertification(certification) {
+    certificationPendingDeletion.value = certification;
+    certificationDeleteOpen.value = true;
+}
+
+function confirmDeleteCertification() {
+    if (!certificationPendingDeletion.value) return;
+    deletingCertification.value = true;
+    router.delete(route('farm.certifications.destroy', [props.farm.id, certificationPendingDeletion.value.id]), {
+        preserveScroll: true,
+        onSuccess: () => ElNotification({ title: 'Certification Removed', message: 'The certification record and its attached file were removed.', type: 'success', duration: 3200, offset: 84 }),
+        onError: () => ElNotification({ title: 'Could Not Remove Certification', message: 'Please try again.', type: 'error', duration: 4000, offset: 84 }),
+        onFinish: () => {
+            deletingCertification.value = false;
+            certificationDeleteOpen.value = false;
+            certificationPendingDeletion.value = null;
+        },
+    });
+}
+
+const cropDistributionModalOpen = ref(false);
+const cropDistributionBeingEdited = ref(null);
+const cropDistributionDetailsOpen = ref(false);
+const cropDistributionInDetails = ref(null);
+const cropDistributionDeleteOpen = ref(false);
+const cropDistributionPendingDeletion = ref(null);
+const deletingCropDistribution = ref(false);
+
+function openCropDistributionModal(distribution = null) {
+    cropDistributionBeingEdited.value = distribution;
+    cropDistributionModalOpen.value = true;
+}
+
+function viewCropDistribution(distribution) {
+    cropDistributionInDetails.value = distribution;
+    cropDistributionDetailsOpen.value = true;
+}
+
+function cropAreaHectares(distribution) {
+    if (distribution.percentage_occupied === null || distribution.percentage_occupied === undefined || props.farm.total_area === null || props.farm.total_area === undefined) return null;
+    return (Number(props.farm.total_area) * Number(distribution.percentage_occupied) / 100).toFixed(2);
+}
+
+function formatAllocation(value) {
+    return Number(value || 0).toFixed(2).replace(/\.00$/, '');
+}
+
+function requestDeleteCropDistribution(distribution) {
+    cropDistributionPendingDeletion.value = distribution;
+    cropDistributionDeleteOpen.value = true;
+}
+
+function confirmDeleteCropDistribution() {
+    if (!cropDistributionPendingDeletion.value) return;
+    deletingCropDistribution.value = true;
+    router.delete(route('farm.crop-distributions.destroy', [props.farm.id, cropDistributionPendingDeletion.value.id]), {
+        preserveScroll: true,
+        onSuccess: () => ElNotification({ title: 'Crop Distribution Removed', message: 'The farm allocation was removed.', type: 'success', duration: 3200, offset: 84 }),
+        onError: () => ElNotification({ title: 'Could Not Remove Crop Distribution', message: 'Please try again.', type: 'error', duration: 4000, offset: 84 }),
+        onFinish: () => {
+            deletingCropDistribution.value = false;
+            cropDistributionDeleteOpen.value = false;
+            cropDistributionPendingDeletion.value = null;
+        },
+    });
+}
+
+const sustainabilityMetricCategories = [
+    { key: 'water_conservation', label: 'Water Conservation', icon: Umbrella },
+    { key: 'carbon_sequestration', label: 'Carbon Sequestration', icon: Cloudy },
+    { key: 'soil_health', label: 'Soil Health', icon: Grid },
+];
+const populatedSustainabilityMetricCategories = computed(() =>
+    sustainabilityMetricCategories.filter((category) => props.sustainabilityMetrics.some((metric) => metric.category === category.key)),
+);
+const metricModalOpen = ref(false);
+const metricModalCategory = ref('');
+const metricBeingEdited = ref(null);
+const metricDetailsOpen = ref(false);
+const metricInDetails = ref(null);
+const metricDeleteDialogOpen = ref(false);
+const metricPendingDeletion = ref(null);
+const deletingMetric = ref(false);
+
+function metricsForCategory(category) {
+    return props.sustainabilityMetrics.filter((metric) => metric.category === category);
+}
+
+function openMetricModal(category = '', metric = null) {
+    metricModalCategory.value = metric?.category ?? category;
+    metricBeingEdited.value = metric;
+    metricModalOpen.value = true;
+}
+
+function viewMetric(metric) {
+    metricInDetails.value = metric;
+    metricDetailsOpen.value = true;
+}
+
+function requestDeleteMetric(metric) {
+    metricPendingDeletion.value = metric;
+    metricDeleteDialogOpen.value = true;
+}
+
+function confirmDeleteMetric() {
+    if (!metricPendingDeletion.value) return;
+    deletingMetric.value = true;
+    router.delete(route('farm.sustainability-metrics.destroy', [props.farm.id, metricPendingDeletion.value.id]), {
+        preserveScroll: true,
+        onSuccess: () => ElNotification({ title: 'Metric Removed', message: 'The sustainability record was deleted.', type: 'success', duration: 3200, offset: 84 }),
+        onError: () => ElNotification({ title: 'Could Not Remove Metric', message: 'Please try again.', type: 'error', duration: 4000, offset: 84 }),
+        onFinish: () => {
+            deletingMetric.value = false;
+            metricDeleteDialogOpen.value = false;
+            metricPendingDeletion.value = null;
+        },
+    });
+}
+
+function metricValue(metric) {
+    if (metric.measured_value === null || metric.measured_value === undefined || metric.measured_value === '') return 'Descriptive record';
+    return [metric.measured_value, metric.unit].filter(Boolean).join(' ');
+}
+
+function metricCategoryLabel(category) {
+    return sustainabilityMetricCategories.find((item) => item.key === category)?.label || category;
+}
 
 /* ── Sustainability practices — slugs resolved to their metadata display
    name; anything not found (a retired slug) falls back to a titleized
@@ -118,7 +290,36 @@ const deletePracticeMessage = computed(() => `Remove "${pendingPractice.value ? 
 /* ── Soil profile entries — slugs resolved to their metadata display
    name; anything not found (a retired slug) falls back to a titleized
    version of the slug itself rather than disappearing. ────────────────── */
-const soilProfileDialogOpen = ref(false);
+const agroMetricsDialogOpen = ref(false);
+const soilProfileToEdit = ref(null);
+const climateDeleteDialogOpen = ref(false);
+const deletingClimateMetrics = ref(false);
+
+const hasClimateMetrics = computed(() => Boolean(
+    props.farm.climate_zone_metadata_id || props.farm.annual_rainfall_mm != null ||
+    props.farm.average_temperature_c != null || props.farm.minimum_temperature_c != null ||
+    props.farm.maximum_temperature_c != null || props.farm.relative_humidity_percent != null ||
+    props.farm.climate_reference_year || props.farm.climate_data_source || props.farm.climate_notes,
+));
+const hasAnyAgroMetrics = computed(() => hasClimateMetrics.value || Boolean(props.farm.soil_metadata_id) || props.soilProfiles.length > 0);
+
+function openAgroMetricsModal(profile = null) {
+    soilProfileToEdit.value = profile;
+    agroMetricsDialogOpen.value = true;
+}
+
+function deleteClimateMetrics() {
+    deletingClimateMetrics.value = true;
+    router.delete(route('farm.agro-ecological-metrics.climate.destroy', props.farm.id), {
+        preserveScroll: true,
+        onSuccess: () => ElNotification({ title: 'Climate Metrics Removed', message: 'Soil assessment history was preserved.', type: 'success', duration: 3200, offset: 84 }),
+        onError: () => ElNotification({ title: 'Could Not Remove Climate Metrics', message: 'Please try again. Existing data has not been changed.', type: 'error', duration: 4000, offset: 84 }),
+        onFinish: () => {
+            deletingClimateMetrics.value = false;
+            climateDeleteDialogOpen.value = false;
+        },
+    });
+}
 
 function soilProfileLabel(slug) {
     const match = props.soilProfileOptions.find((option) => option.slug === slug);
@@ -140,6 +341,8 @@ function confirmDeleteSoilProfile() {
     deletingSoilProfile.value = true;
     router.delete(route('farm.soil-profiles.destroy', [props.farm.id, pendingSoilProfile.value.id]), {
         preserveScroll: true,
+        onSuccess: () => ElNotification({ title: 'Soil Assessment Removed', message: 'The assessment was removed from this farm.', type: 'success', duration: 3200, offset: 84 }),
+        onError: () => ElNotification({ title: 'Could Not Remove Soil Assessment', message: 'Please try again.', type: 'error', duration: 4000, offset: 84 }),
         onFinish: () => {
             deletingSoilProfile.value = false;
             deleteSoilProfileDialogOpen.value = false;
@@ -150,16 +353,8 @@ function confirmDeleteSoilProfile() {
 
 const deleteSoilProfileMessage = computed(() => `Remove "${pendingSoilProfile.value ? soilProfileLabel(pendingSoilProfile.value.item) : ''}" from this farm's soil profiles?`);
 
-const waterConservationPercent = computed(() => Math.min(100, props.farm.water_conservation_percentage || 0));
-const carbonSequestrationPercent = computed(() => Math.min(100, ((props.farm.carbon_sequestration || 0) / 20) * 100));
-const soilHealthPercent = computed(() => Math.min(100, ((props.farm.soil_health_index || 0) / 5) * 100));
-
-function gaugeStyle(percent, color) {
-    return { background: `conic-gradient(${color} ${percent}%, var(--dp-surface-container-high) ${percent}% 100%)` };
-}
-
-/* ── Edit farm dialog (creator only) — every field here is a real Farm
-   column, matching AddFarmDialog.vue's field set exactly. ────────────── */
+/* ── Edit farm dialog — general identity, contact, location and size
+   information only. Agro-ecological metrics live in their own section. ─ */
 const editDialogOpen = ref(false);
 
 function emptyEditForm() {
@@ -181,14 +376,6 @@ function emptyEditForm() {
         elevation: props.farm.elevation ?? '',
         total_area: props.farm.total_area ?? '',
         coffee_area: props.farm.coffee_area ?? '',
-        soil_metadata_id: props.farm.soil_metadata_id ?? null,
-        climate_zone_metadata_id: props.farm.climate_zone_metadata_id ?? null,
-        water_conservation_percentage: props.farm.water_conservation_percentage ?? '',
-        carbon_sequestration: props.farm.carbon_sequestration ?? '',
-        soil_health_index: props.farm.soil_health_index ?? '',
-        soil_type: props.farm.soil_type || '',
-        crop_variety_ids: (props.farm.crop_varieties || []).map((v) => v.id),
-        certification_ids: (props.farm.certifications || []).map((c) => c.id),
     };
 }
 
@@ -442,72 +629,6 @@ const collectionToViewPaymentStatus = computed(() => {
 
 const collectionToViewTone = computed(() => collectionPaymentStatusTone[(collectionToView.value?.payment_status || 'pending').toLowerCase()] || 'primary');
 
-/* ── Upload document dialog (creator only) ────────────────────────────── */
-const documentDialogOpen = ref(false);
-
-const documentForm = useForm({
-    title: '',
-    document_type: '',
-    document: null,
-});
-
-const documentFileName = ref('');
-
-function openDocumentDialog() {
-    documentForm.reset();
-    documentForm.clearErrors();
-    documentFileName.value = '';
-    documentDialogOpen.value = true;
-}
-
-function onDocumentFileChange(event) {
-    const file = event.target.files?.[0] || null;
-    documentForm.document = file;
-    documentFileName.value = file?.name || '';
-}
-
-function submitDocumentForm() {
-    documentForm.post(route('farm.documents.store', props.farm.id), {
-        preserveScroll: true,
-        forceFormData: true,
-        onSuccess: () => {
-            documentDialogOpen.value = false;
-            documentForm.reset();
-            documentFileName.value = '';
-        },
-    });
-}
-
-/* ── Delete document dialog (creator only) ────────────────────────────── */
-const deleteDocumentDialogOpen = ref(false);
-const deletingDocument = ref(false);
-const documentToDelete = ref(null);
-
-function openDeleteDocumentDialog(doc) {
-    documentToDelete.value = doc;
-    deleteDocumentDialogOpen.value = true;
-}
-
-function deleteDocument() {
-    if (!documentToDelete.value) return;
-    deletingDocument.value = true;
-    router.delete(route('farm.documents.destroy', [props.farm.id, documentToDelete.value.id]), {
-        preserveScroll: true,
-        onFinish: () => {
-            deletingDocument.value = false;
-            deleteDocumentDialogOpen.value = false;
-            documentToDelete.value = null;
-        },
-    });
-}
-
-function formatFileSize(bytes) {
-    if (bytes === null || bytes === undefined) return '';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function formatDocDate(value) {
     if (!value) return '—';
     const date = new Date(value.replace(' ', 'T'));
@@ -544,8 +665,9 @@ onMounted(() => {
 });
 watch(() => [props.farm.latitude, props.farm.longitude], mountMap);
 
-/* ── Farm Weather — real, planting-season outlook for the matched
-   region (see FarmController::show(), matched against farm.district). */
+/* ── Farm Weather — verified data only. The current database contains
+   seeded regional examples without a provider/source, so the profile gets
+   a calendar frame with unavailable metrics until a real feed is connected. */
 const weatherConditionMeta = {
     'Sunny': { icon: Sunny, bg: '#fffbeb', color: '#b45309' },
     'Partly Cloudy': { icon: PartlyCloudy, bg: '#eff6ff', color: '#1d4ed8' },
@@ -563,26 +685,59 @@ function weatherIconStyle(row) {
     return { background: meta?.bg || '#f3f4f6', color: meta?.color || '#4b5563' };
 }
 
-function weatherMonthLabel(row) {
-    if (!row.forecast_date) return '—';
-    const date = new Date(`${row.forecast_date}T00:00:00`);
-    if (Number.isNaN(date.getTime())) return '—';
-    return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+const weatherMonths = computed(() => props.weatherDashboard.forecast_months || []);
+const currentWeather = computed(() => props.weatherDashboard.current_conditions || {});
+const weatherCurrentAvailable = computed(() => Boolean(currentWeather.value.condition || currentWeather.value.temperature_c !== null && currentWeather.value.temperature_c !== undefined));
+
+const rainfallChartData = computed(() => ({
+    labels: weatherMonths.value.map((month) => `${month.month} ${month.year}`),
+    datasets: [{
+        label: 'Expected rainfall (mm)',
+        data: weatherMonths.value.map((month) => month.rainfall_mm),
+        borderColor: '#2563eb',
+        backgroundColor: 'rgba(37, 99, 235, 0.12)',
+        pointBackgroundColor: '#2563eb',
+        pointRadius: 4,
+        tension: 0.35,
+        spanGaps: false,
+    }],
+}));
+
+const temperatureChartData = computed(() => ({
+    labels: weatherMonths.value.map((month) => `${month.month} ${month.year}`),
+    datasets: [{
+        label: 'Average temperature (°C)',
+        data: weatherMonths.value.map((month) => month.average_temperature_c),
+        borderColor: '#d97706',
+        backgroundColor: 'rgba(217, 119, 6, 0.12)',
+        pointBackgroundColor: '#d97706',
+        pointRadius: 4,
+        tension: 0.35,
+        spanGaps: false,
+    }],
+}));
+
+const hasRainfallTrend = computed(() => weatherMonths.value.filter((month) => Number.isFinite(Number(month.rainfall_mm)) && month.rainfall_mm !== null).length > 1);
+const hasTemperatureTrend = computed(() => weatherMonths.value.filter((month) => Number.isFinite(Number(month.average_temperature_c)) && month.average_temperature_c !== null).length > 1);
+const weatherChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+        x: { grid: { display: false } },
+        y: { beginAtZero: false, ticks: { precision: 0 } },
+    },
+};
+
+function weatherValue(value, unit = '') {
+    return value === null || value === undefined || value === '' ? 'Unavailable' : `${value}${unit}`;
 }
 
-const weatherPreviewCount = 3;
-const weatherPreview = computed(() => props.weatherOutlook.slice(0, weatherPreviewCount));
-const hasMoreWeather = computed(() => props.weatherOutlook.length > weatherPreviewCount);
+function weatherTemperatureRange(month) {
+    if (month.temperature_min === null && month.temperature_max === null) return 'Unavailable';
 
-/* ── Traceability Pipeline — real custody volumes traced from this farm's
-   own collections through batch assembly, certification and tokenisation
-   (see FarmController::pipelineSummary()); nothing here is an estimate. */
-const pipelineIcons = { collections: Coffee, batches: Box, lots: Medal, tokenised: Ticket };
-const pipelineSteps = computed(() => props.pipelineSummary.map((stage) => ({
-    ...stage,
-    icon: pipelineIcons[stage.key] || Box,
-    done: stage.records > 0,
-})));
+    return `${month.temperature_min ?? '—'}° / ${month.temperature_max ?? '—'}°C`;
+}
 
 function fmtVolume(kg) {
     const value = Number(kg || 0);
@@ -664,8 +819,8 @@ function formatEventDate(value) {
                     <div class="fp-hero__title-row">
                         <h1 class="dp-display-md">{{ farmName }}</h1>
                         <span v-if="farm.farm_code" class="fp-code-pill fp-mono">{{ farm.farm_code }}</span>
-                        <strong class="fp-status-pill" :class="`fp-status-pill--${farm.status === 'inactive' ? 'muted' : 'green'}`">
-                            <el-icon :size="11"><CircleCheckFilled /></el-icon> {{ farm.status === 'inactive' ? 'Inactive' : 'Active' }}
+                        <strong class="fp-status-pill" :class="`fp-status-pill--${farm.is_archived || farm.status !== 'active' ? 'muted' : 'green'}`">
+                            <el-icon :size="11"><CircleCheckFilled /></el-icon> {{ farm.is_archived ? 'Archived' : farm.status === 'inactive' ? 'Inactive' : 'Active' }}
                         </strong>
                         <span v-if="hasCoordinates" class="fp-status-pill fp-status-pill--primary">
                             <el-icon :size="11"><LocationFilled /></el-icon> Geofence Locked
@@ -680,9 +835,12 @@ function formatEventDate(value) {
                     <button type="button" class="fp-btn fp-btn--primary" @click="openCollectionDialog">
                         <el-icon :size="15"><Plus /></el-icon> Add Collection
                     </button>
-                    <button type="button" class="fp-icon-btn fp-icon-btn--danger" title="Delete farm" @click="deleteDialogOpen = true">
+                    <button type="button" class="fp-icon-btn fp-icon-btn--danger" title="Archive farm" @click="deleteDialogOpen = true">
                         <el-icon :size="15"><Delete /></el-icon>
                     </button>
+                </div>
+                <div v-else-if="canRestore" class="fp-hero__actions">
+                    <button type="button" class="fp-btn fp-btn--primary" @click="router.patch(route('farm.restore', farm.id))">Restore Farm</button>
                 </div>
             </div>
 
@@ -714,8 +872,7 @@ function formatEventDate(value) {
                         <span class="fp-identity__eyebrow">Registered Origin Asset</span>
                         <div class="fp-identity__name">{{ farmName }}</div>
                         <div class="fp-grid-3 fp-identity__grid">
-                            <div class="fp-stat-cell"><span><el-icon :size="12"><User /></el-icon> Legacy Owner</span><strong>{{ ownerName || 'Not recorded' }}</strong></div>
-                            <div class="fp-stat-cell"><span><el-icon :size="12"><User /></el-icon> Associated Farmer</span><strong>{{ farmerName || 'Not linked' }}</strong></div>
+                            <div class="fp-stat-cell"><span><el-icon :size="12"><User /></el-icon> Farmer / Owner</span><strong>{{ ownerName || 'Not linked' }}</strong></div>
                             <div class="fp-stat-cell"><span><el-icon :size="12"><User /></el-icon> Registered By</span><strong>{{ farm.creator?.name || 'Not recorded' }}</strong></div>
                             <div class="fp-stat-cell"><span><el-icon :size="12"><Aim /></el-icon> GPS Centroid</span><strong class="fp-mono">{{ latitudeLabel }}, {{ longitudeLabel }}</strong></div>
                             <div class="fp-stat-cell">
@@ -729,261 +886,20 @@ function formatEventDate(value) {
                         <div class="fp-identity__banner">
                             <el-icon :size="16"><CircleCheckFilled /></el-icon>
                             <span>
-                                <strong>{{ collections.length }}</strong> verified collection{{ collections.length === 1 ? '' : 's' }} on file for <span class="fp-mono">{{ farm.farm_code || farmName }}</span><span v-if="coOwners.length"> · shared with {{ coOwners.length }} co-owner{{ coOwners.length === 1 ? '' : 's' }}</span>.
+                                <strong>{{ collections.length }}</strong> verified collection{{ collections.length === 1 ? '' : 's' }} on file for <span class="fp-mono">{{ farm.farm_code || farmName }}</span>.
                             </span>
                         </div>
                     </div>
                 </div>
 
-                <!-- ── Traceability Pipeline ─────────────────────────────── -->
-                <div class="fp-card fp-pipeline">
-                    <div class="fp-card-head">
-                        <h2 class="fp-card-title fp-card-title--lg"><el-icon><Files /></el-icon> Traceability Lineage &amp; Downstream Supply Flow</h2>
-                    </div>
-                    <p class="fp-card-desc">Real custody pipeline linking this farm's own collections to physical batches, certified lots and tokenised assets.</p>
-
-                    <div class="fp-pipeline__nodes">
-                        <div v-for="step in pipelineSteps" :key="step.key" class="fp-pipeline__node" :class="{ 'fp-pipeline__node--done': step.done }">
-                            <div class="fp-pipeline__node-head">
-                                <span class="fp-pipeline__node-icon"><el-icon :size="16"><component :is="step.icon" /></el-icon></span>
-                                <span class="fp-pipeline__node-count">{{ step.records }} record{{ step.records === 1 ? '' : 's' }}</span>
-                            </div>
-                            <div class="fp-pipeline__node-label">{{ step.label }}</div>
-                            <div class="fp-pipeline__node-volume fp-mono">{{ fmtVolume(step.volume_kg).value }} {{ fmtVolume(step.volume_kg).unit }}</div>
-                            <p v-if="step.note" class="fp-pipeline__node-note">{{ step.note }}</p>
-                        </div>
-                    </div>
-
-                    <div class="fp-pipeline__balances">
-                        <span class="fp-pipeline__balances-label">Current Pipeline Balances:</span>
-                        <div class="fp-pipeline__balances-row">
-                            <div v-for="step in pipelineSteps" :key="step.key"><span>{{ step.label }}:</span> <strong>{{ fmtVolume(step.volume_kg).value }} {{ fmtVolume(step.volume_kg).unit }}</strong></div>
-                        </div>
-                        <span class="fp-pipeline__balances-hint">Stages represent physical and legal custody transformations, not additive independent inventories.</span>
-                    </div>
-                </div>
-
-                <!-- ── Location & Geolocation + Producer & Governance + Agro-Ecological Metrics ── -->
-                <div class="fp-trio">
-                    <div class="fp-card">
-                        <div class="fp-card-head">
-                            <h2 class="fp-card-title"><el-icon><Location /></el-icon> Location &amp; Geolocation</h2>
-                        </div>
-                        <div class="fp-info-rows">
-                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><LocationFilled /></el-icon></span><span class="fp-info-row__label">Country</span><span class="fp-info-row__value">{{ farm.country || '—' }}</span></div>
-                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Location /></el-icon></span><span class="fp-info-row__label">Region</span><span class="fp-info-row__value">{{ farm.region || '—' }}</span></div>
-                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Location /></el-icon></span><span class="fp-info-row__label">District</span><span class="fp-info-row__value">{{ farm.district || '—' }}</span></div>
-                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Location /></el-icon></span><span class="fp-info-row__label">Subcounty</span><span class="fp-info-row__value">{{ farm.subcounty || '—' }}</span></div>
-                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Location /></el-icon></span><span class="fp-info-row__label">Parish</span><span class="fp-info-row__value">{{ farm.parish || '—' }}</span></div>
-                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><HomeFilled /></el-icon></span><span class="fp-info-row__label">Village</span><span class="fp-info-row__value">{{ farm.village || '—' }}</span></div>
-                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Top /></el-icon></span><span class="fp-info-row__label">Elevation</span><span class="fp-info-row__value">{{ elevationLabel }}</span></div>
-                        </div>
-                        <div class="fp-loc-coords fp-mt">
-                            <span class="fp-loc-coords__icon"><el-icon :size="14"><Aim /></el-icon></span>
-                            <span class="fp-loc-coords__label">Coordinates</span>
-                            <span class="fp-loc-coords__value fp-mono">{{ latitudeLabel }}, {{ longitudeLabel }}</span>
-                        </div>
-                    </div>
-
-                    <div class="fp-card">
-                        <div class="fp-card-head">
-                            <h2 class="fp-card-title"><el-icon><User /></el-icon> Producer &amp; Governance</h2>
-                        </div>
-                        <template v-if="primaryOwner">
-                            <div class="fp-owner">
-                                <div class="fp-owner__avatar-wrap">
-                                    <div class="fp-owner__avatar">
-                                        {{ (primaryOwner.first_name?.[0] || '') + (primaryOwner.last_name?.[0] || '') || '?' }}
-                                    </div>
-                                </div>
-                                <div class="fp-owner__body">
-                                    <div class="fp-owner__name">{{ ownerName }}</div>
-                                    <div v-if="primaryOwner.ownership_percentage !== null" class="fp-owner__share">{{ primaryOwner.ownership_percentage }}% ownership</div>
-                                </div>
-                            </div>
-                            <div class="fp-owner__contacts">
-                                <a v-if="primaryOwner.tel" :href="`tel:${primaryOwner.tel}`" class="fp-owner__contact fp-owner__contact--link">
-                                    <span class="fp-owner__contact-icon"><el-icon :size="14"><ChatDotRound /></el-icon></span>
-                                    <span>{{ primaryOwner.tel }}</span>
-                                </a>
-                                <a v-if="primaryOwner.email" :href="`mailto:${primaryOwner.email}`" class="fp-owner__contact fp-owner__contact--link">
-                                    <span class="fp-owner__contact-icon"><el-icon :size="14"><Promotion /></el-icon></span>
-                                    <span class="fp-truncate">{{ primaryOwner.email }}</span>
-                                </a>
-                            </div>
-                            <div v-if="coOwners.length" class="fp-owner__co-list">
-                                <div v-for="co in coOwners" :key="co.id" class="fp-owner__co-row">
-                                    <span class="fp-owner__co-name">{{ co.name }}</span>
-                                    <span v-if="co.ownership_percentage !== null" class="fp-owner__co-share">{{ co.ownership_percentage }}%</span>
-                                </div>
-                            </div>
-                        </template>
-                        <div v-else class="fp-empty">
-                            <el-icon :size="20"><User /></el-icon>
-                            <p>No owner recorded for this farm yet.</p>
-                        </div>
-                    </div>
-
-                    <div class="fp-card">
-                        <div class="fp-card-head">
-                            <h2 class="fp-card-title"><el-icon><Grid /></el-icon> Agro-Ecological Metrics</h2>
-                            <button v-if="canEdit" type="button" class="fp-chip-add-btn" @click="soilProfileDialogOpen = true">
-                                <el-icon :size="12"><Plus /></el-icon> Add
-                            </button>
-                        </div>
-                        <div class="fp-spec-tiles">
-                            <div class="fp-spec-tile">
-                                <span class="fp-spec-tile__label">Total Area</span>
-                                <div class="fp-spec-tile__value">
-                                    <template v-if="farm.total_area !== null && farm.total_area !== undefined">{{ farm.total_area }}<span class="fp-spec-tile__unit">ha</span></template>
-                                    <template v-else>—</template>
-                                </div>
-                            </div>
-                            <div class="fp-spec-tile">
-                                <span class="fp-spec-tile__label">Coffee Area</span>
-                                <div class="fp-spec-tile__value">
-                                    <template v-if="farm.coffee_area !== null && farm.coffee_area !== undefined">{{ farm.coffee_area }}<span class="fp-spec-tile__unit">ha</span></template>
-                                    <template v-else>—</template>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="fp-info-rows">
-                            <div class="fp-info-row">
-                                <span class="fp-info-row__icon"><el-icon :size="14"><Grid /></el-icon></span>
-                                <span class="fp-info-row__label">Soil Type</span>
-                                <span class="fp-info-row__value">{{ farm.soil?.name || '—' }}</span>
-                            </div>
-                            <div class="fp-info-row">
-                                <span class="fp-info-row__icon"><el-icon :size="14"><PartlyCloudy /></el-icon></span>
-                                <span class="fp-info-row__label">Climate</span>
-                                <span class="fp-info-row__value">{{ farm.climate_zone?.name || '—' }}</span>
-                            </div>
-                        </div>
-                        <div class="fp-metric-block fp-metric-block--inline">
-                            <span class="fp-stat-cell__label">Crop Varieties</span>
-                            <div v-if="farm.crop_varieties?.length" class="fp-chip-row">
-                                <span v-for="variety in farm.crop_varieties" :key="variety.id" class="fp-chip" :title="variety.description || ''">{{ variety.name }}</span>
-                            </div>
-                            <span v-else class="fp-muted">None recorded</span>
-                        </div>
-                        <div class="fp-metric-block fp-metric-block--inline">
-                            <span class="fp-stat-cell__label">Soil Profiles</span>
-                            <div v-if="soilProfiles.length" class="fp-chip-row">
-                                <span v-for="profile in soilProfiles" :key="profile.id" class="fp-chip" :class="{ 'fp-chip--removable': canEdit }" :title="profile.description || ''">
-                                    {{ soilProfileLabel(profile.item) }}
-                                    <button v-if="canEdit" type="button" class="fp-chip__remove" aria-label="Remove soil profile entry" @click="requestDeleteSoilProfile(profile)">
-                                        <el-icon :size="10"><Delete /></el-icon>
-                                    </button>
-                                </span>
-                            </div>
-                            <span v-else class="fp-muted">None recorded</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ── Production Snapshot + Sustainability Metrics + Active Certifications ── -->
-                <div class="fp-trio">
-                    <div class="fp-card">
-                        <div class="fp-card-head">
-                            <h2 class="fp-card-title"><el-icon><Coffee /></el-icon> Production Snapshot</h2>
-                        </div>
-                        <div class="fp-spec-tiles">
-                            <div class="fp-spec-tile">
-                                <span class="fp-spec-tile__label">Total Intake</span>
-                                <div class="fp-spec-tile__value">{{ fmtVolume(productionSnapshot.totalKg).value }}<span class="fp-spec-tile__unit">{{ fmtVolume(productionSnapshot.totalKg).unit }}</span></div>
-                            </div>
-                            <div class="fp-spec-tile">
-                                <span class="fp-spec-tile__label">Collections</span>
-                                <div class="fp-spec-tile__value">{{ productionSnapshot.count }}</div>
-                            </div>
-                        </div>
-                        <div class="fp-info-rows">
-                            <div class="fp-info-row">
-                                <span class="fp-info-row__icon"><el-icon :size="14"><Medal /></el-icon></span>
-                                <span class="fp-info-row__label">Avg Quality</span>
-                                <span class="fp-info-row__value">{{ productionSnapshot.avgScore !== null ? `${productionSnapshot.avgScore.toFixed(1)} / 100` : '—' }}</span>
-                            </div>
-                            <div class="fp-info-row">
-                                <span class="fp-info-row__icon"><el-icon :size="14"><Calendar /></el-icon></span>
-                                <span class="fp-info-row__label">Last Intake</span>
-                                <span class="fp-info-row__value">{{ productionSnapshot.latestDate || '—' }}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="fp-card">
-                        <div class="fp-card-head">
-                            <h2 class="fp-card-title"><el-icon><CircleCheckFilled /></el-icon> Sustainability Metrics</h2>
-                        </div>
-                        <div class="fp-gauge-row">
-                            <div class="fp-gauge">
-                                <div class="fp-gauge__ring" :style="gaugeStyle(waterConservationPercent, 'var(--dp-secondary)')">
-                                    <div class="fp-gauge__hole"><el-icon :size="16"><Umbrella /></el-icon></div>
-                                </div>
-                                <div class="fp-gauge__value">{{ farm.water_conservation_percentage !== null && farm.water_conservation_percentage !== undefined ? `${farm.water_conservation_percentage}%` : '—' }}</div>
-                                <div class="fp-gauge__label">Water Conservation</div>
-                            </div>
-                            <div class="fp-gauge">
-                                <div class="fp-gauge__ring" :style="gaugeStyle(carbonSequestrationPercent, 'var(--dp-surface-tint)')">
-                                    <div class="fp-gauge__hole"><el-icon :size="16"><Cloudy /></el-icon></div>
-                                </div>
-                                <div class="fp-gauge__value">{{ farm.carbon_sequestration !== null && farm.carbon_sequestration !== undefined ? `${farm.carbon_sequestration}` : '—' }}<span v-if="farm.carbon_sequestration !== null && farm.carbon_sequestration !== undefined" class="fp-gauge__unit">tCO2e/ha</span></div>
-                                <div class="fp-gauge__label">Carbon Sequestration</div>
-                            </div>
-                            <div class="fp-gauge">
-                                <div class="fp-gauge__ring" :style="gaugeStyle(soilHealthPercent, 'var(--dp-secondary-fixed)')">
-                                    <div class="fp-gauge__hole"><el-icon :size="16"><Grid /></el-icon></div>
-                                </div>
-                                <div class="fp-gauge__value">{{ farm.soil_health_index !== null && farm.soil_health_index !== undefined ? `${farm.soil_health_index}/5.0` : '—' }}</div>
-                                <div class="fp-gauge__label">Soil Health</div>
-                            </div>
-                        </div>
-                        <div class="fp-metric-footer">
-                            <div class="fp-metric-block">
-                                <div class="fp-metric-block__head">
-                                    <span class="fp-stat-cell__label">Sustainability Practices</span>
-                                    <button v-if="canEdit" type="button" class="fp-chip-add-btn" @click="practiceDialogOpen = true">
-                                        <el-icon :size="12"><Plus /></el-icon> Add
-                                    </button>
-                                </div>
-                                <div v-if="sustainabilityPractices.length" class="fp-chip-row">
-                                    <span v-for="practice in sustainabilityPractices" :key="practice.id" class="fp-chip" :class="{ 'fp-chip--removable': canEdit }" :title="practice.description || ''">
-                                        {{ practiceLabel(practice.practice) }}
-                                        <button v-if="canEdit" type="button" class="fp-chip__remove" aria-label="Remove practice" @click="requestDeletePractice(practice)">
-                                            <el-icon :size="10"><Delete /></el-icon>
-                                        </button>
-                                    </span>
-                                </div>
-                                <span v-else class="fp-muted">None recorded</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="fp-card">
-                        <div class="fp-card-head">
-                            <h2 class="fp-card-title"><el-icon><Medal /></el-icon> Active Certifications</h2>
-                        </div>
-                        <div v-if="certificationList.length" class="fp-cert-list">
-                            <div v-for="cert in certificationList" :key="cert.id" class="fp-cert-item" :title="cert.description || ''">
-                                <div class="fp-cert-item__body">
-                                    <div class="fp-cert-item__name">{{ cert.name }}</div>
-                                    <div v-if="cert.description" class="fp-muted fp-truncate">{{ cert.description }}</div>
-                                </div>
-                                <span class="fp-status-pill fp-status-pill--green">Certified</span>
-                            </div>
-                        </div>
-                        <div v-else class="fp-empty">
-                            <el-icon :size="20"><Medal /></el-icon>
-                            <p>No certifications recorded yet.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ── Farm Collections ──────────────────────────────────── -->
+                <!-- ── Farm Collection Information ──────────────────────── -->
                 <div class="fp-card fp-card--flush">
-                    <div class="fp-card-head fp-card-head--padded">
-                        <h2 class="fp-card-title"><el-icon><Coffee /></el-icon> Farm Collections</h2>
-                        <div class="fp-card-head__actions">
+                    <div class="fp-card-head fp-card-head--padded fp-collection-head">
+                        <div class="fp-collection-heading">
+                            <h2 class="fp-card-title fp-collection-title"><el-icon><Coffee /></el-icon><span>Farm Collection Information</span></h2>
+                            <p class="fp-card-desc fp-collection-desc">Recorded coffee intake for this farm.</p>
+                        </div>
+                        <div class="fp-card-head__actions fp-collection-actions">
                             <span class="fp-total-badge fp-mono">Total Intake: {{ fmtVolume(productionSnapshot.totalKg).value }} {{ fmtVolume(productionSnapshot.totalKg).unit }}</span>
                             <template v-if="canEdit">
                                 <input ref="collectionFileInput" type="file" accept=".xlsx,.xls" class="d-none" @change="handleCollectionFileChange">
@@ -1058,74 +974,405 @@ function formatEventDate(value) {
                     </div>
                 </div>
 
-                <!-- ── Documents + Farm Weather ───────────────────────────── -->
-                <div class="fp-pair">
+                <!-- ── Location & Geolocation + Producer & Governance + Agro-Ecological Metrics ── -->
+                <div class="fp-trio">
                     <div class="fp-card">
                         <div class="fp-card-head">
-                            <h2 class="fp-card-title"><el-icon><Files /></el-icon> Documents</h2>
-                            <button v-if="canEdit" type="button" class="fp-btn fp-btn--outline" @click="openDocumentDialog">
-                                <el-icon :size="14"><Upload /></el-icon> Upload
-                            </button>
+                            <h2 class="fp-card-title"><el-icon><Location /></el-icon> Location &amp; Geolocation</h2>
                         </div>
-
-                        <div v-if="documents.length" class="fp-doc-list">
-                            <div v-for="doc in documents" :key="doc.id" class="fp-doc-item">
-                                <div class="fp-doc-item__icon"><el-icon :size="16"><Document /></el-icon></div>
-                                <div class="fp-doc-item__body">
-                                    <div class="fp-doc-item__title">{{ doc.title }}</div>
-                                    <div class="fp-muted">
-                                        <span v-if="doc.document_type">{{ doc.document_type }} · </span>{{ formatFileSize(doc.file_size) }} · {{ formatDocDate(doc.created_at) }}
-                                    </div>
-                                </div>
-                                <div class="fp-doc-item__actions">
-                                    <a :href="doc.file_url" target="_blank" rel="noopener" class="fp-icon-btn" title="Download">
-                                        <el-icon :size="14"><Download /></el-icon>
-                                    </a>
-                                    <button v-if="canEdit" type="button" class="fp-icon-btn fp-icon-btn--danger" title="Delete" @click="openDeleteDocumentDialog(doc)">
-                                        <el-icon :size="14"><Delete /></el-icon>
-                                    </button>
-                                </div>
-                            </div>
+                        <div class="fp-info-rows">
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><LocationFilled /></el-icon></span><span class="fp-info-row__label">Country</span><span class="fp-info-row__value">{{ farm.country || '—' }}</span></div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Location /></el-icon></span><span class="fp-info-row__label">Region</span><span class="fp-info-row__value">{{ farm.region || '—' }}</span></div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Location /></el-icon></span><span class="fp-info-row__label">District</span><span class="fp-info-row__value">{{ farm.district || '—' }}</span></div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Location /></el-icon></span><span class="fp-info-row__label">Subcounty</span><span class="fp-info-row__value">{{ farm.subcounty || '—' }}</span></div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Location /></el-icon></span><span class="fp-info-row__label">Parish</span><span class="fp-info-row__value">{{ farm.parish || '—' }}</span></div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><HomeFilled /></el-icon></span><span class="fp-info-row__label">Village</span><span class="fp-info-row__value">{{ farm.village || '—' }}</span></div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Top /></el-icon></span><span class="fp-info-row__label">Elevation</span><span class="fp-info-row__value">{{ elevationLabel }}</span></div>
                         </div>
-                        <div v-else class="fp-empty">
-                            <el-icon :size="20"><Files /></el-icon>
-                            <p>No documents uploaded yet.</p>
-                            <button v-if="canEdit" type="button" class="fp-btn fp-btn--outline" @click="openDocumentDialog">
-                                <el-icon :size="14"><Upload /></el-icon> Upload Document
-                            </button>
+                        <div class="fp-loc-coords fp-mt">
+                            <span class="fp-loc-coords__icon"><el-icon :size="14"><Aim /></el-icon></span>
+                            <span class="fp-loc-coords__label">Coordinates</span>
+                            <span class="fp-loc-coords__value fp-mono">{{ latitudeLabel }}, {{ longitudeLabel }}</span>
                         </div>
                     </div>
 
                     <div class="fp-card">
                         <div class="fp-card-head">
-                            <h2 class="fp-card-title">Farm Weather</h2>
-                            <el-icon :size="18" class="fp-card-head-icon"><Sunny /></el-icon>
+                            <h2 class="fp-card-title"><el-icon><User /></el-icon> Producer &amp; Governance</h2>
                         </div>
-                        <template v-if="weatherOutlook.length">
-                            <p class="fp-weather-intro">
-                                Planting-season outlook<template v-if="weatherRegion"> for {{ weatherRegion }}</template>.
-                            </p>
-                            <div class="fp-weather-grid">
-                                <div v-for="month in weatherPreview" :key="month.id" class="fp-weather-card">
-                                    <div class="fp-weather-card__icon" :style="weatherIconStyle(month)">
-                                        <el-icon :size="20"><component :is="weatherIcon(month)" /></el-icon>
+                        <template v-if="primaryOwner">
+                            <div class="fp-owner">
+                                <div class="fp-owner__avatar-wrap">
+                                    <div class="fp-owner__avatar">
+                                        {{ (primaryOwner.first_name?.[0] || '') + (primaryOwner.last_name?.[0] || '') || '?' }}
                                     </div>
-                                    <div class="fp-weather-card__month">{{ weatherMonthLabel(month) }}</div>
-                                    <div class="fp-weather-card__temp">{{ month.temperature_min }}°<span>–</span>{{ month.temperature_max }}°</div>
-                                    <div class="fp-weather-card__condition">{{ month.condition }}</div>
-                                    <div v-if="month.rainfall_mm !== null || month.humidity_percentage !== null" class="fp-weather-card__meta">
-                                        <span v-if="month.rainfall_mm !== null">{{ month.rainfall_mm }}mm</span>
-                                        <span v-if="month.humidity_percentage !== null">{{ month.humidity_percentage }}% RH</span>
-                                    </div>
-                                    <p v-if="month.advisory" class="fp-weather-card__tip">{{ month.advisory }}</p>
+                                </div>
+                                <div class="fp-owner__body">
+                                    <div class="fp-owner__name">{{ ownerName }}</div>
+                                    <div v-if="primaryOwner.farmer_number" class="fp-owner__share">Farmer reference · {{ primaryOwner.farmer_number }}</div>
                                 </div>
                             </div>
-                            <Link :href="route('farm.weather')" class="fp-btn fp-btn--outline fp-btn--block fp-mt">
-                                <el-icon><Sunny /></el-icon>
-                                {{ hasMoreWeather ? `View ${weatherOutlook.length - weatherPreviewCount} More Months` : 'View Full Forecast' }}
-                            </Link>
+                            <div class="fp-owner__contacts">
+                                <a v-if="primaryOwner.tel" :href="`tel:${primaryOwner.tel}`" class="fp-owner__contact fp-owner__contact--link">
+                                    <span class="fp-owner__contact-icon"><el-icon :size="14"><ChatDotRound /></el-icon></span>
+                                    <span>{{ primaryOwner.tel }}</span>
+                                </a>
+                                <a v-if="primaryOwner.email" :href="`mailto:${primaryOwner.email}`" class="fp-owner__contact fp-owner__contact--link">
+                                    <span class="fp-owner__contact-icon"><el-icon :size="14"><Promotion /></el-icon></span>
+                                    <span class="fp-truncate">{{ primaryOwner.email }}</span>
+                                </a>
+                            </div>
                         </template>
-                        <p v-else class="fp-muted">No seasonal outlook available yet for this farm's region.</p>
+                        <div v-else class="fp-empty">
+                            <el-icon :size="20"><User /></el-icon>
+                            <p>No farmer is associated with this farm yet.</p>
+                        </div>
+                    </div>
+
+                    <div class="fp-card">
+                        <div class="fp-card-head">
+                            <h2 class="fp-card-title"><el-icon><Grid /></el-icon> Agro-Ecological Metrics</h2>
+                            <button v-if="canEdit" type="button" class="fp-chip-add-btn" @click="openAgroMetricsModal()">
+                                <el-icon :size="12"><Plus /></el-icon> Add
+                            </button>
+                        </div>
+                        <div class="fp-spec-tiles">
+                            <div class="fp-spec-tile">
+                                <span class="fp-spec-tile__label">Total Area</span>
+                                <div class="fp-spec-tile__value">
+                                    <template v-if="farm.total_area !== null && farm.total_area !== undefined">{{ farm.total_area }}<span class="fp-spec-tile__unit">ha</span></template>
+                                    <template v-else>—</template>
+                                </div>
+                            </div>
+                            <div class="fp-spec-tile">
+                                <span class="fp-spec-tile__label">Coffee Area</span>
+                                <div class="fp-spec-tile__value">
+                                    <template v-if="farm.coffee_area !== null && farm.coffee_area !== undefined">{{ farm.coffee_area }}<span class="fp-spec-tile__unit">ha</span></template>
+                                    <template v-else>—</template>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="fp-info-rows">
+                            <div class="fp-info-row">
+                                <span class="fp-info-row__icon"><el-icon :size="14"><Grid /></el-icon></span>
+                                <span class="fp-info-row__label">Soil Type</span>
+                                <span class="fp-info-row__value">{{ farm.soil?.name || '—' }}</span>
+                            </div>
+                            <div class="fp-info-row">
+                                <span class="fp-info-row__icon"><el-icon :size="14"><PartlyCloudy /></el-icon></span>
+                                <span class="fp-info-row__label">Climate</span>
+                                <span class="fp-info-row__value">{{ farm.climate_zone?.name || '—' }}</span>
+                            </div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Umbrella /></el-icon></span><span class="fp-info-row__label">Annual Rainfall</span><span class="fp-info-row__value">{{ farm.annual_rainfall_mm != null ? `${farm.annual_rainfall_mm} mm` : '—' }}</span></div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><Sunny /></el-icon></span><span class="fp-info-row__label">Temperature</span><span class="fp-info-row__value">{{ farm.minimum_temperature_c != null || farm.maximum_temperature_c != null ? `${farm.minimum_temperature_c ?? '—'} to ${farm.maximum_temperature_c ?? '—'} °C` : (farm.average_temperature_c != null ? `${farm.average_temperature_c} °C average` : '—') }}</span></div>
+                            <div class="fp-info-row"><span class="fp-info-row__icon"><el-icon :size="14"><PartlyCloudy /></el-icon></span><span class="fp-info-row__label">Relative Humidity</span><span class="fp-info-row__value">{{ farm.relative_humidity_percent != null ? `${farm.relative_humidity_percent}%` : '—' }}</span></div>
+                            <div v-if="farm.climate_reference_year || farm.climate_data_source" class="fp-info-row"><span class="fp-info-row__label">Climate Reference</span><span class="fp-info-row__value">{{ [farm.climate_reference_year, farm.climate_data_source].filter(Boolean).join(' · ') }}</span></div>
+                            <div v-if="farm.climate_notes" class="fp-info-row"><span class="fp-info-row__label">Climate Notes</span><span class="fp-info-row__value">{{ farm.climate_notes }}</span></div>
+                        </div>
+                        <div v-if="hasClimateMetrics && canEdit" class="fp-metric-actions">
+                            <el-tooltip content="Edit climate information" placement="top">
+                                <button type="button" class="fp-icon-btn" aria-label="Edit climate information" @click="openAgroMetricsModal()"><el-icon><Edit /></el-icon></button>
+                            </el-tooltip>
+                            <el-tooltip content="Delete climate information" placement="top">
+                                <button type="button" class="fp-icon-btn fp-icon-btn--danger" aria-label="Delete climate information" @click="climateDeleteDialogOpen = true"><el-icon><Delete /></el-icon></button>
+                            </el-tooltip>
+                        </div>
+                        <div v-if="!hasAnyAgroMetrics" class="fp-soil-records__empty">
+                            No climate or soil metrics have been recorded for this farm. Use Add to add the first record.
+                        </div>
+                        <div class="fp-metric-block fp-metric-block--inline">
+                            <span class="fp-stat-cell__label">Soil Profiles</span>
+                            <div v-if="soilProfiles.length" class="fp-soil-records">
+                                <article v-for="profile in soilProfiles" :key="profile.id" class="fp-soil-record">
+                                    <header class="fp-soil-record__head">
+                                        <div class="fp-soil-record__identity">
+                                            <span class="fp-soil-record__eyebrow">Soil texture</span>
+                                            <h3 class="fp-soil-record__title">{{ soilProfileLabel(profile.item) }}</h3>
+                                        </div>
+                                        <div class="fp-soil-record__head-right">
+                                            <span class="fp-soil-record__date">Recorded {{ formatDocDate(profile.created_at) }}</span>
+                                            <div v-if="canEdit" class="fp-soil-record__actions">
+                                                <button type="button" class="fp-soil-record__action" aria-label="Edit soil assessment" @click="openAgroMetricsModal(profile)"><el-icon :size="14"><Edit /></el-icon><span>Edit</span></button>
+                                                <button type="button" class="fp-soil-record__action fp-soil-record__action--delete" aria-label="Remove soil profile entry" @click="requestDeleteSoilProfile(profile)"><el-icon :size="14"><Delete /></el-icon><span>Remove</span></button>
+                                            </div>
+                                        </div>
+                                    </header>
+                                    <dl class="fp-soil-record__measurements">
+                                        <div v-if="profile.soil_ph != null" class="fp-soil-record__measurement"><dt>Soil pH</dt><dd>{{ profile.soil_ph }}</dd></div>
+                                        <div v-if="profile.drainage" class="fp-soil-record__measurement"><dt>Drainage</dt><dd>{{ profile.drainage }}</dd></div>
+                                        <div v-if="profile.fertility_classification" class="fp-soil-record__measurement"><dt>Fertility</dt><dd>{{ profile.fertility_classification }}</dd></div>
+                                        <div v-if="profile.organic_matter_percentage != null" class="fp-soil-record__measurement"><dt>Organic matter</dt><dd>{{ profile.organic_matter_percentage }}%</dd></div>
+                                    </dl>
+                                    <div v-if="profile.data_source" class="fp-soil-record__source"><strong>Source:</strong> {{ profile.data_source }}</div>
+                                    <p v-if="profile.description" class="fp-soil-record__notes"><strong>Notes:</strong> {{ profile.description }}</p>
+                                    <p v-if="profile.soil_ph == null && !profile.drainage && !profile.fertility_classification && profile.organic_matter_percentage == null && !profile.data_source && !profile.description" class="fp-soil-record__empty">No measurements or notes were recorded for this assessment.</p>
+                                </article>
+                            </div>
+                            <div v-else class="fp-soil-records__empty">
+                                <span>No soil assessments have been recorded for this farm.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <section class="fp-card fp-crop-distribution-card">
+                    <div class="fp-card-head">
+                        <h2 class="fp-card-title"><el-icon><Grid /></el-icon> Crop Distribution</h2>
+                        <button v-if="canEdit" type="button" class="fp-chip-add-btn" :disabled="hasUnallocatedCropRecords" :title="hasUnallocatedCropRecords ? 'Enter percentages for the existing crop varieties first' : 'Add a crop allocation'" @click="openCropDistributionModal()"><el-icon :size="12"><Plus /></el-icon> Add</button>
+                    </div>
+                    <div class="fp-crop-summary">
+                        <div><span>Allocated</span><strong>{{ formatAllocation(cropDistributionSummary.allocated_percentage) }}%</strong></div>
+                        <div><span>Remaining</span><strong>{{ cropDistributionSummary.unallocated_percentage != null ? `${formatAllocation(cropDistributionSummary.unallocated_percentage)}%` : 'Not determined' }}</strong></div>
+                        <div><span>Total Farm Area</span><strong>{{ farm.total_area != null ? `${farm.total_area} ha` : '—' }}</strong></div>
+                    </div>
+                    <div v-if="cropDistributions.length" class="fp-crop-list">
+                        <article v-for="distribution in cropDistributions" :key="distribution.id" class="fp-crop-row">
+                            <div class="fp-crop-row__main">
+                                <div class="fp-crop-row__identity">
+                                    <strong>{{ distribution.crop?.name || distribution.crop_name || (distribution.crop_variety ? 'Coffee' : '—') }}</strong>
+                                    <span v-if="distribution.crop_variety?.name">{{ distribution.crop_variety.name }}</span>
+                                    <span v-else>Variety not recorded</span>
+                                </div>
+                                <div class="fp-crop-row__allocation">
+                                    <div class="fp-crop-row__share">
+                                        <span>{{ distribution.percentage_occupied != null ? `${formatAllocation(distribution.percentage_occupied)}%` : 'Percentage not recorded' }}</span>
+                                        <span v-if="cropAreaHectares(distribution) !== null">{{ cropAreaHectares(distribution) }} ha</span>
+                                    </div>
+                                    <div class="fp-crop-progress" role="progressbar" :aria-valuenow="distribution.percentage_occupied ?? 0" aria-valuemin="0" aria-valuemax="100">
+                                        <span :style="{ width: `${Math.min(100, Math.max(0, Number(distribution.percentage_occupied) || 0))}%` }"></span>
+                                    </div>
+                                </div>
+                                <p v-if="distribution.notes" class="fp-crop-row__notes">{{ distribution.notes }}</p>
+                            </div>
+                            <div class="fp-crop-row__actions">
+                                <el-tooltip content="View details" placement="top"><button type="button" class="fp-icon-btn" aria-label="View crop distribution" @click="viewCropDistribution(distribution)"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+                                <el-tooltip v-if="canEdit" content="Edit allocation" placement="top"><button type="button" class="fp-icon-btn" aria-label="Edit crop distribution" @click="openCropDistributionModal(distribution)"><el-icon><Edit /></el-icon></button></el-tooltip>
+                                <el-tooltip v-if="canEdit" content="Delete allocation" placement="top"><button type="button" class="fp-icon-btn fp-icon-btn--danger" aria-label="Delete crop distribution" @click="requestDeleteCropDistribution(distribution)"><el-icon><Delete /></el-icon></button></el-tooltip>
+                            </div>
+                        </article>
+                    </div>
+                    <div v-else class="fp-crop-empty">No crop varieties have been recorded for this farm. Add the first allocation to get started.</div>
+                    <p v-if="hasUnallocatedCropRecords" class="fp-crop-warning">Enter a percentage for every existing variety before adding another crop allocation. This keeps the remaining area accurate.</p>
+                </section>
+
+                <!-- ── Production Snapshot + Sustainability Metrics + Active Certifications ── -->
+                <div class="fp-trio">
+                    <div class="fp-card">
+                        <div class="fp-card-head">
+                            <h2 class="fp-card-title"><el-icon><Coffee /></el-icon> Production Snapshot</h2>
+                        </div>
+                        <div class="fp-spec-tiles">
+                            <div class="fp-spec-tile">
+                                <span class="fp-spec-tile__label">Total Intake</span>
+                                <div class="fp-spec-tile__value">{{ fmtVolume(productionSnapshot.totalKg).value }}<span class="fp-spec-tile__unit">{{ fmtVolume(productionSnapshot.totalKg).unit }}</span></div>
+                            </div>
+                            <div class="fp-spec-tile">
+                                <span class="fp-spec-tile__label">Collections</span>
+                                <div class="fp-spec-tile__value">{{ productionSnapshot.count }}</div>
+                            </div>
+                        </div>
+                        <div class="fp-info-rows">
+                            <div class="fp-info-row">
+                                <span class="fp-info-row__icon"><el-icon :size="14"><Medal /></el-icon></span>
+                                <span class="fp-info-row__label">Avg Quality</span>
+                                <span class="fp-info-row__value">{{ productionSnapshot.avgScore !== null ? `${productionSnapshot.avgScore.toFixed(1)} / 100` : '—' }}</span>
+                            </div>
+                            <div class="fp-info-row">
+                                <span class="fp-info-row__icon"><el-icon :size="14"><Calendar /></el-icon></span>
+                                <span class="fp-info-row__label">Last Intake</span>
+                                <span class="fp-info-row__value">{{ productionSnapshot.latestDate || '—' }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="fp-card">
+                        <div class="fp-card-head">
+                            <h2 class="fp-card-title"><el-icon><CircleCheckFilled /></el-icon> Sustainability Metrics</h2>
+                            <button v-if="canEdit" type="button" class="fp-chip-add-btn" @click="openMetricModal()"><el-icon :size="12"><Plus /></el-icon> Add</button>
+                        </div>
+                        <div class="fp-sustainability-categories">
+                            <section v-for="category in populatedSustainabilityMetricCategories" :key="category.key" class="fp-sustainability-category">
+                                <header class="fp-sustainability-category__head">
+                                    <div class="fp-sustainability-category__title"><el-icon><component :is="category.icon" /></el-icon><h3>{{ category.label }}</h3></div>
+                                </header>
+                                <div class="fp-sustainability-metric-list">
+                                    <article v-for="metric in metricsForCategory(category.key)" :key="metric.id" class="fp-sustainability-metric">
+                                        <div class="fp-sustainability-metric__copy">
+                                            <strong>{{ metric.metric_name }}</strong>
+                                            <span>{{ metricValue(metric) }}</span>
+                                            <small v-if="metric.observation_date">Observed {{ formatDocDate(metric.observation_date) }}</small>
+                                        </div>
+                                        <div class="fp-sustainability-metric__actions">
+                                            <el-tooltip content="View details" placement="top"><button type="button" class="fp-icon-btn" aria-label="View metric details" @click="viewMetric(metric)"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+                                            <el-tooltip v-if="canEdit" content="Edit metric" placement="top"><button type="button" class="fp-icon-btn" aria-label="Edit metric" @click="openMetricModal(category.key, metric)"><el-icon><Edit /></el-icon></button></el-tooltip>
+                                            <el-tooltip v-if="canEdit" content="Delete metric" placement="top"><button type="button" class="fp-icon-btn fp-icon-btn--danger" aria-label="Delete metric" @click="requestDeleteMetric(metric)"><el-icon><Delete /></el-icon></button></el-tooltip>
+                                        </div>
+                                    </article>
+                                </div>
+                            </section>
+                        </div>
+                        <div class="fp-metric-footer">
+                            <div class="fp-metric-block">
+                                <div class="fp-metric-block__head">
+                                    <span class="fp-stat-cell__label">Sustainability Practices</span>
+                                    <button v-if="canEdit" type="button" class="fp-chip-add-btn" @click="practiceDialogOpen = true">
+                                        <el-icon :size="12"><Plus /></el-icon> Add
+                                    </button>
+                                </div>
+                                <div v-if="sustainabilityPractices.length" class="fp-chip-row">
+                                    <span v-for="practice in sustainabilityPractices" :key="practice.id" class="fp-chip" :class="{ 'fp-chip--removable': canEdit }" :title="practice.description || ''">
+                                        {{ practiceLabel(practice.practice) }}
+                                        <button v-if="canEdit" type="button" class="fp-chip__remove" aria-label="Remove practice" @click="requestDeletePractice(practice)">
+                                            <el-icon :size="10"><Delete /></el-icon>
+                                        </button>
+                                    </span>
+                                </div>
+                                <span v-else class="fp-muted">None recorded</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="fp-card">
+                        <div class="fp-card-head">
+                            <h2 class="fp-card-title"><el-icon><Medal /></el-icon> Active Certifications</h2>
+                            <button v-if="canEdit" type="button" class="fp-chip-add-btn" @click="openCertificationModal()"><el-icon :size="12"><Plus /></el-icon> Add Certification</button>
+                        </div>
+                        <div v-if="certificationList.length" class="fp-cert-list">
+                            <article v-for="cert in certificationList" :key="cert.id" class="fp-cert-item" :class="{ 'fp-cert-item--active': cert.status === 'active' }">
+                                <div class="fp-cert-item__body">
+                                    <div class="fp-cert-item__title"><div class="fp-cert-item__name">{{ cert.certification_name }}</div><span class="fp-cert-status" :class="`fp-cert-status--${certificationStatusTone(cert.status)}`">{{ cert.status }}</span></div>
+                                    <div class="fp-cert-item__facts">
+                                        <span v-if="cert.certificate_number">Certificate {{ cert.certificate_number }}</span>
+                                        <span v-if="cert.issuing_body">{{ cert.issuing_body }}</span>
+                                        <span v-if="cert.issue_date">Issued {{ formatDocDate(cert.issue_date) }}</span>
+                                        <span>Expires {{ certificationDate(cert.expiry_date) }}</span>
+                                    </div>
+                                    <p v-if="cert.scope" class="fp-cert-item__scope">{{ cert.scope }}</p>
+                                    <p v-if="cert.is_approaching_expiry" class="fp-cert-item__warning"><el-icon><WarningFilled /></el-icon> Expires in {{ cert.days_until_expiry }} {{ cert.days_until_expiry === 1 ? 'day' : 'days' }}</p>
+                                    <p v-else-if="cert.status === 'active' && !cert.expiry_date" class="fp-cert-item__no-expiry">No expiry date recorded</p>
+                                </div>
+                                <div class="fp-cert-item__actions">
+                                    <el-tooltip content="View details" placement="top"><button type="button" class="fp-icon-btn" aria-label="View certification details" @click="viewCertification(cert)"><el-icon><InfoFilled /></el-icon></button></el-tooltip>
+                                    <el-tooltip v-if="cert.document_download_url" content="Download certificate" placement="top"><a class="fp-icon-btn" :href="cert.document_download_url" :aria-label="`Download ${cert.certification_name} document`"><el-icon><Download /></el-icon></a></el-tooltip>
+                                    <el-tooltip v-if="canEdit" content="Edit certification" placement="top"><button type="button" class="fp-icon-btn" aria-label="Edit certification" @click="openCertificationModal(cert)"><el-icon><Edit /></el-icon></button></el-tooltip>
+                                    <el-tooltip v-if="canEdit" content="Delete certification" placement="top"><button type="button" class="fp-icon-btn fp-icon-btn--danger" aria-label="Delete certification" @click="requestDeleteCertification(cert)"><el-icon><Delete /></el-icon></button></el-tooltip>
+                                </div>
+                            </article>
+                        </div>
+                        <div v-else class="fp-empty">
+                            <el-icon :size="20"><Medal /></el-icon>
+                            <p>No certifications recorded for this farm.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── Farm Weather ───────────────────────────────────────── -->
+                <div class="fp-card">
+                    <div class="fp-card-head">
+                        <h2 class="fp-card-title">Farm Weather</h2>
+                        <div class="fp-weather-heading-meta">
+                            <span class="fp-weather-range">4-month view</span>
+                            <el-icon :size="18" class="fp-card-head-icon"><Sunny /></el-icon>
+                        </div>
+                    </div>
+
+                    <div class="fp-weather-location">
+                        <span class="fp-weather-location__icon"><el-icon><Location /></el-icon></span>
+                        <div class="fp-weather-location__copy">
+                            <span class="fp-weather-location__label">Farm location</span>
+                            <strong>{{ weatherDashboard.location || 'Location not recorded' }}</strong>
+                        </div>
+                        <span class="fp-weather-status"><span></span><el-icon aria-hidden="true"><InfoFilled /></el-icon> Verified weather unavailable</span>
+                    </div>
+
+                    <div class="fp-weather-overview">
+                        <section class="fp-weather-current" aria-labelledby="farm-current-weather-title">
+                            <div class="fp-weather-section-heading">
+                                <span class="fp-weather-section-heading__icon fp-weather-section-heading__icon--current"><el-icon><Sunny /></el-icon></span>
+                                <div>
+                                    <h3 id="farm-current-weather-title">Current conditions</h3>
+                                    <p>Current observation</p>
+                                </div>
+                            </div>
+                            <div class="fp-weather-current__value">
+                                <span class="fp-weather-current__condition">
+                                    <span class="fp-weather-current__icon" :style="weatherIconStyle(currentWeather)"><el-icon><component :is="weatherIcon(currentWeather)" /></el-icon></span>
+                                    {{ weatherCurrentAvailable ? (currentWeather.condition || 'Condition unavailable') : 'Unavailable' }}
+                                </span>
+                                <strong>{{ weatherValue(currentWeather.temperature_c, '°C') }}</strong>
+                            </div>
+                            <div class="fp-weather-current__updated"><el-icon aria-hidden="true"><Calendar /></el-icon> Last updated: {{ currentWeather.updated_at || 'Unavailable' }}</div>
+                        </section>
+
+                        <div class="fp-weather-notice" role="status">
+                            <el-icon><InfoFilled /></el-icon>
+                            <div>
+                                <strong>Verified weather data is not connected</strong>
+                                <p>The stored regional sample records have no provider or observation source, so they are not presented as live conditions or farm forecasts.</p>
+                                <span>Data source: {{ weatherDashboard.source || 'No verified provider configured' }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <section class="fp-weather-forecast" aria-labelledby="farm-weather-forecast-title">
+                        <div class="fp-weather-section-heading fp-weather-section-heading--row">
+                            <div class="fp-weather-section-heading__copy">
+                                <span class="fp-weather-section-heading__icon fp-weather-section-heading__icon--forecast"><el-icon aria-hidden="true"><Calendar /></el-icon></span>
+                                <div>
+                                <h3 id="farm-weather-forecast-title">Four calendar months</h3>
+                                <p>Current month and the next three months · forecast values appear when verified data is available</p>
+                                </div>
+                            </div>
+                            <span class="fp-weather-data-type">Forecast</span>
+                        </div>
+                        <div class="fp-weather-grid">
+                            <article v-for="month in weatherMonths" :key="month.key" class="fp-weather-card">
+                                <div class="fp-weather-card__head">
+                                    <div class="fp-weather-card__date">
+                                        <strong>{{ month.month }}</strong>
+                                        <span>{{ month.year }}</span>
+                                    </div>
+                                <span class="fp-weather-card__unavailable" :style="weatherIconStyle(month)" :aria-label="`${month.month} forecast unavailable`"><el-icon><component :is="weatherIcon(month)" /></el-icon></span>
+                                </div>
+                                <div class="fp-weather-card__condition">{{ month.condition || 'Forecast unavailable' }}</div>
+                                <div class="fp-weather-card__facts">
+                                    <div><span><el-icon aria-hidden="true"><Sunny /></el-icon> Average</span><strong>{{ weatherValue(month.average_temperature_c, '°C') }}</strong></div>
+                                    <div><span><el-icon aria-hidden="true"><Top /></el-icon> Min / max</span><strong>{{ weatherTemperatureRange(month) }}</strong></div>
+                                    <div><span><el-icon aria-hidden="true"><Umbrella /></el-icon> Rainfall</span><strong>{{ weatherValue(month.rainfall_mm, ' mm') }}</strong></div>
+                                    <div><span><el-icon aria-hidden="true"><Cloudy /></el-icon> Humidity</span><strong>{{ weatherValue(month.humidity_percentage, '%') }}</strong></div>
+                                </div>
+                                <p class="fp-weather-card__source">{{ month.source || 'No verified forecast source' }}</p>
+                            </article>
+                        </div>
+                    </section>
+
+                    <section class="fp-weather-trends" aria-labelledby="farm-weather-trends-title">
+                        <div class="fp-weather-section-heading fp-weather-section-heading--row">
+                            <div class="fp-weather-section-heading__copy">
+                                <span class="fp-weather-section-heading__icon fp-weather-section-heading__icon--trends"><el-icon aria-hidden="true"><Grid /></el-icon></span>
+                                <div>
+                                <h3 id="farm-weather-trends-title">Weather trends</h3>
+                                <p>Monthly trends use forecast data only; historical observations are kept separate.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="fp-weather-trend-grid">
+                            <article class="fp-weather-trend-card">
+                                <h4><el-icon aria-hidden="true"><Umbrella /></el-icon> Expected rainfall</h4>
+                                <div v-if="hasRainfallTrend" class="fp-weather-chart"><Line :data="rainfallChartData" :options="weatherChartOptions" /></div>
+                                <div v-else class="fp-weather-chart-empty"><el-icon><Umbrella /></el-icon><span>No verified rainfall forecast data available.</span></div>
+                            </article>
+                            <article class="fp-weather-trend-card">
+                                <h4><el-icon aria-hidden="true"><Sunny /></el-icon> Average temperature</h4>
+                                <div v-if="hasTemperatureTrend" class="fp-weather-chart"><Line :data="temperatureChartData" :options="weatherChartOptions" /></div>
+                                <div v-else class="fp-weather-chart-empty"><el-icon><Sunny /></el-icon><span>No verified average-temperature forecast data available.</span></div>
+                            </article>
+                        </div>
+                    </section>
+
+                    <div class="fp-weather-history" role="status">
+                        <div class="fp-weather-history__heading"><el-icon aria-hidden="true"><Calendar /></el-icon><span><strong>Historical observations</strong><small>Stored separately from forecasts.</small></span></div>
+                        <p>{{ weatherDashboard.historical_observations?.length ? 'Historical observations are available.' : 'No historical weather observations recorded for this farm.' }}</p>
                     </div>
                 </div>
 
@@ -1273,6 +1520,7 @@ function formatEventDate(value) {
                         </div>
                     </div>
                 </div>
+
             </form>
 
             <template #footer>
@@ -1284,13 +1532,13 @@ function formatEventDate(value) {
             </template>
         </el-dialog>
 
-        <!-- ── Delete Farm modal ────────────────────────────────────────── -->
+        <!-- ── Archive Farm modal ───────────────────────────────────────── -->
         <ConfirmDialog
             v-model="deleteDialogOpen"
             eyebrow="Farm Profile"
-            title="Delete Farm"
-            :message="`Are you sure you want to delete ${farmName}? This action cannot be undone.`"
-            confirm-text="Delete Farm"
+            title="Archive Farm"
+            :message="`Archive ${farmName}? The farm and all collection and traceability history will remain available to administrators.`"
+            confirm-text="Archive Farm"
             :auto-close="false"
             :loading="deletingFarm"
             @confirm="deleteFarm"
@@ -1373,8 +1621,16 @@ function formatEventDate(value) {
                     </div>
                     <div class="fp-field">
                         <label class="fp-field__label">Payment Status</label>
-                        <el-select v-model="collectionForm.payment_status" placeholder="Select status" class="fp-field-input w-100" :class="{ 'fp-field-input--error': collectionForm.errors.payment_status }">
-                            <el-option v-for="option in collectionPaymentStatusOptions" :key="option" :label="option.charAt(0).toUpperCase() + option.slice(1)" :value="option" />
+                        <el-select v-model="collectionForm.payment_status" placeholder="Select payment status" popper-class="fp-payment-status-popper" class="fp-field-input w-100" :class="{ 'fp-field-input--error': collectionForm.errors.payment_status }">
+                            <el-option v-for="option in collectionPaymentStatusOptions" :key="option" :label="collectionPaymentStatusOption(option).label" :value="option">
+                                <div class="fp-status-option">
+                                    <span class="fp-status-option__dot" :class="`fp-status-option__dot--${collectionPaymentStatusOption(option).tone}`"></span>
+                                    <span class="fp-status-option__copy">
+                                        <strong>{{ collectionPaymentStatusOption(option).label }}</strong>
+                                        <small>{{ collectionPaymentStatusOption(option).description }}</small>
+                                    </span>
+                                </div>
+                            </el-option>
                         </el-select>
                         <InputError class="fp-field__error" :message="collectionForm.errors.payment_status" />
                     </div>
@@ -1393,7 +1649,6 @@ function formatEventDate(value) {
 
             <template #footer>
                 <div class="fp-modal__footer">
-                    <button type="button" class="fp-btn fp-btn--outline" @click="collectionDialogOpen = false">Cancel</button>
                     <button type="submit" form="collection-form" class="fp-btn fp-btn--primary" :disabled="collectionForm.processing">
                         {{ collectionSubmitLabel }}
                     </button>
@@ -1486,65 +1741,6 @@ function formatEventDate(value) {
             @confirm="deleteCollection"
         />
 
-        <!-- ── Upload Document modal ────────────────────────────────────── -->
-        <el-dialog v-model="documentDialogOpen" width="min(480px, calc(100vw - 2rem))" align-center destroy-on-close :close-on-click-modal="false" class="fp-modal">
-            <template #header>
-                <div class="fp-modal__head">
-                    <div class="fp-modal__head-icon"><el-icon :size="18"><Upload /></el-icon></div>
-                    <div class="fp-modal__head-text">
-                        <div class="fp-modal__eyebrow">Farm Profile</div>
-                        <div class="fp-modal__title">Upload Document</div>
-                    </div>
-                </div>
-            </template>
-
-            <form id="document-form" novalidate class="fp-modal__body" @submit.prevent="submitDocumentForm">
-                <div class="fp-field">
-                    <label class="fp-field__label">Document Title</label>
-                    <el-input v-model="documentForm.title" placeholder="e.g. Organic Certification 2026" class="fp-field-input" :class="{ 'fp-field-input--error': documentForm.errors.title }" />
-                    <InputError class="fp-field__error" :message="documentForm.errors.title" />
-                </div>
-                <div class="fp-field">
-                    <label class="fp-field__label">Document Type <span class="fp-field__optional">(optional)</span></label>
-                    <el-select v-model="documentForm.document_type" placeholder="Select a type" clearable class="fp-field-input w-100" :class="{ 'fp-field-input--error': documentForm.errors.document_type }">
-                        <el-option v-for="option in documentTypeOptions" :key="option" :label="option" :value="option" />
-                    </el-select>
-                    <InputError class="fp-field__error" :message="documentForm.errors.document_type" />
-                </div>
-                <div class="fp-field">
-                    <label class="fp-field__label">File</label>
-                    <label class="fp-dropzone" :class="{ 'fp-dropzone--error': documentForm.errors.document }">
-                        <input type="file" class="fp-dropzone__input" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx" @change="onDocumentFileChange">
-                        <el-icon :size="20"><Upload /></el-icon>
-                        <span v-if="documentFileName" class="fp-dropzone__filename">{{ documentFileName }}</span>
-                        <span v-else class="fp-dropzone__hint">Click to choose a file — image, PDF, or Word document (max 10MB)</span>
-                    </label>
-                    <InputError class="fp-field__error" :message="documentForm.errors.document" />
-                </div>
-            </form>
-
-            <template #footer>
-                <div class="fp-modal__footer">
-                    <button type="button" class="fp-btn fp-btn--outline" @click="documentDialogOpen = false">Cancel</button>
-                    <button type="submit" form="document-form" class="fp-btn fp-btn--primary" :disabled="documentForm.processing">
-                        {{ documentForm.processing ? 'Uploading…' : 'Upload Document' }}
-                    </button>
-                </div>
-            </template>
-        </el-dialog>
-
-        <!-- ── Delete Document modal ────────────────────────────────────── -->
-        <ConfirmDialog
-            v-model="deleteDocumentDialogOpen"
-            eyebrow="Farm Profile"
-            title="Delete Document"
-            :message="documentToDelete ? `Are you sure you want to delete ${documentToDelete.title}? This action cannot be undone.` : ''"
-            confirm-text="Delete Document"
-            :auto-close="false"
-            :loading="deletingDocument"
-            @confirm="deleteDocument"
-        />
-
         <AddFarmSustainabilityPracticeModal
             v-if="canEdit"
             v-model="practiceDialogOpen"
@@ -1552,11 +1748,83 @@ function formatEventDate(value) {
             :practice-options="sustainabilityPracticeOptions"
         />
 
-        <AddFarmSoilProfileModal
+        <FarmSustainabilityMetricModal
             v-if="canEdit"
-            v-model="soilProfileDialogOpen"
+            v-model="metricModalOpen"
             :farm-id="farm.id"
-            :item-options="soilProfileOptions"
+            :categories="sustainabilityMetricCategories"
+            :category="metricModalCategory"
+            :metric="metricBeingEdited"
+        />
+
+        <FarmCropDistributionModal
+            v-if="canEdit"
+            v-model="cropDistributionModalOpen"
+            :farm-id="farm.id"
+            :crop-options="cropOptions"
+            :crop-variety-options="cropVarietyOptions"
+            :distribution="cropDistributionBeingEdited"
+        />
+
+        <FarmCertificationModal
+            v-if="canEdit"
+            v-model="certificationModalOpen"
+            :farm-id="farm.id"
+            :certification-options="certificationOptions"
+            :certification="certificationBeingEdited"
+        />
+
+        <el-dialog v-model="certificationDetailsOpen" width="min(560px, calc(100vw - 2rem))" align-center class="fp-modal">
+            <template #header><div class="fp-modal__head"><div class="fp-modal__head-icon"><el-icon><Medal /></el-icon></div><div class="fp-modal__head-text"><div class="fp-modal__eyebrow">Farm Certification</div><div class="fp-modal__title">{{ certificationInDetails?.certification_name }}</div></div></div></template>
+            <div v-if="certificationInDetails" class="fp-modal__body fp-cert-detail">
+                <div class="fp-cert-detail__status"><span class="fp-cert-status" :class="`fp-cert-status--${certificationStatusTone(certificationInDetails.status)}`">{{ certificationInDetails.status }}</span><span v-if="certificationInDetails.is_approaching_expiry" class="fp-cert-item__warning">Expires in {{ certificationInDetails.days_until_expiry }} days</span></div>
+                <div v-if="certificationInDetails.certification_type" class="fp-info-row"><span class="fp-info-row__label">Type</span><span class="fp-info-row__value">{{ certificationInDetails.certification_type }}</span></div>
+                <div v-if="certificationInDetails.certificate_number" class="fp-info-row"><span class="fp-info-row__label">Certificate number</span><span class="fp-info-row__value">{{ certificationInDetails.certificate_number }}</span></div>
+                <div v-if="certificationInDetails.issuing_body" class="fp-info-row"><span class="fp-info-row__label">Issuing body</span><span class="fp-info-row__value">{{ certificationInDetails.issuing_body }}</span></div>
+                <div v-if="certificationInDetails.issue_date" class="fp-info-row"><span class="fp-info-row__label">Issue date</span><span class="fp-info-row__value">{{ formatDocDate(certificationInDetails.issue_date) }}</span></div>
+                <div class="fp-info-row"><span class="fp-info-row__label">Expiry date</span><span class="fp-info-row__value">{{ certificationDate(certificationInDetails.expiry_date) }}</span></div>
+                <div v-if="certificationInDetails.scope" class="fp-info-row"><span class="fp-info-row__label">Scope</span><span class="fp-info-row__value">{{ certificationInDetails.scope }}</span></div>
+                <div v-if="certificationInDetails.notes" class="fp-info-row"><span class="fp-info-row__label">Notes</span><span class="fp-info-row__value">{{ certificationInDetails.notes }}</span></div>
+                <div v-if="certificationInDetails.created_by?.name" class="fp-info-row"><span class="fp-info-row__label">Recorded by</span><span class="fp-info-row__value">{{ certificationInDetails.created_by.name }}</span></div>
+                <div class="fp-info-row"><span class="fp-info-row__label">Supporting document</span><span class="fp-info-row__value">
+                    <a v-if="certificationInDetails.document_download_url" :href="certificationInDetails.document_download_url">Download {{ certificationInDetails.document_name }}</a>
+                    <span v-else>Not attached</span>
+                </span></div>
+            </div>
+        </el-dialog>
+
+        <el-dialog v-model="cropDistributionDetailsOpen" width="min(480px, calc(100vw - 2rem))" align-center class="fp-modal">
+            <template #header><div class="fp-modal__head"><div class="fp-modal__head-icon"><el-icon><Grid /></el-icon></div><div class="fp-modal__head-text"><div class="fp-modal__eyebrow">Crop Distribution</div><div class="fp-modal__title">{{ cropDistributionInDetails?.crop_variety?.name || 'Crop details' }}</div></div></div></template>
+            <div v-if="cropDistributionInDetails" class="fp-modal__body fp-crop-detail">
+                <div class="fp-info-row"><span class="fp-info-row__label">Crop</span><span class="fp-info-row__value">{{ cropDistributionInDetails.crop?.name || cropDistributionInDetails.crop_name || (cropDistributionInDetails.crop_variety ? 'Coffee' : '—') }}</span></div>
+                <div v-if="cropDistributionInDetails.crop_variety?.name" class="fp-info-row"><span class="fp-info-row__label">Crop variety</span><span class="fp-info-row__value">{{ cropDistributionInDetails.crop_variety.name }}</span></div>
+                <div class="fp-info-row"><span class="fp-info-row__label">Farm area occupied</span><span class="fp-info-row__value">{{ cropDistributionInDetails.percentage_occupied != null ? `${formatAllocation(cropDistributionInDetails.percentage_occupied)}%` : 'Not recorded' }}</span></div>
+                <div v-if="cropAreaHectares(cropDistributionInDetails) !== null" class="fp-info-row"><span class="fp-info-row__label">Equivalent area</span><span class="fp-info-row__value">{{ cropAreaHectares(cropDistributionInDetails) }} ha</span></div>
+                <div v-if="cropDistributionInDetails.notes" class="fp-info-row"><span class="fp-info-row__label">Notes</span><span class="fp-info-row__value">{{ cropDistributionInDetails.notes }}</span></div>
+            </div>
+        </el-dialog>
+
+        <el-dialog v-model="metricDetailsOpen" width="min(520px, calc(100vw - 2rem))" align-center class="fp-modal">
+            <template #header><div class="fp-modal__head"><div class="fp-modal__head-icon"><el-icon><InfoFilled /></el-icon></div><div class="fp-modal__head-text"><div class="fp-modal__eyebrow">{{ metricInDetails ? metricCategoryLabel(metricInDetails.category) : 'Sustainability' }}</div><div class="fp-modal__title">{{ metricInDetails?.metric_name }}</div></div></div></template>
+            <div v-if="metricInDetails" class="fp-modal__body fp-metric-detail">
+                <p v-if="metricInDetails.description">{{ metricInDetails.description }}</p>
+                <div v-if="metricInDetails.measured_value !== null && metricInDetails.measured_value !== undefined" class="fp-info-row"><span class="fp-info-row__label">Measured value</span><span class="fp-info-row__value">{{ metricValue(metricInDetails) }}</span></div>
+                <div v-if="metricInDetails.observation_date" class="fp-info-row"><span class="fp-info-row__label">Observation date</span><span class="fp-info-row__value">{{ formatDocDate(metricInDetails.observation_date) }}</span></div>
+                <div v-if="metricInDetails.assessment_method" class="fp-info-row"><span class="fp-info-row__label">Assessment method</span><span class="fp-info-row__value">{{ metricInDetails.assessment_method }}</span></div>
+                <div v-if="metricInDetails.data_source" class="fp-info-row"><span class="fp-info-row__label">Data source</span><span class="fp-info-row__value">{{ metricInDetails.data_source }}</span></div>
+                <div v-if="metricInDetails.notes" class="fp-info-row"><span class="fp-info-row__label">Notes</span><span class="fp-info-row__value">{{ metricInDetails.notes }}</span></div>
+                <div v-if="metricInDetails.created_by?.name" class="fp-info-row"><span class="fp-info-row__label">Recorded by</span><span class="fp-info-row__value">{{ metricInDetails.created_by.name }}</span></div>
+            </div>
+        </el-dialog>
+
+        <AgroEcologicalMetricsModal
+            v-if="canEdit"
+            v-model="agroMetricsDialogOpen"
+            :farm="farm"
+            :soil-type-options="soilTypeOptions"
+            :climate-type-options="climaticZoneOptions"
+            :soil-texture-options="soilProfileOptions"
+            :soil-profile="soilProfileToEdit"
         />
 
         <ConfirmDialog
@@ -1579,6 +1847,46 @@ function formatEventDate(value) {
             :auto-close="false"
             :loading="deletingSoilProfile"
             @confirm="confirmDeleteSoilProfile"
+        />
+        <ConfirmDialog
+            v-model="metricDeleteDialogOpen"
+            eyebrow="Sustainability Metrics"
+            title="Delete Metric"
+            :message="metricPendingDeletion ? `Delete ${metricPendingDeletion.metric_name}? This sustainability record will be removed.` : ''"
+            confirm-text="Delete Metric"
+            :auto-close="false"
+            :loading="deletingMetric"
+            @confirm="confirmDeleteMetric"
+        />
+        <ConfirmDialog
+            v-model="certificationDeleteOpen"
+            eyebrow="Farm Certifications"
+            title="Delete Certification"
+            :message="certificationPendingDeletion ? `Delete ${certificationPendingDeletion.certification_name} and its attached certificate document?` : ''"
+            confirm-text="Delete Certification"
+            :auto-close="false"
+            :loading="deletingCertification"
+            @confirm="confirmDeleteCertification"
+        />
+        <ConfirmDialog
+            v-model="cropDistributionDeleteOpen"
+            eyebrow="Crop Distribution"
+            title="Delete Crop Allocation"
+            :message="cropDistributionPendingDeletion ? `Remove ${cropDistributionPendingDeletion.crop_variety?.name || 'this variety'} from the farm distribution?` : ''"
+            confirm-text="Delete Allocation"
+            :auto-close="false"
+            :loading="deletingCropDistribution"
+            @confirm="confirmDeleteCropDistribution"
+        />
+        <ConfirmDialog
+            v-model="climateDeleteDialogOpen"
+            eyebrow="Farm Profile"
+            title="Delete Climate Metrics"
+            message="Remove this farm's climate measurements and classification? Soil assessments will be preserved."
+            confirm-text="Delete Climate Metrics"
+            :auto-close="false"
+            :loading="deletingClimateMetrics"
+            @confirm="deleteClimateMetrics"
         />
     </MainLayout>
 </template>
@@ -1636,33 +1944,28 @@ function formatEventDate(value) {
 .fp-card-title--lg .el-icon { color: var(--dp-primary); }
 .fp-card-desc { font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); margin: -8px 0 18px; }
 
-.fp-pipeline__nodes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.fp-pipeline__node {
-    padding: 14px 16px;
-    border-radius: 8px;
-    border: 1px solid var(--dp-outline-variant);
-    background: var(--dp-surface-container-low);
-}
-.fp-pipeline__node--done { border-color: var(--dp-primary); background: color-mix(in srgb, var(--dp-secondary-container) 35%, var(--dp-surface-container-lowest)); }
-.fp-pipeline__node-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.fp-pipeline__node-icon { display: inline-flex; color: var(--dp-primary); }
-.fp-pipeline__node-count { font-size: 10.5px; font-weight: 700; color: var(--dp-on-surface-variant); }
-.fp-pipeline__node-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dp-outline); margin-bottom: 4px; }
-.fp-pipeline__node-volume { font-size: 16px; font-weight: 800; color: var(--dp-on-surface); }
-.fp-pipeline__node-note { font-size: 10.5px; color: var(--dp-on-surface-variant); margin: 6px 0 0; line-height: 1.4; }
-
-.fp-pipeline__balances { margin-top: 16px; padding: 14px 16px; border-radius: 8px; background: var(--dp-surface-container-low); }
-.fp-pipeline__balances-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dp-on-surface-variant); }
-.fp-pipeline__balances-row { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; font-size: var(--dp-content-font-size); }
-.fp-pipeline__balances-row span { color: var(--dp-outline); }
-.fp-pipeline__balances-row strong { color: var(--dp-on-surface); font-family: var(--dp-font-mono); }
-.fp-pipeline__balances-hint { display: block; margin-top: 8px; font-size: 10.5px; color: var(--dp-outline); font-style: italic; }
-
 /* ── Active certifications card ────────────────────────────────────────── */
 .fp-cert-list { display: flex; flex-direction: column; gap: 10px; }
-.fp-cert-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--dp-surface-container-low); }
-.fp-cert-item__body { min-width: 0; }
+.fp-cert-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 14px; border:1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-low); }
+.fp-cert-item--active { border-color: color-mix(in srgb, #15803d 35%, var(--dp-outline-variant)); background: color-mix(in srgb, #15803d 4%, var(--dp-surface-container-low)); }
+.fp-cert-item__body { display:grid; gap:7px; min-width: 0; flex:1; }
+.fp-cert-item__title { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
 .fp-cert-item__name { font-size: var(--dp-content-font-size); font-weight: 700; color: var(--dp-on-surface); }
+.fp-cert-item__facts { display:flex; flex-wrap:wrap; gap:5px 14px; color:var(--dp-on-surface-variant); font-size:11px; }
+.fp-cert-item__scope { margin:0; color:var(--dp-on-surface-variant); font-size:11px; line-height:1.45; white-space:pre-line; }
+.fp-cert-item__warning { display:flex; align-items:center; gap:4px; margin:0; color:#b45309; font-size:11px; font-weight:650; }
+.fp-cert-item__no-expiry { margin:0; color:var(--dp-outline); font-size:10.5px; }
+.fp-cert-item__actions { display:flex; flex-shrink:0; align-items:center; gap:5px; }
+.fp-cert-item__actions a.fp-icon-btn { text-decoration:none; }
+.fp-cert-status { display:inline-flex; align-items:center; width:max-content; padding:3px 8px; border-radius:999px; font-size:10px; font-weight:750; text-transform:capitalize; }
+.fp-cert-status--green { color:#166534; background:#dcfce7; }
+.fp-cert-status--amber { color:#92400e; background:#fef3c7; }
+.fp-cert-status--red { color:#991b1b; background:#fee2e2; }
+.fp-cert-status--muted { color:#4b5563; background:#e5e7eb; }
+.fp-cert-detail { display:grid; gap:8px; }
+.fp-cert-detail__status { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px; }
+.fp-cert-detail a { color:var(--dp-primary); text-decoration:underline; overflow-wrap:anywhere; }
+@media(max-width:640px) { .fp-cert-item { flex-direction:column; } .fp-cert-item__actions { width:100%; justify-content:flex-end; } }
 
 /* ── Total-intake badge (Farm Collections card head) ──────────────────── */
 .fp-total-badge {
@@ -1715,6 +2018,7 @@ function formatEventDate(value) {
 .fp-btn--block { width: 100%; }
 .fp-btn:focus-visible { outline: 2px solid var(--dp-primary); outline-offset: 2px; }
 .fp-mt { margin-top: 14px; }
+.fp-metric-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 12px; }
 
 .fp-icon-btn {
     display: inline-flex;
@@ -1768,6 +2072,13 @@ function formatEventDate(value) {
 .fp-card-head-icon { color: var(--dp-outline); flex-shrink: 0; }
 .fp-card-head--padded { padding: 22px 22px 0; margin-bottom: 8px; }
 .fp-card-head__actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.fp-collection-head { align-items: flex-start; flex-wrap: wrap; }
+.fp-collection-heading { flex: 1 1 280px; min-width: 0; }
+.fp-collection-title { align-items: flex-start; gap: 8px; line-height: 1.35; }
+.fp-collection-title .el-icon { flex: 0 0 auto; margin-top: 1px; }
+.fp-collection-title span { min-width: 0; overflow-wrap: normal; word-break: normal; }
+.fp-collection-desc { max-width: 100%; margin: 4px 0 0; line-height: 1.45; }
+.fp-collection-actions { min-width: 0; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
 
 .fp-import-panel { display: flex; align-items: flex-start; gap: 12px; margin: 0 22px 16px; padding: 14px 16px; border-radius: 10px; background: var(--dp-surface-container-low); }
 .fp-import-panel--warn { background: #fffbeb; }
@@ -1804,32 +2115,44 @@ function formatEventDate(value) {
 .fp-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; max-width: 100%; }
 .fp-stat-cell__label { display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dp-outline); margin-bottom: 6px; }
 
-/* ── Sustainability metrics ───────────────────────────────────────────── */
-.fp-gauge-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.fp-gauge { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
-.fp-gauge__ring {
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-.fp-gauge__hole {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: var(--dp-surface-container-lowest);
-    color: var(--dp-outline);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.fp-gauge__value { font-size: 14px; font-weight: 800; color: var(--dp-on-surface); line-height: 1.2; }
-.fp-gauge__unit { display: block; font-size: 9.5px; font-weight: 700; color: var(--dp-outline); text-transform: uppercase; letter-spacing: 0.04em; }
-.fp-gauge__label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dp-outline); line-height: 1.3; }
+/* ── Crop distribution ───────────────────────────────────────────────── */
+.fp-crop-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:16px; }
+.fp-crop-summary > div { display:grid; gap:4px; padding:12px 14px; border-radius:7px; background:var(--dp-surface-container-low); }
+.fp-crop-summary span { color:var(--dp-on-surface-variant); font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+.fp-crop-summary strong { color:var(--dp-on-surface); font-size:16px; font-weight:750; }
+.fp-crop-list { display:grid; gap:8px; }
+.fp-crop-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 14px; border:1px solid color-mix(in srgb,var(--dp-outline-variant) 55%,transparent); border-radius:7px; }
+.fp-crop-row__main { display:grid; flex:1; min-width:0; gap:8px; }
+.fp-crop-row__identity { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; }
+.fp-crop-row__identity strong { color:var(--dp-on-surface); font-size:12px; }
+.fp-crop-row__identity span { color:var(--dp-on-surface-variant); font-size:12px; }
+.fp-crop-row__allocation { display:grid; gap:5px; max-width:540px; }
+.fp-crop-row__share { display:flex; justify-content:space-between; gap:12px; color:var(--dp-on-surface-variant); font-size:10.5px; }
+.fp-crop-progress { height:7px; overflow:hidden; border-radius:999px; background:var(--dp-surface-container-high); }
+.fp-crop-progress > span { display:block; height:100%; border-radius:inherit; background:var(--dp-primary); transition:width .2s ease; }
+.fp-crop-row__notes { margin:0; color:var(--dp-outline); font-size:11px; overflow-wrap:anywhere; }
+.fp-crop-row__actions { display:flex; flex-shrink:0; align-items:center; gap:5px; }
+.fp-crop-empty { padding:18px; border:1px dashed var(--dp-outline-variant); border-radius:7px; color:var(--dp-on-surface-variant); font-size:12px; }
+.fp-crop-warning { margin:10px 0 0; color:var(--dp-on-surface-variant); font-size:11px; line-height:1.45; }
+.fp-crop-detail { display:grid; gap:8px; }
+.fp-crop-detail .fp-info-row { margin:0; }
 
+/* ── Sustainability metrics ───────────────────────────────────────────── */
+.fp-sustainability-categories { display:grid; gap:10px; margin:0 0 20px; }
+.fp-sustainability-category { min-width:0; padding:12px; border:1px solid color-mix(in srgb, var(--dp-outline-variant) 45%, transparent); border-radius:8px; background:var(--dp-surface-container-lowest); }
+.fp-sustainability-category__head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+.fp-sustainability-category__title { display:flex; align-items:center; gap:8px; min-width:0; color:var(--dp-on-surface-variant); }
+.fp-sustainability-category__title h3 { margin:0; color:var(--dp-on-surface); font-size:12px; font-weight:700; }
+.fp-sustainability-metric-list { display:grid; gap:6px; }
+.fp-sustainability-metric { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 10px; border-radius:6px; background:var(--dp-surface-container-low); }
+.fp-sustainability-metric__copy { display:grid; gap:2px; min-width:0; }
+.fp-sustainability-metric__copy strong { overflow-wrap:anywhere; color:var(--dp-on-surface); font-size:11.5px; }
+.fp-sustainability-metric__copy span { color:var(--dp-on-surface-variant); font-size:11px; }
+.fp-sustainability-metric__copy small { color:var(--dp-outline); font-size:10px; }
+.fp-sustainability-metric__actions { display:flex; flex-shrink:0; align-items:center; gap:7px; }
+.fp-sustainability-category__empty { padding:10px; border:1px dashed var(--dp-outline-variant); border-radius:6px; color:var(--dp-on-surface-variant); font-size:11px; }
+.fp-metric-detail { display:grid; gap:8px; }
+.fp-metric-detail > p { margin:0 0 4px; color:var(--dp-on-surface-variant); font-size:13px; line-height:1.55; }
 .fp-metric-footer {
     margin-top: 18px;
     padding-top: 18px;
@@ -1860,7 +2183,38 @@ function formatEventDate(value) {
     transition: background .15s ease, color .15s ease;
 }
 .fp-chip-add-btn:hover { background: var(--dp-primary); color: var(--dp-on-primary); }
+.fp-chip-add-btn:disabled { opacity:.5; cursor:not-allowed; }
 .fp-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.fp-soil-records { display: grid; gap: 10px; }
+.fp-soil-record {
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--dp-outline-variant);
+    border-radius: 8px;
+    background: var(--dp-surface);
+}
+.fp-soil-record__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.fp-soil-record__identity { min-width: 0; }
+.fp-soil-record__eyebrow { display: block; color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.fp-soil-record__title { margin: 3px 0 0; color: var(--dp-on-surface); font-size: 14px; font-weight: 700; }
+.fp-soil-record__head-right { display: flex; align-items: flex-end; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.fp-soil-record__date { color: var(--dp-on-surface-variant); font-size: 11px; }
+.fp-soil-record__actions { display: flex; align-items: center; gap: 6px; }
+.fp-soil-record__action { display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border: 0; border-radius: 5px; background: transparent; color: var(--dp-on-surface-variant); font: inherit; font-size: 11px; cursor: pointer; }
+.fp-soil-record__action:hover { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
+.fp-soil-record__action--delete:hover { background: color-mix(in srgb, var(--dp-error) 10%, transparent); color: var(--dp-error); }
+.fp-soil-record__measurements { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.fp-soil-record__measurement { min-width: 0; padding: 8px 10px; border-radius: 6px; background: var(--dp-surface-container-low); }
+.fp-soil-record__measurement dt { color: var(--dp-on-surface-variant); font-size: 10px; }
+.fp-soil-record__measurement dd { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--dp-on-surface); font-size: 12px; font-weight: 600; }
+.fp-soil-record__source, .fp-soil-record__notes, .fp-soil-record__empty { margin: 10px 0 0; color: var(--dp-on-surface-variant); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.fp-soil-record__source strong, .fp-soil-record__notes strong { color: var(--dp-on-surface); font-weight: 600; }
+.fp-soil-records__empty { padding: 14px; border: 1px dashed var(--dp-outline-variant); border-radius: 8px; color: var(--dp-on-surface-variant); font-size: 12px; }
+@media (max-width: 640px) {
+    .fp-soil-record__head { flex-direction: column; gap: 8px; }
+    .fp-soil-record__head-right { align-items: flex-start; width: 100%; }
+    .fp-soil-record__measurements { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .fp-chip {
     display: inline-flex;
     align-items: center;
@@ -2076,55 +2430,70 @@ function formatEventDate(value) {
 }
 .fp-empty p { font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); margin: 0; }
 
-/* ── Weather ─────────────────────────────────────────────────────────── */
-.fp-weather-intro { font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); margin: 0 0 14px; }
-.fp-weather-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
-.fp-weather-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 5px;
-    padding: 16px 10px;
-    border-radius: 6px;
-    background: var(--dp-surface-container-low);
-    transition: background 0.15s ease;
-}
-.fp-weather-card:hover { background: var(--dp-surface-container-high); }
-.fp-weather-card__icon {
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 2px;
-}
-.fp-weather-card__month { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dp-on-surface-variant); }
-.fp-weather-card__temp { font-size: 19px; font-weight: 800; color: var(--dp-primary); font-family: var(--dp-font-mono); }
-.fp-weather-card__temp span { color: var(--dp-outline); font-weight: 600; font-size: 13px; margin: 0 1px; }
-.fp-weather-card__condition { font-size: var(--dp-content-font-size); font-weight: 600; color: var(--dp-on-surface); }
-.fp-weather-card__meta { display: flex; gap: 8px; font-size: 10.5px; color: var(--dp-outline); font-family: var(--dp-font-mono); }
-.fp-weather-card__tip { font-size: 11px; color: var(--dp-on-surface-variant); font-style: italic; line-height: 1.4; margin: 2px 0 0; }
-
-/* ── Documents ───────────────────────────────────────────────────────── */
-.fp-doc-list { display: flex; flex-direction: column; }
-.fp-doc-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--dp-outline-variant) 25%, transparent); }
-.fp-doc-item:last-child { border-bottom: none; }
-.fp-doc-item__icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    background: var(--dp-surface-container-low);
-    color: var(--dp-outline);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-.fp-doc-item__body { flex: 1; min-width: 0; }
-.fp-doc-item__title { font-size: var(--dp-content-font-size); font-weight: 700; color: var(--dp-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fp-doc-item__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+/* ── Farm Weather dashboard ──────────────────────────────────────────── */
+.fp-weather-heading-meta { display: flex; align-items: center; gap: 10px; }
+.fp-weather-range, .fp-weather-data-type { padding: 4px 9px; border-radius: 999px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.fp-weather-location { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:8px; background:var(--dp-surface-container-low); margin-bottom:16px; }
+.fp-weather-location__icon { display:flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:50%; color:#1d4ed8; background:#dbeafe; flex-shrink:0; }
+.fp-weather-location__copy { display:grid; gap:2px; min-width:0; flex:1; }
+.fp-weather-location__label { color:var(--dp-outline); font-size:10px; font-weight:750; letter-spacing:.06em; text-transform:uppercase; }
+.fp-weather-location__copy strong { color:var(--dp-on-surface); font-size:var(--dp-content-font-size); overflow-wrap:anywhere; }
+.fp-weather-status { display:inline-flex; align-items:center; gap:6px; padding:5px 9px; border-radius:999px; color:#92400e; background:#fef3c7; font-size:10px; font-weight:700; white-space:nowrap; }
+.fp-weather-status span { width:7px; height:7px; border-radius:50%; background:#d97706; }
+.fp-weather-status .el-icon { font-size:12px; }
+.fp-weather-overview { display:grid; grid-template-columns:minmax(220px,.8fr) minmax(0,1.2fr); gap:14px; margin-bottom:22px; }
+.fp-weather-current, .fp-weather-notice, .fp-weather-trend-card { border:1px solid var(--dp-outline-variant); border-radius:8px; background:var(--dp-surface-container-lowest); padding:16px; min-width:0; }
+.fp-weather-section-heading { display:flex; align-items:center; gap:10px; }
+.fp-weather-section-heading--row { justify-content:space-between; margin-bottom:12px; }
+.fp-weather-section-heading__copy { display:flex; align-items:center; gap:10px; min-width:0; }
+.fp-weather-section-heading h3 { margin:0; color:var(--dp-on-surface); font-size:13px; font-weight:750; }
+.fp-weather-section-heading p { margin:3px 0 0; color:var(--dp-on-surface-variant); font-size:11px; line-height:1.4; }
+.fp-weather-section-heading__icon { display:flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:50%; flex-shrink:0; }
+.fp-weather-section-heading__icon--current { background:#eff6ff; color:#2563eb; }
+.fp-weather-section-heading__icon--forecast { background:#f1f5f9; color:#475569; }
+.fp-weather-section-heading__icon--trends { background:#eef2ff; color:#4338ca; }
+.fp-weather-current__value { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:14px 0 8px; color:var(--dp-on-surface-variant); font-size:12px; }
+.fp-weather-current__condition { display:inline-flex; align-items:center; gap:8px; min-width:0; }
+.fp-weather-current__icon { display:flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; flex-shrink:0; }
+.fp-weather-current__value strong { color:var(--dp-on-surface); font-size:20px; font-variant-numeric:tabular-nums; }
+.fp-weather-current__updated { display:flex; align-items:center; gap:5px; border-top:1px solid var(--dp-outline-variant); padding-top:9px; color:var(--dp-outline); font-size:10px; }
+.fp-weather-notice { display:flex; align-items:flex-start; gap:11px; background:#fffbeb; border-color:#fde68a; color:#92400e; }
+.fp-weather-notice > .el-icon { margin-top:2px; font-size:17px; flex-shrink:0; }
+.fp-weather-notice strong { display:block; font-size:12px; }
+.fp-weather-notice p { margin:5px 0 8px; color:#78350f; font-size:11px; line-height:1.5; }
+.fp-weather-notice span { font-size:10px; font-weight:700; }
+.fp-weather-forecast { margin-top:4px; }
+.fp-weather-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; align-items:stretch; }
+.fp-weather-card { display:flex; flex-direction:column; gap:11px; min-width:0; padding:14px; border:1px solid var(--dp-outline-variant); border-radius:8px; background:var(--dp-surface-container-low); }
+.fp-weather-card__head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.fp-weather-card__date { display:grid; gap:2px; }
+.fp-weather-card__date strong { color:var(--dp-on-surface); font-size:14px; }
+.fp-weather-card__date span { color:var(--dp-outline); font-size:10px; font-weight:700; }
+.fp-weather-card__unavailable { display:flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:50%; flex-shrink:0; }
+.fp-weather-card__condition { color:var(--dp-on-surface-variant); font-size:11px; font-weight:700; }
+.fp-weather-card__facts { display:grid; gap:7px; }
+.fp-weather-card__facts div { display:flex; align-items:flex-start; justify-content:space-between; gap:6px; font-size:10px; }
+.fp-weather-card__facts span { color:var(--dp-outline); }
+.fp-weather-card__facts span { display:inline-flex; align-items:center; gap:4px; }
+.fp-weather-card__facts span .el-icon { font-size:12px; color:var(--dp-on-surface-variant); }
+.fp-weather-card__facts strong { color:var(--dp-on-surface); font-weight:650; text-align:right; }
+.fp-weather-card__source { margin:auto 0 0; padding-top:8px; border-top:1px solid var(--dp-outline-variant); color:var(--dp-outline); font-size:9px; line-height:1.35; }
+.fp-weather-trends { margin-top:22px; }
+.fp-weather-trend-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.fp-weather-trend-card h4 { display:flex; align-items:center; gap:6px; margin:0 0 10px; color:var(--dp-on-surface); font-size:11px; font-weight:750; }
+.fp-weather-trend-card h4 .el-icon { color:var(--dp-outline); font-size:13px; }
+.fp-weather-chart { height:180px; }
+.fp-weather-chart-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:135px; padding:18px; border-radius:6px; background:var(--dp-surface-container-low); color:var(--dp-outline); text-align:center; font-size:10px; }
+.fp-weather-chart-empty .el-icon { font-size:18px; }
+.fp-weather-history { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; padding:12px 14px; border:1px solid var(--dp-outline-variant); border-radius:8px; }
+.fp-weather-history div { display:grid; gap:3px; }
+.fp-weather-history .fp-weather-history__heading { display:flex; align-items:center; gap:9px; }
+.fp-weather-history__heading > .el-icon { color:var(--dp-outline); font-size:15px; }
+.fp-weather-history__heading span { display:grid; gap:3px; }
+.fp-weather-history__heading small { color:var(--dp-on-surface-variant); font-size:10px; }
+.fp-weather-history strong { color:var(--dp-on-surface); font-size:11px; }
+.fp-weather-history span, .fp-weather-history p { margin:0; color:var(--dp-on-surface-variant); font-size:10px; }
+.fp-weather-history p { text-align:right; }
 
 .fp-table-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 
@@ -2138,18 +2507,23 @@ function formatEventDate(value) {
 /* ── Responsive ──────────────────────────────────────────────────────── */
 @media (max-width: 1200px) {
     .fp-trio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .fp-pipeline__nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
     .fp-pair { grid-template-columns: 1fr; }
     .fp-trio { grid-template-columns: 1fr; }
+    .fp-weather-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fp-weather-overview { grid-template-columns:1fr; }
     .fp-identity { grid-template-columns: 1fr; }
     .fp-map-tile--lg { min-height: 200px; }
 }
 
 @media (max-width: 640px) {
     .fp-card { padding: 18px; }
+    .fp-crop-summary { grid-template-columns:1fr; }
+    .fp-crop-row { align-items:flex-start; }
+    .fp-crop-row__allocation { width:100%; }
+    .fp-crop-row__actions { gap:2px; }
     .fp-card-head--padded { padding: 18px 18px 0; }
     .fp-import-panel { margin: 0 18px 16px; }
     .fp-table thead th,
@@ -2159,11 +2533,16 @@ function formatEventDate(value) {
     .fp-hero { align-items: flex-start; }
     .fp-hero__actions { width: 100%; }
     .fp-hero__actions .fp-btn { flex: 1; }
-    .fp-weather-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .fp-weather-card { padding: 12px 6px; }
-    .fp-pipeline__nodes { grid-template-columns: 1fr; }
+    .fp-weather-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .fp-weather-card { padding: 12px 10px; }
+    .fp-weather-trend-grid { grid-template-columns:1fr; }
+    .fp-weather-location { align-items:flex-start; flex-wrap:wrap; }
+    .fp-weather-status { margin-left:46px; }
+    .fp-weather-history { align-items:flex-start; flex-direction:column; }
+    .fp-weather-history p { text-align:left; }
     .fp-identity__grid.fp-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .fp-card-head__actions { flex-wrap: wrap; }
+    .fp-collection-actions { justify-content: flex-start; }
 }
 
 /* ── Modals — el-dialog teleports to <body>, outside .dp-shell, so
@@ -2196,6 +2575,16 @@ function formatEventDate(value) {
 .fp-field__optional { color: #6F7677; font-weight: 400; }
 .fp-req { color: #B91C1C; }
 .fp-field__error { font-size: 0.75rem; font-weight: 500; color: #B91C1C; line-height: 1.4; }
+.fp-status-option { display: flex; align-items: center; gap: 10px; padding: 4px 0; white-space: normal; }
+.fp-status-option__dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+.fp-status-option__dot--pending { background: #D97706; }
+.fp-status-option__dot--partial { background: #2563EB; }
+.fp-status-option__dot--paid { background: #15803D; }
+.fp-status-option__dot--cancelled { background: #6B7280; }
+.fp-status-option__copy { display: flex; flex-direction: column; gap: 2px; }
+.fp-status-option__copy strong { color: #121516; font-size: 12px; font-weight: 650; line-height: 1.3; }
+.fp-status-option__copy small { color: #6F7677; font-size: 11px; line-height: 1.35; }
+:global(.el-select-dropdown.fp-payment-status-popper .el-select-dropdown__item) { height: auto; min-height: 48px; line-height: normal; padding: 7px 12px; }
 .fp-field-input { width: 100%; }
 .fp-field-input--error :deep(.el-input__wrapper),
 .fp-field-input--error :deep(.el-select__wrapper),
@@ -2235,27 +2624,6 @@ function formatEventDate(value) {
 .fp-collection-hero__unit { font-size: 13px; font-weight: 700; color: #6F7677; margin-left: 4px; }
 .fp-collection-notes { margin: 0; padding: 12px 14px; border-radius: 6px; background: #F5F6F7; font-size: var(--dp-content-font-size); line-height: 1.55; color: #4B5457; white-space: pre-wrap; }
 
-.fp-dropzone {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 24px 16px;
-    border: 1.5px dashed #E5E7EB;
-    border-radius: 6px;
-    background: #F5F6F7;
-    color: #6F7677;
-    cursor: pointer;
-    text-align: center;
-    transition: border-color 0.15s ease, background 0.15s ease;
-}
-.fp-dropzone:hover { border-color: #121516; background: #F1F2F3; }
-.fp-dropzone--error { border-color: #B91C1C; }
-.fp-dropzone__input { display: none; }
-.fp-dropzone__hint { font-size: 0.75rem; }
-.fp-dropzone__filename { font-size: var(--dp-content-font-size); font-weight: 700; color: #121516; }
-
 .fp-modal__footer { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 24px; background: #F5F6F7; border-top: 1px solid #E5E7EB; }
 
 @media (max-width: 640px) {
@@ -2265,5 +2633,7 @@ function formatEventDate(value) {
     .fp-info-row { flex-wrap: wrap; }
     .fp-info-row__label { width: auto; }
     .fp-info-row__value { flex-basis: 100%; }
+    .fp-sustainability-metric { align-items:flex-start; }
+    .fp-sustainability-metric__actions { gap:4px; }
 }
 </style>

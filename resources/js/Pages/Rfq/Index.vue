@@ -770,7 +770,6 @@ function askCopilot() {
                         </div>
                     </div>
                     <div class="rq-modal__footer">
-                        <button type="button" class="rq-btn rq-btn--muted" :disabled="rfqForm.processing" @click="closeCreateRfq">Cancel</button>
                         <SubmitButton native-type="button" :loading="rfqForm.processing" :full-width="false" class="min-w-[220px]" @click="publishRfq">
                             {{ rfqForm.processing ? 'Publishing…' : 'Publish' }}
                         </SubmitButton>
@@ -803,7 +802,6 @@ function askCopilot() {
                         <p>Executing this award transitions RFQ-1048 into legally binding trade <strong>TRD-1052</strong>. Escrow requirement: 30% advance ($24,420 USD) due within 48 hours.</p>
                     </div>
                     <div class="rq-modal__footer">
-                        <button type="button" class="rq-btn rq-btn--muted" @click="awardOpen = false">Cancel</button>
                         <button type="button" class="rq-btn rq-btn--primary"><span class="bi bi-patch-check"></span> Confirm &amp; Execute Trade TRD-1052</button>
                     </div>
                 </div>
@@ -831,7 +829,6 @@ function askCopilot() {
                         </label>
                     </div>
                     <div class="rq-modal__footer">
-                        <button type="button" class="rq-btn rq-btn--muted" @click="inviteOpen = false">Cancel</button>
                         <button type="button" class="rq-btn rq-btn--primary" @click="inviteOpen = false">Dispatch Invites</button>
                     </div>
                 </div>

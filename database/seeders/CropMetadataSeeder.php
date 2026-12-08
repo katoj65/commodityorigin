@@ -10,25 +10,41 @@ class CropMetadataSeeder extends Seeder
 {
     use WithoutModelEvents;
 
-    /**
-     * Seed the application's database.
-     */
+    /** Seed common crops documented by Ugandan agricultural sources. */
     public function run(): void
     {
         $crops = [
-            [
-                'slug' => 'coffee',
-                'name' => 'Coffee',
-                'description' => 'Primary exchange crop covering green coffee production, trade, and traceability workflows.',
-                'sort_order' => 1,
-                'is_active' => true,
-            ],
+            ['maize', 'Maize'],
+            ['beans', 'Beans'],
+            ['sweet-potatoes', 'Sweet potatoes'],
+            ['banana-food', 'Banana (food)'],
+            ['groundnuts', 'Groundnuts'],
+            ['cassava', 'Cassava'],
+            ['sorghum', 'Sorghum'],
+            ['millet', 'Millet'],
+            ['sesame', 'Sesame (sim sim)'],
+            ['soybeans', 'Soybeans'],
+            ['irish-potatoes', 'Irish potatoes'],
+            ['rice', 'Rice'],
+            ['coffee', 'Coffee'],
+            ['cowpeas', 'Cowpeas'],
+            ['banana-beer', 'Banana (beer)'],
+            ['tea', 'Tea'],
+            ['cotton', 'Cotton'],
+            ['tobacco', 'Tobacco'],
+            ['cocoa', 'Cocoa'],
+            ['avocado', 'Avocado'],
         ];
 
-        foreach ($crops as $crop) {
+        foreach ($crops as $index => [$slug, $name]) {
             CropMetadata::query()->updateOrCreate(
-                ['slug' => $crop['slug']],
-                $crop,
+                ['slug' => $slug],
+                [
+                    'name' => $name,
+                    'description' => null,
+                    'sort_order' => $index + 1,
+                    'is_active' => true,
+                ],
             );
         }
     }

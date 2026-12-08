@@ -5,20 +5,27 @@ namespace App\Http\Controllers\Farm;
 use App\Helpers\ExcelImportHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ClimateZoneMetadataResource;
+use App\Http\Resources\CropMetadataResource;
 use App\Http\Resources\FarmCollectionResource;
+use App\Http\Resources\FarmCertificationResource;
+use App\Http\Resources\FarmCropDistributionResource;
 use App\Http\Resources\FarmDocumentResource;
 use App\Http\Resources\FarmResource;
 use App\Http\Resources\FarmSoilProfileResource;
+use App\Http\Resources\FarmSustainabilityMetricResource;
 use App\Http\Resources\FarmSustainabilityPracticeResource;
 use App\Http\Resources\SoilMetadataResource;
 use App\Http\Resources\UserFarmOwnershipResource;
-use App\Http\Resources\WeatherForecastResource;
 use App\Models\Batch;
 use App\Models\BatchFarmCollection;
 use App\Models\Farm;
+use App\Models\FarmCropDistribution;
+use App\Models\CropMetadata;
 use App\Models\FarmCollection;
+use App\Models\FarmCertification;
 use App\Models\FarmDocument;
 use App\Models\FarmSoilProfile;
+use App\Models\FarmSustainabilityMetric;
 use App\Models\FarmSustainabilityPractice;
 use App\Models\Farmer;
 use App\Models\Lot;
@@ -28,17 +35,24 @@ use App\Models\SustainabilityPracticesMetadata;
 use App\Models\UserFarmOwnership;
 use App\Services\ClimateZoneMetadataService;
 use App\Services\FarmCollectionService;
+use App\Services\FarmCertificationService;
+use App\Services\FarmCropDistributionService;
 use App\Services\FarmDocumentService;
 use App\Services\FarmService;
 use App\Services\FarmSoilProfileService;
+use App\Services\FarmSustainabilityMetricService;
 use App\Services\FarmSustainabilityPracticeService;
 use App\Services\SoilMetadataService;
 use App\Services\WeatherForecastService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -53,6 +67,9 @@ class FarmController extends Controller
         private readonly FarmCollectionService $collections,
         private readonly FarmSustainabilityPracticeService $sustainabilityPractices,
         private readonly FarmSoilProfileService $soilProfiles,
+        private readonly FarmSustainabilityMetricService $sustainabilityMetrics,
+        private readonly FarmCropDistributionService $cropDistributions,
+        private readonly FarmCertificationService $farmCertifications,
     ) {
     }
 
@@ -68,12 +85,12 @@ class FarmController extends Controller
         ]);
     }
 
-    /**
-     * Display the farms created by the currently authenticated user.
-     */
+    /** Display the farm directory for authorized administrators. */
     public function myFarms(Request $request): Response
     {
-        $farms = $this->farms->listForUser($request->user()->id);
+        Gate::authorize('viewAny', Farm::class);
+
+        $farms = $this->farms->list();
         $canCreateFarm = Gate::allows('create', Farm::class);
 
         return Inertia::render('Farm/MyFarms', [
@@ -91,15 +108,15 @@ class FarmController extends Controller
                 ])
                 ->values() : [],
             'varietyOptions' => $this->farms->activeVarietyOptions(),
+            'soilTypeOptions' => SoilMetadataResource::collection($this->soils->active())->resolve(),
+            'climaticZoneOptions' => ClimateZoneMetadataResource::collection($this->climateZones->active())->resolve(),
             'canCreateFarm' => $canCreateFarm,
         ]);
     }
 
     /**
      * Enrich each of this user's farms with its real custody-pipeline
-     * volumes, latest collection, and primary owner — the same genuine
-     * collection → batch → lot → blockchain chain used on the single
-     * farm profile page (see pipelineSummary()), computed here for a
+     * volumes, latest collection, and primary owner, computed here for a
      * whole list of farms in grouped queries rather than per-row.
      *
      * @param  \Illuminate\Support\Collection<int, Farm>  $farms
@@ -189,14 +206,13 @@ class FarmController extends Controller
 
     /**
      * Look up a farm strictly by its farm code — no ownership scoping —
-     * used by the "New Farm Collection" modal's farm-code text field to
-     * resolve a farm id before submitting. A match here doesn't mean the
-     * caller may act on the farm; FarmPolicy::update() still enforces
-     * that separately when the resolved id is actually used (e.g. on
-     * farm.collections.store).
+     * used by the administrator collection form to resolve a farm id.
+     * Directory authorization is checked before returning any farm data.
      */
     public function findByCode(Request $request): JsonResponse
     {
+        Gate::authorize('viewAny', Farm::class);
+
         $validated = $request->validate([
             'farm_code' => ['required', 'string', 'max:255'],
         ]);
@@ -238,17 +254,20 @@ class FarmController extends Controller
             'tel' => ['required', 'string', 'max:30'],
             'email' => ['required', 'email', 'max:255'],
             'status' => ['nullable', 'string', 'in:active,inactive'],
-            'soil_metadata_id' => ['nullable', 'integer', 'exists:soil_metadata,id'],
-            'climate_zone_metadata_id' => ['nullable', 'integer', 'exists:climate_zone_metadata,id'],
+            'soil_metadata_id' => ['nullable', 'integer', Rule::exists('soil_metadata', 'id')->where('is_active', true)],
+            'climate_zone_metadata_id' => ['nullable', 'integer', Rule::exists('climate_zone_metadata', 'id')->where('is_active', true)],
             'water_conservation_percentage' => ['nullable', 'numeric', 'between:0,100'],
             'carbon_sequestration' => ['nullable', 'numeric', 'min:0'],
             'soil_health_index' => ['nullable', 'numeric', 'between:0,5'],
             'soil_type' => ['nullable', 'string', 'max:150'],
+            ...$this->climateValidationRules(),
             'crop_variety_ids' => ['nullable', 'array'],
             'crop_variety_ids.*' => ['integer', 'exists:crop_variety_metadata,id'],
             'certification_ids' => ['nullable', 'array'],
             'certification_ids.*' => ['integer', 'exists:certification_metadata,id'],
         ]);
+
+        $this->assertClimateTemperatureRange($validated);
 
         $this->farms->create([
             ...$validated,
@@ -266,11 +285,29 @@ class FarmController extends Controller
 
         $farm = $this->farms->show($farm);
 
-        $weatherRegion = $this->weather->matchRegionFor($farm->district);
-        $weatherOutlook = $weatherRegion ? $this->weather->monthlyOutlookForRegion($weatherRegion) : collect();
+        $hasUnallocatedCropRecords = $farm->cropDistributions->contains(fn (FarmCropDistribution $distribution): bool => $distribution->percentage_occupied === null);
+        $allocatedCropPercentage = round((float) $farm->cropDistributions->sum('percentage_occupied'), 2);
+
+        $weatherLocation = collect([
+            $farm->village,
+            $farm->district,
+            $farm->region,
+            $farm->country,
+        ])->filter()->implode(', ');
+        $weatherDashboard = $this->weather->farmProfileDashboard($weatherLocation);
 
         return Inertia::render('Farm/FarmProfile', [
             'farm' => FarmResource::make($farm)->resolve(),
+            'certificationRecords' => FarmCertificationResource::collection($farm->certificationRecords)->resolve(),
+            'cropDistributions' => FarmCropDistributionResource::collection($farm->cropDistributions)->resolve(),
+            'cropOptions' => CropMetadataResource::collection(CropMetadata::query()
+                ->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get())->resolve(),
+            'cropDistributionSummary' => [
+                'allocated_percentage' => $allocatedCropPercentage,
+                'unallocated_percentage' => $hasUnallocatedCropRecords ? null : round(max(0, 100 - $allocatedCropPercentage), 2),
+                'has_unallocated_records' => $hasUnallocatedCropRecords,
+                'total_area_ha' => $farm->total_area !== null ? (float) $farm->total_area : null,
+            ],
             'owners' => UserFarmOwnershipResource::collection(
                 UserFarmOwnership::query()
                     ->where('farm_id', $farm->id)
@@ -280,21 +317,21 @@ class FarmController extends Controller
                     ->get()
             )->resolve(),
             'canEdit' => Gate::allows('update', $farm),
+            'canRestore' => Gate::allows('restore', $farm),
             'varietyOptions' => $this->farms->activeVarietyOptions(),
             'cropVarietyOptions' => $this->farms->activeVarietyMetadata(),
             'certificationOptions' => $this->farms->activeCertificationOptions(),
             'soilTypeOptions' => SoilMetadataResource::collection($this->soils->active())->resolve(),
             'climaticZoneOptions' => ClimateZoneMetadataResource::collection($this->climateZones->active())->resolve(),
             'harvestSeasonOptions' => $this->collections->harvestSeasonOptions(),
-            'weatherRegion' => $weatherRegion,
-            'weatherOutlook' => WeatherForecastResource::collection($weatherOutlook)->resolve(),
+            'weatherDashboard' => $weatherDashboard,
             'documents' => FarmDocumentResource::collection($farm->documents)->resolve(),
-            'documentTypeOptions' => $this->documents->documentTypeOptions(),
             'collections' => FarmCollectionResource::collection($farm->collections)->resolve(),
             'collectionUnitOptions' => $this->collections->unitOptions(),
             'collectionPaymentStatusOptions' => $this->collections->paymentStatusOptions(),
             'collectionImportResult' => session('collection_import_result'),
             'sustainabilityPractices' => FarmSustainabilityPracticeResource::collection($this->sustainabilityPractices->forFarm($farm))->resolve(),
+            'sustainabilityMetrics' => FarmSustainabilityMetricResource::collection($this->sustainabilityMetrics->forFarm($farm))->resolve(),
             'sustainabilityPracticeOptions' => SustainabilityPracticesMetadata::query()
                 ->where('is_active', true)
                 ->orderBy('sort_order')
@@ -314,80 +351,11 @@ class FarmController extends Controller
                     'slug' => $option->slug,
                     'name' => $option->name,
                 ]),
-            'pipelineSummary' => $this->pipelineSummary($farm),
         ]);
     }
 
     /**
-     * Real custody-chain volumes for this farm: how much of its own
-     * collections have actually moved into batches, then certified lots,
-     * then been tokenised — traced through the same batch_farm_collection
-     * / lot_batch / blockchains link tables used across Store and Farm
-     * Collection, not a fabricated per-farm production estimate.
-     */
-    private function pipelineSummary(Farm $farm): array
-    {
-        $collections = $farm->collections;
-        $kgCollections = $collections->where('unit', 'kg');
-        $otherUnitCollections = $collections->count() - $kgCollections->count();
-
-        $collectionIds = $collections->pluck('id');
-        $batchedCollectionIds = BatchFarmCollection::query()
-            ->whereIn('farm_collection_id', $collectionIds)
-            ->pluck('farm_collection_id')
-            ->unique();
-        $batchIds = BatchFarmCollection::query()
-            ->whereIn('farm_collection_id', $collectionIds)
-            ->pluck('batch_id')
-            ->unique();
-        $batches = Batch::query()->whereIn('id', $batchIds)->with('lotBatches')->get();
-        $batchesLinkedToLot = $batches->filter(fn (Batch $b) => $b->lotBatches->isNotEmpty())->count();
-
-        $lotIds = LotBatch::query()->whereIn('batch_id', $batchIds)->pluck('lot_id')->unique();
-        $lots = Lot::query()->whereIn('id', $lotIds)->get();
-
-        $tokenisedRows = Lot::query()
-            ->join('blockchains', 'blockchains.lot_id', '=', 'lots.id')
-            ->whereIn('lots.id', $lotIds)
-            ->select('lots.id', 'lots.net_weight_kg')
-            ->get();
-
-        return [
-            [
-                'key' => 'collections', 'label' => 'Farm Collections',
-                'volume_kg' => (float) $kgCollections->sum('quantity'),
-                'records' => $kgCollections->count(),
-                'ready' => $kgCollections->whereIn('id', $batchedCollectionIds)->count(),
-                'note' => $otherUnitCollections > 0
-                    ? '+' . $otherUnitCollections . ' in bags, excluded from KG total'
-                    : null,
-            ],
-            [
-                'key' => 'batches', 'label' => 'Composite Batches',
-                'volume_kg' => (float) $batches->sum('weight'),
-                'records' => $batches->count(),
-                'ready' => $batchesLinkedToLot,
-                'note' => null,
-            ],
-            [
-                'key' => 'lots', 'label' => 'Certified Lots',
-                'volume_kg' => (float) $lots->sum('net_weight_kg'),
-                'records' => $lots->count(),
-                'ready' => $tokenisedRows->count(),
-                'note' => null,
-            ],
-            [
-                'key' => 'tokenised', 'label' => 'Tokenised Assets',
-                'volume_kg' => (float) $tokenisedRows->sum('net_weight_kg'),
-                'records' => $tokenisedRows->count(),
-                'ready' => null,
-                'note' => null,
-            ],
-        ];
-    }
-
-    /**
-     * Update the specified resource in storage. Creator only. Covers every
+     * Update the specified resource in storage. Administrators only. Covers every
      * editable farm field (identity, address, geolocation, size) in one
      * form — see AddFarmDialog.vue / the Edit Farm dialog on FarmProfile.
      */
@@ -413,48 +381,183 @@ class FarmController extends Controller
             'tel' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:255'],
             'status' => ['nullable', 'string', 'in:active,inactive'],
-            'soil_metadata_id' => ['nullable', 'integer', 'exists:soil_metadata,id'],
-            'climate_zone_metadata_id' => ['nullable', 'integer', 'exists:climate_zone_metadata,id'],
-            'water_conservation_percentage' => ['nullable', 'numeric', 'between:0,100'],
-            'carbon_sequestration' => ['nullable', 'numeric', 'min:0'],
-            'soil_health_index' => ['nullable', 'numeric', 'between:0,5'],
-            'soil_type' => ['nullable', 'string', 'max:150'],
             'crop_variety_ids' => ['nullable', 'array'],
             'crop_variety_ids.*' => ['integer', 'exists:crop_variety_metadata,id'],
             'certification_ids' => ['nullable', 'array'],
             'certification_ids.*' => ['integer', 'exists:certification_metadata,id'],
         ]);
 
-        $this->farms->update($farm, $validated);
+        $this->assertClimateTemperatureRange($validated);
+
+        $this->farms->update($farm, $validated, $request->user()->id);
 
         return back()->with('success', 'Farm updated successfully.');
     }
 
+    /** Create a crop allocation for an authorised administrator. */
+    public function storeCropDistribution(Request $request, Farm $farm): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
 
-    /**
-     * Record a new coffee collection against this farm. A collection is
-     * its own piece of content — any authenticated user (route middleware
-     * already restricts to farmer/admin roles) may record one against any
-     * farm found by code; it isn't gated by who created the farm itself.
-     */
+        $validated = $request->validate([
+            'crop_metadata_id' => ['required', 'integer', Rule::exists('crop_metadata', 'id')->where('is_active', true)],
+            'crop_variety_metadata_id' => ['nullable', 'integer', Rule::exists('crop_variety_metadata', 'id')->where('is_active', true)],
+            'percentage_occupied' => ['required', 'numeric', 'gt:0', 'lte:100', 'decimal:0,2'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        $validated = $this->normalizeCropDistribution($validated);
+
+        $this->cropDistributions->create($farm, $validated, $request->user()->id);
+
+        return back()->with('success', 'Crop distribution added successfully.');
+    }
+
+    /** Update only a crop allocation belonging to the selected farm. */
+    public function updateCropDistribution(Request $request, Farm $farm, int $distribution): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+        $cropDistribution = $farm->cropDistributions()->findOrFail($distribution);
+
+        $validated = $request->validate([
+            'crop_metadata_id' => ['required', 'integer', Rule::exists('crop_metadata', 'id')->where('is_active', true)],
+            'crop_variety_metadata_id' => ['nullable', 'integer', Rule::exists('crop_variety_metadata', 'id')->where('is_active', true)],
+            'percentage_occupied' => ['required', 'numeric', 'gt:0', 'lte:100', 'decimal:0,2'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        $validated = $this->normalizeCropDistribution($validated);
+
+        $this->cropDistributions->update($farm, $cropDistribution, $validated);
+
+        return back()->with('success', 'Crop distribution updated successfully.');
+    }
+
+    /** Add the trusted crop name and enforce coffee-specific catalogue varieties. */
+    private function normalizeCropDistribution(array $validated): array
+    {
+        $crop = CropMetadata::query()->whereKey($validated['crop_metadata_id'])->where('is_active', true)->firstOrFail();
+        $varietyId = $validated['crop_variety_metadata_id'] ?? null;
+
+        if ($crop->slug === 'coffee' && ! $varietyId) {
+            throw ValidationException::withMessages(['crop_variety_metadata_id' => 'Select the coffee variety.']);
+        }
+
+        if ($crop->slug !== 'coffee' && $varietyId) {
+            throw ValidationException::withMessages(['crop_variety_metadata_id' => 'Crop varieties are currently defined only for coffee.']);
+        }
+
+        $validated['crop_name'] = $crop->name;
+
+        return $validated;
+    }
+
+    /** Remove only the farm allocation; the catalogue variety is untouched. */
+    public function destroyCropDistribution(Farm $farm, int $distribution): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+        $cropDistribution = $farm->cropDistributions()->findOrFail($distribution);
+        $this->cropDistributions->delete($cropDistribution);
+
+        return back()->with('success', 'Crop distribution removed successfully.');
+    }
+
+    /** Save a farm's climate record and optional soil assessment atomically. */
+    public function updateAgroEcologicalMetrics(Request $request, Farm $farm): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+
+        $validated = $request->validate([
+            'soil_metadata_id' => ['nullable', 'integer', Rule::exists('soil_metadata', 'id')->where('is_active', true)],
+            'climate_zone_metadata_id' => ['nullable', 'integer', Rule::exists('climate_zone_metadata', 'id')->where('is_active', true)],
+            'soil_profile_id' => ['nullable', 'integer', Rule::exists('farm_soil_profiles', 'id')->where('farm_id', $farm->id)],
+            'item' => ['nullable', 'string', Rule::exists('soil_profile_metadata', 'slug')->where('is_active', true)],
+            ...$this->climateValidationRules(),
+            'soil_ph' => ['nullable', 'numeric', 'between:0,14'],
+            'drainage' => ['nullable', 'string', 'max:100'],
+            'fertility_classification' => ['nullable', 'string', 'max:100'],
+            'organic_matter_percentage' => ['nullable', 'numeric', 'between:0,100'],
+            'soil_data_source' => ['nullable', 'string', 'max:255'],
+            'soil_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $this->assertClimateTemperatureRange($validated);
+
+        $soilData = [
+            'item' => $validated['item'] ?? null,
+            'description' => $validated['soil_notes'] ?? null,
+            'soil_ph' => $validated['soil_ph'] ?? null,
+            'drainage' => $validated['drainage'] ?? null,
+            'fertility_classification' => $validated['fertility_classification'] ?? null,
+            'organic_matter_percentage' => $validated['organic_matter_percentage'] ?? null,
+            'data_source' => $validated['soil_data_source'] ?? null,
+        ];
+        $hasSoilAssessment = collect($soilData)->contains(fn ($value): bool => $value !== null && $value !== '');
+
+        if (($hasSoilAssessment || ! empty($validated['soil_profile_id'])) && empty($validated['item'])) {
+            throw ValidationException::withMessages(['item' => 'Select a soil texture to save this soil assessment.']);
+        }
+
+        DB::transaction(function () use ($farm, $validated, $soilData, $hasSoilAssessment, $request): void {
+            $farmFields = [
+                'soil_metadata_id', 'climate_zone_metadata_id', 'annual_rainfall_mm',
+                'average_temperature_c', 'minimum_temperature_c', 'maximum_temperature_c',
+                'relative_humidity_percent', 'climate_reference_year', 'climate_data_source', 'climate_notes',
+            ];
+            $farm->fill(array_intersect_key($validated, array_flip($farmFields)))->save();
+
+            if (! empty($validated['soil_profile_id'])) {
+                $profile = $farm->soilProfiles()->findOrFail($validated['soil_profile_id']);
+                $this->soilProfiles->update($profile, $soilData);
+            } elseif ($hasSoilAssessment) {
+                $this->soilProfiles->store($farm, $soilData, $request->user()->id);
+            }
+        });
+
+        return back()->with('success', 'Agro-ecological metrics saved successfully.');
+    }
+
+    /** Clear the farm's current climate record without affecting soil history. */
+    public function destroyClimateMetrics(Farm $farm): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+
+        DB::transaction(function () use ($farm): void {
+            $farm->forceFill([
+                'climate_zone_metadata_id' => null,
+                'annual_rainfall_mm' => null,
+                'average_temperature_c' => null,
+                'minimum_temperature_c' => null,
+                'maximum_temperature_c' => null,
+                'relative_humidity_percent' => null,
+                'climate_reference_year' => null,
+                'climate_data_source' => null,
+                'climate_notes' => null,
+            ])->save();
+        });
+
+        return back()->with('success', 'Climate metrics removed. Soil assessment history was preserved.');
+    }
+
+
+    /** Record a new coffee collection against this farm. Administrators only. */
     public function storeCollection(Request $request, Farm $farm): RedirectResponse
     {
+        Gate::authorize('create', [FarmCollection::class, $farm]);
+
         $validated = $request->validate($this->collectionValidationRules());
 
-        $collection = $this->collections->create([
+        $this->collections->create([
             ...$validated,
             'farm_id' => $farm->id,
             'user_id' => $request->user()->id,
         ]);
 
-        return redirect()
-            ->route('farm-collection.show', $collection)
-            ->with('success', 'Collection recorded successfully.');
+        return back()->with('success', 'Collection recorded successfully.');
     }
 
     /**
-     * Bulk-record coffee collections from an uploaded spreadsheet. Same
-     * access as recording one by hand — the farm's creator or an admin.
+     * Bulk-record coffee collections from an uploaded spreadsheet. Administrators only.
      */
     public function importCollections(Request $request, Farm $farm): RedirectResponse
     {
@@ -487,14 +590,12 @@ class FarmController extends Controller
     }
 
     /**
-     * Update an existing coffee collection. Only the user who recorded it
-     * (or an admin) may edit it — ownership of the collection itself, not
-     * of the farm it was recorded against.
+     * Update an existing coffee collection. Administrators only.
      */
     public function updateCollection(Request $request, Farm $farm, FarmCollection $collection): RedirectResponse
     {
         abort_unless($collection->farm_id === $farm->id, 404);
-        abort_unless($request->user()->isAdmin() || $collection->user_id === $request->user()->id, 403);
+        Gate::authorize('update', $collection);
 
         $validated = $request->validate($this->collectionValidationRules());
 
@@ -504,13 +605,12 @@ class FarmController extends Controller
     }
 
     /**
-     * Delete a coffee collection. Only the user who recorded it (or an
-     * admin) may delete it.
+     * Delete a coffee collection. Administrators only.
      */
     public function destroyCollection(Request $request, Farm $farm, FarmCollection $collection): RedirectResponse
     {
         abort_unless($collection->farm_id === $farm->id, 404);
-        abort_unless($request->user()->isAdmin() || $collection->user_id === $request->user()->id, 403);
+        Gate::authorize('delete', $collection);
 
         $this->collections->delete($collection);
 
@@ -547,7 +647,7 @@ class FarmController extends Controller
     }
 
     /**
-     * Upload a document against this farm. Creator only.
+     * Upload a document against this farm. Administrators only.
      */
     public function storeDocument(Request $request, Farm $farm): RedirectResponse
     {
@@ -567,21 +667,101 @@ class FarmController extends Controller
     }
 
     /**
-     * Delete a document uploaded against this farm. Creator only.
+     * Delete a document uploaded against this farm. Administrators only.
      */
     public function destroyDocument(Farm $farm, FarmDocument $document): RedirectResponse
     {
         Gate::authorize('update', $farm);
 
         abort_unless($document->farm_id === $farm->id, 404);
+        abort_if($document->farm_certification_id !== null, 409, 'Manage certification attachments from the certification record.');
 
         $this->documents->delete($document);
 
         return back()->with('success', 'Document deleted successfully.');
     }
 
+    /** Create a certification record and optionally attach its private certificate document. */
+    public function storeCertification(Request $request, Farm $farm): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+        $validated = $this->validateCertification($request);
+        $file = $request->file('document');
+        unset($validated['document']);
+
+        $this->farmCertifications->create($farm, $validated, $request->user()->id, $file);
+
+        return back()->with('success', 'Certification recorded successfully.');
+    }
+
+    /** Update one certification record belonging to this farm. */
+    public function updateCertification(Request $request, Farm $farm, int $certification): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+        $record = $farm->certificationRecords()->findOrFail($certification);
+        $validated = $this->validateCertification($request);
+        $file = $request->file('document');
+        unset($validated['document']);
+
+        $this->farmCertifications->update($record, $validated, $file, $request->user()->id);
+
+        return back()->with('success', 'Certification updated successfully.');
+    }
+
+    /** Delete a farm certification and its linked document using retention conventions. */
+    public function destroyCertification(Farm $farm, int $certification): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+        $record = $farm->certificationRecords()->findOrFail($certification);
+        $this->farmCertifications->delete($record);
+
+        return back()->with('success', 'Certification removed successfully.');
+    }
+
+    /** Serve an attached private certificate only to an administrator who can view this farm. */
+    public function downloadCertificationDocument(Farm $farm, int $certification)
+    {
+        Gate::authorize('view', $farm);
+        $record = $farm->certificationRecords()->with('document')->findOrFail($certification);
+        $document = $record->document;
+
+        abort_unless($document && Storage::disk($document->storage_disk ?: 'public')->exists($document->file_path), 404);
+
+        return Storage::disk($document->storage_disk ?: 'public')->download(
+            $document->file_path,
+            $document->original_name,
+            ['Content-Type' => $document->mime_type ?: 'application/octet-stream'],
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function validateCertification(Request $request): array
+    {
+        $validated = $request->validate([
+            'certification_name' => ['required', 'string', 'max:255'],
+            'certification_type' => ['nullable', 'string', 'max:100'],
+            'certificate_number' => ['nullable', 'string', 'max:120'],
+            'issuing_body' => ['nullable', 'string', 'max:255'],
+            'issue_date' => ['nullable', 'date'],
+            'expiry_date' => ['nullable', 'date'],
+            'status' => ['required', Rule::in(['active', 'pending', 'suspended', 'expired', 'revoked'])],
+            'scope' => ['nullable', 'string', 'max:5000'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+        ]);
+
+        if (! empty($validated['issue_date']) && ! empty($validated['expiry_date'])
+            && Carbon::parse($validated['issue_date'])->startOfDay()->gt(Carbon::parse($validated['expiry_date'])->startOfDay())) {
+            throw ValidationException::withMessages([
+                'expiry_date' => 'The expiry date must be on or after the issue date.',
+            ]);
+        }
+
+        return $validated;
+    }
+
     /**
-     * Record a sustainability practice against this farm. Creator only.
+     * Record a sustainability practice against this farm. Administrators only.
      */
     public function storeSustainabilityPractice(Request $request, Farm $farm): RedirectResponse
     {
@@ -603,7 +783,7 @@ class FarmController extends Controller
 
     /**
      * Remove a sustainability practice recorded against this farm.
-     * Creator only.
+     * Administrators only.
      */
     public function destroySustainabilityPractice(Farm $farm, FarmSustainabilityPractice $practice): RedirectResponse
     {
@@ -615,8 +795,58 @@ class FarmController extends Controller
         return back()->with('success', 'Sustainability practice removed.');
     }
 
+    /** Record a dated farm sustainability metric. Administrators only. */
+    public function storeSustainabilityMetric(Request $request, Farm $farm): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+
+        $validated = $request->validate($this->sustainabilityMetricValidationRules());
+        $this->sustainabilityMetrics->store($farm, $validated, $request->user()->id);
+
+        return back()->with('success', 'Sustainability metric recorded.');
+    }
+
+    /** Update a metric only through its owning farm. Administrators only. */
+    public function updateSustainabilityMetric(Request $request, Farm $farm, FarmSustainabilityMetric $metric): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+        abort_unless((int) $metric->farm_id === (int) $farm->id, 404);
+
+        $validated = $request->validate($this->sustainabilityMetricValidationRules());
+        $this->sustainabilityMetrics->update($metric, $validated);
+
+        return back()->with('success', 'Sustainability metric updated.');
+    }
+
+    /** Delete a metric only through its owning farm. Administrators only. */
+    public function destroySustainabilityMetric(Farm $farm, FarmSustainabilityMetric $metric): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+        abort_unless((int) $metric->farm_id === (int) $farm->id, 404);
+
+        $this->sustainabilityMetrics->delete($metric);
+
+        return back()->with('success', 'Sustainability metric removed.');
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function sustainabilityMetricValidationRules(): array
+    {
+        return [
+            'category' => ['required', 'string', Rule::in(['water_conservation', 'carbon_sequestration', 'soil_health'])],
+            'metric_name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'measured_value' => ['nullable', 'numeric', 'decimal:0,4', 'between:-9999999999.9999,9999999999.9999'],
+            'unit' => ['nullable', 'string', 'max:50'],
+            'observation_date' => ['nullable', 'date'],
+            'assessment_method' => ['nullable', 'string', 'max:255'],
+            'data_source' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:10000'],
+        ];
+    }
+
     /**
-     * Record a soil profile entry against this farm. Creator only.
+     * Record a soil profile entry against this farm. Administrators only.
      */
     public function storeSoilProfile(Request $request, Farm $farm): RedirectResponse
     {
@@ -628,16 +858,85 @@ class FarmController extends Controller
                 'string',
                 Rule::exists('soil_profile_metadata', 'slug')->where('is_active', true),
             ],
-            'description' => ['nullable', 'string', 'max:1000'],
+            ...$this->soilProfileValidationRules(),
         ]);
 
-        $this->soilProfiles->store($farm, $validated['item'], $validated['description'] ?? null, $request->user()->id);
+        $this->soilProfiles->store($farm, $validated, $request->user()->id);
 
         return back()->with('success', 'Soil profile entry recorded.');
     }
 
+    /** Update a recorded soil assessment. Administrators only. */
+    public function updateSoilProfile(Request $request, Farm $farm, FarmSoilProfile $profile): RedirectResponse
+    {
+        Gate::authorize('update', $farm);
+        abort_unless((int) $profile->farm_id === (int) $farm->id, 404);
+
+        $validated = $request->validate([
+            'item' => [
+                'required',
+                'string',
+                Rule::exists('soil_profile_metadata', 'slug')->where('is_active', true),
+            ],
+            ...$this->soilProfileValidationRules(),
+        ]);
+
+        $this->soilProfiles->update($profile, $validated);
+
+        return back()->with('success', 'Soil profile entry updated.');
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function soilProfileValidationRules(): array
+    {
+        return [
+            'description' => ['nullable', 'string', 'max:1000'],
+            'soil_ph' => ['nullable', 'numeric', 'between:0,14'],
+            'drainage' => ['nullable', 'string', 'max:100'],
+            'fertility_classification' => ['nullable', 'string', 'max:100'],
+            'organic_matter_percentage' => ['nullable', 'numeric', 'between:0,100'],
+            'data_source' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private function climateValidationRules(): array
+    {
+        return [
+            'annual_rainfall_mm' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'average_temperature_c' => ['nullable', 'numeric', 'between:-90,70'],
+            'minimum_temperature_c' => ['nullable', 'numeric', 'between:-90,70'],
+            'maximum_temperature_c' => ['nullable', 'numeric', 'between:-90,70'],
+            'relative_humidity_percent' => ['nullable', 'numeric', 'between:0,100'],
+            'climate_reference_year' => ['nullable', 'integer', 'between:1900,2100'],
+            'climate_data_source' => ['nullable', 'string', 'max:255'],
+            'climate_notes' => ['nullable', 'string', 'max:2000'],
+        ];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function assertClimateTemperatureRange(array $data): void
+    {
+        $minimum = $data['minimum_temperature_c'] ?? null;
+        $average = $data['average_temperature_c'] ?? null;
+        $maximum = $data['maximum_temperature_c'] ?? null;
+
+        if ($minimum !== null && $maximum !== null && (float) $minimum > (float) $maximum) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'minimum_temperature_c' => 'Minimum temperature must not exceed maximum temperature.',
+            ]);
+        }
+
+        if (($minimum !== null && $average !== null && (float) $average < (float) $minimum)
+            || ($average !== null && $maximum !== null && (float) $average > (float) $maximum)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'average_temperature_c' => 'Average temperature must fall between the minimum and maximum temperatures.',
+            ]);
+        }
+    }
+
     /**
-     * Remove a soil profile entry recorded against this farm. Creator only.
+     * Remove a soil profile entry recorded against this farm. Administrators only.
      */
     public function destroySoilProfile(Farm $farm, FarmSoilProfile $profile): RedirectResponse
     {
@@ -650,15 +949,28 @@ class FarmController extends Controller
     }
 
     /**
-     * Remove the specified resource from storage. Creator only.
+     * Archive the farm while retaining its collection and traceability history.
      */
     public function destroy(Farm $farm): RedirectResponse
     {
         Gate::authorize('delete', $farm);
 
-        $this->farms->destroy($farm);
+        $this->farms->archive($farm);
 
-        return redirect()->route('dashboard')->with('success', 'Farm deleted successfully.');
+        $response = $farm->farmer_id
+            ? redirect()->route('farmer.show', $farm->farmer_id)
+            : redirect()->route('farm.index');
+
+        return $response->with('success', 'Farm archived. Its collection and traceability history has been preserved.');
+    }
+
+    public function restore(Farm $farm): RedirectResponse
+    {
+        Gate::authorize('restore', $farm);
+
+        $this->farms->restore($farm);
+
+        return back()->with('success', 'Farm restored. Its previous active/inactive status and history have been preserved.');
     }
 }
 

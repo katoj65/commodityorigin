@@ -491,7 +491,6 @@ function saveContact() {
 
             <template #footer>
                 <div class="cp-modal__footer">
-                    <button type="button" class="cp-btn-outline" @click="dialogOpen = false">Cancel</button>
                     <button type="button" class="cp-btn-primary" :disabled="form.processing" @click="saveContact">
                         <el-icon v-if="!form.processing"><Plus /></el-icon>
                         <span>{{ form.processing ? 'Saving…' : 'Save' }}</span>

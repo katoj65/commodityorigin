@@ -289,7 +289,6 @@ function confirmDeleteTask() {
 
             <template #footer>
                 <div class="tp-modal__footer">
-                    <button type="button" class="tp-btn-outline" @click="dialogOpen = false">Cancel</button>
                     <button type="button" class="tp-btn-primary" :disabled="form.processing" @click="saveTask">
                         <el-icon v-if="!form.processing"><Plus /></el-icon>
                         {{ form.processing ? 'Saving…' : 'Create Task' }}
