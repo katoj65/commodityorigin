@@ -4,44 +4,52 @@ namespace App\Http\Controllers\Buy;
 
 use App\Http\Controllers\Controller;
 use App\Models\LotRequest;
-use App\Services\BuyService;
+use App\Services\BuyerRequestWorkflowService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
-use Inertia\Response;
 
 class BuyController extends Controller
 {
-    public function __construct(private readonly BuyService $buy)
+    public function __construct(
+        private readonly BuyerRequestWorkflowService $requests,
+    )
     {
     }
 
     /**
      * Display a listing of the resource.
      */
-    public function index(): Response
+    public function index(): RedirectResponse
     {
-        return Inertia::render('Market/MarketPage');
+        return redirect()->route('buyer-requests.index');
     }
 
     /**
-     * Submit a new coffee request on behalf of the authenticated buyer.
+     * Legacy endpoint retained for admin-operated request creation.
      */
     public function store(Request $request): RedirectResponse
     {
+        Gate::authorize('create', LotRequest::class);
         $validated = $request->validate([
-            'crop_type' => ['required', 'string', 'max:255'],
+            'crop_type' => ['required', 'string', 'max:100', Rule::exists('crop_variety_metadata', 'name')->where('is_active', true)],
             'variety' => ['nullable', 'string', 'max:255'],
-            'grade' => ['nullable', 'string', 'max:255'],
-            'amount' => ['nullable', 'numeric', 'min:0'],
-            'quantity' => ['required', 'numeric', 'min:0.01'],
-            'notes' => ['nullable', 'string', 'max:2000'],
+            'grade' => ['nullable', 'string', 'max:100', Rule::exists('coffee_grades', 'name')->where('is_active', true)],
+            'quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'unit' => ['nullable', Rule::in(['kg', 'KG', 'MT', 'mt'])],
+            'notes' => ['nullable', 'string', 'max:3000'],
         ]);
 
-        $this->buy->submitRequest($validated, $request->user()->id);
+        $lotRequest = $this->requests->publish([
+            ...$validated,
+            'submission_token' => (string) Str::uuid(),
+            'unit' => $validated['unit'] ?? 'kg',
+        ], $request->user());
 
-        return back()->with('success', 'Your coffee request has been submitted.');
+        return redirect()->route('buyer-requests.show', $lotRequest)
+            ->with('success', 'The buyer request has been published.');
     }
 
     /**
@@ -68,37 +76,20 @@ class BuyController extends Controller
         //
     }
 
-    public function guestBuyCoffee(): Response
-    {
-        return Inertia::render('Market/MarketPage');
-    }
-
     /**
-     * Display the buyer page — submit coffee requests and browse open
-     * requests from other buyers to discover and respond to.
+     * Redirect the legacy buyer workspace to the administrator request desk.
      */
-    public function buyer(Request $request): Response
+    public function buyer(Request $request): RedirectResponse
     {
-        $userId = $request->user()->id;
-
-        return Inertia::render('Buy/BuyerPage', [
-            'myRequests' => $this->buy->requestsForUser($userId),
-            'openRequests' => $this->buy->openRequests($userId),
-        ]);
+        return redirect()->route('buyer-requests.index');
     }
 
-    /**
-     * Respond to another buyer's open coffee request (approve, reject, or
-     * mark fulfilled).
-     */
-    public function respond(Request $request, LotRequest $lotRequest): RedirectResponse
+    public function respond(LotRequest $lotRequest): RedirectResponse
     {
-        $validated = $request->validate([
-            'status' => ['required', Rule::in(['approved', 'rejected', 'fulfilled'])],
-        ]);
+        Gate::authorize('view', $lotRequest);
 
-        $this->buy->respond($lotRequest, $validated['status'], $request->user()->id);
-
-        return back()->with('success', 'Response recorded.');
+        return redirect()->route('buyer-requests.show', $lotRequest)
+            ->with('info', 'Record the seller offer from the request details page.');
     }
+
 }

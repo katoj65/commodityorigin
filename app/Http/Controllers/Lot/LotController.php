@@ -30,6 +30,7 @@ use App\Services\CountryService;
 use App\Services\LotActivityService;
 use App\Services\LotImageService;
 use App\Services\LotService;
+use App\Services\BuyerRequestWorkflowService;
 use App\Services\LotSustainabilityVerificationService;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -49,6 +50,7 @@ class LotController extends Controller
         private readonly LotImageService $lotImages,
         private readonly LotActivityService $activities,
         private readonly LotSustainabilityVerificationService $sustainabilityVerifications,
+        private readonly BuyerRequestWorkflowService $buyerRequests,
     ) {
     }
 
@@ -723,6 +725,7 @@ class LotController extends Controller
      */
     public function storeLotRequest(Request $request): RedirectResponse
     {
+        Gate::authorize('create', LotRequest::class);
         $validated = $request->validate([
             'crop_type' => ['required', 'string', 'max:255'],
             'variety' => ['nullable', 'string', 'max:255'],
@@ -732,9 +735,14 @@ class LotController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $this->lots->createRequest($validated, $request->user()->id);
+        $lotRequest = $this->buyerRequests->publish([
+            ...$validated,
+            'submission_token' => (string) \Illuminate\Support\Str::uuid(),
+            'unit' => 'kg',
+        ], $request->user());
 
-        return redirect()->back()->with('success', 'Your lot request has been submitted successfully.');
+        return redirect()->route('buyer-requests.show', $lotRequest)
+            ->with('success', 'Buyer request published. Matching seller businesses will be notified when eligible inventory is found.');
     }
 
     /**
@@ -779,6 +787,12 @@ class LotController extends Controller
     public function destroyLotRequest(LotRequest $lotRequest): RedirectResponse
     {
         Gate::authorize('delete', $lotRequest);
+
+        if ($lotRequest->quotes()->exists() || $lotRequest->notificationDeliveries()->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'request' => 'This request has offer or notification history and cannot be deleted. Close or cancel it to preserve its history.',
+            ]);
+        }
 
         $this->lots->destroyRequest($lotRequest);
 

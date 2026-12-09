@@ -56,6 +56,9 @@ const sideSections = computed(() => [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index'), icon: Compass },
+            ...(isAdmin.value
+                ? [{ label: 'Buyer Requests', href: route('buyer-requests.index'), active: route().current('buyer-requests.*'), icon: Tickets }]
+                : []),
             { label: 'Live Market', href: route('market.active'), active: route().current('market.active'), icon: TrendCharts },
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*'), icon: Histogram },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*'), icon: Trophy },

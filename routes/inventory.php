@@ -29,11 +29,11 @@ Route::prefix('inventory/farm-collections')->name('farm-collection.')->group(fun
 Route::prefix('lot')->name('lot.')->middleware('role:farmer,admin,buyer')->group(function () {
     Route::get('/', [LotController::class, 'index'])->name('index');
     Route::get('/create', [LotController::class, 'create'])->name('create');
-    Route::post('/request', [LotController::class, 'storeLotRequest'])->name('request.store')->middleware('role:farmer,admin,buyer');
-    Route::get('/requests', [LotController::class, 'lotRequestIndex'])->name('requests.index')->middleware('role:farmer,admin,buyer');
-    Route::get('/request/{lotRequest}', [LotController::class, 'showLotRequest'])->name('request.show')->middleware('role:farmer,admin,buyer');
-    Route::put('/request/{lotRequest}', [LotController::class, 'updateLotRequest'])->name('request.update')->middleware('role:farmer,admin,buyer');
-    Route::delete('/request/{lotRequest}', [LotController::class, 'destroyLotRequest'])->name('request.destroy')->middleware('role:farmer,admin,buyer');
+    Route::post('/request', [LotController::class, 'storeLotRequest'])->name('request.store')->middleware('role:admin');
+    Route::get('/requests', [LotController::class, 'lotRequestIndex'])->name('requests.index')->middleware('role:admin');
+    Route::get('/request/{lotRequest}', [LotController::class, 'showLotRequest'])->name('request.show')->middleware('role:admin');
+    Route::put('/request/{lotRequest}', [LotController::class, 'updateLotRequest'])->name('request.update')->middleware('role:admin');
+    Route::delete('/request/{lotRequest}', [LotController::class, 'destroyLotRequest'])->name('request.destroy')->middleware('role:admin');
 });
 
 // Lot create/view/publish/attach-batch: ownership is enforced by LotPolicy.

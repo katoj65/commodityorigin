@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Bid\BidController;
 use App\Http\Controllers\Business\BusinessController;
 use App\Http\Controllers\Buy\BuyController;
+use App\Http\Controllers\BuyerRequests\BuyerRequestsController;
 use App\Http\Controllers\Calendar\CalendarController;
 use App\Http\Controllers\Checkout\CheckoutController;
 use App\Http\Controllers\Contact\ContactController;
@@ -123,12 +124,26 @@ Route::middleware([
     Route::delete('/settings/price-indexes/{priceIndex}', [SettingsController::class, 'destroyPriceIndex'])->name('settings.price-indexes.destroy');
 
     // Request for Quote (RFQ).
-    Route::prefix('rfq')->name('rfq.')->group(function () {
+    Route::prefix('rfq')->name('rfq.')->middleware('role:admin')->group(function () {
         Route::get('/', [RfqController::class, 'index'])->name('index');
         Route::post('/', [RfqController::class, 'store'])->name('store');
         Route::delete('/{lotRequest}', [RfqController::class, 'destroy'])->name('destroy');
         Route::post('/specifications', [RfqController::class, 'storeSpecification'])->name('specifications.store');
         Route::put('/specifications/{specification}', [RfqController::class, 'updateSpecification'])->name('specifications.update');
+    });
+
+    // Buyer coffee requests and seller quotations extend the existing
+    // lot_requests RFQ records and keep inventory and order tables as the
+    // commercial source of truth.
+    Route::prefix('buyer-requests')->name('buyer-requests.')->middleware('role:admin')->group(function () {
+        Route::get('/', [BuyerRequestsController::class, 'index'])->name('index');
+        Route::post('/', [BuyerRequestsController::class, 'store'])->name('store');
+        Route::get('/{lotRequest}', [BuyerRequestsController::class, 'show'])->name('show');
+        Route::patch('/{lotRequest}/close', [BuyerRequestsController::class, 'close'])->name('close');
+        Route::post('/{lotRequest}/notifications/retry', [BuyerRequestsController::class, 'retryNotifications'])->name('notifications.retry');
+        Route::post('/{lotRequest}/quotes', [BuyerRequestsController::class, 'quote'])->name('quotes.store');
+        Route::patch('/{lotRequest}/quotes/{quote}', [BuyerRequestsController::class, 'updateQuote'])->name('quotes.update');
+        Route::patch('/{lotRequest}/quotes/{quote}/review', [BuyerRequestsController::class, 'reviewQuote'])->name('quotes.review');
     });
 
     // Apps (agents) directory.
@@ -472,16 +487,20 @@ Route::middleware([
     });
 
     // Buyer workspace routes.
-    Route::prefix('buyer')->name('buyer.')->middleware('role:buyer,admin')->group(function () {
+    Route::prefix('buyer')->name('buyer.')->middleware('role:admin')->group(function () {
         Route::get('/', [BuyController::class, 'index'])->name('index');
     });
 
     // Buy — coffee requests (buyers submit, sellers discover & respond).
-    Route::prefix('buy')->name('buy.')->group(function () {
+    Route::prefix('buy')->name('buy.')->middleware('role:admin')->group(function () {
         Route::get('/', [BuyController::class, 'buyer'])->name('index');
         Route::post('/', [BuyController::class, 'store'])->name('store');
-        Route::post('/{lotRequest}/respond', [BuyController::class, 'respond'])->name('respond');
     });
+    // Legacy clients submit here to respond to a request. Route them into
+    // the quote workflow without allowing direct mutation of request status.
+    Route::post('/buy/{lotRequest}/respond', [BuyController::class, 'respond'])
+        ->middleware('role:admin')
+        ->name('buy.respond');
 
     // Seller workspace routes.
     Route::prefix('seller')->name('seller.')->middleware('auth')->group(function () {

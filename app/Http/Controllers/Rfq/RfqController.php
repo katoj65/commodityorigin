@@ -15,9 +15,12 @@ use App\Models\SettingsRfqSpecification;
 use App\Services\LotService;
 use App\Services\MarketService;
 use App\Services\SettingsRfqSpecificationService;
+use App\Services\BuyerRequestWorkflowService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,6 +30,7 @@ class RfqController extends Controller
         private readonly LotService $lots,
         private readonly MarketService $market,
         private readonly SettingsRfqSpecificationService $specifications,
+        private readonly BuyerRequestWorkflowService $buyerRequests,
     ) {
     }
 
@@ -39,7 +43,7 @@ class RfqController extends Controller
     public function index(Request $request): Response
     {
         return Inertia::render('Rfq/Index', [
-            'requests' => LotRequest::query()->with('user')->latest()->get(),
+            'requests' => LotRequest::query()->with(['user', 'businessProfile'])->latest()->get(),
             'cropTypes' => CropVarietyMetadata::query()
                 ->where('is_active', true)
                 ->orderBy('sort_order')
@@ -86,6 +90,7 @@ class RfqController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        Gate::authorize('create', LotRequest::class);
         $validated = $request->validate([
             'crop_type' => ['required', 'string', 'max:255', Rule::exists('crop_variety_metadata', 'name')->where('is_active', true)],
             'variety' => ['nullable', 'string', 'max:255'],
@@ -98,9 +103,19 @@ class RfqController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $this->lots->createRequest($validated, $request->user()->id);
+        $lotRequest = $this->buyerRequests->publish([
+            ...$validated,
+            'submission_token' => (string) Str::uuid(),
+            'destination' => $validated['port'] ?? null,
+            'unit' => 'kg',
+            'target_price' => isset($validated['amount']) && (float) $validated['amount'] > 0
+                ? round((float) $validated['amount'] / (float) $validated['quantity'], 4)
+                : null,
+            'currency' => isset($validated['amount']) && (float) $validated['amount'] > 0 ? 'USD' : null,
+        ], $request->user());
 
-        return back()->with('success', 'Request for quote submitted.');
+        return redirect()->route('buyer-requests.show', $lotRequest)
+            ->with('success', 'Buyer request published. Matching seller businesses will be notified when eligible inventory is found.');
     }
 
     /**
@@ -111,6 +126,12 @@ class RfqController extends Controller
     public function destroy(Request $request, LotRequest $lotRequest): RedirectResponse
     {
         abort_unless($request->user()->isAdmin() || $lotRequest->user_id === $request->user()->id, 403);
+
+        if ($lotRequest->quotes()->exists() || $lotRequest->notificationDeliveries()->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'request' => 'This request has quotation or notification history and cannot be deleted. Close or cancel it to preserve its history.',
+            ]);
+        }
 
         $this->lots->destroyRequest($lotRequest);
 

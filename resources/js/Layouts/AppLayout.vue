@@ -67,6 +67,7 @@ const truncatedUserName = computed(() => {
 
     return name.length > 8 ? `${name.slice(0, 8)}...` : name;
 });
+const canSeeBuyerRequests = computed(() => isAdmin.value);
 
 const mobileNavSections = computed(() => isAdmin.value ? [
     {
@@ -79,6 +80,7 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
+            ...(canSeeBuyerRequests.value ? [{ label: 'Buyer Requests', href: route('buyer-requests.index'), active: route().current('buyer-requests.*') }] : []),
             { label: 'Live Market', href: route('market.active'), active: route().current('market.active') },
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
@@ -127,6 +129,7 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
+            ...(canSeeBuyerRequests.value ? [{ label: 'Buyer Requests', href: route('buyer-requests.index'), active: route().current('buyer-requests.*') }] : []),
             { label: 'Live Market', href: route('market.active'), active: route().current('market.active') },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
         ],

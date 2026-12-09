@@ -144,6 +144,11 @@ class User extends Authenticatable
         return $this->hasMany(LotRequest::class);
     }
 
+    public function lotRequestQuotes(): HasMany
+    {
+        return $this->hasMany(LotRequestQuote::class, 'seller_user_id');
+    }
+
     /** Original farmer registrations performed by this administrator. */
     public function farmerRegistrations(): HasMany
     {

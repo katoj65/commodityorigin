@@ -61,19 +61,20 @@ const fmt = (value, digits = 2) => {
 const fmtDate = (value) => value
     ? new Date(value).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' })
     : '—';
-const rfqCode = (item) => `RFQ-${new Date(item.created_at).getFullYear()}-${String(item.id).padStart(5, '0')}`;
+const rfqCode = (item) => item.request_number || `RFQ-${new Date(item.created_at).getFullYear()}-${String(item.id).padStart(5, '0')}`;
 
-const STATUS_LABELS = { pending: 'Open', approved: 'Approved', fulfilled: 'Fulfilled', rejected: 'Rejected' };
+const STATUS_LABELS = { published: 'Open', pending: 'Open', closed: 'Closed', cancelled: 'Cancelled', approved: 'Approved', fulfilled: 'Fulfilled', rejected: 'Rejected' };
 const statusLabel = (status) => STATUS_LABELS[status] || status;
 const statusTone = (status) => {
     switch (status) {
+        case 'published': return 'primary';
         case 'approved': return 'primary';
         case 'fulfilled': return 'fixed';
         case 'rejected': return 'error';
         default: return 'secondary';
     }
 };
-const isMine = (item) => item.user_id === props.authUserId;
+const isMine = (item) => Number(item.created_by_user_id) === Number(props.authUserId) || Number(item.user_id) === Number(props.authUserId);
 
 /* ── KPI strip — computed live from `requests` (LotRequest rows owned by
    the current user), same source the table reads from. Every figure below
@@ -81,14 +82,14 @@ const isMine = (item) => item.user_id === props.authUserId;
    "Responses"/"Negotiation" style KPIs from the original mockup were
    dropped since LotRequest has no quotes/negotiation concept to back
    them — only pending/approved/rejected/fulfilled. ────────────────────── */
-const myRequests = computed(() => props.requests.filter((r) => r.user_id === props.authUserId));
+const myRequests = computed(() => props.requests);
 const kpis = computed(() => {
     const mine = myRequests.value;
     const byStatus = (status) => mine.filter((r) => r.status === status);
-    const sumQty = (rows) => rows.reduce((total, r) => total + Number(r.quantity || 0), 0);
+    const sumQty = (rows) => rows.reduce((total, r) => total + Number(r.quantity || 0) * (String(r.unit || 'kg').toLowerCase() === 'mt' ? 1000 : 1), 0);
     const sumAmt = (rows) => rows.reduce((total, r) => total + Number(r.amount || 0), 0);
 
-    const open = byStatus('pending');
+    const open = [...byStatus('pending'), ...byStatus('published')];
     const approved = byStatus('approved');
     const fulfilled = byStatus('fulfilled');
     const rejected = byStatus('rejected');
@@ -120,7 +121,7 @@ const filteredRows = computed(() => {
 
     const needle = searchQuery.value.trim().toLowerCase();
     if (needle) {
-        rows = rows.filter((r) => [rfqCode(r), r.crop_type, r.variety, r.grade, r.user?.name]
+        rows = rows.filter((r) => [rfqCode(r), r.crop_type, r.variety, r.grade, r.business_profile?.business_name, r.user?.name]
             .filter(Boolean)
             .some((f) => f.toLowerCase().includes(needle)));
     }
@@ -139,10 +140,6 @@ const pagedRows = computed(() => {
     const start = (currentPage.value - 1) * PAGE_SIZE;
     return filteredRows.value.slice(start, start + PAGE_SIZE);
 });
-
-function respond(item, status) {
-    router.post(route('buy.respond', item.id), { status }, { preserveScroll: true });
-}
 
 const deleteOpen = ref(false);
 const pendingDelete = ref(null);
@@ -386,8 +383,8 @@ function askCopilot() {
             <div class="rq-card">
                 <div class="rq-section-head">
                     <div>
-                        <h2 class="rq-h2">My Sourcing Requests</h2>
-                        <p class="rq-muted-text">Active procurement positions issued by your trading account</p>
+                        <h2 class="rq-h2">Managed Buyer Requests</h2>
+                        <p class="rq-muted-text">Requests created for buyer businesses and managed by administrators</p>
                     </div>
                     <div class="rq-head-actions">
                         <button type="button" class="rq-btn rq-btn--muted"><span class="bi bi-file-earmark-arrow-down"></span> Export CSV</button>
@@ -428,7 +425,7 @@ function askCopilot() {
                     </el-table-column>
                     <el-table-column label="Quantity &amp; Amount" width="150" align="right">
                         <template #default="{ row }">
-                            <span class="rq-mono rq-strong" style="display:block;">{{ fmt(row.quantity) }} KG</span>
+                            <span class="rq-mono rq-strong" style="display:block;">{{ fmt(row.quantity) }} {{ (row.unit || 'kg').toUpperCase() }}</span>
                             <span class="rq-mono rq-tone-primary" style="font-weight:800;">{{ row.amount ? `$${fmt(row.amount)}` : '—' }}</span>
                         </template>
                     </el-table-column>
@@ -442,12 +439,8 @@ function askCopilot() {
                         <template #header>Action</template>
                         <template #default="{ row }">
                             <div class="rq-row-actions">
-                                <Link :href="route('lot.request.show', row.id)" class="rq-btn rq-btn--muted rq-btn--sm">View</Link>
-                                <template v-if="!isMine(row) && row.status === 'pending'">
-                                    <button type="button" class="rq-btn rq-btn--primary rq-btn--sm" @click="respond(row, 'approved')">Approve</button>
-                                    <button type="button" class="rq-btn rq-btn--secondary rq-btn--sm" @click="respond(row, 'rejected')">Reject</button>
-                                </template>
-                                <button v-else-if="!isMine(row) && row.status === 'approved'" type="button" class="rq-btn rq-btn--primary rq-btn--sm" @click="respond(row, 'fulfilled')">Mark Fulfilled</button>
+                                <Link :href="route('buyer-requests.show', row.id)" class="rq-btn rq-btn--muted rq-btn--sm">View</Link>
+                                <Link v-if="['published', 'pending'].includes(row.status)" :href="route('buyer-requests.show', row.id)" class="rq-btn rq-btn--primary rq-btn--sm">Record seller offer</Link>
                                 <button v-if="isMine(row)" type="button" class="rq-icon-btn" title="Delete" @click="requestDelete(row)">
                                     <span class="bi bi-trash3"></span>
                                 </button>

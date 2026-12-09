@@ -76,6 +76,21 @@ class BusinessProfile extends Model
         return $this->hasMany(BusinessMember::class);
     }
 
+    public function buyerRequests(): HasMany
+    {
+        return $this->hasMany(LotRequest::class);
+    }
+
+    public function lotRequestQuotes(): HasMany
+    {
+        return $this->hasMany(LotRequestQuote::class);
+    }
+
+    public function buyerRequestNotificationDeliveries(): HasMany
+    {
+        return $this->hasMany(BuyerRequestNotificationDelivery::class);
+    }
+
     /**
      * Full public URL for the uploaded business logo, or null if none has
      * been set.

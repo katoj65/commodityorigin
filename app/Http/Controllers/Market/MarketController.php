@@ -13,6 +13,7 @@ use App\Http\Resources\OrderResource;
 use App\Http\Resources\PriceIndexResource;
 use App\Models\Market;
 use App\Models\MarketImage;
+use App\Models\CropVarietyMetadata;
 use App\Services\BuyService;
 use App\Services\CalendarService;
 use App\Services\CartService;
@@ -51,6 +52,8 @@ class MarketController extends Controller
      */
     public function index(Request $request): Response
     {
+        $canCreateBuyerRequest = $request->user()->isAdmin();
+
         return Inertia::render('Market/MarketListings', [
             'markets' => $this->market->marketPageListing(),
             'featuredLots' => $this->market->featuredListing(),
@@ -63,6 +66,10 @@ class MarketController extends Controller
             'demand' => $this->market->demandBreakdown(),
             'opportunities' => $this->market->marketOpportunities(),
             'topSellers' => $this->market->competitorLandscape(),
+            'canCreateBuyerRequest' => $canCreateBuyerRequest,
+            'buyerRequestOptions' => $canCreateBuyerRequest ? [
+                'coffeeTypes' => CropVarietyMetadata::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name'),
+            ] : [],
         ]);
     }
 

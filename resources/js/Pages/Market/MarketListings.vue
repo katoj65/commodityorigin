@@ -3,12 +3,13 @@ import { ref, computed, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import { ElMessage } from 'element-plus';
 import {
-    ShoppingCart, Sell, DocumentAdd, Refresh,
-    Shop, Files, Connection, Cloudy, Coin, DataAnalysis, Ship,
+    ShoppingCart, Sell, Refresh,
+    Shop, Files, Coin, DataAnalysis, Ship,
     Warning, CircleCheck, CircleCheckFilled, Clock, Position,
-    Lightning,
+    Location, Medal, ScaleToOriginal, ChatLineRound,
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
+import BuyerRequestDialog from '@/Components/Modals/BuyerRequestDialog.vue';
 
 const props = defineProps({
     markets: { type: Array, default: () => [] },
@@ -20,13 +21,16 @@ const props = defineProps({
     demand: { type: Object, default: () => ({}) },
     opportunities: { type: Array, default: () => [] },
     topSellers: { type: Array, default: () => [] },
+    canCreateBuyerRequest: { type: Boolean, default: false },
+    buyerRequestOptions: { type: Object, default: () => ({}) },
 });
+
+const buyCoffeeOpen = ref(false);
 
 /* ── Dummy market content — illustrative only ───────────────────────── */
 const heroActions = [
     { icon: ShoppingCart, label: 'Buy Coffee', tone: 'primary' },
     { icon: Sell, label: 'Sell Coffee', tone: 'muted' },
-    { icon: DocumentAdd, label: 'Create RFQ', tone: 'muted' },
 ];
 
 const kpis = [
@@ -34,21 +38,6 @@ const kpis = [
     { icon: Files, label: 'Active Lots', value: '86', unit: 'Lots', note: 'Ready for immediate contract allocation' },
     { icon: Coin, label: 'Open Spot Offers', value: '24', unit: 'Tranches', note: 'Avg pricing: $4.15/kg FOB Mombasa' },
     { icon: DataAnalysis, label: 'Active Buyer RFQs', value: '18', unit: 'Demand Orders', note: 'Aggregated bid volume: 540 MT', noteTone: 'primary' },
-];
-
-const decisionPanels = [
-    { label: 'Price Parity', value: '$4.15', unit: '/kg Spot', sub: 'Benchmark: $4.08/kg', foot: '+1.7% Spread', footTone: 'primary', tag: 'Fair Value', tagTone: 'primary' },
-    { label: 'Supply Availability', value: '1,284 MT', sub: '86 lots listed on exchange', foot: 'Tightening', footTone: 'secondary', tag: 'Moderate', tagTone: 'secondary' },
-    { label: 'Active Demand', value: '18 RFQs', sub: 'Buyer target: Robusta Screen 18', foot: 'High Inflow', footTone: 'primary', tag: 'Strong', tagTone: 'primary' },
-    { label: 'Corridor Transit', value: '18–24 Days', sub: 'Mombasa to Jebel Ali / Dubai', foot: 'Mombasa: 2.4d delay', footTone: 'neutral', tag: 'Normal', tagTone: 'neutral' },
-    { label: 'Macro Risk Index', value: 'EUDR Compliance', sub: 'GPS Polygon verification required', foot: 'Strict SLA', footTone: 'error', tag: 'Critical', tagTone: 'error' },
-];
-
-const macroFactors = [
-    { label: 'Weather', value: 'Favorable (+0.4)', tone: 'primary' },
-    { label: 'Vietnam Output', value: 'Drought (-12%)', tone: 'error' },
-    { label: 'FX UGX/USD', value: 'Stable (3,710)', tone: 'primary' },
-    { label: 'Red Sea Shipping', value: 'Cape Reroute (+6d)', tone: 'secondary' },
 ];
 
 const priceTabs = ['All Markets', 'Robusta', 'Arabica'];
@@ -141,37 +130,12 @@ function viewBenchmarkRow(row) {
 const trendRanges = ['1M', '3M', '1Y'];
 const trendRange = ref('1M');
 
-const farmgateRows = [
-    { name: 'Uganda Robusta (Kiboko)', ugx: 'UGX 12,400', usd: '$3.34/kg', milling: '$0.32/kg', fob: '$4.18/kg', spread: '+$0.52/kg', margin: '12.4%' },
-    { name: 'Bugisu Arabica AA (Parchment)', ugx: 'UGX 16,500', usd: '$4.44/kg', milling: '$0.38/kg', fob: '$5.40/kg', spread: '+$0.58/kg', margin: '10.7%' },
-    { name: 'Rwenzori Drugar Clean', ugx: 'UGX 14,800', usd: '$3.98/kg', milling: '$0.35/kg', fob: '$4.85/kg', spread: '+$0.52/kg', margin: '10.7%' },
-];
-
-const originProfiles = [
-    { country: 'Uganda', dot: 'primary', phase: 'Main Crop Harvest', price: '$4.18/kg FOB', flow: 'Export Flow: High', flowTone: 'primary' },
-    { country: 'Vietnam', dot: 'secondary', phase: 'Off-Season Transition', price: '$4.42/kg FOB', flow: 'Export Flow: Constrained', flowTone: 'secondary' },
-    { country: 'Brazil', dot: 'primary', phase: 'Conilon / Arabica Tail', price: '$4.65/kg FOB', flow: 'Export Flow: Peak', flowTone: 'primary' },
-    { country: 'Ethiopia', dot: 'neutral', phase: 'Washed Prep / ECX', price: '$5.90/kg FOB', flow: 'Export Flow: Moderate', flowTone: 'neutral' },
-];
-
-const balanceMetrics = [
-    { label: 'East Africa Supply Pressure', value: '68% (Adequate)', tone: 'primary', pct: 68 },
-    { label: 'European / UAE Buyer Demand', value: '84% (High Appetite)', tone: 'secondary', pct: 84 },
-    { label: 'EUDR Traceability Readiness', value: '91% (Compliant)', tone: 'primary', pct: 91 },
-];
-
-const opportunityCards = [
-    { tag: 'Price Arbitrage', tagTone: 'primary', stat: '-$0.24/kg Spread', statTone: 'primary', title: 'Uganda Screen 18 Discount vs Vietnam', body: 'Vietnamese drought has elevated Ho Chi Minh FOB to $4.42/kg. Uganda Screen 18 at $4.18/kg FOB offers instant $240/MT cost reduction for identical soluble/espresso specs.', cta: 'Review Matching Lots (6 Available)' },
-    { tag: 'Origin Alert', tagTone: 'secondary', stat: '120 MT Tranche', statTone: 'secondary', title: 'Verified Deforestation-Free Bugisu AA', body: 'Direct cooperative lot from Mbale with validated polygon coordinate boundaries on chain. Zero risk under EU Deforestation Regulation enforcement.', cta: 'Access Inspection Certs' },
-    { tag: 'Freight Optimizer', tagTone: 'tertiary', stat: 'Jebel Ali Route', statTone: 'neutral', title: 'Consolidated UAE Direct Vessel Slot', body: 'Anchor buyer departing Mombasa on Maersk feeder line Nov 4. Booking open for 4x 20ft FCLs at discounted negotiated rate of $1,450/box.', cta: 'Join Shipping Slot' },
-];
-
 const spotLots = [
-    { id: 'LOT-UG-8821', spec: 'Uganda Screen 18 Robusta Clean', region: 'Masaka / Central', alt: '1,200m ASL', grade: 'Fine Robusta 83.5', gradeTone: 'primary', vol: '60.0 MT', bags: '1,000 Bags (60kg)', price: '$4.18', total: '$250,800 Total', moisture: '11.8%', seller: 'Great Lakes Ltd', sellerNote: 'Tier-1 Exporter · Escrow Ready', checked: true },
-    { id: 'LOT-UG-9042', spec: 'Bugisu Arabica Grade AA Washed', region: 'Mt. Elgon / Mbale', alt: '1,850m ASL', grade: 'Specialty 86.0', gradeTone: 'secondary', vol: '19.2 MT', bags: '320 Bags (60kg)', price: '$5.40', total: '$103,680 Total', moisture: '11.4%', seller: 'Mbale Coffee Union', sellerNote: 'EUDR Certified Polygon', sellerNoteTone: 'primary', checked: true },
-    { id: 'LOT-RW-3021', spec: 'Rwenzori Natural Drugar Arabica', region: 'Kasese / Rwenzori', alt: '1,600m ASL', grade: 'Commercial 82.5', gradeTone: 'neutral', vol: '38.4 MT', bags: '640 Bags (60kg)', price: '$4.85', total: '$186,240 Total', moisture: '12.1%', seller: 'Rwenzori Apex Mill', sellerNote: 'Direct Origin Warehoused', checked: true },
-    { id: 'LOT-UG-7714', spec: 'Uganda Screen 15 Robusta Standard', region: 'Luweero / Central', alt: '1,150m ASL', grade: 'Commercial 80.0', gradeTone: 'neutral', vol: '76.8 MT', bags: '1,280 Bags (60kg)', price: '$4.02', total: '$308,736 Total', moisture: '12.0%', seller: 'Nalukolongo Hub', sellerNote: 'UCDA Stamp Verified', checked: false },
-    { id: 'LOT-TZ-4402', spec: 'Tanzania Kilimanjaro Plantation AA', region: 'Moshi / Northern', alt: '1,700m ASL', grade: 'Specialty 84.5', gradeTone: 'secondary', vol: '21.6 MT', bags: '360 Bags (60kg)', price: '$5.25', total: '$113,400 Total', moisture: '11.6%', seller: 'Kilimanjaro Traders', sellerNote: 'Dar es Salaam Port Ready', checked: false },
+    { id: 'LOT-UG-8821', spec: 'Uganda Screen 18 Robusta Clean', region: 'Masaka / Central', alt: '1,200m ASL', grade: 'Fine Robusta 83.5', gradeTone: 'primary', vol: '60.0 MT', bags: '1,000 Bags (60kg)', price: '$4.18', total: '$250,800 Total', moisture: '11.8%', seller: 'Great Lakes Ltd', sellerNote: 'Tier-1 Exporter · Escrow Ready' },
+    { id: 'LOT-UG-9042', spec: 'Bugisu Arabica Grade AA Washed', region: 'Mt. Elgon / Mbale', alt: '1,850m ASL', grade: 'Specialty 86.0', gradeTone: 'secondary', vol: '19.2 MT', bags: '320 Bags (60kg)', price: '$5.40', total: '$103,680 Total', moisture: '11.4%', seller: 'Mbale Coffee Union', sellerNote: 'EUDR Certified Polygon', sellerNoteTone: 'primary' },
+    { id: 'LOT-RW-3021', spec: 'Rwenzori Natural Drugar Arabica', region: 'Kasese / Rwenzori', alt: '1,600m ASL', grade: 'Commercial 82.5', gradeTone: 'neutral', vol: '38.4 MT', bags: '640 Bags (60kg)', price: '$4.85', total: '$186,240 Total', moisture: '12.1%', seller: 'Rwenzori Apex Mill', sellerNote: 'Direct Origin Warehoused' },
+    { id: 'LOT-UG-7714', spec: 'Uganda Screen 15 Robusta Standard', region: 'Luweero / Central', alt: '1,150m ASL', grade: 'Commercial 80.0', gradeTone: 'neutral', vol: '76.8 MT', bags: '1,280 Bags (60kg)', price: '$4.02', total: '$308,736 Total', moisture: '12.0%', seller: 'Nalukolongo Hub', sellerNote: 'UCDA Stamp Verified' },
+    { id: 'LOT-TZ-4402', spec: 'Tanzania Kilimanjaro Plantation AA', region: 'Moshi / Northern', alt: '1,700m ASL', grade: 'Specialty 84.5', gradeTone: 'secondary', vol: '21.6 MT', bags: '360 Bags (60kg)', price: '$5.25', total: '$113,400 Total', moisture: '11.6%', seller: 'Kilimanjaro Traders', sellerNote: 'Dar es Salaam Port Ready' },
 ];
 
 const comparisonLots = [
@@ -196,19 +160,6 @@ const logisticsRows = [
     { icon: Warning, name: 'Rotterdam Terminal (NL)', note: 'Cape of Good Hope reroute: 32–36 days transit', tag: '+6d Delay', tagTone: 'secondary' },
 ];
 
-const microclimates = [
-    { name: 'Mukono / Masaka (UG)', status: 'Optimal', statusTone: 'primary', meta: '24°C · Rain: 45mm/wk', note: 'Drying conditions ideal on raised patios. Cherry uniform ripening confirmed.' },
-    { name: 'Mbale / Bugisu (UG)', status: 'Normal', statusTone: 'primary', meta: '19°C · Rain: 60mm/wk', note: 'Mountain showers steady. Pulping washing stations running at 100% capacity.' },
-    { name: 'Central Highlands (VN)', status: 'Drought Alert', statusTone: 'error', meta: '32°C · Rain: -35% norm', note: 'Dak Lak province groundwater depletion. Projected 10-15% crop reduction.' },
-    { name: 'Cerrado Mineiro (BR)', status: 'Moderate', statusTone: 'secondary', meta: '28°C · Rain: Dry season', note: 'Flowering initiated under irrigated sections; awaiting broad seasonal rains.' },
-];
-
-const tradeWire = [
-    { tag: 'European Commission · EUDR', tagTone: 'primary', time: '2 hours ago', title: 'EU Parliament Confirms Traceability Standards for East African Exporters', body: 'Due diligence statements with polygon geo-coordinates validated via national coffee registries are recognized as priority fast-track entries.' },
-    { tag: 'Uganda Coffee Development Authority', tagTone: 'secondary', time: '5 hours ago', title: 'September Coffee Export Volume Reaches Record 785,000 Bags', body: 'High international Robusta prices spur farmer deliveries and rapid processing turnaround across Greater Masaka.' },
-    { tag: 'Freight Rate Monitor', tagTone: 'neutral', time: 'Yesterday', title: 'Bunker Fuel Surcharges Stabilize on Middle East Shipping Lanes', body: 'Mombasa to Jebel Ali container rates flat at $1,400 to $1,550 for 20-foot standard dry boxes.' },
-];
-
 const calendarItems = [
     { when: 'Today', time: '14:00', tone: 'primary', title: 'UCDA Central Quality Floor', note: 'Daily price guide release & sample inspections' },
     { when: 'Tomorrow', time: '10:00', tone: 'neutral', title: 'Dubai Roaster Group Tender Deadline', note: 'RFQ matching closing for 300 MT Robusta' },
@@ -227,6 +178,22 @@ const checklistItems = [
 function placeholderAction(label) {
     ElMessage.info(`${label} (dummy preview).`);
 }
+
+function onHeroAction(label) {
+    if (label === 'Buy Coffee') {
+        if (!props.canCreateBuyerRequest) {
+            ElMessage.info('Only administrators can create buyer requests.');
+            return;
+        }
+        buyCoffeeOpen.value = true;
+        return;
+    }
+    if (label === 'Sell Coffee') {
+        router.visit(route('inventory.index'));
+        return;
+    }
+    placeholderAction(label);
+}
 </script>
 
 <template>
@@ -243,7 +210,7 @@ function placeholderAction(label) {
                     <p class="dp-body-md mkt-muted">Institutional coffee market intelligence, benchmark parity, and real-time physical lot execution.</p>
                 </div>
                 <div class="mkt-hero__actions">
-                    <button v-for="action in heroActions" :key="action.label" type="button" class="mkt-btn" :class="`mkt-btn--${action.tone}`" @click="placeholderAction(action.label)">
+                    <button v-for="action in heroActions" :key="action.label" type="button" class="mkt-btn" :class="`mkt-btn--${action.tone}`" @click="onHeroAction(action.label)">
                         <el-icon :size="15"><component :is="action.icon" /></el-icon>
                         <span>{{ action.label }}</span>
                     </button>
@@ -276,35 +243,76 @@ function placeholderAction(label) {
             </div>
         </section>
 
-        <!-- 3. MARKET DECISION CENTER -->
+        <BuyerRequestDialog
+            v-model="buyCoffeeOpen"
+            :options="buyerRequestOptions"
+        />
+
+        <!-- 2. BUY COFFEE — SPOT & FORWARD LOTS -->
         <section class="mkt-card">
             <div class="mkt-card__head">
                 <div>
-                    <div class="mkt-title-row"><el-icon :size="18" class="mkt-icon--primary"><DataAnalysis /></el-icon><h2 class="dp-headline-md">Market Decision Center</h2></div>
-                    <p class="dp-caption mkt-muted">Aggregated execution indicators calibrated against spot physical flows &amp; ICE benchmarks.</p>
+                    <div class="mkt-title-row"><el-icon :size="18" class="mkt-icon--primary"><Shop /></el-icon><h2 class="dp-headline-md">Buy Coffee — Spot &amp; Forward Lots</h2></div>
+                    <p class="dp-caption mkt-muted">Inspected physical coffee available for immediate purchase, escrow allocation, or firm negotiation.</p>
                 </div>
-                <span class="mkt-tag-mini">Composite Sentiment: <strong class="mkt-icon--primary">BUY-ACCUMULATE</strong></span>
+                <span class="mkt-lot-count dp-caption mkt-muted">{{ spotLots.length }} featured lots</span>
             </div>
-            <div class="mkt-decision-grid">
-                <div v-for="panel in decisionPanels" :key="panel.label" class="mkt-decision">
-                    <div>
-                        <div class="dp-label-md mkt-muted">{{ panel.label }}</div>
-                        <div class="dp-headline-sm mkt-strong mkt-mt-xs">{{ panel.value }} <span class="dp-caption mkt-muted">{{ panel.unit }}</span></div>
-                        <div class="dp-caption mkt-muted">{{ panel.sub }}</div>
-                    </div>
-                    <div class="mkt-decision__foot">
-                        <span class="dp-caption mkt-strong" :class="`mkt-icon--${panel.footTone}`">{{ panel.foot }}</span>
-                        <span class="mkt-tag-mini" :class="`mkt-tag-mini--${panel.tagTone}`">{{ panel.tag }}</span>
-                    </div>
-                </div>
-            </div>
-            <div class="mkt-factors-row">
-                <span class="dp-caption mkt-muted">Core Macro Drivers:</span>
-                <span v-for="f in macroFactors" :key="f.label" class="mkt-factor-chip">{{ f.label }}: <strong :class="`mkt-icon--${f.tone}`">{{ f.value }}</strong></span>
+            <div class="mkt-table-wrap mkt-lot-table-wrap">
+                <table class="mkt-table mkt-lot-table" aria-label="Available spot and forward coffee lots">
+                    <colgroup>
+                        <col style="width: 15%" />
+                        <col style="width: 14%" />
+                        <col style="width: 15%" />
+                        <col style="width: 13%" />
+                        <col style="width: 12%" />
+                        <col style="width: 13%" />
+                        <col style="width: 18%" />
+                    </colgroup>
+                    <thead>
+                        <tr><th scope="col">Coffee lot</th><th scope="col">Origin</th><th scope="col">Quality</th><th scope="col">Available volume</th><th scope="col">FOB price</th><th scope="col">Seller</th><th scope="col" class="mkt-right">Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="lot in spotLots" :key="lot.id">
+                            <td data-label="Coffee lot">
+                                <div class="mkt-lot-primary">
+                                    <strong class="mkt-lot-id dp-mono">{{ lot.id }}</strong>
+                                    <span class="mkt-lot-spec">{{ lot.spec }}</span>
+                                </div>
+                            </td>
+                            <td data-label="Origin">
+                                <strong class="mkt-lot-primary-text mkt-lot-icon-line"><el-icon :size="13" aria-hidden="true"><Location /></el-icon>{{ lot.region }}</strong>
+                                <span class="mkt-lot-secondary dp-mono">{{ lot.alt }}</span>
+                            </td>
+                            <td data-label="Quality">
+                                <span class="mkt-tag-mini mkt-lot-quality" :class="`mkt-tag-mini--${lot.gradeTone}`"><el-icon :size="12" aria-hidden="true"><Medal /></el-icon>{{ lot.grade }}</span>
+                                <span class="mkt-lot-secondary">Moisture {{ lot.moisture }}</span>
+                            </td>
+                            <td data-label="Available volume">
+                                <strong class="mkt-lot-primary-text dp-mono mkt-lot-icon-line"><el-icon :size="13" aria-hidden="true"><ScaleToOriginal /></el-icon>{{ lot.vol }}</strong>
+                                <span class="mkt-lot-secondary">{{ lot.bags }}</span>
+                            </td>
+                            <td data-label="FOB price">
+                                <strong class="mkt-lot-price dp-mono mkt-lot-icon-line"><el-icon :size="13" aria-hidden="true"><Coin /></el-icon>{{ lot.price }} <small>/kg</small></strong>
+                                <span class="mkt-lot-secondary dp-mono">{{ lot.total }}</span>
+                            </td>
+                            <td data-label="Seller">
+                                <span class="mkt-flex-icon mkt-lot-primary-text mkt-lot-seller"><el-icon :size="14" class="mkt-icon--primary"><CircleCheck /></el-icon>{{ lot.seller }}</span>
+                                <span class="mkt-lot-secondary" :class="lot.sellerNoteTone ? `mkt-icon--${lot.sellerNoteTone} mkt-strong` : 'mkt-muted'">{{ lot.sellerNote }}</span>
+                            </td>
+                            <td data-label="Actions" class="mkt-right">
+                                <div class="mkt-lot-actions">
+                                    <button type="button" class="mkt-btn mkt-btn--primary mkt-btn--sm" @click="placeholderAction(`Buy ${lot.id}`)"><el-icon :size="13" aria-hidden="true"><ShoppingCart /></el-icon>Buy</button>
+                                    <button type="button" class="mkt-btn mkt-btn--muted mkt-btn--sm" @click="placeholderAction(`Offer ${lot.id}`)"><el-icon :size="13" aria-hidden="true"><ChatLineRound /></el-icon>Offer</button>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </section>
 
-        <!-- 4. BENCHMARK PRICES + TREND CHART -->
+
+        <!-- 3. BENCHMARK PRICES + TREND CHART -->
         <section class="mkt-grid-12">
             <div class="mkt-card mkt-col-8">
                 <div class="mkt-card__head">
@@ -388,138 +396,7 @@ function placeholderAction(label) {
             </div>
         </section>
 
-        <!-- 5. FARMGATE VS FOB ARBITRAGE -->
-        <section class="mkt-card">
-            <div class="mkt-card__head">
-                <div>
-                    <div class="mkt-title-row"><el-icon :size="18" class="mkt-icon--primary"><Coin /></el-icon><h2 class="dp-headline-md">Farmgate Parity vs. FOB Mombasa Export Arbitrage</h2></div>
-                    <p class="dp-caption mkt-muted">Live transparent breakdown of internal buying costs in Uganda Shillings (UGX) to FOB ocean export margin.</p>
-                </div>
-                <span class="dp-caption mkt-muted dp-mono">FX Parity Basis: 1 USD = 3,710 UGX</span>
-            </div>
-            <div class="mkt-table-wrap">
-                <table class="mkt-table">
-                    <thead>
-                        <tr><th>Coffee Type / Origin</th><th>Farmgate (UGX/kg)</th><th>Farmgate USD Equiv.</th><th>Milling &amp; Trucking</th><th>FOB Mombasa Price</th><th>Gross Spread</th><th>Gross Margin %</th><th class="mkt-right">Origin Action</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="row in farmgateRows" :key="row.name">
-                            <td class="mkt-strong">{{ row.name }}</td>
-                            <td class="dp-mono">{{ row.ugx }}</td>
-                            <td class="dp-mono mkt-muted">{{ row.usd }}</td>
-                            <td class="dp-mono mkt-muted">{{ row.milling }}</td>
-                            <td class="mkt-strong">{{ row.fob }}</td>
-                            <td class="mkt-strong mkt-icon--primary">{{ row.spread }}</td>
-                            <td><span class="mkt-tag-mini mkt-tag-mini--primary">{{ row.margin }}</span></td>
-                            <td class="mkt-right"><button type="button" class="mkt-btn mkt-btn--muted mkt-btn--sm" @click="placeholderAction(`Audit Parity: ${row.name}`)">Audit Parity</button></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <!-- 6. ORIGIN PROFILES + MARKET BALANCE -->
-        <section class="mkt-grid-12">
-            <div class="mkt-card mkt-col-8">
-                <div class="mkt-card__head">
-                    <div>
-                        <h2 class="dp-headline-md">Primary Origin Execution Profiles</h2>
-                        <p class="dp-caption mkt-muted">Production calendar cycles and export availability</p>
-                    </div>
-                    <span class="dp-caption mkt-muted">8 Key Origins Tracked</span>
-                </div>
-                <div class="mkt-origin-grid">
-                    <div v-for="o in originProfiles" :key="o.country" class="mkt-origin">
-                        <div class="mkt-origin__head"><span class="mkt-strong dp-body-md">{{ o.country }}</span><span class="mkt-dot" :class="`mkt-dot--${o.dot}`"></span></div>
-                        <div class="dp-caption mkt-muted">{{ o.phase }}</div>
-                        <div class="dp-body-md mkt-strong mkt-mt-xs">{{ o.price }}</div>
-                        <div class="dp-caption mkt-strong" :class="`mkt-icon--${o.flowTone}`">{{ o.flow }}</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="mkt-card mkt-col-4">
-                <div>
-                    <h2 class="dp-headline-md">Market Balance Metric</h2>
-                    <p class="dp-caption mkt-muted mkt-mb-sm">Physical spot inventory vs recorded procurement orders</p>
-                    <div class="mkt-balance-list">
-                        <div v-for="b in balanceMetrics" :key="b.label">
-                            <div class="mkt-balance__head"><span class="dp-caption mkt-strong">{{ b.label }}</span><span class="dp-caption mkt-strong" :class="`mkt-icon--${b.tone}`">{{ b.value }}</span></div>
-                            <div class="mkt-bar"><div class="mkt-bar__fill" :class="`mkt-bar__fill--${b.tone}`" :style="{ width: b.pct + '%' }"></div></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="mkt-note-box">
-                    <div class="mkt-note-box__row"><span class="dp-caption mkt-muted">Physical Balance Outlook:</span><span class="dp-caption mkt-strong mkt-icon--primary">Bullish on Robusta Screener</span></div>
-                </div>
-            </div>
-        </section>
-
-        <!-- 7. ARBITRAGE & SOURCING OPPORTUNITIES -->
-        <section class="mkt-card">
-            <div class="mkt-title-row mkt-mb-sm">
-                <el-icon :size="18" class="mkt-icon--primary"><Lightning /></el-icon>
-                <h2 class="dp-headline-md">Data-Identified Arbitrage &amp; Sourcing Opportunities</h2>
-                <span class="dp-caption mkt-muted">Updated real-time by AI Valuation Engine</span>
-            </div>
-            <div class="mkt-opps-grid">
-                <div v-for="opp in opportunityCards" :key="opp.title" class="mkt-opp-card">
-                    <div>
-                        <div class="mkt-opp-card__head">
-                            <span class="mkt-tag-mini" :class="`mkt-tag-mini--${opp.tagTone}`">{{ opp.tag }}</span>
-                            <span class="dp-mono mkt-strong" :class="`mkt-icon--${opp.statTone}`">{{ opp.stat }}</span>
-                        </div>
-                        <h3 class="dp-body-lg mkt-strong">{{ opp.title }}</h3>
-                        <p class="dp-caption mkt-muted">{{ opp.body }}</p>
-                    </div>
-                    <button type="button" class="mkt-btn mkt-btn--muted mkt-btn--full" @click="placeholderAction(opp.cta)">{{ opp.cta }}</button>
-                </div>
-            </div>
-        </section>
-
-        <!-- 8. BUY COFFEE — SPOT & FORWARD LOTS -->
-        <section class="mkt-card">
-            <div class="mkt-card__head">
-                <div>
-                    <div class="mkt-title-row"><el-icon :size="18" class="mkt-icon--primary"><Shop /></el-icon><h2 class="dp-headline-md">Buy Coffee — Spot &amp; Forward Lots</h2></div>
-                    <p class="dp-caption mkt-muted">Inspected physical coffee available for immediate purchase, escrow allocation, or firm negotiation.</p>
-                </div>
-                <div class="mkt-actions-inline">
-                    <button type="button" class="mkt-btn mkt-btn--muted" @click="placeholderAction('Compare Selected')"><el-icon :size="15"><Connection /></el-icon> Compare Selected (3)</button>
-                    <span class="dp-caption mkt-muted">Showing <strong class="mkt-on">5 of 86 Lots</strong></span>
-                </div>
-            </div>
-            <div class="mkt-table-wrap">
-                <table class="mkt-table">
-                    <thead>
-                        <tr><th class="mkt-cb-col"></th><th>Lot Code / Coffee Spec</th><th>Origin / Region</th><th>Grade &amp; CQI</th><th>Available Vol.</th><th>Price (FOB Mombasa)</th><th>Moisture</th><th>Seller Verification</th><th class="mkt-right">Actions</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="lot in spotLots" :key="lot.id">
-                            <td class="mkt-cb-col"><input type="checkbox" :checked="lot.checked" class="mkt-checkbox" @click.prevent /></td>
-                            <td><div class="mkt-strong">{{ lot.id }}</div><div class="dp-caption mkt-muted">{{ lot.spec }}</div></td>
-                            <td><div class="mkt-strong">{{ lot.region }}</div><div class="dp-caption mkt-muted dp-mono">{{ lot.alt }}</div></td>
-                            <td><span class="mkt-tag-mini" :class="`mkt-tag-mini--${lot.gradeTone}`">{{ lot.grade }}</span></td>
-                            <td><div class="mkt-strong dp-mono">{{ lot.vol }}</div><div class="dp-caption mkt-muted">{{ lot.bags }}</div></td>
-                            <td><div class="mkt-strong dp-mono">{{ lot.price }} <span class="dp-caption mkt-muted">/kg</span></div><div class="dp-caption mkt-muted dp-mono">{{ lot.total }}</div></td>
-                            <td class="dp-mono">{{ lot.moisture }}</td>
-                            <td>
-                                <div class="mkt-flex-icon mkt-strong"><el-icon :size="14" class="mkt-icon--primary"><CircleCheck /></el-icon> {{ lot.seller }}</div>
-                                <div class="dp-caption" :class="lot.sellerNoteTone ? `mkt-icon--${lot.sellerNoteTone} mkt-strong` : 'mkt-muted'">{{ lot.sellerNote }}</div>
-                            </td>
-                            <td class="mkt-right">
-                                <div class="mkt-actions-inline mkt-actions-inline--end">
-                                    <button type="button" class="mkt-btn mkt-btn--primary mkt-btn--sm" @click="placeholderAction(`Buy ${lot.id}`)">Buy</button>
-                                    <button type="button" class="mkt-btn mkt-btn--muted mkt-btn--sm" @click="placeholderAction(`Offer ${lot.id}`)">Offer</button>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <!-- 9. ACTIVE LOT COMPARISON MATRIX -->
+        <!-- 4. ACTIVE LOT COMPARISON MATRIX -->
         <section class="mkt-card">
             <div class="mkt-card__head">
                 <div>
@@ -543,7 +420,7 @@ function placeholderAction(label) {
             </div>
         </section>
 
-        <!-- 10. LANDED COST ENGINE + LOGISTICS -->
+        <!-- 5. LANDED COST ENGINE + LOGISTICS -->
         <section class="mkt-grid-12">
             <div class="mkt-card mkt-col-6">
                 <div>
@@ -594,50 +471,7 @@ function placeholderAction(label) {
             </div>
         </section>
 
-        <!-- 11. MICROCLIMATES + TRADE WIRE -->
-        <section class="mkt-grid-12">
-            <div class="mkt-card mkt-col-6">
-                <div class="mkt-card__head">
-                    <div>
-                        <h2 class="dp-headline-md">Regional Microclimates &amp; Harvest Impact</h2>
-                        <p class="dp-caption mkt-muted">Satellite soil moisture and precipitation anomalies</p>
-                    </div>
-                    <el-icon :size="18" class="mkt-icon--neutral"><Cloudy /></el-icon>
-                </div>
-                <div class="mkt-weather-grid">
-                    <div v-for="w in microclimates" :key="w.name" class="mkt-weather-card">
-                        <div class="mkt-weather-card__head"><span class="dp-body-md mkt-strong">{{ w.name }}</span><span class="dp-caption mkt-strong" :class="`mkt-icon--${w.statusTone}`">{{ w.status }}</span></div>
-                        <div class="dp-caption mkt-muted">{{ w.meta }}</div>
-                        <p class="dp-caption mkt-muted">{{ w.note }}</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="mkt-card mkt-col-6">
-                <div>
-                    <div class="mkt-card__head">
-                        <div>
-                            <h2 class="dp-headline-md">Regulatory &amp; Market Intelligence Wire</h2>
-                            <p class="dp-caption mkt-muted">Verified trade notices directly relevant to buyer execution</p>
-                        </div>
-                        <button type="button" class="mkt-link" @click="placeholderAction('View All Wires')">View All Wires</button>
-                    </div>
-                    <div class="mkt-wire-list">
-                        <div v-for="n in tradeWire" :key="n.title" class="mkt-wire-item">
-                            <div class="mkt-wire-item__head"><span class="dp-caption mkt-strong" :class="`mkt-icon--${n.tagTone}`">{{ n.tag }}</span><span class="dp-caption mkt-muted">{{ n.time }}</span></div>
-                            <div class="dp-body-md mkt-strong">{{ n.title }}</div>
-                            <p class="dp-caption mkt-muted">{{ n.body }}</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="mkt-footline">
-                    <span class="dp-caption mkt-muted">Bean Origin Desk Intelligence Wire</span>
-                    <span class="dp-caption mkt-strong mkt-icon--primary">Terminal Feed Connected</span>
-                </div>
-            </div>
-        </section>
-
-        <!-- 12. CALENDAR + DUE DILIGENCE CHECKLIST -->
+        <!-- 6. CALENDAR + DUE DILIGENCE CHECKLIST -->
         <section class="mkt-grid-12">
             <div class="mkt-card mkt-col-4">
                 <div>
@@ -731,14 +565,6 @@ function placeholderAction(label) {
 .mkt-card__head { display: flex; flex-direction: column; gap: 10px; }
 @media (min-width: 640px) { .mkt-card__head { flex-direction: row; align-items: flex-start; justify-content: space-between; } }
 
-.mkt-decision-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (min-width: 1024px) { .mkt-decision-grid { grid-template-columns: repeat(5, 1fr); } }
-.mkt-decision { background: var(--dp-surface-container-low); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
-.mkt-decision__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--dp-surface-container-lowest); padding: 6px 8px; border-radius: 6px; }
-
-.mkt-factors-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--dp-outline-variant); }
-.mkt-factor-chip { display: inline-flex; gap: 4px; padding: 4px 10px; border-radius: 6px; background: var(--dp-surface-container-low); font-size: 11px; color: var(--dp-on-surface); }
-
 .mkt-grid-12 { display: grid; grid-template-columns: 1fr; gap: 16px; }
 @media (min-width: 1200px) {
     .mkt-grid-12 { grid-template-columns: repeat(12, 1fr); }
@@ -762,10 +588,50 @@ function placeholderAction(label) {
 .mkt-table tbody tr:last-child { border-bottom: none; }
 .mkt-table tbody tr:hover { background: var(--dp-surface-container-low); }
 .mkt-table td { padding: 12px; vertical-align: middle; }
+.mkt-lot-table-wrap { overflow: visible; border: 1px solid var(--dp-outline-variant); border-radius: 10px; }
+.mkt-lot-table { width: 100%; min-width: 0; table-layout: fixed; }
+.mkt-lot-table th,
+.mkt-lot-table td { padding: 13px 12px; }
+.mkt-lot-table td { line-height: 1.4; }
+.mkt-lot-primary { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.mkt-lot-id { color: var(--dp-primary); font-size: 11px; }
+.mkt-lot-spec { color: var(--dp-on-surface); font-weight: 600; overflow-wrap: anywhere; }
+.mkt-lot-primary-text { font-size: 12px; font-weight: 700; }
+.mkt-lot-seller { min-width: 0; overflow-wrap: anywhere; }
+.mkt-lot-icon-line { display: inline-flex; align-items: center; gap: 5px; }
+.mkt-lot-icon-line .el-icon { flex: 0 0 auto; color: var(--dp-on-surface-variant); }
+.mkt-lot-quality { display: inline-flex; max-width: 100%; align-items: center; gap: 4px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.mkt-lot-secondary { display: block; margin-top: 5px; color: var(--dp-on-surface-variant); font-size: 11px; line-height: 1.4; }
+.mkt-lot-price { display: block; color: var(--dp-primary); font-size: 14px; white-space: nowrap; }
+.mkt-lot-price small { color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 600; }
+.mkt-lot-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.mkt-lot-actions .mkt-btn { padding: 5px 7px; font-size: 11px; }
+.mkt-lot-count { white-space: nowrap; }
 .mkt-right { text-align: right; }
 .mkt-center { text-align: center; padding: 24px 12px; }
-.mkt-cb-col { width: 30px; }
-.mkt-checkbox { accent-color: var(--dp-primary); width: 14px; height: 14px; }
+
+@media (max-width: 1100px) {
+    .mkt-lot-table-wrap { border: 0; }
+    .mkt-lot-table,
+    .mkt-lot-table tbody { display: block; }
+    .mkt-lot-table colgroup { display: none; }
+    .mkt-lot-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .mkt-lot-table tbody { display: grid; gap: 10px; }
+    .mkt-lot-table tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--dp-outline-variant); border-radius: 10px; background: var(--dp-surface-container-lowest); }
+    .mkt-lot-table tbody tr:hover { background: var(--dp-surface-container-low); }
+    .mkt-lot-table tbody td { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; padding: 10px 12px; border: 0; text-align: left; }
+    .mkt-lot-table tbody td::before { margin-bottom: 6px; color: var(--dp-on-surface-variant); content: attr(data-label); font-size: 9px; font-weight: 700; letter-spacing: 0.045em; line-height: 1.2; text-transform: uppercase; }
+    .mkt-lot-table tbody td:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--dp-outline-variant); }
+    .mkt-lot-table tbody td:nth-child(6) { grid-column: span 2; }
+    .mkt-lot-table tbody td:last-child { grid-column: 1 / -1; border-top: 1px solid var(--dp-outline-variant); }
+    .mkt-lot-actions { justify-content: flex-start; }
+}
+
+@media (max-width: 640px) {
+    .mkt-lot-table tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mkt-lot-table tbody td:nth-child(6) { grid-column: 1 / -1; }
+    .mkt-lot-table tbody td:last-child { grid-column: 1 / -1; }
+}
 
 .mkt-pagination { padding-top: 12px; border-top: 1px solid var(--dp-outline-variant); }
 .mkt-pagination :deep(.el-pagination) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; width: 100%; font-family: var(--dp-font-sans); }
@@ -839,15 +705,6 @@ function placeholderAction(label) {
 
 .mkt-logistics-list { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .mkt-logistics-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--dp-surface-container-low); padding: 12px; border-radius: 8px; }
-
-.mkt-weather-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
-@media (min-width: 640px) { .mkt-weather-grid { grid-template-columns: 1fr 1fr; } }
-.mkt-weather-card { background: var(--dp-surface-container-low); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
-.mkt-weather-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-
-.mkt-wire-list { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
-.mkt-wire-item { background: var(--dp-surface-container-low); padding: 12px; border-radius: 8px; display: flex; flex-direction: column; gap: 4px; }
-.mkt-wire-item__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .mkt-cal-list { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .mkt-cal-item { display: flex; align-items: flex-start; gap: 10px; background: var(--dp-surface-container-low); padding: 10px; border-radius: 8px; }
