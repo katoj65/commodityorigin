@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 
 // Farm collection records are part of coffee inventory operations.
 Route::prefix('farm')->name('farm.')->group(function () {
+    Route::get('/{farm}/collections/{collection}', [FarmCollectionController::class, 'showForFarm'])->name('collections.activity-show');
     Route::post('/{farm}/collections', [FarmController::class, 'storeCollection'])->name('collections.store');
     Route::post('/{farm}/collections/import', [FarmController::class, 'importCollections'])->name('collections.import');
     Route::patch('/{farm}/collections/{collection}', [FarmController::class, 'updateCollection'])->name('collections.update');

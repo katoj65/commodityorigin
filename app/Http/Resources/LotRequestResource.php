@@ -9,12 +9,17 @@ class LotRequestResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $isOwner = (int) $this->user_id === (int) $request->user()?->id || $request->user()?->isAdmin();
+        $creatorId = $this->user_id ?? $this->created_by_user_id;
+        $isOwner = $request->user()?->isAdmin()
+            || ($creatorId !== null && (int) $creatorId === (int) $request->user()?->id)
+            || ($request->user() && ! $request->user()->isAdmin() && $this->businessProfile
+                && app(\App\Services\BusinessAccessService::class)->canManage($request->user(), $this->businessProfile));
 
         return [
             'id' => $this->id,
             'request_number' => $this->request_number,
             'buyer_business_name' => $isOwner ? $this->businessProfile?->business_name : null,
+            'buyer_business_profile_id' => $isOwner ? $this->business_profile_id : null,
             'crop_type' => $this->crop_type,
             'quantity' => (float) $this->quantity,
             'unit' => $this->unit ?: 'kg',

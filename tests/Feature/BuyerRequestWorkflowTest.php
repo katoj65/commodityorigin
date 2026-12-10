@@ -15,10 +15,16 @@ use App\Models\Lot;
 use App\Models\LotRequest;
 use App\Models\LotRequestQuote;
 use App\Models\Market;
+use App\Models\PurchaseAgreement;
+use App\Models\PurchaseAgreementSignature;
+use App\Models\PurchaseDueDiligenceReview;
 use App\Models\User;
+use Database\Seeders\PurchaseDueDiligenceChecklistSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
 use RuntimeException;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -38,6 +44,13 @@ class BuyerRequestWorkflowTest extends TestCase
         Currency::query()->create(['code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'is_active' => true]);
     }
 
+    public function test_guest_cannot_access_purchase_requests_or_transaction_review_pages(): void
+    {
+        $this->get(route('buyer-requests.index'))->assertRedirect(route('login'));
+        $this->post(route('buyer-requests.store'), [])->assertRedirect(route('login'));
+        $this->get(route('admin.buyer-transactions.index'))->assertRedirect(route('login'));
+    }
+
     public function test_admin_publishes_request_for_selected_buyer_business_without_creating_accounts_or_orders(): void
     {
         Queue::fake();
@@ -53,7 +66,7 @@ class BuyerRequestWorkflowTest extends TestCase
 
         $request = LotRequest::query()->firstOrFail();
         $response->assertRedirect(route('buyer-requests.show', $request));
-        $this->assertNull($request->user_id, 'A buyer business record does not require a stakeholder login account.');
+        $this->assertSame((int) $admin->id, (int) $request->user_id, 'The authenticated request creator is the requesting party.');
         $this->assertSame((int) $admin->id, (int) $request->created_by_user_id);
         $this->assertSame((int) $buyerBusiness->id, (int) $request->business_profile_id);
         $this->assertSame('published', $request->status);
@@ -90,30 +103,40 @@ class BuyerRequestWorkflowTest extends TestCase
         $this->assertSame((int) $buyerBusiness->id, (int) $request->fresh()->business_profile_id);
     }
 
-    public function test_only_administrators_can_use_buyer_rfq_and_legacy_request_routes(): void
+    public function test_authenticated_business_participants_use_the_purchase_request_flow_without_transaction_roles(): void
     {
-        $stakeholder = User::factory()->create(['role' => 'buyer']);
-        $request = LotRequest::query()->create($this->requestRecord($stakeholder));
+        $stakeholder = User::factory()->create(['role' => 'farmer']);
+        $business = $this->business('Buyer Business', 'buyer-workflow@example.test', 'importer', $stakeholder);
+        $request = LotRequest::query()->create($this->requestRecord($stakeholder, ['business_profile_id' => $business->id]));
 
-        $this->actingAs($stakeholder)->get(route('buyer-requests.index'))->assertForbidden();
-        $this->actingAs($stakeholder)->post(route('buyer-requests.store'), [])->assertForbidden();
-        $this->actingAs($stakeholder)->post(route('buy.store'), [])->assertForbidden();
-        $this->actingAs($stakeholder)->get(route('buyer-requests.show', $request))->assertForbidden();
-        $this->actingAs($stakeholder)->post(route('buyer-requests.quotes.store', $request), [])->assertForbidden();
+        $this->actingAs($stakeholder)->get(route('buyer-requests.index'))->assertOk();
+        $this->actingAs($stakeholder)->post(route('buyer-requests.store'), [])->assertSessionHasErrors('submission_token');
+        $this->actingAs($stakeholder)->post(route('buy.store'), [])->assertSessionHasErrors();
+        $this->actingAs($stakeholder)->get(route('buyer-requests.show', $request))->assertOk();
+        $this->actingAs($stakeholder)->post(route('buyer-requests.quotes.store', $request), [])->assertSessionHasErrors();
         $this->actingAs($stakeholder)->get(route('rfq.index'))->assertForbidden();
         $this->actingAs($stakeholder)->post(route('rfq.store'), [])->assertForbidden();
-        $this->actingAs($stakeholder)->post(route('buy.respond', $request), [])->assertForbidden();
+        $this->actingAs($stakeholder)->post(route('buy.respond', $request), [])->assertRedirect(route('buyer-requests.show', $request));
         $this->actingAs($stakeholder)->post(route('lot.request.store'), [])->assertForbidden();
         $this->actingAs($stakeholder)->get(route('lot.request.show', $request))->assertForbidden();
         $this->actingAs($stakeholder)->put(route('lot.request.update', $request), [])->assertForbidden();
         $this->actingAs($stakeholder)->delete(route('lot.request.destroy', $request))->assertForbidden();
+
+        $seller = User::factory()->create(['role' => 'exporter']);
+        $sellerBusiness = $this->business('Seller Business', 'seller-workflow@example.test', 'exporter', $seller);
+        $this->actingAs($seller)->get(route('buyer-requests.index'))->assertOk();
+        $this->actingAs($seller)->get(route('buyer-requests.show', $request))->assertOk();
+        $this->actingAs($seller)->post(route('buyer-requests.participate', $request), ['business_profile_id' => $sellerBusiness->id])->assertSessionHasNoErrors();
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
+            'business_profile_id' => $sellerBusiness->id,
+        ]))->assertSessionHasNoErrors();
     }
 
     public function test_inventory_match_aggregates_by_business_deduplicates_lots_and_uses_free_stock(): void
     {
         Queue::fake();
         $admin = $this->admin();
-        $sellerOwner = User::factory()->create(['role' => 'seller']);
+        $sellerOwner = User::factory()->create(['role' => 'exporter']);
         $sellerMember = User::factory()->create(['role' => 'exporter']);
         $business = $this->business('Arabica Exporters', 'sales@example.test', 'exporter', $sellerOwner);
         BusinessMember::query()->create([
@@ -131,7 +154,7 @@ class BuyerRequestWorkflowTest extends TestCase
         $this->listing($sellerOwner, $lotOne, 12000, 0); // Duplicate lot listing must not inflate stock.
         $this->listing($sellerMember, $lotTwo, 4000, 3500); // available_quantity is already free stock.
 
-        $otherSeller = User::factory()->create(['role' => 'seller']);
+        $otherSeller = User::factory()->create(['role' => 'exporter']);
         $otherBusiness = $this->business('Unmatched Seller', 'other@example.test', 'exporter', $otherSeller);
         $robusta = $this->lot($otherSeller, 'RB-LOT-001', 'Robusta');
         $this->listing($otherSeller, $robusta, 12000, 0);
@@ -161,7 +184,7 @@ class BuyerRequestWorkflowTest extends TestCase
     {
         Queue::fake();
         $admin = $this->admin();
-        $seller = User::factory()->create(['role' => 'seller']);
+        $seller = User::factory()->create(['role' => 'exporter']);
         $business = $this->business('Small Exporter', 'small@example.test', 'exporter', $seller);
         $lot = $this->lot($seller, 'AR-LOT-010');
         $this->listing($seller, $lot, 9000, 1000);
@@ -175,112 +198,224 @@ class BuyerRequestWorkflowTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    public function test_admin_records_seller_offer_and_cannot_link_another_business_inventory(): void
+    public function test_authorised_business_participant_submits_and_revises_quotation_without_transaction_roles(): void
     {
-        $admin = $this->admin();
-        $request = LotRequest::query()->create($this->requestRecord($admin));
-        $seller = User::factory()->create(['role' => 'seller']);
+        $requester = User::factory()->create(['role' => 'farmer']);
+        $buyerBusiness = $this->business('Buyer Business', 'buyer@example.test', 'importer', $requester);
+        $request = LotRequest::query()->create($this->requestRecord($requester, ['business_profile_id' => $buyerBusiness->id]));
+        $seller = User::factory()->create(['role' => 'exporter']);
         $business = $this->business('Seller Business', 'seller@example.test', 'exporter', $seller);
-        $market = $this->listing($seller, $this->lot($seller, 'AR-LOT-020'), 2000, 500);
-        $otherSeller = User::factory()->create(['role' => 'seller']);
-        $otherBusiness = $this->business('Other Seller Business', 'other-seller@example.test', 'exporter', $otherSeller);
-        $otherMarket = $this->listing($otherSeller, $this->lot($otherSeller, 'AR-LOT-021'), 1000, 0);
+        $requesterOtherBusiness = $this->business('Requester Other Business', 'other-requester@example.test', 'exporter', $requester);
 
-        $this->actingAs($admin)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
+        $this->actingAs($requester)->post(route('buyer-requests.participate', $request), ['business_profile_id' => $buyerBusiness->id])->assertForbidden();
+        $this->actingAs($requester)->post(route('buyer-requests.participate', $request), ['business_profile_id' => $requesterOtherBusiness->id])->assertForbidden();
+        $this->actingAs($requester)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
+            'business_profile_id' => $requesterOtherBusiness->id,
+        ]))->assertForbidden();
+
+        $this->actingAs($seller)->post(route('buyer-requests.participate', $request), ['business_profile_id' => $business->id])->assertSessionHasNoErrors();
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
             'business_profile_id' => $business->id,
-            'market_id' => $market->id,
+            'market_id' => 999999,
             'quantity' => 1,
             'unit' => 'MT',
         ]))->assertSessionHasNoErrors();
 
         $quote = LotRequestQuote::query()->firstOrFail();
         $this->assertSame((int) $business->id, (int) $quote->business_profile_id);
-        $this->assertSame((int) $admin->id, (int) $quote->created_by_user_id);
-        $this->assertNull($quote->seller_user_id);
-        $this->assertSame((int) $market->id, (int) $quote->market_id);
+        $this->assertSame((int) $seller->id, (int) $quote->seller_user_id);
+        $this->assertNull($quote->market_id);
 
-        $this->actingAs($admin)->patch(route('buyer-requests.quotes.update', [$request, $quote]), $this->quotePayload([
-            'business_profile_id' => $business->id,
-            'market_id' => $market->id,
+        $this->actingAs($requester)->post(route('buyer-requests.quotes.request-changes', [$request, $quote]), ['message' => 'Please update the offered quantity.'])->assertSessionHasNoErrors();
+        $this->actingAs($seller)->patch(route('buyer-requests.quotes.update', [$request, $quote]), $this->quotePayload([
+            'market_id' => 888888,
             'quantity' => 1500,
             'unit_price' => 4.5,
         ]))->assertSessionHasNoErrors();
         $this->assertSame('4.5000', $quote->fresh()->unit_price);
-        $this->actingAs($admin)->delete(route('lot.request.destroy', $request))->assertSessionHasErrors('request');
+        $this->assertNull($quote->fresh()->market_id);
+        $this->actingAs($this->admin())->delete(route('lot.request.destroy', $request))->assertSessionHasErrors('request');
         $this->assertDatabaseHas('lot_requests', ['id' => $request->id]);
-
-        $this->actingAs($admin)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
-            'business_profile_id' => $business->id,
-            'market_id' => $otherMarket->id,
-        ]))->assertSessionHasErrors('market_id');
-
-        $this->actingAs($admin)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
-            'business_profile_id' => $otherBusiness->id,
-            'quantity' => 1.1,
-            'unit' => 'MT',
-            'market_id' => $market->id,
-        ]))->assertSessionHasErrors('market_id');
-
         $this->assertDatabaseCount('lot_request_quotes', 1);
 
-        $otherRequest = LotRequest::query()->create($this->requestRecord($admin));
-        $this->actingAs($admin)->patch(route('buyer-requests.quotes.update', [$otherRequest, $quote]), $this->quotePayload([
-            'business_profile_id' => $business->id,
-        ]))->assertNotFound();
-
-        $stakeholder = User::factory()->create(['role' => 'seller']);
-        $this->actingAs($stakeholder)->patch(route('buyer-requests.quotes.update', [$request, $quote]), $this->quotePayload())
-            ->assertForbidden();
+        $otherRequest = LotRequest::query()->create($this->requestRecord($requester, ['business_profile_id' => $buyerBusiness->id]));
+        $this->actingAs($seller)->patch(route('buyer-requests.quotes.update', [$otherRequest, $quote]), $this->quotePayload())->assertNotFound();
+        $unrelatedUser = User::factory()->create(['role' => 'processor']);
+        $this->actingAs($unrelatedUser)->patch(route('buyer-requests.quotes.update', [$request, $quote]), $this->quotePayload())->assertForbidden();
     }
 
     public function test_closed_request_cannot_receive_or_edit_a_new_seller_offer(): void
     {
-        $admin = $this->admin();
-        $request = LotRequest::query()->create($this->requestRecord($admin));
-        $seller = User::factory()->create(['role' => 'seller']);
+        $requester = User::factory()->create(['role' => 'farmer']);
+        $buyerBusiness = $this->business('Buyer Business', 'buyer@example.test', 'importer', $requester);
+        $request = LotRequest::query()->create($this->requestRecord($requester, ['business_profile_id' => $buyerBusiness->id]));
+        $seller = User::factory()->create(['role' => 'exporter']);
         $business = $this->business('Seller Business', 'seller@example.test', 'exporter', $seller);
-        $this->actingAs($admin)->patch(route('buyer-requests.close', $request), ['status' => 'closed'])->assertSessionHasNoErrors();
+        $this->actingAs($requester)->patch(route('buyer-requests.close', $request), ['status' => 'closed'])->assertSessionHasNoErrors();
 
-        $this->actingAs($admin)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
             'business_profile_id' => $business->id,
-        ]))->assertStatus(409);
+        ]))->assertForbidden();
         $this->assertDatabaseCount('lot_request_quotes', 0);
 
-        $cancelledRequest = LotRequest::query()->create($this->requestRecord($admin, ['status' => 'cancelled']));
-        $this->actingAs($admin)->post(route('buyer-requests.quotes.store', $cancelledRequest), $this->quotePayload([
+        $cancelledRequest = LotRequest::query()->create($this->requestRecord($requester, ['status' => 'cancelled', 'business_profile_id' => $buyerBusiness->id]));
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $cancelledRequest), $this->quotePayload([
             'business_profile_id' => $business->id,
-        ]))->assertStatus(409);
+        ]))->assertForbidden();
     }
 
-    public function test_admin_can_review_offers_without_creating_an_order_or_reserving_stock(): void
+    public function test_quotation_approval_creates_one_agreement_without_creating_an_order_or_reserving_stock(): void
     {
         $admin = $this->admin();
-        $request = LotRequest::query()->create($this->requestRecord($admin));
-        $firstBusiness = $this->business('First Seller', 'first@example.test', 'exporter');
-        $secondBusiness = $this->business('Second Seller', 'second@example.test', 'exporter');
+        $buyer = User::factory()->create(['role' => 'farmer']);
+        $buyerBusiness = $this->business('Buyer Business', 'buyer@example.test', 'importer', $buyer);
+        $request = LotRequest::query()->create($this->requestRecord($buyer, ['business_profile_id' => $buyerBusiness->id]));
+        $firstSeller = User::factory()->create(['role' => 'exporter']);
+        $secondSeller = User::factory()->create(['role' => 'processor']);
+        $firstBusiness = $this->business('First Seller', 'first@example.test', 'exporter', $firstSeller);
+        $secondBusiness = $this->business('Second Seller', 'second@example.test', 'exporter', $secondSeller);
 
-        foreach ([$firstBusiness, $secondBusiness] as $business) {
-            $this->actingAs($admin)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
+        foreach ([[$firstSeller, $firstBusiness], [$secondSeller, $secondBusiness]] as [$seller, $business]) {
+            $this->actingAs($seller)->post(route('buyer-requests.participate', $request), ['business_profile_id' => $business->id])->assertSessionHasNoErrors();
+            $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload([
                 'business_profile_id' => $business->id,
             ]))->assertSessionHasNoErrors();
         }
 
         $quotes = LotRequestQuote::query()->orderBy('id')->get();
-        $this->actingAs($admin)->patch(route('buyer-requests.quotes.review', [$request, $quotes[0]]), ['status' => 'accepted'])
+        $this->actingAs($buyer)->patch(route('buyer-requests.quotes.review', [$request, $quotes[0]]), ['status' => 'accepted'])
             ->assertSessionHasNoErrors();
-        $this->assertSame('accepted', $quotes[0]->fresh()->status);
+        $this->assertSame('approved', $quotes[0]->fresh()->status);
+        $this->assertDatabaseCount('purchase_agreements', 1);
 
+        $this->actingAs($buyer)->patch(route('buyer-requests.quotes.review', [$request, $quotes[1]]), ['status' => 'accepted'])
+            ->assertSessionHasErrors('quote');
         $this->actingAs($admin)->patch(route('buyer-requests.quotes.review', [$request, $quotes[1]]), ['status' => 'accepted'])
-            ->assertSessionHasErrors('status');
+            ->assertForbidden();
         $this->assertDatabaseCount('orders', 0);
         $this->assertSame(0, Market::query()->sum('reserved_quantity'));
+    }
+
+    public function test_buyer_seller_agreement_signing_and_admin_due_diligence_complete_the_transaction_lifecycle(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+        $buyer = User::factory()->create(['role' => 'farmer']);
+        $seller = User::factory()->create(['role' => 'exporter']);
+        $buyerBusiness = $this->business('Northstar Importers', 'buyer-ops@example.test', 'importer', $buyer);
+        $sellerBusiness = $this->business('Highland Coffee Exporters', 'seller-ops@example.test', 'exporter', $seller);
+        $buyerBusiness->update(['registration_number' => 'BUY-1001', 'country' => 'Kenya']);
+        $sellerBusiness->update(['registration_number' => 'SEL-2002', 'country' => 'Uganda']);
+        $buyerRepresentative = User::factory()->create(['role' => 'farmer']);
+        BusinessMember::query()->create([
+            'business_profile_id' => $buyerBusiness->id,
+            'user_id' => $buyerRepresentative->id,
+            'first_name' => 'Buyer', 'last_name' => 'Delegate', 'gender' => 'Other',
+            'date_of_birth' => '1990-01-01', 'id_number' => 'BUY-DELEGATE-01',
+            'designation' => 'Purchasing Manager', 'position' => 'Purchasing Manager',
+            'telephone' => '+254700000001', 'email' => 'delegate@example.test', 'status' => 'active',
+        ]);
+
+        $this->actingAs($buyer)->post(route('buyer-requests.store'), $this->requestPayload([
+            'business_profile_id' => $buyerBusiness->id,
+            'crop_type' => 'Arabica', 'quantity' => 1000, 'unit' => 'kg',
+            'origin' => 'Uganda', 'destination' => 'Rotterdam', 'incoterm' => 'FOB',
+        ]))->assertSessionHasNoErrors();
+        $request = LotRequest::query()->where('user_id', $buyer->id)->firstOrFail();
+
+        $this->actingAs($seller)->post(route('buyer-requests.participate', $request), ['business_profile_id' => $sellerBusiness->id])->assertSessionHasNoErrors();
+        $quoteInput = $this->quotePayload([
+            'business_profile_id' => $sellerBusiness->id,
+            'quantity' => 1000, 'unit' => 'kg', 'unit_price' => 4.5, 'currency' => 'USD',
+            'origin' => 'Uganda', 'destination' => 'Rotterdam', 'incoterm' => 'FOB',
+            'expected_delivery_date' => today()->addDays(45)->toDateString(),
+            'delivery_terms' => 'FOB Mombasa', 'payment_terms' => 'Documentary credit, 30 days',
+            'packaging' => '60 kg export bags', 'quality_conditions' => 'Screen 18, moisture at or below 12.5%',
+            'inspection_conditions' => 'Independent pre-shipment inspection',
+        ]);
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $quoteInput)->assertSessionHasNoErrors();
+        $quote = LotRequestQuote::query()->firstOrFail();
+        $this->assertDatabaseHas('lot_request_quote_versions', ['lot_request_quote_id' => $quote->id, 'version' => 1, 'status' => 'submitted']);
+
+        $this->actingAs($buyerRepresentative)->post(route('buyer-requests.quotes.request-changes', [$request, $quote]), ['message' => 'Please revise the price to reflect the updated volume.'])->assertForbidden();
+        $this->actingAs($buyer)->post(route('buyer-requests.quotes.request-changes', [$request, $quote]), ['message' => 'Please revise the price to reflect the updated volume.'])->assertSessionHasNoErrors();
+        $this->assertSame('changes_requested', $quote->fresh()->status);
+        $this->actingAs($seller)->patch(route('buyer-requests.quotes.update', [$request, $quote]), [...$quoteInput, 'unit_price' => 4.25])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('lot_request_quote_versions', ['lot_request_quote_id' => $quote->id, 'version' => 2, 'status' => 'revised']);
+
+        $this->actingAs($buyer)->post(route('buyer-requests.quotes.approve', [$request, $quote]), ['version' => 1])->assertSessionHasErrors('quote');
+        $this->actingAs($buyer)->post(route('buyer-requests.quotes.approve', [$request, $quote]), ['version' => 2])->assertSessionHasNoErrors();
+        $agreement = PurchaseAgreement::query()->firstOrFail();
+        $this->assertSame(2, (int) $agreement->quoteVersion->version);
+        $this->assertSame('awaiting_buyer_signature', $agreement->status);
+
+        $admin = $this->admin();
+        $this->actingAs($admin)->patch(route('buyer-requests.agreements.terms', [$request, $agreement]), [
+            'buyer_responsibilities' => 'Arrange payment as agreed.',
+            'seller_responsibilities' => 'Deliver coffee in agreed condition.',
+            'compliance_requirements' => 'Provide applicable origin and export documents.',
+            'governing_law' => 'To be confirmed by the parties under the approved trade terms.',
+            'dispute_resolution' => 'Good-faith negotiation followed by agreed arbitration.',
+        ])->assertSessionHasNoErrors();
+        $freshAgreement = $agreement->fresh();
+        $this->assertSame($freshAgreement->agreement_hash, hash('sha256', Storage::disk('local')->get($freshAgreement->agreement_document_path)));
+
+        $buyerSignature = [
+            'party_role' => 'buyer', 'business_profile_id' => $buyerBusiness->id,
+            'signer_name' => $buyerRepresentative->name, 'signature_representation' => $buyerRepresentative->name,
+            'consent_to_sign' => '1',
+        ];
+        $this->actingAs($seller)->post(route('buyer-requests.agreements.sign', [$request, $agreement]), [...$buyerSignature, 'party_role' => 'buyer'])->assertForbidden();
+        $this->actingAs($buyerRepresentative)->post(route('buyer-requests.agreements.sign', [$request, $agreement]), $buyerSignature)->assertSessionHasNoErrors();
+        $this->assertSame('awaiting_seller_signature', $agreement->fresh()->status);
+        $this->actingAs($admin)->patch(route('buyer-requests.agreements.terms', [$request, $agreement]), [
+            'buyer_responsibilities' => 'Attempt to silently alter a signed version.',
+        ])->assertForbidden();
+        $this->actingAs($seller)->post(route('buyer-requests.agreements.sign', [$request, $agreement]), [
+            'party_role' => 'seller', 'business_profile_id' => $sellerBusiness->id,
+            'signer_name' => $seller->name, 'signature_representation' => $seller->name,
+            'consent_to_sign' => true,
+        ])->assertSessionHasNoErrors();
+        $agreement->refresh();
+        $this->assertSame('pending_due_diligence', $agreement->status);
+        $this->assertNotEmpty($agreement->signed_document_hash);
+        $this->assertSame($agreement->signed_document_hash, hash('sha256', Storage::disk('local')->get($agreement->signed_document_path)));
+        $this->assertDatabaseCount('purchase_agreement_signatures', 2);
+
+        $this->seed(PurchaseDueDiligenceChecklistSeeder::class);
+        $this->actingAs($admin)->get(route('admin.buyer-transactions.index'))->assertOk();
+        $this->actingAs($admin)->post(route('admin.buyer-transactions.review.start', $agreement))->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get(route('admin.buyer-transactions.show', $agreement))->assertOk();
+        $review = PurchaseDueDiligenceReview::query()->where('purchase_agreement_id', $agreement->id)->firstOrFail();
+        $items = $review->items()->get();
+        $this->assertNotEmpty($items);
+        foreach ($items as $item) {
+            $this->actingAs($admin)->patch(route('admin.buyer-transactions.review.items.update', [$agreement, $item]), ['status' => 'verified', 'notes' => 'Evidence checked.'])->assertSessionHasNoErrors();
+        }
+        $this->actingAs($admin)->post(route('admin.buyer-transactions.review.request-information', $agreement), ['party_role' => 'buyer', 'message' => 'Upload the current business registration certificate.'])->assertSessionHasNoErrors();
+        $this->assertSame('awaiting_information', $agreement->fresh()->status);
+        $this->actingAs($buyerRepresentative)->post(route('buyer-requests.agreements.documents.store', [$request, $agreement]), [
+            'title' => 'Current business registration', 'category' => 'business_registration',
+            'file' => UploadedFile::fake()->create('registration.pdf', 20, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('purchase_transaction_documents', ['purchase_agreement_id' => $agreement->id, 'business_profile_id' => $buyerBusiness->id]);
+        $this->actingAs($admin)->post(route('admin.buyer-transactions.review.resume', $agreement))->assertSessionHasNoErrors();
+        foreach ($items as $item) {
+            $this->actingAs($admin)->patch(route('admin.buyer-transactions.review.items.update', [$agreement, $item]), ['status' => 'verified'])->assertSessionHasNoErrors();
+        }
+        $this->actingAs($admin)->post(route('admin.buyer-transactions.review.approve', $agreement), ['review_notes' => 'Identity, signatures and trade documents checked.'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('admin.buyer-transactions.acknowledge', $agreement), ['review_notes' => 'Transaction acknowledged for subsequent fulfilment tracking.'])->assertSessionHasNoErrors();
+        $this->assertSame('acknowledged', $agreement->fresh()->status);
+        $this->assertDatabaseCount('purchase_transaction_acknowledgements', 1);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('purchase_agreement_signatures', 2);
     }
 
     public function test_matching_notification_is_idempotent_and_admin_can_retry_failed_delivery(): void
     {
         Queue::fake();
         $admin = $this->admin();
-        $seller = User::factory()->create(['role' => 'seller']);
+        $seller = User::factory()->create(['role' => 'exporter']);
         $business = $this->business('Seller Business', 'notify@example.test', 'exporter', $seller);
         $lot = $this->lot($seller, 'AR-LOT-030');
         $this->listing($seller, $lot, 12000, 0);
@@ -386,7 +521,7 @@ class BuyerRequestWorkflowTest extends TestCase
         $this->assertNotEmpty($request->request_number);
         $this->assertNotNull($request->submission_token);
         $this->assertSame('published', $request->status);
-        $this->assertNull($request->user_id);
+        $this->assertSame((int) $admin->id, (int) $request->user_id);
         $this->assertSame((int) $admin->id, (int) $request->created_by_user_id);
     }
 
@@ -412,7 +547,7 @@ class BuyerRequestWorkflowTest extends TestCase
         $this->assertSame('4000.0000', $request->target_price);
         $this->assertSame('USD', $request->currency);
         $this->assertSame((int) $admin->id, (int) $request->created_by_user_id);
-        $this->assertNull($request->user_id);
+        $this->assertSame((int) $admin->id, (int) $request->user_id);
     }
 
     public function test_feature_migrations_refuse_data_loss_rollback_when_requests_exist(): void
@@ -447,7 +582,7 @@ class BuyerRequestWorkflowTest extends TestCase
 
     private function business(string $name, string $email, string $type, ?User $owner = null): BusinessProfile
     {
-        $owner ??= User::factory()->create(['role' => 'seller']);
+        $owner ??= User::factory()->create(['role' => 'exporter']);
 
         return BusinessProfile::query()->create([
             'user_id' => $owner->id,

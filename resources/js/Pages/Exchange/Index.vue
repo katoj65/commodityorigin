@@ -408,8 +408,8 @@ function placeholderAction(label) {
                             <span class="dp-caption" :class="`ex-icon--${d.tone}`">{{ d.note }}</span>
                         </div>
                     </div>
-                    <button type="button" class="ex-link" @click="router.visit(route('market.active'))">
-                        <span>Open Coffee Market Terminal</span>
+                    <button type="button" class="ex-link" @click="router.visit(route('market.index'))">
+                        <span>Open Coffee Market</span>
                         <el-icon :size="15"><ArrowRight /></el-icon>
                     </button>
                 </div>

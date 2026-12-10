@@ -9,6 +9,8 @@ use App\Models\Farmer;
 use App\Models\GalleryImage;
 use App\Models\Lot;
 use App\Models\LotRequest;
+use App\Models\PurchaseAgreement;
+use App\Models\PurchaseDueDiligenceReview;
 use App\Models\Season;
 use App\Policies\AgriculturalInputPolicy;
 use App\Policies\BatchPolicy;
@@ -17,6 +19,8 @@ use App\Policies\FarmerPolicy;
 use App\Policies\GalleryImagePolicy;
 use App\Policies\LotPolicy;
 use App\Policies\LotRequestPolicy;
+use App\Policies\PurchaseAgreementPolicy;
+use App\Policies\PurchaseDueDiligencePolicy;
 use App\Policies\SeasonPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -43,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(GalleryImage::class, GalleryImagePolicy::class);
         Gate::policy(Lot::class, LotPolicy::class);
         Gate::policy(LotRequest::class, LotRequestPolicy::class);
+        Gate::policy(PurchaseAgreement::class, PurchaseAgreementPolicy::class);
+        Gate::policy(PurchaseDueDiligenceReview::class, PurchaseDueDiligencePolicy::class);
         Gate::policy(Season::class, SeasonPolicy::class);
     }
 }

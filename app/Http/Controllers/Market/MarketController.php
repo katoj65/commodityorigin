@@ -121,22 +121,6 @@ class MarketController extends Controller
     }
 
     /**
-     * Display the live market overview — real-time pulse across every live
-     * listing (headline numbers, demand split, opportunities, and the
-     * listings themselves), distinct from Active Market's listing-
-     * management focus.
-     */
-    public function liveMarket(): Response
-    {
-        return Inertia::render('Market/LiveMarket', [
-            'lots' => $this->market->liveMarketListing(),
-            'analysis' => $this->market->marketAnalysis(),
-            'demand' => $this->market->demandBreakdown(),
-            'opportunities' => $this->market->marketOpportunities(),
-        ]);
-    }
-
-    /**
      * Display the live auction board.
      */
     public function auction(): Response
@@ -303,16 +287,6 @@ class MarketController extends Controller
         $this->marketImages->delete($image);
 
         return back();
-    }
-
-    /**
-     * Display the active market page.
-     */
-    public function activeMarket(): Response
-    {
-        return Inertia::render('Market/ActiveMarketPage', [
-            'lots' => $this->market->activeMarketListing(),
-        ]);
     }
 
     /**

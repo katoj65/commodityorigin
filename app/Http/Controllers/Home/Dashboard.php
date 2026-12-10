@@ -239,7 +239,6 @@ class Dashboard extends Controller
             'calendarEvents' => CalendarResource::collection($this->calendar->eventsForUser($user->id))->resolve(),
             'tasks' => TaskResource::collection($this->tasks->tasksForUser($user->id)->take(6))->resolve(),
             'orders' => OrderResource::collection($this->orders->ordersForUser($user->id)->take(6))->resolve(),
-            'markets' => $this->market->marketPageListing(),
             'portCongestion' => $portCongestion,
         ]);
     }

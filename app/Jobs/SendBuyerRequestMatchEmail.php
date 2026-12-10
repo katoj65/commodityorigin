@@ -94,12 +94,14 @@ class SendBuyerRequestMatchEmail implements ShouldQueue, ShouldBeUnique
         }
 
         $details[] = '';
-        $details[] = 'Reply to this email quoting the request reference to share an offer. A Bean Origin administrator will record it in the platform.';
+        $details[] = 'Sign in with an authorised seller account linked to this business to accept the request and submit a quotation.';
 
         try {
             Mail::to($delivery->recipient)->send(new GenericMail(
                 "Coffee request {$request->request_number} matches your available inventory",
                 implode("\n", $details),
+                'View purchase request',
+                route('buyer-requests.show', $request),
             ));
 
             $delivery->update(['status' => 'sent', 'sent_at' => now(), 'last_error' => null]);

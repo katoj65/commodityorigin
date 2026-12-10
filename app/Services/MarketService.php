@@ -502,53 +502,6 @@ class MarketService
     }
 
     /**
-     * Shape live markets for the live market terminal.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    public function liveMarketListing(): array
-    {
-        return $this->liveMarkets()
-            ->map(fn (Market $market): array => [
-                'id' => $market->id,
-                'lot_code' => $market->lot_code,
-                'name' => $market->title,
-                'origin' => $market->origin,
-                'type' => $market->type,
-                'price_per_kg' => (float) ($market->price_per_unit ?? 0),
-                'quantity' => (float) ($market->quantity ?? 0),
-                'demand' => $market->demand,
-                'badges' => $market->badges ?? [],
-                'status' => $market->status,
-            ])
-            ->all();
-    }
-
-    /**
-     * Shape live markets for the active market page.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    public function activeMarketListing(): array
-    {
-        return $this->liveMarkets()
-            ->map(fn (Market $market): array => [
-                'id' => $market->id,
-                'code' => $market->lot_code,
-                'name' => $market->title,
-                'origin' => $market->origin,
-                'type' => $market->type,
-                'qty' => number_format((float) ($market->quantity ?? 0)) . ' kg',
-                'score' => (float) ($market->quality_score ?? 0),
-                'price' => 'Shs. ' . number_format((float) ($market->price_per_unit ?? 0), 2),
-                'demand' => $market->demand,
-                'seller' => $market->seller ?? '—',
-                'status' => $market->status,
-            ])
-            ->all();
-    }
-
-    /**
      * Build a plain-language market analysis from live listings — the
      * headline numbers, a breakdown by coffee type, origin, and demand
      * level, and a handful of simple, readable takeaways for stakeholders.

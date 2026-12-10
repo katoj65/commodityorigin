@@ -20,7 +20,6 @@ import {
     Shop,
     Sunny,
     Tickets,
-    TrendCharts,
     Trophy,
     User,
 } from '@element-plus/icons-vue';
@@ -35,8 +34,11 @@ const emit = defineEmits(['close']);
 const page = usePage();
 
 const user = computed(() => page.props.auth.user);
-const isAdmin = computed(() => user.value?.role === 'admin');
-
+const purchaseRequestsActive = computed(() => {
+    // Track the Inertia URL so the nav state updates on client-side visits.
+    page.url;
+    return route().current('buyer-requests.*') || route().current('admin.buyer-transactions.*');
+});
 watch(() => page.url, () => {
     if (props.embedded && props.mobileOpen) emit('close');
 });
@@ -56,10 +58,7 @@ const sideSections = computed(() => [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index'), icon: Compass },
-            ...(isAdmin.value
-                ? [{ label: 'Buyer Requests', href: route('buyer-requests.index'), active: route().current('buyer-requests.*'), icon: Tickets }]
-                : []),
-            { label: 'Live Market', href: route('market.active'), active: route().current('market.active'), icon: TrendCharts },
+            { label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value, icon: Tickets },
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*'), icon: Histogram },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*'), icon: Trophy },
             { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*'), icon: Shop },
@@ -164,6 +163,15 @@ function go(item) {
                 >
                     <el-icon :size="18"><Compass /></el-icon>
                     <span class="app-nav-item__label">Market</span>
+                </div>
+                <div
+                    v-if="user"
+                    class="app-nav-item"
+                    :class="{ 'app-nav-item--active': purchaseRequestsActive }"
+                    @click="router.visit(route('buyer-requests.index'))"
+                >
+                    <el-icon :size="18"><Tickets /></el-icon>
+                    <span class="app-nav-item__label">Purchase Requests</span>
                 </div>
                 <div
                     class="app-nav-item"

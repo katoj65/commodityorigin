@@ -67,7 +67,11 @@ const truncatedUserName = computed(() => {
 
     return name.length > 8 ? `${name.slice(0, 8)}...` : name;
 });
-const canSeeBuyerRequests = computed(() => isAdmin.value);
+const canSeeBuyerRequests = computed(() => Boolean(user.value));
+const purchaseRequestsActive = computed(() => {
+    page.url;
+    return route().current('buyer-requests.*') || route().current('admin.buyer-transactions.*');
+});
 
 const mobileNavSections = computed(() => isAdmin.value ? [
     {
@@ -80,8 +84,7 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
-            ...(canSeeBuyerRequests.value ? [{ label: 'Buyer Requests', href: route('buyer-requests.index'), active: route().current('buyer-requests.*') }] : []),
-            { label: 'Live Market', href: route('market.active'), active: route().current('market.active') },
+            ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
             { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') },
@@ -129,8 +132,7 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
-            ...(canSeeBuyerRequests.value ? [{ label: 'Buyer Requests', href: route('buyer-requests.index'), active: route().current('buyer-requests.*') }] : []),
-            { label: 'Live Market', href: route('market.active'), active: route().current('market.active') },
+            ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
         ],
     },

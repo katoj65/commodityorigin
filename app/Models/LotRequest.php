@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LotRequest extends Model
 {
@@ -72,5 +73,30 @@ class LotRequest extends Model
     public function notificationDeliveries(): HasMany
     {
         return $this->hasMany(BuyerRequestNotificationDelivery::class);
+    }
+
+    public function participations(): HasMany
+    {
+        return $this->hasMany(LotRequestParticipation::class);
+    }
+
+    public function activity(): HasMany
+    {
+        return $this->hasMany(LotRequestActivity::class)->latest();
+    }
+
+    public function purchaseAgreements(): HasMany
+    {
+        return $this->hasMany(PurchaseAgreement::class)->orderByDesc('version');
+    }
+
+    public function currentPurchaseAgreement(): HasOne
+    {
+        return $this->hasOne(PurchaseAgreement::class)->latestOfMany('version');
+    }
+
+    public function transactionAcknowledgement(): HasOne
+    {
+        return $this->hasOne(PurchaseTransactionAcknowledgement::class);
     }
 }

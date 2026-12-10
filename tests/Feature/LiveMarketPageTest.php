@@ -2,10 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\Market;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class LiveMarketPageTest extends TestCase
@@ -19,30 +17,20 @@ class LiveMarketPageTest extends TestCase
         $response->assertRedirect(route('login'));
     }
 
-    public function test_authenticated_users_see_real_data_backed_props(): void
+    public function test_authenticated_users_are_redirected_to_the_coffee_market(): void
     {
         $user = User::factory()->create();
 
-        Market::query()->create([
-            'title' => 'Kapchorwa AA',
-            'status' => 'live',
-            'type' => 'Arabica',
-            'origin' => 'Uganda',
-            'quantity' => 500,
-            'price_per_unit' => 12.5,
-            'demand' => 'high',
-            'quality_score' => 88,
-        ]);
-
         $response = $this->actingAs($user)->get(route('market.live'));
 
-        $response->assertInertia(fn (Assert $page) => $page
-            ->component('Market/LiveMarket')
-            ->has('lots', 1)
-            ->where('lots.0.name', 'Kapchorwa AA')
-            ->where('analysis.total_listings', 1)
-            ->has('demand.tiers')
-            ->has('opportunities')
-        );
+        $response->assertRedirect(route('market.index'));
+    }
+
+    public function test_old_active_market_url_redirects_to_the_coffee_market(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('market.active'))
+            ->assertRedirect(route('market.index'));
     }
 }

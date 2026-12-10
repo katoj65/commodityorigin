@@ -3,249 +3,202 @@ import { computed, ref } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import {
-    Location, OfficeBuilding, User, Phone, Message,
-    Edit, Check, Close, TopRight, Sunny, Drizzling,
-    Plus, DocumentChecked, Warning, Clock, DataLine,
-    CircleCheck, Connection, Box,
+    Plus, Search, Close, Check, DocumentChecked,
+    Box, Location, OfficeBuilding, User, Message,
+    Phone, TopRight, CircleCheck, Clock, Warning,
+    DataLine, View,
 } from '@element-plus/icons-vue';
 
-const activeTab = ref('overview');
+const activeStatus = ref('all');
+const search = ref('');
 
-const farm = ref({
-    id: 1,
-    name: 'Sipi Ridge Coffee Estate',
-    code: 'UG-KAP-014',
-    eudr_status: 'EUDR Polygon Verified',
-    csddd_status: 'CSDDD Ready',
-    owner_name: 'David Chebet',
-    cooperative_name: 'Mount Elgon Specialty Growers Cooperative',
-    phone: '+256 772 418 920',
-    email: 'david.chebet@sipiridgecoffee.ug',
-    district: 'Kapchorwa',
-    subcounty: 'Sipi Sub-county',
-    village: 'Chema Parish',
-    altitude_masl: 1880,
-    total_acreage: 18.5,
-    tree_count: 14200,
-    varieties: ['SL14', 'SL28', 'Nyasaland'],
-    processing_method: 'Fully Washed & Honey',
-    certifications: ['EUDR Polygon Verified', 'Organic', 'Rainforest Alliance'],
-    gps_latitude: '1.3389',
-    gps_longitude: '34.3792',
-    polygon_area_ha: 7.49,
-    deforestation_cutoff_date: '2020-12-31',
-    soil_type: 'Andosol / Volcanic Loam',
-    soil_ph: 6.1,
-    organic_matter_pct: 4.8,
-    shade_canopy_pct: 45,
-    shade_species: 'Cordia africana, Albizia coriaria',
-    water_source: 'Sipi Spring Gravity Intake',
-    wet_mill_status: 'Active · Eco-Pulper & Raised Beds',
-    notes: 'Volcanic loam soils on the northern slopes of Mount Elgon under 45% native Cordia and Albizia shade canopy. Spring-fed wet mill on site with raised African drying beds.',
-});
-
-/* Live / Seasonal Microclimate & Weather Telemetry */
-const weather = ref({
-    updated_at: 'Today, 18:30 EAT',
-    current_temp_c: 19,
-    feels_like_c: 18,
-    condition: 'Partly Cloudy & Mist',
-    humidity_pct: 78,
-    rainfall_24h_mm: 6.4,
-    rainfall_season_mm: 1140,
-    wind_kmh: 11,
-    soil_moisture_pct: 64,
-    soil_temp_c: 17.5,
-    dew_point_c: 15.1,
-    leaf_wetness_hrs: 5.2,
-    berry_borer_risk: 'Low',
-    coffee_leaf_rust_risk: 'Moderate (Monitor)',
-    forecast: [
-        { day: 'Mon', temp_high: 21, temp_low: 14, rain_mm: 1.5, condition: 'Sunny Intervals' },
-        { day: 'Wed', temp_high: 20, temp_low: 13, rain_mm: 8.8, condition: 'Showers' },
-        { day: 'Thu', temp_high: 21, temp_low: 13, rain_mm: 2.0, condition: 'Clear & Cool' },
-        { day: 'Fri', temp_high: 22, temp_low: 14, rain_mm: 0.4, condition: 'Mostly Sunny' },
-    ],
-});
-
-const plots = ref([
+const requests = ref([
     {
-        id: 101,
-        name: 'Block A — Upper Ridge',
-        variety: 'SL28',
-        tree_age_yrs: 11,
-        trees: 5800,
-        soil_type: 'Volcanic Loam',
-        soil_ph: 6.0,
-        acreage: 7.5,
-        altitude_masl: 1920,
-        shade_pct: 48,
-        last_pruning: '2026-06-14',
-        last_input: 'Compost + Lime (2026-08-22)',
-        polygon_status: 'EUDR Verified',
+        id: 1,
+        reference: 'REQ-2026-089',
+        buyer_company: 'Al Habtoor Specialty Roasters',
+        buyer_contact: 'Tariq Al Mansoori',
+        buyer_email: 'sourcing@alhabtoorroasters.ae',
+        buyer_phone: '+971 50 482 9104',
+        destination: 'Dubai, UAE (Jebel Ali)',
+        coffee_type: 'Uganda Arabica AA · Sipi Washed',
+        process: 'Fully Washed',
+        screen_size: 'Screen 18+',
+        min_sca_score: 86.5,
+        moisture_max: 11.5,
+        quantity_mt: 18.0,
+        bags_60kg: 300,
+        target_price_usd_kg: 5.45,
+        incoterm: 'FOB Mombasa',
+        shipment_window: '2026-12-28',
+        certifications_required: ['EUDR Polygon Verified', 'Organic'],
+        status: 'new',
+        created_at: '2026-12-08',
+        notes: 'Requires pre-shipment green sample (500g) and plot-level GeoJSON polygons for EU/GCC re-export compliance.',
     },
     {
-        id: 102,
-        name: 'Block B — Waterfall Terrace',
-        variety: 'SL14',
-        tree_age_yrs: 14,
-        trees: 4600,
-        soil_type: 'Deep Clay Loam',
-        soil_ph: 6.2,
-        acreage: 6.0,
-        altitude_masl: 1860,
-        shade_pct: 42,
-        last_pruning: '2026-07-02',
-        last_input: 'Foliar Boron & Zinc (2026-09-10)',
-        polygon_status: 'EUDR Verified',
+        id: 2,
+        reference: 'REQ-2026-084',
+        buyer_company: 'Nordic Crown Coffee Imports',
+        buyer_contact: 'Astrid Lindqvist',
+        buyer_email: 'astrid@nordiccrown.se',
+        buyer_phone: '+46 70 619 3320',
+        destination: 'Gothenburg, Sweden',
+        coffee_type: 'Mount Elgon SL28 · Red Honey',
+        process: 'Red Honey',
+        screen_size: 'Screen 17/18',
+        min_sca_score: 87.5,
+        moisture_max: 11.2,
+        quantity_mt: 12.0,
+        bags_60kg: 200,
+        target_price_usd_kg: 6.10,
+        incoterm: 'CIF Gothenburg',
+        shipment_window: '2027-01-15',
+        certifications_required: ['EUDR Polygon Verified', 'Rainforest Alliance'],
+        status: 'reviewing',
+        created_at: '2026-12-05',
+        notes: 'Must include farm gate price transparency ledger and zero-deforestation satellite verification post Dec 31, 2020.',
     },
     {
-        id: 103,
-        name: 'Block C — Valley Nursery & Bourbon',
-        variety: 'Nyasaland',
-        tree_age_yrs: 6,
-        trees: 3800,
-        soil_type: 'Alluvial Loam',
-        soil_ph: 6.1,
-        acreage: 5.0,
-        altitude_masl: 1810,
-        shade_pct: 45,
-        last_pruning: '2026-05-19',
-        last_input: 'Vermicompost (2026-09-28)',
-        polygon_status: 'EUDR Verified',
+        id: 3,
+        reference: 'REQ-2026-079',
+        buyer_company: 'Qahwa House Trading LLC',
+        buyer_contact: 'Faisal Al-Qahtani',
+        buyer_email: 'procurement@qahwahouse.sa',
+        buyer_phone: '+966 55 890 1244',
+        destination: 'Riyadh / Dammam, Saudi Arabia',
+        coffee_type: 'Rwenzori Natural Drugar · Micro-lot',
+        process: 'Natural',
+        screen_size: 'Screen 16+',
+        min_sca_score: 85.5,
+        moisture_max: 11.5,
+        quantity_mt: 19.2,
+        bags_60kg: 320,
+        target_price_usd_kg: 4.95,
+        incoterm: 'CIF Dammam',
+        shipment_window: '2026-12-22',
+        certifications_required: ['Phytosanitary', 'UCDA Quality Cert'],
+        status: 'quoted',
+        created_at: '2026-12-01',
+        notes: 'Proforma quote issued at $4.95/kg CIF Dammam in GrainPro lined jute bags. Awaiting LC confirmation.',
+    },
+    {
+        id: 4,
+        reference: 'REQ-2026-071',
+        buyer_company: 'Rheinland Green Bean GmbH',
+        buyer_contact: 'Lukas Weber',
+        buyer_email: 'l.weber@rheinlandbeans.de',
+        buyer_phone: '+49 172 540 8819',
+        destination: 'Hamburg, Germany',
+        coffee_type: 'Fine Robusta · Screen 18 Washed',
+        process: 'Washed Robusta',
+        screen_size: 'Screen 18',
+        min_sca_score: 83.0,
+        moisture_max: 12.0,
+        quantity_mt: 36.0,
+        bags_60kg: 600,
+        target_price_usd_kg: 4.35,
+        incoterm: 'FOB Mombasa',
+        shipment_window: '2026-12-18',
+        certifications_required: ['EUDR Polygon Verified', '4C'],
+        status: 'contracted',
+        created_at: '2026-11-22',
+        notes: '2x20ft FCL contracted. Lots SR-2026-W01 & KB-2026-R04 allocated and queued for dry milling.',
+    },
+    {
+        id: 5,
+        reference: 'REQ-2026-064',
+        buyer_company: 'Pacific Crest Roasters',
+        buyer_contact: 'Hannah Mercer',
+        buyer_email: 'greenbuying@pacificcrest.com',
+        buyer_phone: '+1 206 741 9023',
+        destination: 'Seattle, United States',
+        coffee_type: 'Bugisu AA · Fully Washed',
+        process: 'Fully Washed',
+        screen_size: 'Screen 18',
+        min_sca_score: 86.0,
+        moisture_max: 11.5,
+        quantity_mt: 18.0,
+        bags_60kg: 300,
+        target_price_usd_kg: 5.20,
+        incoterm: 'FOB Mombasa',
+        shipment_window: '2026-11-10',
+        certifications_required: ['Organic'],
+        status: 'fulfilled',
+        created_at: '2026-10-29',
+        notes: 'Bill of Lading surrendered; container departed Mombasa on schedule with full QR traceability passport.',
     },
 ]);
 
-const lots = ref([
-    {
-        id: 201,
-        lot_number: 'SR-2026-W01',
-        source_plot: 'Block A — Upper Ridge',
-        process: 'Fully Washed · AA',
-        fermentation_hrs: '36h tank + 14d raised beds',
-        moisture_pct: 11.2,
-        water_activity: 0.56,
-        weight_kg: 1800,
-        cupping_score: '87.5',
-        trace_hash: '0x9f4a...c821',
-    },
-    {
-        id: 202,
-        lot_number: 'SR-2026-H02',
-        source_plot: 'Block B — Waterfall Terrace',
-        process: 'Red Honey · AB',
-        fermentation_hrs: '18d raised beds (turned 3x/day)',
-        moisture_pct: 10.9,
-        water_activity: 0.55,
-        weight_kg: 1200,
-        cupping_score: '88.0',
-        trace_hash: '0x3b7e...e104',
-    },
-    {
-        id: 203,
-        lot_number: 'SR-2026-N03',
-        source_plot: 'Block C — Valley Nursery & Bourbon',
-        process: 'Natural · Screen 17+',
-        fermentation_hrs: '24d shaded patio + raised beds',
-        moisture_pct: 11.0,
-        water_activity: 0.55,
-        weight_kg: 960,
-        cupping_score: '87.2',
-        trace_hash: '0x7c12...4a9b',
-    },
-]);
+const statusMeta = {
+    new: { label: 'New Inquiry', badgeClass: 'bg-[#eff6ff] border-[#bfdbfe] text-[#1d4ed8]' },
+    reviewing: { label: 'Sourcing & Lab', badgeClass: 'bg-[#fffbeb] border-[#fde68a] text-[#b45309]' },
+    quoted: { label: 'Quote Sent', badgeClass: 'bg-[#f8fafc] border-[#cbd5e1] text-[#334155]' },
+    contracted: { label: 'Contracted', badgeClass: 'bg-[#f0fdf4] border-[#bbf7d0] text-[#15803d]' },
+    fulfilled: { label: 'Shipped', badgeClass: 'bg-[#f0fdf4] border-[#bbf7d0] text-[#15803d]' },
+    declined: { label: 'Declined', badgeClass: 'bg-[#fef2f2] border-[#fecaca] text-[#b91c1c]' },
+};
 
-const harvests = ref([
-    { id: 301, batch_code: 'HARV-2026-114', plot_name: 'Block A — Upper Ridge', variety: 'SL28 Cherry', picker_count: 14, brix_deg: 21.4, defect_pct: 1.2, harvest_date: '2026-11-18', weight_kg: 2160 },
-    { id: 302, batch_code: 'HARV-2026-109', plot_name: 'Block B — Waterfall Terrace', variety: 'SL14 Cherry', picker_count: 11, brix_deg: 20.8, defect_pct: 1.5, harvest_date: '2026-11-04', weight_kg: 1980 },
-    { id: 303, batch_code: 'HARV-2026-102', plot_name: 'Block C — Valley Nursery & Bourbon', variety: 'Nyasaland Cherry', picker_count: 9, brix_deg: 21.1, defect_pct: 1.1, harvest_date: '2026-10-21', weight_kg: 1620 },
-    { id: 304, batch_code: 'HARV-2026-096', plot_name: 'Block A — Upper Ridge', variety: 'SL28 Cherry', picker_count: 10, brix_deg: 20.6, defect_pct: 1.8, harvest_date: '2026-10-08', weight_kg: 1410 },
-]);
-
-/* Garden Traceability Audit & Input Logs */
-const traceabilityLogs = ref([
-    {
-        id: 401,
-        date: '2026-11-18',
-        category: 'Harvest & Brix',
-        title: 'Selective red cherry pick logged (21.4° Brix · 98.8% ripe cherry)',
-        plot: 'Block A — Upper Ridge',
-        actor: 'David Chebet',
-        status: 'Verified',
-    },
-    {
-        id: 402,
-        date: '2026-10-15',
-        category: 'EUDR Polygon',
-        title: 'Satellite canopy & zero-deforestation check post-2020-12-31',
-        plot: 'All Plots (7.49 ha)',
-        actor: 'Geo-Audit Engine',
-        status: 'Compliant',
-    },
-    {
-        id: 403,
-        date: '2026-09-28',
-        category: 'Soil & Inputs',
-        title: 'Organic vermicompost application (1.2 t) — zero synthetic banned chemicals',
-        plot: 'Block C — Valley Nursery & Bourbon',
-        actor: 'Grace Namono (Agronomist)',
-        status: 'Logged',
-    },
-    {
-        id: 404,
-        date: '2026-08-22',
-        category: 'Soil Amendment',
-        title: 'Agricultural lime & compost applied to stabilize pH at 6.0',
-        plot: 'Block A — Upper Ridge',
-        actor: 'David Chebet',
-        status: 'Logged',
-    },
-    {
-        id: 405,
-        date: '2026-06-14',
-        category: 'Canopy & Pruning',
-        title: 'Post-harvest stumping & shade tree thinning (48% canopy)',
-        plot: 'Block A — Upper Ridge',
-        actor: 'Field Crew #2',
-        status: 'Completed',
-    },
-]);
-
-const complianceChecklist = [
-    { label: 'GeoJSON Polygon Coordinates', detail: '7.49 ha boundary mapped (>4 ha requirement met)', ok: true },
-    { label: 'Post-2020 Deforestation Check', detail: 'Sentinel-2 baseline verified clean', ok: true },
-    { label: 'Land Tenure & Grower Consent', detail: 'Customary title & cooperative mandate on file', ok: true },
-    { label: 'Banned Pesticide Screening', detail: 'Zero restricted agrochemicals in 2026 ledger', ok: true },
+const statusTabs = [
+    { key: 'all', label: 'All Requests' },
+    { key: 'new', label: 'New' },
+    { key: 'reviewing', label: 'Sourcing & Lab' },
+    { key: 'quoted', label: 'Quoted' },
+    { key: 'contracted', label: 'Contracted' },
+    { key: 'fulfilled', label: 'Shipped' },
 ];
 
-const newLogOpen = ref(false);
-const logDraft = ref({
-    date: '2026-12-06',
-    category: 'Soil & Inputs',
-    plot: 'Block A — Upper Ridge',
-    title: '',
-    actor: 'David Chebet',
-});
-
-function openNewLogModal() {
-    logDraft.value = {
-        date: '2026-12-06',
-        category: 'Soil & Inputs',
-        plot: plots.value[0]?.name || 'Block A — Upper Ridge',
-        title: '',
-        actor: farm.value.owner_name,
-    };
-    newLogOpen.value = true;
+function statusCount(key) {
+    if (key === 'all') return requests.value.length;
+    return requests.value.filter((r) => r.status === key).length;
 }
 
-function addTraceabilityLog() {
-    if (!String(logDraft.value.title || '').trim()) return;
-    traceabilityLogs.value.unshift({
-        id: Date.now(),
-        ...logDraft.value,
-        status: 'Logged',
+const filteredRequests = computed(() => {
+    const q = search.value.trim().toLowerCase();
+    return requests.value.filter((r) => {
+        const matchesStatus = activeStatus.value === 'all' || r.status === activeStatus.value;
+        if (!matchesStatus) return false;
+        if (!q) return true;
+        return [
+            r.reference,
+            r.buyer_company,
+            r.buyer_contact,
+            r.destination,
+            r.coffee_type,
+            r.process,
+            r.incoterm,
+        ].filter(Boolean).some((field) => String(field).toLowerCase().includes(q));
     });
-    newLogOpen.value = false;
+});
+
+/* KPI Calculations */
+const openVolumeMt = computed(() => (
+    requests.value
+        .filter((r) => ['new', 'reviewing', 'quoted', 'contracted'].includes(r.status))
+        .reduce((sum, r) => sum + Number(r.quantity_mt || 0), 0)
+));
+
+const pipelineValueUsd = computed(() => (
+    requests.value
+        .filter((r) => ['new', 'reviewing', 'quoted', 'contracted'].includes(r.status))
+        .reduce((sum, r) => sum + (Number(r.quantity_mt || 0) * 1000 * Number(r.target_price_usd_kg || 0)), 0)
+));
+
+const eudrRequestCount = computed(() => (
+    requests.value.filter((r) => (r.certifications_required || []).some((c) => c.toLowerCase().includes('eudr'))).length
+));
+
+function formatNumber(val, decimals = 1) {
+    const num = Number(val ?? 0);
+    return Number.isFinite(num) ? num.toLocaleString(undefined, { maximumFractionDigits: decimals }) : '0';
+}
+
+function formatCurrency(val) {
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: 0,
+    }).format(Number(val ?? 0));
 }
 
 function formatDate(dateStr) {
@@ -257,154 +210,173 @@ function formatDate(dateStr) {
     });
 }
 
-function formatNumber(val, decimals = 1) {
-    const num = Number(val ?? 0);
-    return Number.isFinite(num) ? num.toLocaleString(undefined, { maximumFractionDigits: decimals }) : '0';
+/* Buyer Request Inspection Popup Modal */
+const detailOpen = ref(false);
+const activeRequestId = ref(null);
+const activeRequest = computed(() => requests.value.find((r) => r.id === activeRequestId.value) || null);
+
+function openRequestDetail(req) {
+    activeRequestId.value = req.id;
+    detailOpen.value = true;
 }
 
-const totalAcreage = computed(() => {
-    if (farm.value.total_acreage != null) return Number(farm.value.total_acreage);
-    return plots.value.reduce((sum, p) => sum + Number(p.acreage ?? 0), 0);
+function updateRequestStatus(req, newStatus) {
+    if (!req) return;
+    req.status = newStatus;
+}
+
+/* Log New Buyer Request Modal */
+const createOpen = ref(false);
+const formError = ref('');
+
+const draft = ref({
+    buyer_company: '',
+    buyer_contact: '',
+    buyer_email: '',
+    buyer_phone: '',
+    destination: '',
+    coffee_type: '',
+    process: 'Fully Washed',
+    screen_size: 'Screen 18',
+    min_sca_score: 86.0,
+    quantity_mt: 18.0,
+    target_price_usd_kg: 5.25,
+    incoterm: 'FOB Mombasa',
+    shipment_window: '2027-01-20',
+    certifications_required: 'EUDR Polygon Verified',
+    notes: '',
 });
 
-const totalHarvestKg = computed(() => (
-    harvests.value.reduce((sum, h) => sum + Number(h.weight_kg ?? 0), 0)
-));
-
-const avgBrix = computed(() => {
-    if (!harvests.value.length) return '0.0';
-    const total = harvests.value.reduce((s, h) => s + Number(h.brix_deg ?? 0), 0);
-    return (total / harvests.value.length).toFixed(1);
-});
-
-/* Edit Farm Profile Modal */
-const editOpen = ref(false);
-const editError = ref('');
-const draft = ref({});
-
-function openEditModal() {
-    editError.value = '';
+function openCreateModal() {
+    formError.value = '';
     draft.value = {
-        name: farm.value.name,
-        code: farm.value.code,
-        owner_name: farm.value.owner_name,
-        cooperative_name: farm.value.cooperative_name,
-        phone: farm.value.phone,
-        email: farm.value.email,
-        district: farm.value.district,
-        subcounty: farm.value.subcounty,
-        village: farm.value.village,
-        altitude_masl: farm.value.altitude_masl,
-        total_acreage: farm.value.total_acreage,
-        tree_count: farm.value.tree_count,
-        varieties: farm.value.varieties.join(', '),
-        processing_method: farm.value.processing_method,
-        certifications: farm.value.certifications.join(', '),
-        gps_latitude: farm.value.gps_latitude,
-        gps_longitude: farm.value.gps_longitude,
-        soil_type: farm.value.soil_type,
-        soil_ph: farm.value.soil_ph,
-        shade_canopy_pct: farm.value.shade_canopy_pct,
-        water_source: farm.value.water_source,
-        notes: farm.value.notes,
+        buyer_company: '',
+        buyer_contact: '',
+        buyer_email: '',
+        buyer_phone: '',
+        destination: '',
+        coffee_type: '',
+        process: 'Fully Washed',
+        screen_size: 'Screen 18',
+        min_sca_score: 86.0,
+        quantity_mt: 18.0,
+        target_price_usd_kg: 5.25,
+        incoterm: 'FOB Mombasa',
+        shipment_window: '2027-01-20',
+        certifications_required: 'EUDR Polygon Verified',
+        notes: '',
     };
-    editOpen.value = true;
+    createOpen.value = true;
 }
 
-function saveFarmProfile() {
-    if (!String(draft.value.name || '').trim()) {
-        editError.value = 'Farm name is required.';
+function saveNewRequest() {
+    if (!String(draft.value.buyer_company || '').trim() || !String(draft.value.coffee_type || '').trim()) {
+        formError.value = 'Buyer company and coffee specification are required.';
         return;
     }
 
-    farm.value = {
-        ...farm.value,
-        ...draft.value,
-        altitude_masl: Number(draft.value.altitude_masl) || 0,
-        total_acreage: Number(draft.value.total_acreage) || 0,
-        tree_count: Number(draft.value.tree_count) || 0,
-        soil_ph: Number(draft.value.soil_ph) || farm.value.soil_ph,
-        shade_canopy_pct: Number(draft.value.shade_canopy_pct) || farm.value.shade_canopy_pct,
-        varieties: String(draft.value.varieties || '').split(',').map((s) => s.trim()).filter(Boolean),
-        certifications: String(draft.value.certifications || '').split(',').map((s) => s.trim()).filter(Boolean),
-    };
-    editOpen.value = false;
+    const qtyMt = Number(draft.value.quantity_mt) || 0;
+    const nextNum = 90 + requests.value.length;
+
+    requests.value.unshift({
+        id: Date.now(),
+        reference: `REQ-2026-0${nextNum}`,
+        buyer_company: draft.value.buyer_company.trim(),
+        buyer_contact: draft.value.buyer_contact.trim() || 'Sourcing Desk',
+        buyer_email: draft.value.buyer_email.trim(),
+        buyer_phone: draft.value.buyer_phone.trim(),
+        destination: draft.value.destination.trim() || 'TBD',
+        coffee_type: draft.value.coffee_type.trim(),
+        process: draft.value.process,
+        screen_size: draft.value.screen_size,
+        min_sca_score: Number(draft.value.min_sca_score) || 85.0,
+        moisture_max: 11.5,
+        quantity_mt: qtyMt,
+        bags_60kg: Math.round((qtyMt * 1000) / 60),
+        target_price_usd_kg: Number(draft.value.target_price_usd_kg) || 0,
+        incoterm: draft.value.incoterm,
+        shipment_window: draft.value.shipment_window,
+        certifications_required: String(draft.value.certifications_required || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        status: 'new',
+        created_at: '2026-12-09',
+        notes: draft.value.notes.trim(),
+    });
+
+    createOpen.value = false;
 }
 </script>
 
 <template>
-    <MainLayout title="Farm Profile" flush-header>
-        <Head :title="`${farm.name} · Garden Traceability`" />
+    <MainLayout title="Buyer Requests" flush-header>
+        <Head title="Coffee Buyer Requests" />
 
         <div class="clp-page min-h-full bg-white text-[#0f172a] pt-3">
 
-            <!-- 1. FLAT COMPACT WORKSPACE TOOLBAR (NO HERO SECTION) -->
+            <!-- 1. FLAT COMPACT WORKSPACE TOOLBAR -->
             <header class="w-full bg-white border-b border-[#e2e8f0] py-4 px-6 sm:px-10 lg:px-16">
                 <div class="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2.5 min-w-0">
                         <span class="w-8 h-8 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-[#10261f] inline-flex items-center justify-center shrink-0">
-                            <el-icon :size="16"><OfficeBuilding /></el-icon>
+                            <el-icon :size="16"><Box /></el-icon>
                         </span>
 
-                        <h1 class="text-lg font-bold tracking-tight text-[#10261f] truncate">
-                            {{ farm.name }}
+                        <h1 class="text-lg font-bold tracking-tight text-[#10261f]">
+                            Coffee Buyer Requests
                         </h1>
 
                         <span class="px-2 py-0.5 rounded-md bg-white border border-[#e2e8f0] text-[11px] font-mono font-semibold text-[#475569]">
-                            {{ farm.code }}
-                        </span>
-
-                        <span class="px-2 py-0.5 rounded-md bg-[#f0fdf4] border border-[#bbf7d0] text-[#15803d] text-[11px] font-semibold inline-flex items-center gap-1">
-                            <el-icon :size="12"><CircleCheck /></el-icon>
-                            <span>{{ farm.eudr_status }}</span>
+                            {{ filteredRequests.length }} RFQs
                         </span>
 
                         <span class="hidden sm:inline-flex items-center gap-1 text-xs text-[#64748b] pl-1">
-                            <el-icon :size="13"><Location /></el-icon>
-                            <span>{{ farm.village }}, {{ farm.district }} ({{ formatNumber(farm.altitude_masl, 0) }} m)</span>
+                            <el-icon :size="13"><DocumentChecked /></el-icon>
+                            <span>Green Bean Export & EUDR Lot Allocation</span>
                         </span>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                            type="button"
-                            class="px-3 py-1.5 rounded-lg bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#10261f] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-                            @click="openNewLogModal"
-                        >
-                            <el-icon :size="13"><Plus /></el-icon>
-                            <span>Log Event</span>
-                        </button>
+                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <div class="w-60 sm:w-64">
+                            <el-input
+                                v-model="search"
+                                placeholder="Search buyer, ref, origin..."
+                                :prefix-icon="Search"
+                                clearable
+                            />
+                        </div>
 
                         <button
                             type="button"
-                            class="px-3.5 py-1.5 rounded-lg bg-[#10261f] hover:bg-[#18382c] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-                            @click="openEditModal"
+                            class="px-3.5 py-2 rounded-lg bg-[#10261f] hover:bg-[#18382c] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+                            @click="openCreateModal"
                         >
-                            <el-icon :size="13"><Edit /></el-icon>
-                            <span>Edit Record</span>
+                            <el-icon :size="13"><Plus /></el-icon>
+                            <span>New Buyer Request</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Segmented Navigation Bar -->
+                <!-- Status Filter Bar -->
                 <div class="max-w-7xl mx-auto flex flex-wrap items-center gap-1.5 mt-4 pt-3 border-t border-[#f1f5f9]">
                     <button
-                        v-for="tab in [
-                            { key: 'overview', label: 'Overview & Weather', icon: Sunny },
-                            { key: 'traceability', label: `Traceability Ledger (${traceabilityLogs.length})`, icon: DocumentChecked },
-                            { key: 'plots', label: `Garden Plots (${plots.length})`, icon: Location },
-                            { key: 'harvests', label: `Harvests & Lots (${harvests.length + lots.length})`, icon: Box },
-                        ]"
+                        v-for="tab in statusTabs"
                         :key="tab.key"
                         type="button"
                         class="px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-                        :class="activeTab === tab.key
+                        :class="activeStatus === tab.key
                             ? 'bg-[#10261f] text-white'
                             : 'bg-white text-[#64748b] hover:bg-[#f8fafc] hover:text-[#10261f] border border-[#e2e8f0]'"
-                        @click="activeTab = tab.key"
+                        @click="activeStatus = tab.key"
                     >
-                        <el-icon :size="13"><component :is="tab.icon" /></el-icon>
                         <span>{{ tab.label }}</span>
+                        <span
+                            class="text-[11px] font-mono"
+                            :class="activeStatus === tab.key ? 'text-white/80' : 'text-[#94a3b8]'"
+                        >
+                            {{ statusCount(tab.key) }}
+                        </span>
                     </button>
                 </div>
             </header>
@@ -414,22 +386,22 @@ function saveFarmProfile() {
                 <div class="max-w-7xl mx-auto flex flex-col gap-6">
 
                     <!-- Flat KPI Strip -->
-                    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                         <div class="rounded-xl bg-white border border-[#e2e8f0] p-4 flex items-start justify-between gap-2">
                             <div>
-                                <div class="text-[11px] font-semibold text-[#64748b]">Mapped Area</div>
+                                <div class="text-[11px] font-semibold text-[#64748b]">Active Demand Volume</div>
                                 <div class="mt-1.5 text-lg font-extrabold text-[#10261f]">
-                                    {{ formatNumber(totalAcreage) }} <span class="text-xs font-medium text-[#64748b]">ac / {{ farm.polygon_area_ha }}ha</span>
+                                    {{ formatNumber(openVolumeMt) }} <span class="text-xs font-medium text-[#64748b]">MT ({{ Math.round((openVolumeMt * 1000) / 60) }} bags)</span>
                                 </div>
                             </div>
-                            <el-icon :size="16" class="text-[#64748b]"><Location /></el-icon>
+                            <el-icon :size="16" class="text-[#64748b]"><Box /></el-icon>
                         </div>
 
                         <div class="rounded-xl bg-white border border-[#e2e8f0] p-4 flex items-start justify-between gap-2">
                             <div>
-                                <div class="text-[11px] font-semibold text-[#64748b]">Tree Inventory</div>
+                                <div class="text-[11px] font-semibold text-[#64748b]">Open Pipeline Value</div>
                                 <div class="mt-1.5 text-lg font-extrabold text-[#10261f]">
-                                    {{ formatNumber(farm.tree_count, 0) }} <span class="text-xs font-medium text-[#64748b]">trees</span>
+                                    {{ formatCurrency(pipelineValueUsd) }} <span class="text-xs font-medium text-[#64748b]">est.</span>
                                 </div>
                             </div>
                             <el-icon :size="16" class="text-[#64748b]"><DataLine /></el-icon>
@@ -437,499 +409,293 @@ function saveFarmProfile() {
 
                         <div class="rounded-xl bg-white border border-[#e2e8f0] p-4 flex items-start justify-between gap-2">
                             <div>
-                                <div class="text-[11px] font-semibold text-[#64748b]">Microclimate</div>
+                                <div class="text-[11px] font-semibold text-[#64748b]">EUDR Traceable RFQs</div>
                                 <div class="mt-1.5 text-lg font-extrabold text-[#10261f]">
-                                    {{ weather.current_temp_c }}°C <span class="text-xs font-medium text-[#64748b]">· {{ weather.rainfall_24h_mm }}mm</span>
-                                </div>
-                            </div>
-                            <el-icon :size="16" class="text-[#64748b]"><Sunny /></el-icon>
-                        </div>
-
-                        <div class="rounded-xl bg-white border border-[#e2e8f0] p-4 flex items-start justify-between gap-2">
-                            <div>
-                                <div class="text-[11px] font-semibold text-[#64748b]">Cherry Harvested</div>
-                                <div class="mt-1.5 text-lg font-extrabold text-[#10261f]">
-                                    {{ formatNumber(totalHarvestKg, 0) }} <span class="text-xs font-medium text-[#64748b]">kg</span>
-                                </div>
-                            </div>
-                            <el-icon :size="16" class="text-[#64748b]"><Box /></el-icon>
-                        </div>
-
-                        <div class="col-span-2 lg:col-span-1 rounded-xl bg-white border border-[#e2e8f0] p-4 flex items-start justify-between gap-2">
-                            <div>
-                                <div class="text-[11px] font-semibold text-[#64748b]">Avg Cherry Brix</div>
-                                <div class="mt-1.5 text-lg font-extrabold text-[#10261f]">
-                                    {{ avgBrix }}° <span class="text-xs font-medium text-[#64748b]">Bx</span>
+                                    {{ eudrRequestCount }} <span class="text-xs font-medium text-[#64748b]">of {{ requests.length }} requests</span>
                                 </div>
                             </div>
                             <el-icon :size="16" class="text-[#15803d]"><CircleCheck /></el-icon>
                         </div>
-                    </div>
 
-                    <!-- TAB 1: OVERVIEW & WEATHER -->
-                    <div v-if="activeTab === 'overview'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-                        <!-- Left Column: Weather, Agronomy & EUDR Geolocation (7 cols) -->
-                        <div class="lg:col-span-7 flex flex-col gap-6">
-
-                            <!-- Garden Weather & Microclimate -->
-                            <div class="rounded-xl bg-white border border-[#e2e8f0] p-5">
-                                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#f1f5f9]">
-                                    <div class="flex items-center gap-2">
-                                        <el-icon :size="15" class="text-[#10261f]"><Sunny /></el-icon>
-                                        <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">
-                                            Garden Weather & Soil Telemetry
-                                        </h2>
-                                    </div>
-                                    <span class="inline-flex items-center gap-1 text-[11px] text-[#64748b]">
-                                        <el-icon :size="12"><Clock /></el-icon>
-                                        <span>{{ weather.updated_at }} · {{ weather.condition }}</span>
-                                    </span>
-                                </div>
-
-                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 py-3.5 border-b border-[#f1f5f9] text-xs">
-                                    <div>
-                                        <div class="text-[#64748b]">Air / Dew Point</div>
-                                        <div class="mt-1 font-bold text-[#10261f]">{{ weather.current_temp_c }}°C / {{ weather.dew_point_c }}°C</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-[#64748b]">Relative Humidity</div>
-                                        <div class="mt-1 font-bold text-[#10261f]">{{ weather.humidity_pct }}%</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-[#64748b]">Soil Moisture / Temp</div>
-                                        <div class="mt-1 font-bold text-[#10261f]">{{ weather.soil_moisture_pct }}% · {{ weather.soil_temp_c }}°C</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-[#64748b]">Seasonal Rainfall</div>
-                                        <div class="mt-1 font-bold text-[#10261f]">{{ formatNumber(weather.rainfall_season_mm, 0) }} mm</div>
-                                    </div>
-                                </div>
-
-                                <!-- 5-Day Forecast Strip -->
-                                <div class="grid grid-cols-5 gap-2 pt-3.5 text-center text-xs">
-                                    <div
-                                        v-for="day in weather.forecast"
-                                        :key="day.day"
-                                        class="rounded-lg bg-white border border-[#f1f5f9] py-2 px-1.5 flex flex-col gap-1"
-                                    >
-                                        <span class="font-bold text-[#10261f]">{{ day.day }}</span>
-                                        <span class="text-[10px] text-[#64748b] truncate">{{ day.condition }}</span>
-                                        <span class="font-mono font-bold text-[#10261f]">{{ day.temp_high }}° / {{ day.temp_low }}°</span>
-                                        <span class="text-[10px] font-mono text-[#0369a1] inline-flex items-center justify-center gap-0.5">
-                                            <el-icon :size="11"><Drizzling /></el-icon>
-                                            <span>{{ day.rain_mm }}mm</span>
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <!-- Pest & Disease Risk Signals -->
-                                <div class="mt-3.5 pt-3 border-t border-[#f1f5f9] flex flex-wrap items-center justify-between gap-2 text-xs">
-                                    <span class="inline-flex items-center gap-1.5 text-[#64748b]">
-                                        <el-icon :size="13" class="text-[#15803d]"><CircleCheck /></el-icon>
-                                        <span>Coffee Berry Borer: <strong class="text-[#15803d]">{{ weather.berry_borer_risk }}</strong></span>
-                                    </span>
-                                    <span class="inline-flex items-center gap-1.5 text-[#64748b]">
-                                        <el-icon :size="13" class="text-[#b45309]"><Warning /></el-icon>
-                                        <span>Leaf Rust (Leaf wetness {{ weather.leaf_wetness_hrs }}h): <strong class="text-[#b45309]">{{ weather.coffee_leaf_rust_risk }}</strong></span>
-                                    </span>
+                        <div class="rounded-xl bg-white border border-[#e2e8f0] p-4 flex items-start justify-between gap-2">
+                            <div>
+                                <div class="text-[11px] font-semibold text-[#64748b]">Awaiting Action</div>
+                                <div class="mt-1.5 text-lg font-extrabold text-[#10261f]">
+                                    {{ statusCount('new') + statusCount('reviewing') }} <span class="text-xs font-medium text-[#64748b]">inquiries</span>
                                 </div>
                             </div>
-
-                            <!-- Agronomy, Soil & Processing -->
-                            <div class="rounded-xl bg-white border border-[#e2e8f0] p-5">
-                                <div class="flex items-center gap-2 pb-3 border-b border-[#f1f5f9]">
-                                    <el-icon :size="15" class="text-[#10261f]"><DataLine /></el-icon>
-                                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">
-                                        Agronomy, Soil & Wet Mill Specs
-                                    </h2>
-                                </div>
-
-                                <div class="divide-y divide-[#f1f5f9] mt-1 text-xs">
-                                    <div class="py-2.5 flex items-center justify-between gap-4">
-                                        <span class="text-[#64748b]">Cultivated Varieties</span>
-                                        <div class="flex flex-wrap justify-end gap-1.5">
-                                            <span
-                                                v-for="v in farm.varieties"
-                                                :key="v"
-                                                class="px-2 py-0.5 rounded-md bg-white border border-[#e2e8f0] font-semibold text-[#10261f]"
-                                            >
-                                                {{ v }}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <div class="py-2.5 flex items-center justify-between gap-4">
-                                        <span class="text-[#64748b]">Soil Classification & Chemistry</span>
-                                        <span class="font-semibold text-[#10261f]">{{ farm.soil_type }} · pH {{ farm.soil_ph }} · {{ farm.organic_matter_pct }}% OM</span>
-                                    </div>
-
-                                    <div class="py-2.5 flex items-center justify-between gap-4">
-                                        <span class="text-[#64748b]">Agroforestry Shade Canopy</span>
-                                        <span class="font-semibold text-[#10261f] text-right">{{ farm.shade_canopy_pct }}% ({{ farm.shade_species }})</span>
-                                    </div>
-
-                                    <div class="py-2.5 flex items-center justify-between gap-4">
-                                        <span class="text-[#64748b]">Water Intake & Wet Mill</span>
-                                        <span class="font-semibold text-[#10261f] text-right">{{ farm.water_source }} · {{ farm.wet_mill_status }}</span>
-                                    </div>
-
-                                    <div class="py-2.5 flex items-center justify-between gap-4">
-                                        <span class="text-[#64748b]">Processing Protocols</span>
-                                        <span class="font-semibold text-[#10261f]">{{ farm.processing_method }}</span>
-                                    </div>
-
-                                    <div class="py-2.5 flex items-center justify-between gap-4">
-                                        <span class="text-[#64748b]">Active Certifications</span>
-                                        <div class="flex flex-wrap justify-end gap-1.5">
-                                            <span
-                                                v-for="cert in farm.certifications"
-                                                :key="cert"
-                                                class="px-2 py-0.5 rounded-md bg-[#f0fdf4] border border-[#bbf7d0] text-[#15803d] font-semibold"
-                                            >
-                                                {{ cert }}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- EUDR Geolocation & Deforestation Cutoff -->
-                            <div class="rounded-xl bg-white border border-[#e2e8f0] p-5">
-                                <div class="flex items-center justify-between pb-3 border-b border-[#f1f5f9]">
-                                    <div class="flex items-center gap-2">
-                                        <el-icon :size="15" class="text-[#10261f]"><Location /></el-icon>
-                                        <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">
-                                            EUDR Geolocation & Deforestation Cutoff
-                                        </h2>
-                                    </div>
-                                    <a
-                                        :href="`https://www.google.com/maps?q=${farm.gps_latitude},${farm.gps_longitude}`"
-                                        target="_blank"
-                                        rel="noopener"
-                                        class="text-xs font-semibold text-[#10261f] hover:underline inline-flex items-center gap-1"
-                                    >
-                                        <span>Inspect Coordinates</span>
-                                        <el-icon :size="12"><TopRight /></el-icon>
-                                    </a>
-                                </div>
-
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3.5 text-xs">
-                                    <div>
-                                        <div class="text-[#64748b]">Parish & District</div>
-                                        <div class="mt-1 font-bold text-[#10261f]">{{ farm.village }}, {{ farm.subcounty }}, {{ farm.district }}</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-[#64748b]">Centroid & Polygon Area</div>
-                                        <div class="mt-1 font-mono font-bold text-[#10261f]">
-                                            {{ farm.gps_latitude }}, {{ farm.gps_longitude }} ({{ farm.polygon_area_ha }} ha)
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div class="text-[#64748b]">Deforestation Cutoff</div>
-                                        <div class="mt-1 font-mono font-bold text-[#15803d]">
-                                            Post {{ formatDate(farm.deforestation_cutoff_date) }} · 0% Loss
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <p v-if="farm.notes" class="mt-3.5 pt-3 border-t border-[#f1f5f9] text-xs text-[#475569] leading-relaxed">
-                                    {{ farm.notes }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <!-- Right Column: Compliance, Producer Contact & Lots (5 cols) -->
-                        <aside class="lg:col-span-5 flex flex-col gap-6">
-
-                            <!-- EUDR & CSDDD Readiness Checklist -->
-                            <div class="rounded-xl bg-white border border-[#e2e8f0] p-5">
-                                <div class="flex items-center justify-between pb-3 border-b border-[#f1f5f9]">
-                                    <div class="flex items-center gap-2">
-                                        <el-icon :size="15" class="text-[#15803d]"><DocumentChecked /></el-icon>
-                                        <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">Traceability Compliance</h2>
-                                    </div>
-                                    <span class="text-[11px] font-bold text-[#15803d]">4 / 4 Passed</span>
-                                </div>
-
-                                <div class="divide-y divide-[#f1f5f9] mt-1 text-xs">
-                                    <div
-                                        v-for="item in complianceChecklist"
-                                        :key="item.label"
-                                        class="py-2.5 flex items-start gap-2.5"
-                                    >
-                                        <el-icon :size="14" class="text-[#15803d] mt-0.5 shrink-0"><CircleCheck /></el-icon>
-                                        <div>
-                                            <div class="font-semibold text-[#10261f]">{{ item.label }}</div>
-                                            <div class="text-[11px] text-[#64748b]">{{ item.detail }}</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Producer & Cooperative -->
-                            <div class="rounded-xl bg-white border border-[#e2e8f0] p-5">
-                                <div class="flex items-center gap-2 pb-3 border-b border-[#f1f5f9]">
-                                    <el-icon :size="15" class="text-[#10261f]"><User /></el-icon>
-                                    <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">
-                                        Grower & Cooperative
-                                    </h2>
-                                </div>
-
-                                <div class="mt-3 flex flex-col gap-2.5 text-xs">
-                                    <div class="flex items-center justify-between gap-3">
-                                        <span class="inline-flex items-center gap-2 text-[#64748b]">
-                                            <el-icon :size="14"><User /></el-icon>
-                                            <span>Grower</span>
-                                        </span>
-                                        <span class="font-bold text-[#10261f]">{{ farm.owner_name }}</span>
-                                    </div>
-
-                                    <div class="flex items-center justify-between gap-3">
-                                        <span class="inline-flex items-center gap-2 text-[#64748b]">
-                                            <el-icon :size="14"><OfficeBuilding /></el-icon>
-                                            <span>Cooperative</span>
-                                        </span>
-                                        <span class="font-semibold text-[#10261f] text-right">{{ farm.cooperative_name }}</span>
-                                    </div>
-
-                                    <div class="flex items-center justify-between gap-3">
-                                        <span class="inline-flex items-center gap-2 text-[#64748b]">
-                                            <el-icon :size="14"><Phone /></el-icon>
-                                            <span>Phone</span>
-                                        </span>
-                                        <a :href="`tel:${farm.phone}`" class="font-mono font-semibold text-[#10261f] hover:underline">
-                                            {{ farm.phone }}
-                                        </a>
-                                    </div>
-
-                                    <div class="flex items-center justify-between gap-3">
-                                        <span class="inline-flex items-center gap-2 text-[#64748b]">
-                                            <el-icon :size="14"><Message /></el-icon>
-                                            <span>Email</span>
-                                        </span>
-                                        <a :href="`mailto:${farm.email}`" class="font-semibold text-[#10261f] hover:underline truncate">
-                                            {{ farm.email }}
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Traceable Coffee Lots -->
-                            <div class="rounded-xl bg-white border border-[#e2e8f0] p-5">
-                                <div class="flex items-center justify-between pb-3 border-b border-[#f1f5f9]">
-                                    <div class="flex items-center gap-2">
-                                        <el-icon :size="15" class="text-[#10261f]"><Connection /></el-icon>
-                                        <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">Chain-of-Custody Lots</h2>
-                                    </div>
-                                    <span class="text-[11px] font-mono text-[#64748b]">{{ lots.length }} lots</span>
-                                </div>
-
-                                <div class="divide-y divide-[#f1f5f9] mt-1">
-                                    <div
-                                        v-for="lot in lots"
-                                        :key="lot.id"
-                                        class="py-2.5 flex items-center justify-between gap-3 text-xs"
-                                    >
-                                        <div class="min-w-0">
-                                            <div class="font-bold text-[#10261f] truncate">{{ lot.lot_number }} · {{ lot.source_plot }}</div>
-                                            <div class="text-[11px] text-[#64748b] mt-0.5 truncate">
-                                                {{ lot.process }} · SCA {{ lot.cupping_score }} · {{ lot.moisture_pct }}% MC (aw {{ lot.water_activity }})
-                                            </div>
-                                            <div class="text-[10px] font-mono text-[#94a3b8] mt-0.5">
-                                                Trace ID {{ lot.trace_hash }}
-                                            </div>
-                                        </div>
-                                        <span class="font-mono font-semibold text-[#10261f] shrink-0">
-                                            {{ formatNumber(lot.weight_kg, 0) }} kg
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </aside>
-                    </div>
-
-                    <!-- TAB 2: GARDEN TRACEABILITY LEDGER -->
-                    <div v-if="activeTab === 'traceability'" class="rounded-xl bg-white border border-[#e2e8f0] overflow-hidden">
-                        <div class="px-6 py-4 border-b border-[#e2e8f0] flex flex-wrap items-center justify-between gap-3">
-                            <div class="flex items-center gap-2.5">
-                                <el-icon :size="16" class="text-[#10261f]"><DocumentChecked /></el-icon>
-                                <div>
-                                    <h2 class="text-sm font-bold text-[#10261f]">Garden Traceability & Agronomic Audit Trail</h2>
-                                    <p class="text-xs text-[#64748b]">Chronological record of inputs, pruning, Brix harvest readings, and EUDR polygon checks.</p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                class="px-3.5 py-2 rounded-lg bg-[#10261f] hover:bg-[#18382c] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-                                @click="openNewLogModal"
-                            >
-                                <el-icon :size="13"><Plus /></el-icon>
-                                <span>Log Garden Event</span>
-                            </button>
-                        </div>
-
-                        <div class="divide-y divide-[#f1f5f9]">
-                            <div
-                                v-for="log in traceabilityLogs"
-                                :key="log.id"
-                                class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                            >
-                                <div class="space-y-1">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <span class="px-2 py-0.5 rounded-md bg-white border border-[#e2e8f0] font-bold text-[#10261f]">
-                                            {{ log.category }}
-                                        </span>
-                                        <span class="font-mono text-[#64748b]">{{ formatDate(log.date) }}</span>
-                                        <span class="text-[#64748b]">· {{ log.plot }}</span>
-                                    </div>
-                                    <div class="text-sm font-semibold text-[#10261f]">{{ log.title }}</div>
-                                    <div class="text-[11px] text-[#64748b]">Recorded by {{ log.actor }}</div>
-                                </div>
-
-                                <span class="px-2.5 py-0.5 rounded-md bg-[#f0fdf4] border border-[#bbf7d0] text-[#15803d] font-bold inline-flex items-center gap-1 self-start sm:self-center shrink-0">
-                                    <el-icon :size="12"><CircleCheck /></el-icon>
-                                    <span>{{ log.status }}</span>
-                                </span>
-                            </div>
+                            <el-icon :size="16" class="text-[#b45309]"><Clock /></el-icon>
                         </div>
                     </div>
 
-                    <!-- TAB 3: PLOTS -->
-                    <div v-if="activeTab === 'plots'" class="rounded-xl bg-white border border-[#e2e8f0] overflow-hidden">
-                        <div class="px-6 py-4 border-b border-[#e2e8f0] flex items-center justify-between">
+                    <!-- BUYER REQUESTS & STATUSES TABLE -->
+                    <div class="rounded-xl bg-white border border-[#e2e8f0] overflow-hidden">
+                        <div class="px-6 py-3.5 border-b border-[#e2e8f0] flex items-center justify-between">
                             <div class="flex items-center gap-2">
-                                <el-icon :size="16" class="text-[#10261f]"><Location /></el-icon>
-                                <h2 class="text-sm font-bold text-[#10261f]">Registered Garden Plots</h2>
+                                <el-icon :size="15" class="text-[#10261f]"><DocumentChecked /></el-icon>
+                                <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">
+                                    Buyer Inquiries & Fulfillment Statuses
+                                </h2>
                             </div>
-                            <span class="text-xs font-mono text-[#64748b]">{{ plots.length }} blocks</span>
+                            <span class="text-[11px] font-mono text-[#64748b]">
+                                Showing {{ filteredRequests.length }} of {{ requests.length }}
+                            </span>
                         </div>
 
-                        <div class="divide-y divide-[#f1f5f9]">
-                            <div
-                                v-for="plot in plots"
-                                :key="plot.id"
-                                class="px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs"
-                            >
-                                <div class="space-y-1">
-                                    <div class="text-sm font-bold text-[#10261f]">{{ plot.name }}</div>
-                                    <div class="text-[#64748b]">
-                                        Variety: <strong class="text-[#10261f]">{{ plot.variety }}</strong> ·
-                                        {{ formatNumber(plot.trees, 0) }} trees ({{ plot.tree_age_yrs }} yrs) ·
-                                        {{ plot.soil_type }} (pH {{ plot.soil_ph }}) ·
-                                        Shade {{ plot.shade_pct }}% ·
-                                        {{ plot.altitude_masl }} m.a.s.l
-                                    </div>
-                                    <div class="text-[11px] text-[#64748b]">
-                                        Pruned {{ formatDate(plot.last_pruning) }} · {{ plot.last_input }}
-                                    </div>
-                                </div>
+                        <div v-if="filteredRequests.length" class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-[#e2e8f0] bg-[#f8fafc] text-[11px] font-semibold text-[#64748b]">
+                                        <th class="py-3 px-6 whitespace-nowrap">Ref & Buyer</th>
+                                        <th class="py-3 px-4 whitespace-nowrap">Coffee Specification</th>
+                                        <th class="py-3 px-4 whitespace-nowrap">Volume</th>
+                                        <th class="py-3 px-4 whitespace-nowrap">Target Price</th>
+                                        <th class="py-3 px-4 whitespace-nowrap">Shipment</th>
+                                        <th class="py-3 px-4 whitespace-nowrap">Status</th>
+                                        <th class="py-3 px-6 text-right whitespace-nowrap">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-[#f1f5f9] text-xs">
+                                    <tr
+                                        v-for="req in filteredRequests"
+                                        :key="req.id"
+                                        class="bg-white hover:bg-[#f8fafc] transition cursor-pointer"
+                                        @click="openRequestDetail(req)"
+                                    >
+                                        <!-- Ref & Buyer -->
+                                        <td class="py-3.5 px-6 align-top">
+                                            <div class="flex items-center gap-2">
+                                                <span class="font-mono text-[11px] font-bold text-[#475569]">{{ req.reference }}</span>
+                                                <span class="text-[11px] text-[#94a3b8]">· {{ formatDate(req.created_at) }}</span>
+                                            </div>
+                                            <div class="mt-0.5 font-bold text-[#10261f]">{{ req.buyer_company }}</div>
+                                            <div class="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[#64748b]">
+                                                <el-icon :size="11"><Location /></el-icon>
+                                                <span>{{ req.destination }}</span>
+                                            </div>
+                                        </td>
 
-                                <div class="flex items-center gap-3 shrink-0">
-                                    <span class="font-mono font-bold text-[#10261f]">
-                                        {{ formatNumber(plot.acreage) }} acres
-                                    </span>
-                                    <span class="px-2.5 py-0.5 rounded-md bg-[#f0fdf4] border border-[#bbf7d0] text-[#15803d] font-semibold inline-flex items-center gap-1">
-                                        <el-icon :size="12"><CircleCheck /></el-icon>
-                                        <span>{{ plot.polygon_status }}</span>
-                                    </span>
-                                </div>
-                            </div>
+                                        <!-- Coffee Spec -->
+                                        <td class="py-3.5 px-4 align-top">
+                                            <div class="font-semibold text-[#10261f]">{{ req.coffee_type }}</div>
+                                            <div class="mt-0.5 text-[11px] text-[#64748b]">
+                                                {{ req.screen_size }} · Min SCA {{ req.min_sca_score }}
+                                            </div>
+                                            <div v-if="req.certifications_required?.length" class="mt-1 flex flex-wrap gap-1">
+                                                <span
+                                                    v-for="cert in req.certifications_required"
+                                                    :key="cert"
+                                                    class="px-1.5 py-0.2 rounded bg-white border border-[#e2e8f0] text-[10px] font-medium text-[#475569]"
+                                                >
+                                                    {{ cert }}
+                                                </span>
+                                            </div>
+                                        </td>
+
+                                        <!-- Volume -->
+                                        <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                                            <div class="font-mono font-bold text-[#10261f]">{{ formatNumber(req.quantity_mt) }} MT</div>
+                                            <div class="text-[11px] text-[#64748b]">{{ req.bags_60kg }} bags (60kg)</div>
+                                        </td>
+
+                                        <!-- Target Price & Incoterm -->
+                                        <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                                            <div class="font-mono font-bold text-[#10261f]">${{ req.target_price_usd_kg.toFixed(2) }} / kg</div>
+                                            <div class="text-[11px] text-[#64748b]">{{ req.incoterm }}</div>
+                                        </td>
+
+                                        <!-- Shipment Window -->
+                                        <td class="py-3.5 px-4 align-top whitespace-nowrap">
+                                            <div class="font-mono font-semibold text-[#10261f]">{{ formatDate(req.shipment_window) }}</div>
+                                            <div class="text-[11px] text-[#64748b]">Target ETD</div>
+                                        </td>
+
+                                        <!-- Interactive Status Dropdown -->
+                                        <td class="py-3.5 px-4 align-top whitespace-nowrap" @click.stop>
+                                            <el-dropdown trigger="click" @command="(cmd) => updateRequestStatus(req, cmd)">
+                                                <button
+                                                    type="button"
+                                                    class="px-2.5 py-1 rounded-md border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                                                    :class="statusMeta[req.status]?.badgeClass || 'bg-white border-[#e2e8f0] text-[#334155]'"
+                                                >
+                                                    <span>{{ statusMeta[req.status]?.label || req.status }}</span>
+                                                    <span class="text-[9px] opacity-70">▼</span>
+                                                </button>
+                                                <template #dropdown>
+                                                    <el-dropdown-menu>
+                                                        <el-dropdown-item
+                                                            v-for="(meta, key) in statusMeta"
+                                                            :key="key"
+                                                            :command="key"
+                                                        >
+                                                            <span class="text-xs font-semibold">{{ meta.label }}</span>
+                                                        </el-dropdown-item>
+                                                    </el-dropdown-menu>
+                                                </template>
+                                            </el-dropdown>
+                                        </td>
+
+                                        <!-- Action -->
+                                        <td class="py-3.5 px-6 align-top text-right whitespace-nowrap" @click.stop>
+                                            <button
+                                                type="button"
+                                                class="px-2.5 py-1.5 rounded-lg bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#10261f] text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                                                @click="openRequestDetail(req)"
+                                            >
+                                                <el-icon :size="13"><View /></el-icon>
+                                                <span>Inspect</span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
-                    </div>
 
-                    <!-- TAB 4: HARVESTS & LOTS -->
-                    <div v-if="activeTab === 'harvests'" class="rounded-xl bg-white border border-[#e2e8f0] overflow-hidden">
-                        <div class="px-6 py-4 border-b border-[#e2e8f0] flex items-center justify-between">
-                            <div class="flex items-center gap-2">
-                                <el-icon :size="16" class="text-[#10261f]"><Box /></el-icon>
-                                <h2 class="text-sm font-bold text-[#10261f]">Cherry Harvest Logs & Lot Traceability</h2>
-                            </div>
-                            <span class="text-xs font-mono text-[#64748b]">{{ harvests.length }} batches</span>
-                        </div>
-
-                        <div class="divide-y divide-[#f1f5f9]">
-                            <div
-                                v-for="h in harvests"
-                                :key="h.id"
-                                class="px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs"
-                            >
-                                <div>
-                                    <div class="text-sm font-bold text-[#10261f]">{{ h.batch_code }} · {{ h.variety }}</div>
-                                    <div class="text-[#64748b] mt-0.5">
-                                        {{ h.plot_name }} · {{ h.brix_deg }}° Brix · {{ h.defect_pct }}% defects · {{ h.picker_count }} harvesters · {{ formatDate(h.harvest_date) }}
-                                    </div>
-                                </div>
-                                <div class="font-mono font-bold text-[#10261f]">
-                                    {{ formatNumber(h.weight_kg, 0) }} kg
-                                </div>
-                            </div>
+                        <div v-else class="py-14 px-6 text-center">
+                            <p class="text-xs font-medium text-[#64748b]">
+                                No buyer requests match the current filter.
+                            </p>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Log Garden Traceability Event Modal -->
+        <!-- Buyer Request Inspection & Lot Allocation Modal -->
         <el-dialog
-            v-model="newLogOpen"
-            width="480px"
+            v-model="detailOpen"
+            width="540px"
             destroy-on-close
             align-center
             :show-close="false"
             class="cp-modal"
         >
             <template #header>
-                <div class="cp-modal__head">
+                <div v-if="activeRequest" class="cp-modal__head">
                     <div class="cp-modal__head-icon">
-                        <el-icon :size="18"><DocumentChecked /></el-icon>
+                        <el-icon :size="18"><OfficeBuilding /></el-icon>
                     </div>
                     <div class="cp-modal__head-text">
-                        <div class="cp-modal__eyebrow">Garden Traceability</div>
-                        <div class="cp-modal__title">Log field or compliance record</div>
+                        <div class="cp-modal__eyebrow">{{ activeRequest.reference }} · {{ activeRequest.destination }}</div>
+                        <div class="cp-modal__title truncate">{{ activeRequest.buyer_company }}</div>
                     </div>
-                    <button type="button" class="cp-modal__close" aria-label="Close" @click="newLogOpen = false">
+                    <button type="button" class="cp-modal__close" aria-label="Close" @click="detailOpen = false">
                         <el-icon :size="14"><Close /></el-icon>
                     </button>
                 </div>
             </template>
 
-            <div class="cp-modal__body">
-                <div class="cp-grid">
-                    <div class="cp-field">
-                        <label class="cp-field__label">Category</label>
-                        <el-input v-model="logDraft.category" placeholder="Soil & Inputs, Pruning, EUDR" class="cp-input" />
-                    </div>
-                    <div class="cp-field">
-                        <label class="cp-field__label">Date</label>
-                        <el-input v-model="logDraft.date" placeholder="YYYY-MM-DD" class="cp-input" />
+            <div v-if="activeRequest" class="cp-modal__body">
+                <!-- Status Switcher Strip -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#f1f5f9]">
+                    <span class="text-xs font-semibold text-[#64748b]">Request Status</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button
+                            v-for="(meta, key) in statusMeta"
+                            :key="key"
+                            type="button"
+                            class="px-2.5 py-1 rounded-md border text-[11px] font-semibold transition cursor-pointer"
+                            :class="activeRequest.status === key
+                                ? 'bg-[#10261f] border-[#10261f] text-white'
+                                : 'bg-white border-[#e2e8f0] text-[#64748b] hover:text-[#10261f]'"
+                            @click="updateRequestStatus(activeRequest, key)"
+                        >
+                            {{ meta.label }}
+                        </button>
                     </div>
                 </div>
 
-                <div class="cp-field">
-                    <label class="cp-field__label">Plot / Block</label>
-                    <el-input v-model="logDraft.plot" placeholder="Plot name" class="cp-input" />
+                <!-- Commercial & Quality Specs -->
+                <div class="rounded-xl bg-white border border-[#e2e8f0] p-4 flex flex-col gap-2.5 text-xs">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-[#64748b]">Coffee Grade & Origin</span>
+                        <span class="font-bold text-[#10261f] text-right">{{ activeRequest.coffee_type }}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-[#64748b]">Screen & Quality Floor</span>
+                        <span class="font-semibold text-[#10261f]">{{ activeRequest.screen_size }} · Min SCA {{ activeRequest.min_sca_score }} · Max {{ activeRequest.moisture_max }}% MC</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-[#64748b]">Requested Volume</span>
+                        <span class="font-mono font-bold text-[#10261f]">{{ formatNumber(activeRequest.quantity_mt) }} MT ({{ activeRequest.bags_60kg }} bags)</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-[#64748b]">Indicative Offer</span>
+                        <span class="font-mono font-bold text-[#10261f]">
+                            ${{ activeRequest.target_price_usd_kg.toFixed(2) }}/kg {{ activeRequest.incoterm }}
+                            ({{ formatCurrency(activeRequest.quantity_mt * 1000 * activeRequest.target_price_usd_kg) }})
+                        </span>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-[#64748b]">Target Shipment</span>
+                        <span class="font-mono font-semibold text-[#10261f]">{{ formatDate(activeRequest.shipment_window) }}</span>
+                    </div>
+                    <div v-if="activeRequest.certifications_required?.length" class="flex items-center justify-between gap-3">
+                        <span class="text-[#64748b]">Compliance</span>
+                        <div class="flex flex-wrap justify-end gap-1">
+                            <span
+                                v-for="cert in activeRequest.certifications_required"
+                                :key="cert"
+                                class="px-2 py-0.5 rounded bg-[#f0fdf4] border border-[#bbf7d0] text-[#15803d] text-[11px] font-semibold"
+                            >
+                                {{ cert }}
+                            </span>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="cp-field">
-                    <label class="cp-field__label">Traceability Record</label>
-                    <el-input v-model="logDraft.title" type="textarea" :rows="3" placeholder="Describe input applied, cherry Brix %, or field audit finding" class="cp-input" />
+                <!-- Buyer Contact -->
+                <div class="rounded-xl bg-white border border-[#e2e8f0] p-4 flex flex-col gap-2 text-xs">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="inline-flex items-center gap-1.5 text-[#64748b]">
+                            <el-icon :size="13"><User /></el-icon>
+                            <span>Buyer Contact</span>
+                        </span>
+                        <span class="font-bold text-[#10261f]">{{ activeRequest.buyer_contact }}</span>
+                    </div>
+                    <div v-if="activeRequest.buyer_email" class="flex items-center justify-between gap-3">
+                        <span class="inline-flex items-center gap-1.5 text-[#64748b]">
+                            <el-icon :size="13"><Message /></el-icon>
+                            <span>Email</span>
+                        </span>
+                        <a :href="`mailto:${activeRequest.buyer_email}`" class="font-semibold text-[#10261f] hover:underline">
+                            {{ activeRequest.buyer_email }}
+                        </a>
+                    </div>
+                    <div v-if="activeRequest.buyer_phone" class="flex items-center justify-between gap-3">
+                        <span class="inline-flex items-center gap-1.5 text-[#64748b]">
+                            <el-icon :size="13"><Phone /></el-icon>
+                            <span>Phone</span>
+                        </span>
+                        <a :href="`tel:${activeRequest.buyer_phone}`" class="font-mono font-semibold text-[#10261f] hover:underline">
+                            {{ activeRequest.buyer_phone }}
+                        </a>
+                    </div>
                 </div>
+
+                <p v-if="activeRequest.notes" class="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] p-3.5 text-xs text-[#475569] leading-relaxed">
+                    {{ activeRequest.notes }}
+                </p>
             </div>
 
             <template #footer>
-                <div class="cp-modal__footer">
-                    <button type="button" class="cp-btn-primary" @click="addTraceabilityLog">
-                        <el-icon><Check /></el-icon>
-                        <span>Add Record</span>
-                    </button>
+                <div v-if="activeRequest" class="cp-modal__footer">
+                    <button type="button" class="cp-btn-outline" @click="detailOpen = false">Close</button>
+                    <a
+                        v-if="activeRequest.buyer_email"
+                        :href="`mailto:${activeRequest.buyer_email}?subject=Offer%20for%20${encodeURIComponent(activeRequest.reference)}`"
+                        class="cp-btn-primary"
+                    >
+                        <el-icon><Message /></el-icon>
+                        <span>Send Quote Email</span>
+                    </a>
                 </div>
             </template>
         </el-dialog>
 
-        <!-- Edit Farm Profile Modal -->
+        <!-- New Buyer Request Modal -->
         <el-dialog
-            v-model="editOpen"
+            v-model="createOpen"
             width="560px"
             destroy-on-close
             align-center
@@ -939,102 +705,95 @@ function saveFarmProfile() {
             <template #header>
                 <div class="cp-modal__head">
                     <div class="cp-modal__head-icon">
-                        <el-icon :size="18"><OfficeBuilding /></el-icon>
+                        <el-icon :size="18"><Plus /></el-icon>
                     </div>
                     <div class="cp-modal__head-text">
-                        <div class="cp-modal__eyebrow">Farm Profile</div>
-                        <div class="cp-modal__title">Edit farm details</div>
+                        <div class="cp-modal__eyebrow">Buyer Inquiries</div>
+                        <div class="cp-modal__title">Log coffee buyer request</div>
                     </div>
-                    <button type="button" class="cp-modal__close" aria-label="Close" @click="editOpen = false">
+                    <button type="button" class="cp-modal__close" aria-label="Close" @click="createOpen = false">
                         <el-icon :size="14"><Close /></el-icon>
                     </button>
                 </div>
             </template>
 
             <div class="cp-modal__body">
+                <div v-if="formError" class="rounded-lg bg-[#fef2f2] border border-[#fecaca] px-3 py-2 text-xs font-medium text-[#b91c1c]">
+                    {{ formError }}
+                </div>
+
                 <div class="cp-grid">
                     <div class="cp-field">
-                        <label class="cp-field__label">Farm name</label>
-                        <el-input v-model="draft.name" placeholder="e.g. Sipi Ridge Estate" class="cp-input" :class="{ 'cp-input--error': editError }" />
-                        <span v-if="editError" class="cp-field__error">{{ editError }}</span>
+                        <label class="cp-field__label">Buyer company</label>
+                        <el-input v-model="draft.buyer_company" placeholder="e.g. Al Habtoor Specialty Roasters" class="cp-input" />
                     </div>
                     <div class="cp-field">
-                        <label class="cp-field__label">Farm code</label>
-                        <el-input v-model="draft.code" placeholder="e.g. UG-KAP-014" class="cp-input" />
+                        <label class="cp-field__label">Destination port / city</label>
+                        <el-input v-model="draft.destination" placeholder="e.g. Dubai, UAE" class="cp-input" />
                     </div>
                 </div>
 
                 <div class="cp-grid">
                     <div class="cp-field">
-                        <label class="cp-field__label">Grower / owner</label>
-                        <el-input v-model="draft.owner_name" placeholder="Full name" class="cp-input" />
+                        <label class="cp-field__label">Contact person</label>
+                        <el-input v-model="draft.buyer_contact" placeholder="Full name" class="cp-input" />
                     </div>
                     <div class="cp-field">
-                        <label class="cp-field__label">Phone</label>
-                        <el-input v-model="draft.phone" placeholder="+256 700 000 000" class="cp-input" />
-                    </div>
-                </div>
-
-                <div class="cp-grid">
-                    <div class="cp-field">
-                        <label class="cp-field__label">District</label>
-                        <el-input v-model="draft.district" placeholder="e.g. Kapchorwa" class="cp-input" />
-                    </div>
-                    <div class="cp-field">
-                        <label class="cp-field__label">Sub-county</label>
-                        <el-input v-model="draft.subcounty" placeholder="Sub-county" class="cp-input" />
+                        <label class="cp-field__label">Buyer email</label>
+                        <el-input v-model="draft.buyer_email" placeholder="sourcing@buyer.com" class="cp-input" />
                     </div>
                 </div>
 
                 <div class="cp-grid">
                     <div class="cp-field">
-                        <label class="cp-field__label">Total acreage</label>
-                        <el-input v-model="draft.total_acreage" placeholder="e.g. 18.5" class="cp-input" />
+                        <label class="cp-field__label">Coffee specification</label>
+                        <el-input v-model="draft.coffee_type" placeholder="e.g. Uganda Arabica AA · Washed" class="cp-input" />
                     </div>
                     <div class="cp-field">
-                        <label class="cp-field__label">Altitude (m.a.s.l)</label>
-                        <el-input v-model="draft.altitude_masl" placeholder="e.g. 1880" class="cp-input" />
-                    </div>
-                </div>
-
-                <div class="cp-grid">
-                    <div class="cp-field">
-                        <label class="cp-field__label">Soil type</label>
-                        <el-input v-model="draft.soil_type" placeholder="Volcanic Loam" class="cp-input" />
-                    </div>
-                    <div class="cp-field">
-                        <label class="cp-field__label">Shade canopy (%)</label>
-                        <el-input v-model="draft.shade_canopy_pct" placeholder="45" class="cp-input" />
+                        <label class="cp-field__label">Screen & min SCA</label>
+                        <el-input v-model="draft.screen_size" placeholder="Screen 18+" class="cp-input" />
                     </div>
                 </div>
 
                 <div class="cp-grid">
                     <div class="cp-field">
-                        <label class="cp-field__label">Varieties</label>
-                        <el-input v-model="draft.varieties" placeholder="SL14, SL28, Nyasaland" class="cp-input" />
+                        <label class="cp-field__label">Volume (Metric Tons)</label>
+                        <el-input v-model="draft.quantity_mt" placeholder="18.0" class="cp-input" />
                     </div>
                     <div class="cp-field">
-                        <label class="cp-field__label">Processing method</label>
-                        <el-input v-model="draft.processing_method" placeholder="Washed, Natural, Honey" class="cp-input" />
+                        <label class="cp-field__label">Target price (USD / kg)</label>
+                        <el-input v-model="draft.target_price_usd_kg" placeholder="5.45" class="cp-input" />
+                    </div>
+                </div>
+
+                <div class="cp-grid">
+                    <div class="cp-field">
+                        <label class="cp-field__label">Incoterm</label>
+                        <el-input v-model="draft.incoterm" placeholder="FOB Mombasa / CIF Jebel Ali" class="cp-input" />
+                    </div>
+                    <div class="cp-field">
+                        <label class="cp-field__label">Target shipment date</label>
+                        <el-input v-model="draft.shipment_window" placeholder="YYYY-MM-DD" class="cp-input" />
                     </div>
                 </div>
 
                 <div class="cp-field">
-                    <label class="cp-field__label">Certifications</label>
-                    <el-input v-model="draft.certifications" placeholder="EUDR Polygon Verified, Organic, Rainforest Alliance" class="cp-input" />
+                    <label class="cp-field__label">Required certifications</label>
+                    <el-input v-model="draft.certifications_required" placeholder="EUDR Polygon Verified, Organic" class="cp-input" />
                 </div>
 
                 <div class="cp-field">
-                    <label class="cp-field__label">Notes</label>
-                    <el-input v-model="draft.notes" type="textarea" :rows="3" placeholder="Soil profile, shade trees, or farm notes" class="cp-input" />
+                    <label class="cp-field__label">Packaging & sample notes</label>
+                    <el-input v-model="draft.notes" type="textarea" :rows="2" placeholder="GrainPro bags, green sample requirements, or traceability notes" class="cp-input" />
                 </div>
             </div>
 
             <template #footer>
                 <div class="cp-modal__footer">
-                    <button type="button" class="cp-btn-primary" @click="saveFarmProfile">
+                    <button type="button" class="cp-btn-outline" @click="createOpen = false">Cancel</button>
+                    <button type="button" class="cp-btn-primary" @click="saveNewRequest">
                         <el-icon><Check /></el-icon>
-                        <span>Save changes</span>
+                        <span>Save Request</span>
                     </button>
                 </div>
             </template>
@@ -1063,6 +822,7 @@ function saveFarmProfile() {
     align-items: center;
     gap: 6px;
     cursor: pointer;
+    text-decoration: none;
     transition: opacity 120ms ease;
 }
 .cp-btn-primary:hover:not(:disabled) { opacity: 0.9; }
@@ -1158,10 +918,6 @@ function saveFarmProfile() {
     font-weight: 600;
     color: #10261f;
     margin-bottom: 6px;
-}
-.cp-field__error { font-size: 12px; font-weight: 500; color: #dc2626; margin-top: 4px; }
-.cp-input--error :deep(.el-input__wrapper) {
-    box-shadow: 0 0 0 1.5px #dc2626 inset !important;
 }
 .cp-input :deep(.el-input__wrapper),
 .cp-input :deep(.el-textarea__inner) {

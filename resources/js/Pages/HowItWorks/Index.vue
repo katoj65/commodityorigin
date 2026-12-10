@@ -728,7 +728,7 @@ onBeforeUnmount(() => {
                                 <el-icon :size="13"><Shop /></el-icon>
                                 <span>Explore Coffee Exchange</span>
                             </Link>
-                            <Link :href="route('market.live')" class="bo-btn-glass">
+                            <Link :href="route('market.index')" class="bo-btn-glass">
                                 <el-icon :size="13"><Operation /></el-icon>
                                 <span>Start Trading</span>
                             </Link>

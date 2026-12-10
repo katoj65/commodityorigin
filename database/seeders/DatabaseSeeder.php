@@ -97,6 +97,7 @@ class DatabaseSeeder extends Seeder
             ForecastSeeder::class,
             CountrySeeder::class,
             FarmerSeeder::class,
+            PurchaseDueDiligenceChecklistSeeder::class,
         ]);
     }
 }

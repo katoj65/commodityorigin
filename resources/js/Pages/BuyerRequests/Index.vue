@@ -12,9 +12,8 @@ import BuyerRequestDialog from '@/Components/Modals/BuyerRequestDialog.vue';
 const props = defineProps({
     requests: { type: Object, default: () => ({ data: [], links: [], meta: {} }) },
     filters: { type: Object, default: () => ({}) },
-    isBuyer: Boolean,
-    isSeller: Boolean,
     isAdmin: Boolean,
+    hasAuthorizedBusiness: Boolean,
     coffeeTypes: { type: Array, default: () => [] },
     grades: { type: Array, default: () => [] },
     processingMethods: { type: Array, default: () => [] },
@@ -94,14 +93,14 @@ function statusTone(status) {
                 <div class="br-hero__top">
                     <div>
                         <h1 class="dp-display-md">Buyer Requests</h1>
-                        <p class="dp-body-md mkt-muted">Review buyer coffee requirements and manage seller offers from one place.</p>
+                        <p class="dp-body-md mkt-muted">Publish coffee requirements, respond through an authorised business, and track each transaction.</p>
                     </div>
-                    <button v-if="isAdmin" type="button" class="br-button br-button--primary" @click="showCreate = true">
+                    <button v-if="hasAuthorizedBusiness" type="button" class="br-button br-button--primary" @click="showCreate = true">
                         <el-icon><ShoppingCart /></el-icon> Buy Coffee
                     </button>
                 </div>
                 <div class="br-hero__status">
-                    <span class="br-live dp-caption"><i></i> Administrator trade desk</span>
+                    <span class="br-live dp-caption"><i></i> {{ isAdmin ? 'Administrator trade desk' : 'Purchase request workspace' }}</span>
                     <span class="dp-caption">Published requirements</span>
                     <span class="dp-caption">Live request data</span>
                 </div>
@@ -160,7 +159,7 @@ function statusTone(status) {
                             <el-input v-model="filters.date_from" type="date" aria-label="Request date from" />
                             <el-input v-model="filters.date_to" type="date" aria-label="Request date to" />
                             <el-select v-model="filters.status" clearable placeholder="Status">
-                                <el-option v-for="status in ['published', 'pending', 'closed', 'cancelled']" :key="status" :label="status" :value="status" />
+                                <el-option v-for="status in ['published','pending','negotiating','agreement_preparation','pending_signatures','pending_due_diligence','awaiting_information','due_diligence_approved','acknowledged','rejected','closed','cancelled']" :key="status" :label="status.replaceAll('_',' ')" :value="status" />
                             </el-select>
                         </div>
                     </details>
@@ -201,7 +200,7 @@ function statusTone(status) {
                     <el-icon><Search /></el-icon>
                     <h3>No buyer requests found</h3>
                     <p>Adjust your filters or create a coffee request to begin sourcing.</p>
-                    <button v-if="isAdmin" type="button" class="br-button br-button--primary" @click="showCreate = true"><el-icon><ShoppingCart /></el-icon> Buy Coffee</button>
+                    <button v-if="hasAuthorizedBusiness" type="button" class="br-button br-button--primary" @click="showCreate = true"><el-icon><ShoppingCart /></el-icon> Buy Coffee</button>
                 </div>
 
                 <nav v-if="requests?.links?.length > 3" class="br-pagination" aria-label="Buyer request pages">

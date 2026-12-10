@@ -10,6 +10,8 @@ use App\Http\Controllers\Bid\BidController;
 use App\Http\Controllers\Business\BusinessController;
 use App\Http\Controllers\Buy\BuyController;
 use App\Http\Controllers\BuyerRequests\BuyerRequestsController;
+use App\Http\Controllers\BuyerRequests\PurchaseAgreementController;
+use App\Http\Controllers\BuyerRequests\PurchaseDueDiligenceController;
 use App\Http\Controllers\Calendar\CalendarController;
 use App\Http\Controllers\Checkout\CheckoutController;
 use App\Http\Controllers\Contact\ContactController;
@@ -22,6 +24,7 @@ use App\Http\Controllers\Exchange\ExchangeController;
 use App\Http\Controllers\Exchange\ExchangeSnapshotController;
 use App\Http\Controllers\ExporterController;
 use App\Http\Controllers\Farm\FarmController;
+use App\Http\Controllers\Farm\FarmActivityController;
 use App\Http\Controllers\Farm\GeocodeController;
 use App\Http\Controllers\Farmer\FarmerController;
 use App\Http\Controllers\Forecast\ForecastController;
@@ -107,8 +110,8 @@ Route::middleware([
     // KPI drill-down pages — one per headline KPI on the general dashboard.
     Route::get('/dashboard/{kpi}', [DashboardController::class, 'kpi'])->name('dashboard.kpi');
 
-    // Live Market overview — moved inside the app shell (was public).
-    Route::get('/live-market', [MarketController::class, 'liveMarket'])->name('market.live');
+    // Retain legacy URLs as redirects to the current Coffee Market.
+    Route::get('/live-market', fn () => redirect()->route('market.index'))->name('market.live');
 
     // Exchange — institutional trading floor terminal, dedicated route prefix.
     Route::prefix('exchange')->name('exchange.')->group(function () {
@@ -135,7 +138,7 @@ Route::middleware([
     // Buyer coffee requests and seller quotations extend the existing
     // lot_requests RFQ records and keep inventory and order tables as the
     // commercial source of truth.
-    Route::prefix('buyer-requests')->name('buyer-requests.')->middleware('role:admin')->group(function () {
+    Route::prefix('buyer-requests')->name('buyer-requests.')->middleware('auth')->group(function () {
         Route::get('/', [BuyerRequestsController::class, 'index'])->name('index');
         Route::post('/', [BuyerRequestsController::class, 'store'])->name('store');
         Route::get('/{lotRequest}', [BuyerRequestsController::class, 'show'])->name('show');
@@ -144,6 +147,31 @@ Route::middleware([
         Route::post('/{lotRequest}/quotes', [BuyerRequestsController::class, 'quote'])->name('quotes.store');
         Route::patch('/{lotRequest}/quotes/{quote}', [BuyerRequestsController::class, 'updateQuote'])->name('quotes.update');
         Route::patch('/{lotRequest}/quotes/{quote}/review', [BuyerRequestsController::class, 'reviewQuote'])->name('quotes.review');
+        Route::post('/{lotRequest}/participate', [BuyerRequestsController::class, 'acceptInterest'])->name('participate');
+        Route::post('/{lotRequest}/quotes/{quote}/request-changes', [BuyerRequestsController::class, 'requestQuoteChanges'])->name('quotes.request-changes');
+        Route::post('/{lotRequest}/quotes/{quote}/approve', [BuyerRequestsController::class, 'approveQuote'])->name('quotes.approve');
+        Route::post('/{lotRequest}/quotes/{quote}/withdraw', [BuyerRequestsController::class, 'withdrawQuote'])->name('quotes.withdraw');
+        Route::patch('/{lotRequest}/agreements/{agreement}/terms', [PurchaseAgreementController::class, 'updateTerms'])->name('agreements.terms');
+        Route::post('/{lotRequest}/agreements/{agreement}/sign', [PurchaseAgreementController::class, 'sign'])->name('agreements.sign');
+        Route::post('/{lotRequest}/agreements/{agreement}/request-changes', [PurchaseAgreementController::class, 'requestChanges'])->name('agreements.request-changes');
+        Route::get('/{lotRequest}/agreements/{agreement}/document', [PurchaseAgreementController::class, 'download'])->name('agreements.document');
+        Route::post('/{lotRequest}/agreements/{agreement}/documents', [PurchaseAgreementController::class, 'storeRequestedDocument'])->name('agreements.documents.store');
+        Route::get('/{lotRequest}/agreements/{agreement}/documents/{document}', [PurchaseAgreementController::class, 'downloadPartyDocument'])->name('agreements.documents.download');
+    });
+
+    Route::prefix('admin/buyer-transactions')->name('admin.buyer-transactions.')->middleware('role:admin')->group(function () {
+        Route::get('/', [PurchaseDueDiligenceController::class, 'index'])->name('index');
+        Route::get('/{agreement}', [PurchaseDueDiligenceController::class, 'show'])->name('show');
+        Route::post('/{agreement}/review/start', [PurchaseDueDiligenceController::class, 'start'])->name('review.start');
+        Route::post('/{agreement}/review/resume', [PurchaseDueDiligenceController::class, 'resume'])->name('review.resume');
+        Route::patch('/{agreement}/review/items/{item}', [PurchaseDueDiligenceController::class, 'updateItem'])->name('review.items.update');
+        Route::post('/{agreement}/review/request-information', [PurchaseDueDiligenceController::class, 'requestInformation'])->name('review.request-information');
+        Route::post('/{agreement}/review/approve', [PurchaseDueDiligenceController::class, 'approve'])->name('review.approve');
+        Route::post('/{agreement}/review/reject', [PurchaseDueDiligenceController::class, 'reject'])->name('review.reject');
+        Route::post('/{agreement}/acknowledge', [PurchaseDueDiligenceController::class, 'acknowledge'])->name('acknowledge');
+        Route::post('/{agreement}/documents', [PurchaseDueDiligenceController::class, 'storeDocument'])->name('documents.store');
+        Route::get('/{agreement}/documents/{document}', [PurchaseDueDiligenceController::class, 'downloadDocument'])->name('documents.download');
+        Route::post('/checklist', [PurchaseDueDiligenceController::class, 'createChecklistItem'])->name('checklist.store');
     });
 
     // Apps (agents) directory.
@@ -267,6 +295,7 @@ Route::middleware([
         Route::get('/find-by-code', [FarmController::class, 'findByCode'])->name('find-by-code');
         Route::get('/weather', [WeatherForecastController::class, 'index'])->name('weather');
         Route::post('/', [FarmController::class, 'store'])->name('store');
+        Route::get('/{farm}/activity', FarmActivityController::class)->name('activity.index');
         Route::get('/{farm}', [FarmController::class, 'show'])->name('show');
         Route::patch('/{farm}/restore', [FarmController::class, 'restore'])->name('restore');
         Route::patch('/{farm}', [FarmController::class, 'update'])->name('update');
@@ -469,7 +498,7 @@ Route::middleware([
     // Marketplace routes.
     Route::prefix('market')->name('market.')->group(function () {
         Route::get('/', [MarketController::class, 'index'])->name('index');
-        Route::get('/active', [MarketController::class, 'activeMarket'])->name('active');
+        Route::get('/active', fn () => redirect()->route('market.index'))->name('active');
         Route::get('/auction', [MarketController::class, 'auction'])->name('auction');
         Route::get('/analysis', [MarketController::class, 'analyseMarket'])->name('analysis');
         Route::get('/request', [MarketController::class, 'request'])->name('request');
@@ -487,19 +516,19 @@ Route::middleware([
     });
 
     // Buyer workspace routes.
-    Route::prefix('buyer')->name('buyer.')->middleware('role:admin')->group(function () {
+    Route::prefix('buyer')->name('buyer.')->middleware('auth')->group(function () {
         Route::get('/', [BuyController::class, 'index'])->name('index');
     });
 
-    // Buy — coffee requests (buyers submit, sellers discover & respond).
-    Route::prefix('buy')->name('buy.')->middleware('role:admin')->group(function () {
+    // Buy — authenticated transaction participants submit and respond to coffee requests.
+    Route::prefix('buy')->name('buy.')->middleware('auth')->group(function () {
         Route::get('/', [BuyController::class, 'buyer'])->name('index');
         Route::post('/', [BuyController::class, 'store'])->name('store');
     });
     // Legacy clients submit here to respond to a request. Route them into
     // the quote workflow without allowing direct mutation of request status.
     Route::post('/buy/{lotRequest}/respond', [BuyController::class, 'respond'])
-        ->middleware('role:admin')
+        ->middleware('auth')
         ->name('buy.respond');
 
     // Seller workspace routes.

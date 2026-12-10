@@ -359,7 +359,7 @@ const timeline = [
                             <h2 class="text-3xl sm:text-4xl font-extrabold text-[#181d17] tracking-tight">A digital exchange designed for institutional coffee.</h2>
                             <p class="text-base text-[#6b7568] mt-3 leading-relaxed">From single-origin micro-lots in Huila to full container loads out of Santos, every transaction runs with financial-grade precision.</p>
                         </div>
-                        <Link :href="route('market.live')" class="px-6 py-3 rounded-xl bg-[#f7fbf0] text-[#181d17] font-semibold text-sm hover:bg-[#e6f4ee] transition-all self-start lg:self-auto flex items-center gap-2 no-underline">
+                        <Link :href="route('market.index')" class="px-6 py-3 rounded-xl bg-[#f7fbf0] text-[#181d17] font-semibold text-sm hover:bg-[#e6f4ee] transition-all self-start lg:self-auto flex items-center gap-2 no-underline">
                             <span>View Live Catalog</span>
                             <el-icon :size="18"><ArrowRight /></el-icon>
                         </Link>
@@ -807,7 +807,7 @@ const timeline = [
                         <h2 class="text-4xl sm:text-5xl font-extrabold tracking-tight mb-6">The coffee market is going digital.</h2>
                         <p class="text-base sm:text-lg text-[#c9e8d3] max-w-2xl mx-auto leading-relaxed mb-10">Discover coffee. Understand the market. Connect with the right people. Trade with confidence.</p>
                         <div class="flex flex-wrap items-center justify-center gap-4">
-                            <Link :href="route('market.live')" class="px-8 py-4 rounded-xl bg-white text-[#0d631b] text-sm font-extrabold shadow-xl hover:bg-[#f0f4ee] transition-all flex items-center gap-2 no-underline">
+                            <Link :href="route('market.index')" class="px-8 py-4 rounded-xl bg-white text-[#0d631b] text-sm font-extrabold shadow-xl hover:bg-[#f0f4ee] transition-all flex items-center gap-2 no-underline">
                                 <span>Explore Coffee Catalog</span>
                                 <el-icon :size="18"><ArrowRight /></el-icon>
                             </Link>

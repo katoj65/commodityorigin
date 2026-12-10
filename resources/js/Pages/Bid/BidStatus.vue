@@ -310,7 +310,7 @@ const fabOpen = ref(false);
                     <Link :href="route('bid.index')" class="bs-btn bs-btn--primary">View Auction Status</Link>
                     <Link :href="route('bid.index')" class="bs-btn bs-btn--outline">My Active Bids</Link>
                     <Link :href="route('market.index')" class="bs-btn bs-btn--outline">Explore More Lots</Link>
-                    <Link :href="route('market.live')" class="bs-btn bs-btn--ghost">Return to Market</Link>
+                    <Link :href="route('market.index')" class="bs-btn bs-btn--ghost">Return to Market</Link>
                 </div>
 
                 <!-- Similar Opportunities -->

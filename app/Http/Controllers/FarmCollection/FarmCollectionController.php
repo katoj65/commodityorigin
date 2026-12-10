@@ -13,6 +13,7 @@ use App\Models\BatchFarmCollection;
 use App\Models\CropVarietyMetadata;
 use App\Models\Currency;
 use App\Models\FarmCollection;
+use App\Models\Farm;
 use App\Models\FarmCollectionActivity;
 use App\Models\FarmCollectionActivityMetadata;
 use App\Models\LotBatch;
@@ -170,6 +171,15 @@ class FarmCollectionController extends Controller
                     'name' => $option->name,
                 ]),
         ]);
+    }
+
+    /** Display a collection through a farm-scoped timeline link. */
+    public function showForFarm(Farm $farm, FarmCollection $collection): Response
+    {
+        Gate::authorize('view', $farm);
+        abort_unless((int) $collection->farm_id === (int) $farm->id, 404);
+
+        return $this->show($collection);
     }
 
     /**

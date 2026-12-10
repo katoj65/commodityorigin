@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Models\BusinessProfile;
 use App\Models\LotRequest;
+use App\Models\LotRequestParticipation;
 use App\Models\LotRequestQuote;
-use App\Models\Market;
+use App\Models\LotRequestQuoteVersion;
 use App\Models\User;
+use App\Services\BusinessAccessService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -18,36 +20,24 @@ class BuyerRequestWorkflowService
 {
     public function __construct(
         private readonly BuyerRequestNotificationService $notifications,
+        private readonly LotRequestActivityService $activity,
+        private readonly BusinessAccessService $businessAccess,
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $data
-     */
+    /** @param array<string, mixed> $data */
     public function publish(array $data, User $buyer): LotRequest
     {
-        $existing = LotRequest::query()
-            ->where('submission_token', $data['submission_token'])
-            ->first();
-
-        if ($existing) {
-            return $existing;
-        }
+        $existing = LotRequest::query()->where('submission_token', $data['submission_token'])->first();
+        if ($existing) return $existing;
 
         try {
             $request = DB::transaction(function () use ($data, $buyer): LotRequest {
-                $existing = LotRequest::query()
-                    ->where('submission_token', $data['submission_token'])
-                    ->first();
-
-                if ($existing) {
-                    return $existing;
-                }
+                $existing = LotRequest::query()->where('submission_token', $data['submission_token'])->first();
+                if ($existing) return $existing;
 
                 return LotRequest::query()->create([
-                    // Buyer identity is a business record. Keep the legacy user
-                    // relationship null for new admin-entered requests.
-                    'user_id' => null,
+                    'user_id' => $buyer->id,
                     'created_by_user_id' => $buyer->id,
                     'business_profile_id' => $data['business_profile_id'] ?? null,
                     'request_number' => $this->newReference(),
@@ -74,162 +64,318 @@ class BuyerRequestWorkflowService
                 ]);
             });
         } catch (QueryException $exception) {
-            // A simultaneous submission can race between the second token
-            // lookup and the insert. The unique token index picks one winner;
-            // return that request instead of creating a duplicate or a 500.
             $request = LotRequest::query()->where('submission_token', $data['submission_token'])->first();
-            if (! $request) {
-                throw $exception;
-            }
+            if (! $request) throw $exception;
         }
 
-        // This happens after the request transaction commits. Notification
-        // failures are logged by the notification service and cannot undo it.
-        $this->notifications->queueMatchingSellerNotifications($request);
+        if ((int) $request->created_by_user_id === (int) $buyer->id) {
+            $this->activity->record($request, $buyer, 'request_published', 'Purchase request published.', null, 'published', eventKey: 'request-published-'.$request->id);
+            $this->notifications->queueMatchingSellerNotifications($request);
+        }
 
         return $request->refresh();
     }
 
     /** @param array<string, mixed> $filters */
-    public function requestsForBuyer(User $buyer, array $filters): LengthAwarePaginator
-    {
-        return $this->filteredQuery($filters)
-            ->where('user_id', $buyer->id)
-            ->withCount('quotes')
-            ->with(['quotes.businessProfile'])
-            ->latest('published_at')
-            ->paginate(20)
-            ->withQueryString();
-    }
-
-    /** @param array<string, mixed> $filters */
     public function requestsForAdmin(array $filters): LengthAwarePaginator
     {
-        return $this->filteredQuery($filters)
-            ->withCount('quotes')
-            ->with('businessProfile')
-            ->latest('created_at')
-            ->paginate(20)
-            ->withQueryString();
+        return $this->filteredQuery($filters)->withCount('quotes')->with('businessProfile')->latest('created_at')->paginate(20)->withQueryString();
     }
 
     /** @param array<string, mixed> $filters */
-    public function publishedRequests(array $filters): LengthAwarePaginator
+    public function publishedRequests(User $participant, array $filters): LengthAwarePaginator
     {
-        return $this->filteredQuery($filters)
-            ->whereIn('status', ['published', 'pending'])
-            ->withCount('quotes')
-            ->latest('published_at')
-            ->paginate(20)
-            ->withQueryString();
+        $businessIds = $this->businessAccess->profilesFor($participant)->modelKeys();
+
+        return $this->filteredQuery($filters)->where(function (Builder $query) use ($participant, $businessIds): void {
+            $query->where('user_id', $participant->id)
+                ->orWhere(fn (Builder $legacy): Builder => $legacy->whereNull('user_id')->where('created_by_user_id', $participant->id))
+                ->orWhere(function (Builder $open): void {
+                    $open->whereIn('status', ['published', 'pending', 'negotiating']);
+                });
+            if ($businessIds !== []) {
+                $query->orWhereIn('business_profile_id', $businessIds)
+                    ->orWhereHas('participations', fn (Builder $participation): Builder => $participation->whereIn('business_profile_id', $businessIds))
+                    ->orWhereHas('quotes', fn (Builder $quote): Builder => $quote->whereIn('business_profile_id', $businessIds));
+            }
+        })
+            ->withCount('quotes')->latest('published_at')->paginate(20)->withQueryString();
     }
 
-    /** @param array<string, mixed> $data */
-    public function submitQuote(LotRequest $lotRequest, BusinessProfile $business, User $admin, array $data): LotRequestQuote
+    public function acceptInterest(LotRequest $lotRequest, BusinessProfile $business, User $actor): LotRequestParticipation
     {
-        return DB::transaction(function () use ($lotRequest, $business, $admin, $data): LotRequestQuote {
-            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($lotRequest->id);
-            if (! in_array($lockedRequest->status, ['published', 'pending'], true)) {
-                throw ValidationException::withMessages(['request' => 'This request is closed to new seller offers.']);
+        $participation = DB::transaction(function () use ($lotRequest, $business, $actor): LotRequestParticipation {
+            $request = LotRequest::query()->lockForUpdate()->findOrFail($lotRequest->id);
+            if ($actor->isAdmin()
+                || $this->requestCreatorId($request) === (int) $actor->id
+                || ((int) $request->business_profile_id > 0 && (int) $request->business_profile_id === (int) $business->id)
+                || ! $this->businessAccess->canManage($actor, $business)) {
+                throw ValidationException::withMessages(['business_profile_id' => 'Only an authorised, separate business participant can express interest in this request.']);
+            }
+            if (! in_array($request->status, ['published', 'pending', 'negotiating'], true)) {
+                throw ValidationException::withMessages(['request' => 'This request is no longer receiving seller interest.']);
             }
 
-            if (isset($data['market_id']) && ! $this->marketMatchesRequest(
-                (int) $data['market_id'], $business, $lockedRequest, (float) $data['quantity'], $data['unit'],
-            )) {
-                throw ValidationException::withMessages([
-                    'market_id' => 'Select a live market lot owned by the selected seller business with enough available stock.',
-                ]);
-            }
-
-            if (LotRequestQuote::query()
-                ->where('lot_request_id', $lockedRequest->id)
-                ->where('business_profile_id', $business->id)
-                ->exists()) {
-                throw ValidationException::withMessages([
-                    'quote' => 'An offer from this business is already recorded for this request. Edit the existing offer instead.',
-                ]);
-            }
-
-            return LotRequestQuote::query()->create([
-                ...$data,
-                'lot_request_id' => $lockedRequest->id,
+            $participation = LotRequestParticipation::query()->firstOrNew([
+                'lot_request_id' => $request->id,
                 'business_profile_id' => $business->id,
-                'seller_user_id' => null,
-                'created_by_user_id' => $admin->id,
-                'unit' => strtolower($data['unit']),
-                'status' => 'submitted',
             ]);
+            if ($participation->exists && $participation->status !== 'withdrawn') {
+                return $participation;
+            }
+
+            $participation->fill([
+                'accepted_by_user_id' => $actor->id,
+                'status' => 'interested',
+                'accepted_at' => now(),
+                'withdrawn_at' => null,
+            ])->save();
+
+            return $participation;
         });
+
+        if ($participation->wasRecentlyCreated || $participation->wasChanged('accepted_at')) {
+            $this->activity->record($lotRequest, $actor, 'seller_interest_accepted', 'Seller business expressed interest in this request.', null, null, $business, eventKey: 'seller-interest-'.$lotRequest->id.'-'.$business->id.'-'.$participation->accepted_at?->timestamp);
+        }
+        return $participation;
     }
 
     /** @param array<string, mixed> $data */
-    public function updateQuote(LotRequestQuote $quote, array $data): LotRequestQuote
+    public function submitQuote(LotRequest $lotRequest, BusinessProfile $business, User $actor, array $data): LotRequestQuote
     {
-        return DB::transaction(function () use ($quote, $data): LotRequestQuote {
-            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($quote->lot_request_id);
+        unset($data['market_id']);
+
+        $quote = DB::transaction(function () use ($lotRequest, $business, $actor, $data): LotRequestQuote {
+            $request = LotRequest::query()->lockForUpdate()->findOrFail($lotRequest->id);
+            if ($actor->isAdmin()
+                || $this->requestCreatorId($request) === (int) $actor->id
+                || ((int) $request->business_profile_id > 0 && (int) $request->business_profile_id === (int) $business->id)
+                || ! $this->businessAccess->canManage($actor, $business)) {
+                throw ValidationException::withMessages(['business_profile_id' => 'Only an authorised responding business separate from the requesting party can submit a quotation.']);
+            }
+            if (! in_array($request->status, ['published', 'pending', 'negotiating'], true)) {
+                throw ValidationException::withMessages(['request' => 'This request is closed to new quotations.']);
+            }
+
+            if (LotRequestQuote::query()->where('lot_request_id', $request->id)->where('business_profile_id', $business->id)->exists()) {
+                throw ValidationException::withMessages(['quote' => 'A quotation from this business already exists. Revise the existing quotation.']);
+            }
+
+            $participation = LotRequestParticipation::query()
+                ->where('lot_request_id', $request->id)
+                ->where('business_profile_id', $business->id)
+                ->lockForUpdate()
+                ->first();
+            if (! $participation) {
+                throw ValidationException::withMessages(['participation' => 'Accept interest for this business before submitting a quotation.']);
+            }
+            if ($participation->status !== 'interested') {
+                throw ValidationException::withMessages(['participation' => 'This business is no longer participating in the request.']);
+            }
+
+            $values = $this->quoteValues($data);
+            $values['lot_request_id'] = $request->id;
+            $values['business_profile_id'] = $business->id;
+            $values['seller_user_id'] = $actor->id;
+            $values['created_by_user_id'] = null;
+            $values['submitted_by_user_id'] = $actor->id;
+            $values['current_version'] = 1;
+            $values['status'] = 'submitted';
+            $quote = LotRequestQuote::query()->create($values);
+
+            $this->snapshotQuote($quote, $actor, 1, 'submitted');
+            $participation->update(['status' => 'quoted']);
+
+            return $quote->refresh();
+        });
+
+        $this->activity->record($lotRequest, $actor, 'quotation_submitted', 'A seller quotation was submitted.', null, $quote->status, $business, $quote, ['version' => $quote->current_version]);
+        return $quote;
+    }
+
+    /** @param array<string, mixed> $data */
+    public function updateQuote(LotRequestQuote $quote, array $data, User $actor): LotRequestQuote
+    {
+        unset($data['market_id']);
+        $result = DB::transaction(function () use ($quote, $data, $actor): array {
+            $request = LotRequest::query()->lockForUpdate()->findOrFail($quote->lot_request_id);
             $lockedQuote = LotRequestQuote::query()->lockForUpdate()->findOrFail($quote->id);
-
-            if (! in_array($lockedRequest->status, ['published', 'pending'], true) || $lockedQuote->status !== 'submitted') {
-                throw ValidationException::withMessages(['quote' => 'Only an open request with a submitted offer can be edited.']);
+            if ($actor->isAdmin() || ! $this->businessAccess->canManage($actor, $lockedQuote->businessProfile)) {
+                throw ValidationException::withMessages(['quote' => 'Only an authorised user for the responding business can revise this quotation.']);
+            }
+            if (! in_array($request->status, ['published', 'pending', 'negotiating'], true)
+                || $this->requestCreatorId($request) === (int) $actor->id
+                || (int) $lockedQuote->business_profile_id === (int) $request->business_profile_id
+                || ! in_array($lockedQuote->status, ['changes_requested'], true)) {
+                throw ValidationException::withMessages(['quote' => 'Only an active quotation requested for revision can be changed.']);
+            }
+            if ($lockedQuote->valid_until && $lockedQuote->valid_until->lt(today()) && blank($data['valid_until'] ?? null)) {
+                throw ValidationException::withMessages(['valid_until' => 'A revised quotation must include a new validity date because the previous version has expired.']);
             }
 
-            if (isset($data['market_id']) && ! $this->marketMatchesRequest(
-                (int) $data['market_id'], $lockedQuote->businessProfile, $lockedRequest, (float) $data['quantity'], $data['unit'],
-            )) {
-                throw ValidationException::withMessages([
-                    'market_id' => 'Select a live market lot owned by the selected seller business with enough available stock.',
-                ]);
+            $version = max((int) $lockedQuote->current_version, 1);
+            $this->snapshotQuote($lockedQuote, $actor, $version, $lockedQuote->status);
+            $nextVersion = $version + 1;
+            $lockedQuote->update([
+                ...$this->quoteValues($data),
+                'unit' => strtolower($data['unit']),
+                'current_version' => $nextVersion,
+                'submitted_by_user_id' => $actor->id,
+                'seller_user_id' => $actor->id,
+                'status' => 'revised',
+            ]);
+            $this->snapshotQuote($lockedQuote->refresh(), $actor, $nextVersion, 'revised');
+            $request->update(['status' => 'negotiating']);
+
+            return [$request->refresh(), $lockedQuote->refresh(), $nextVersion];
+        });
+
+        [$request, $updated, $version] = $result;
+        $this->activity->record($request, $actor, 'quotation_revised', 'Seller submitted a revised quotation.', 'changes_requested', 'revised', $updated->businessProfile, $updated, ['version' => $version]);
+        return $updated;
+    }
+
+    public function requestQuoteChanges(LotRequest $request, LotRequestQuote $quote, User $buyer, string $message): LotRequestQuote
+    {
+        $updated = DB::transaction(function () use ($request, $quote, $buyer, $message): LotRequestQuote {
+            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($request->id);
+            $lockedQuote = LotRequestQuote::query()->lockForUpdate()->findOrFail($quote->id);
+            if ($this->requestCreatorId($lockedRequest) !== (int) $buyer->id
+                || (int) $lockedQuote->lot_request_id !== (int) $lockedRequest->id
+                || (int) $lockedQuote->business_profile_id === (int) $lockedRequest->business_profile_id
+                || ! in_array($lockedRequest->status, ['published', 'pending', 'negotiating'], true)
+                || ! in_array($lockedQuote->status, ['submitted', 'revised'], true)) {
+                throw ValidationException::withMessages(['quote' => 'This quotation is no longer available for negotiation.']);
             }
 
-            $lockedQuote->update([...$data, 'unit' => strtolower($data['unit'])]);
-
+            $lockedQuote->update(['status' => 'changes_requested']);
+            $lockedRequest->update(['status' => 'negotiating']);
             return $lockedQuote->refresh();
         });
+
+        $this->activity->record($request, $buyer, 'quotation_changes_requested', $message, $quote->status, 'changes_requested', $quote->businessProfile, $updated, ['version' => $updated->current_version]);
+        return $updated;
     }
 
-    public function reviewQuote(LotRequest $lotRequest, LotRequestQuote $quote, string $status): void
+    public function withdrawQuote(LotRequest $request, LotRequestQuote $quote, User $seller): void
     {
-        if ((int) $quote->lot_request_id !== (int) $lotRequest->id) {
-            abort(404);
-        }
-
-        DB::transaction(function () use ($lotRequest, $quote, $status): void {
-            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($lotRequest->id);
+        DB::transaction(function () use ($request, $quote, $seller): void {
+            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($request->id);
             $lockedQuote = LotRequestQuote::query()->lockForUpdate()->findOrFail($quote->id);
-
-            if ($lockedQuote->status !== 'submitted') {
-                throw ValidationException::withMessages([
-                    'status' => 'This quotation has already been reviewed.',
-                ]);
+            if ($seller->isAdmin() || ! $this->businessAccess->canManage($seller, $lockedQuote->businessProfile)
+                || $this->requestCreatorId($lockedRequest) === (int) $seller->id
+                || (int) $lockedQuote->business_profile_id === (int) $lockedRequest->business_profile_id) {
+                throw ValidationException::withMessages(['quote' => 'Only the responding business can withdraw its quotation.']);
             }
-
-            if (! in_array($lockedRequest->status, ['published', 'pending'], true)) {
-                throw ValidationException::withMessages([
-                    'status' => 'This request is no longer open for quotation review.',
-                ]);
+            if ((int) $lockedQuote->lot_request_id !== (int) $lockedRequest->id
+                || (int) $lockedQuote->business_profile_id === (int) $lockedRequest->business_profile_id
+                || ! in_array($lockedRequest->status, ['published', 'pending', 'negotiating'], true)
+                || ! in_array($lockedQuote->status, ['submitted', 'revised', 'changes_requested'], true)) {
+                throw ValidationException::withMessages(['quote' => 'This quotation can no longer be withdrawn.']);
             }
-
-            if ($status === 'accepted' && $lockedRequest->quotes()->where('status', 'accepted')->exists()) {
-                throw ValidationException::withMessages([
-                    'status' => 'A quotation has already been selected for this request.',
-                ]);
-            }
-
-            $lockedQuote->update(['status' => $status]);
+            $lockedQuote->update(['status' => 'withdrawn']);
         });
+
+        $this->activity->record($request, $seller, 'quotation_withdrawn', 'Seller withdrew the quotation.', $quote->status, 'withdrawn', $quote->businessProfile, $quote);
     }
 
-    public function close(LotRequest $lotRequest, string $status): LotRequest
+    public function approveQuote(LotRequest $request, LotRequestQuote $quote, User $buyer, int $version): LotRequestQuote
     {
-        return DB::transaction(function () use ($lotRequest, $status): LotRequest {
-            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($lotRequest->id);
-            if (! in_array($lockedRequest->status, ['published', 'pending'], true)) {
-                throw ValidationException::withMessages(['status' => 'This request is already closed.']);
+        $approved = DB::transaction(function () use ($request, $quote, $buyer, $version): LotRequestQuote {
+            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($request->id);
+            $lockedQuote = LotRequestQuote::query()->lockForUpdate()->findOrFail($quote->id);
+            if ($this->requestCreatorId($lockedRequest) !== (int) $buyer->id
+                || (int) $lockedQuote->lot_request_id !== (int) $lockedRequest->id
+                || (int) $lockedQuote->business_profile_id === (int) $lockedRequest->business_profile_id
+                || ! in_array($lockedRequest->status, ['published', 'pending', 'negotiating'], true)
+                || ! in_array($lockedQuote->status, ['submitted', 'revised'], true)
+                || (int) $lockedQuote->current_version !== $version
+                || ($lockedQuote->valid_until && $lockedQuote->valid_until->lt(today()))) {
+                throw ValidationException::withMessages(['quote' => 'Only the current, valid quotation version can be approved.']);
             }
-            $lockedRequest->update(['status' => $status]);
 
-            return $lockedRequest->refresh();
+            $versionRecord = LotRequestQuoteVersion::query()->where('lot_request_quote_id', $lockedQuote->id)->where('version', $version)->lockForUpdate()->firstOrFail();
+            $lockedQuote->update(['status' => 'approved']);
+            $versionRecord->update(['status' => 'approved']);
+            $lockedRequest->update(['status' => 'agreement_preparation']);
+            return $lockedQuote->refresh();
         });
+
+        $this->activity->record($request, $buyer, 'quotation_approved', 'Buyer approved quotation version '.$version.'.', $request->status, 'agreement_preparation', $approved->businessProfile, $approved, ['version' => $version]);
+        return $approved;
+    }
+
+    public function declineQuote(LotRequest $request, LotRequestQuote $quote, User $buyer, ?string $message = null): LotRequestQuote
+    {
+        $updated = DB::transaction(function () use ($request, $quote, $buyer): LotRequestQuote {
+            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($request->id);
+            $lockedQuote = LotRequestQuote::query()->lockForUpdate()->findOrFail($quote->id);
+            if ($this->requestCreatorId($lockedRequest) !== (int) $buyer->id
+                || (int) $lockedQuote->lot_request_id !== (int) $lockedRequest->id
+                || (int) $lockedQuote->business_profile_id === (int) $lockedRequest->business_profile_id
+                || ! in_array($lockedRequest->status, ['published', 'pending', 'negotiating'], true)
+                || ! in_array($lockedQuote->status, ['submitted', 'revised'], true)) {
+                throw ValidationException::withMessages(['quote' => 'This quotation is no longer available for review.']);
+            }
+            $lockedQuote->update(['status' => 'rejected']);
+            return $lockedQuote->refresh();
+        });
+        $this->activity->record($request, $buyer, 'quotation_rejected', $message ?: 'Buyer declined the quotation.', $quote->status, 'rejected', $updated->businessProfile, $updated);
+        return $updated;
+    }
+
+    public function close(LotRequest $lotRequest, string $status, User $actor): LotRequest
+    {
+        $request = DB::transaction(function () use ($lotRequest, $status, $actor): LotRequest {
+            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($lotRequest->id);
+            if (! $actor->isAdmin() && $this->requestCreatorId($lockedRequest) !== (int) $actor->id) {
+                throw ValidationException::withMessages(['status' => 'Only the request creator can close or cancel this purchase request.']);
+            }
+            if (! in_array($status, ['closed', 'cancelled'], true)
+                || ! in_array($lockedRequest->status, ['published', 'pending', 'negotiating'], true)) {
+                throw ValidationException::withMessages(['status' => 'This request cannot transition to the selected status.']);
+            }
+            if ($lockedRequest->purchaseAgreements()->whereIn('status', ['awaiting_buyer_signature', 'awaiting_seller_signature', 'fully_signed', 'pending_due_diligence'])->exists()) {
+                throw ValidationException::withMessages(['status' => 'A request with an agreement in progress must be handled through the transaction workflow.']);
+            }
+            $old = $lockedRequest->status;
+            $lockedRequest->update(['status' => $status]);
+            return $lockedRequest->refresh()->setAttribute('previous_status_for_event', $old);
+        });
+
+        $this->activity->record($request, $actor, 'request_'.$status, 'Purchase request '.$status.'.', $request->getAttribute('previous_status_for_event'), $status);
+        return $request;
+    }
+
+    /** @param array<string, mixed> $data @return array<string, mixed> */
+    private function quoteValues(array $data): array
+    {
+        $keys = [
+            'quantity', 'unit', 'unit_price', 'currency', 'origin', 'available_from', 'delivery_terms',
+            'valid_until', 'notes', 'quality_specifications', 'processing_method', 'destination', 'incoterm',
+            'expected_delivery_date', 'payment_terms', 'packaging', 'quality_conditions', 'inspection_conditions',
+            'additional_conditions',
+        ];
+        $values = array_intersect_key($data, array_flip($keys));
+        if (isset($values['quantity'], $values['unit_price'])) {
+            $values['total_value'] = round((float) $values['quantity'] * (float) $values['unit_price'], 4);
+        }
+        if (isset($values['unit'])) $values['unit'] = strtolower((string) $values['unit']);
+        return $values;
+    }
+
+    private function snapshotQuote(LotRequestQuote $quote, User $actor, int $version, string $status): LotRequestQuoteVersion
+    {
+        $snapshot = $quote->only([
+            'quantity', 'unit', 'unit_price', 'total_value', 'currency', 'origin', 'available_from', 'delivery_terms',
+            'valid_until', 'notes', 'quality_specifications', 'processing_method', 'destination', 'incoterm',
+            'expected_delivery_date', 'payment_terms', 'packaging', 'quality_conditions', 'inspection_conditions',
+            'additional_conditions',
+        ]);
+        return LotRequestQuoteVersion::query()->firstOrCreate(
+            ['lot_request_quote_id' => $quote->id, 'version' => $version],
+            ['submitted_by_user_id' => $actor->id, 'quote_data' => $snapshot, 'status' => $status, 'submitted_at' => now()],
+        );
     }
 
     /** @param array<string, mixed> $filters */
@@ -237,12 +383,10 @@ class BuyerRequestWorkflowService
     {
         return LotRequest::query()
             ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
-                $query->where(function (Builder $nested) use ($search): void {
-                    $nested->where('request_number', 'like', '%'.$search.'%')
-                        ->orWhere('crop_type', 'like', '%'.$search.'%')
-                        ->orWhere('variety', 'like', '%'.$search.'%')
-                        ->orWhere('grade', 'like', '%'.$search.'%');
-                });
+                $query->where(fn (Builder $nested) => $nested->where('request_number', 'like', '%'.$search.'%')
+                    ->orWhere('crop_type', 'like', '%'.$search.'%')
+                    ->orWhere('variety', 'like', '%'.$search.'%')
+                    ->orWhere('grade', 'like', '%'.$search.'%'));
             })
             ->when($filters['coffee_type'] ?? null, fn (Builder $query, string $type) => $query->where('crop_type', $type))
             ->when($filters['min_quantity'] ?? null, fn (Builder $query, string $quantity) => $query->where('quantity', '>=', $quantity))
@@ -251,85 +395,20 @@ class BuyerRequestWorkflowService
             ->when($filters['destination'] ?? null, fn (Builder $query, string $destination) => $query->where('destination', 'like', '%'.$destination.'%'))
             ->when($filters['grade'] ?? null, fn (Builder $query, string $grade) => $query->where('grade', $grade))
             ->when($filters['variety'] ?? null, fn (Builder $query, string $variety) => $query->where('variety', 'like', '%'.$variety.'%'))
-            ->when($filters['date_from'] ?? null, fn (Builder $query, string $date) => $query->whereDate(DB::raw('COALESCE(published_at, created_at)'), '>=', $date))
-            ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->whereDate(DB::raw('COALESCE(published_at, created_at)'), '<=', $date))
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status));
-    }
-
-    public function marketMatchesRequest(
-        int $marketId,
-        BusinessProfile $business,
-        LotRequest $request,
-        ?float $offeredQuantity = null,
-        ?string $offeredUnit = null,
-    ): bool
-    {
-        $market = Market::query()
-            ->with('lot:id,user_id,lot_number,grade,variety,origin,process,screen,bag_weight_kg,net_weight_kg,status')
-            ->whereKey($marketId)
-            ->where('status', 'live')
-            ->where('is_public', true)
-            ->whereNotNull('lot_id')
-            ->whereRaw('CASE WHEN available_quantity IS NOT NULL THEN available_quantity > 0 ELSE (COALESCE(quantity, 0) - COALESCE(reserved_quantity, 0)) > 0 END')
-            ->whereHas('lot', function (Builder $lot) use ($request): void {
-                $lot->whereColumn('lots.user_id', 'markets.user_id')
-                    ->whereRaw("LOWER(lots.status) NOT IN ('draft', 'sold', 'depleted', 'reserved', 'archived', 'cancelled', 'deleted')");
-                $lot->whereRaw('LOWER(variety) = ?', [mb_strtolower($request->crop_type)]);
-
-                if ($request->grade) {
-                    $lot->whereRaw('LOWER(grade) = ?', [mb_strtolower($request->grade)]);
-                }
-                if ($request->screen_size) {
-                    $lot->where('screen', 'like', '%'.$request->screen_size.'%');
-                }
-                if ($request->processing_method) {
-                    $lot->whereRaw('LOWER(process) = ?', [mb_strtolower($request->processing_method)]);
-                }
-                if ($request->origin) {
-                    $lot->where('origin', 'like', '%'.$request->origin.'%');
-                }
-            })
-            ->whereHas('user', fn (Builder $query) => $query
-                ->where(function (Builder $ownerOrMember) use ($business): void {
-                    $ownerOrMember->whereKey($business->user_id)
-                        ->orWhereHas('businessMemberships', fn (Builder $members) => $members
-                            ->where('business_profile_id', $business->id)
-                            ->where('status', 'active'));
-                }))
-            ->first();
-
-        if (! $market || ! $market->lot) {
-            return false;
-        }
-
-        $available = $market->available_quantity !== null
-            ? (float) $market->available_quantity
-            : max((float) $market->quantity - (float) ($market->reserved_quantity ?? 0), 0);
-        $marketUnit = strtoupper((string) $market->unit);
-        $availableKg = match ($marketUnit) {
-            'KG', 'KGS' => $available,
-            'MT', 'TONNE', 'TONNES' => $available * 1000,
-            'BAG', 'BAGS' => $available * (float) $market->lot->bag_weight_kg,
-            default => 0,
-        };
-
-        if ($offeredQuantity === null) {
-            return $availableKg > 0;
-        }
-
-        $offeredKg = strtolower((string) $offeredUnit) === 'mt' ? $offeredQuantity * 1000 : $offeredQuantity;
-
-        return $availableKg > 0
-            && $offeredKg <= $availableKg
-            && ($market->lot->net_weight_kg === null || $offeredKg <= (float) $market->lot->net_weight_kg);
     }
 
     private function newReference(): string
     {
-        do {
-            $reference = 'BRQ-'.now()->format('Y').'-'.Str::upper(Str::random(8));
-        } while (LotRequest::query()->where('request_number', $reference)->exists());
-
+        do { $reference = 'BRQ-'.now()->format('Y').'-'.Str::upper(Str::random(8)); }
+        while (LotRequest::query()->where('request_number', $reference)->exists());
         return $reference;
+    }
+
+    private function requestCreatorId(LotRequest $request): ?int
+    {
+        $id = $request->user_id ?? $request->created_by_user_id;
+
+        return $id === null ? null : (int) $id;
     }
 }

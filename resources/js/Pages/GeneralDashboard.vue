@@ -24,7 +24,6 @@ const props = defineProps({
     calendarEvents: { type: Array, default: () => [] },
     tasks: { type: Array, default: () => [] },
     orders: { type: Array, default: () => [] },
-    markets: { type: Array, default: () => [] },
     portCongestion: { type: Array, default: () => [] },
 });
 
@@ -63,30 +62,6 @@ const marketSnapshot = [
     { label: 'Uganda Robusta Desk', value: '$4.15', change: '+1.9%', note: 'FOB Mombasa basis' },
     { label: 'Global Sourcing Demand', value: '18 RFQs', note: 'High interest • MENA/EU', tone: 'secondary' },
 ];
-
-/* ── Live Market Opportunities — real listings from `markets`, mapped
-   into the table's display shape and paginated client-side at 4/page. */
-const opportunityRows = computed(() => props.markets.map((m) => {
-    const [region, country] = (m.origin ?? '').split(',').map((s) => s.trim());
-
-    return {
-        id: m.id,
-        coffee: m.name,
-        ref: [m.lot_code, m.process ? m.process[0].toUpperCase() + m.process.slice(1) : null].filter(Boolean).join(' • '),
-        origin: country || region || '—',
-        station: country ? region : null,
-        volume: `${Number(m.available_quantity ?? m.quantity ?? 0).toLocaleString()} ${m.unit ?? 'kg'}`,
-        price: `$${Number(m.price_per_kg ?? 0).toFixed(2)} / ${m.unit ?? 'kg'}`,
-    };
-}));
-
-const oppPage = ref(1);
-const oppPageSize = 4;
-const oppTotalPages = computed(() => Math.max(1, Math.ceil(opportunityRows.value.length / oppPageSize)));
-const pagedOpportunities = computed(() => {
-    const start = (oppPage.value - 1) * oppPageSize;
-    return opportunityRows.value.slice(start, start + oppPageSize);
-});
 
 /* ── Logistics Snapshot — port congestion rows, real data from
    port_congestion_status (ordered by priority server-side). */
@@ -241,72 +216,6 @@ const news = [
                                     <span v-if="m.change" class="gd-tone-text gd-small gd-strong">{{ m.change }}</span>
                                 </div>
                                 <span class="gd-muted gd-small" :class="m.tone === 'secondary' ? 'gd-tone-secondary gd-strong' : ''">{{ m.note }}</span>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- Live Market Opportunities -->
-                    <section class="gd-section-sm">
-                        <div class="gd-section__head">
-                            <div class="gd-panel__head-left">
-                                <span class="bi bi-tag gd-tone-text"></span>
-                                <h2 class="gd-panel__title">Live Market Opportunities</h2>
-                            </div>
-                            <span class="gd-muted gd-small">{{ opportunityRows.length }} live listing{{ opportunityRows.length === 1 ? '' : 's' }} across the exchange</span>
-                        </div>
-                        <div class="gd-table-card">
-                            <div class="gd-table-wrap">
-                                <table class="gd-table">
-                                    <colgroup>
-                                        <col style="width: 28%" />
-                                        <col style="width: 20%" />
-                                        <col style="width: 13%" />
-                                        <col style="width: 17%" />
-                                        <col style="width: 22%" />
-                                    </colgroup>
-                                    <thead>
-                                        <tr>
-                                            <th>Coffee &amp; Lot</th>
-                                            <th>Origin / Station</th>
-                                            <th>Volume</th>
-                                            <th>Offer Price</th>
-                                            <th class="gd-table__end">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="row in pagedOpportunities" :key="row.id">
-                                            <td>
-                                                <div class="gd-strong">{{ row.coffee }}</div>
-                                                <div class="gd-mono gd-muted gd-small">{{ row.ref }}</div>
-                                            </td>
-                                            <td>
-                                                <div class="gd-strong gd-small">{{ row.origin }}</div>
-                                                <div v-if="row.station" class="gd-muted gd-small">{{ row.station }}</div>
-                                            </td>
-                                            <td class="gd-mono gd-strong gd-small">{{ row.volume }}</td>
-                                            <td class="gd-mono gd-strong gd-small">{{ row.price }}</td>
-                                            <td class="gd-table__end">
-                                                <div class="gd-row-actions">
-                                                    <Link :href="route('market.show', row.id)" class="gd-mini-btn gd-mini-btn--primary">View Lot</Link>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                        <tr v-if="opportunityRows.length === 0">
-                                            <td colspan="5" class="gd-muted gd-small" style="text-align: center; padding: 24px;">No live listings right now.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div v-if="opportunityRows.length > oppPageSize" class="gd-pager">
-                                <span class="gd-muted gd-small">Page {{ oppPage }} of {{ oppTotalPages }}</span>
-                                <div class="gd-pager__btns">
-                                    <button type="button" class="gd-btn gd-btn--muted gd-btn--sm" :disabled="oppPage === 1" @click="oppPage--">
-                                        <span class="bi bi-chevron-left"></span> Prev
-                                    </button>
-                                    <button type="button" class="gd-btn gd-btn--muted gd-btn--sm" :disabled="oppPage === oppTotalPages" @click="oppPage++">
-                                        Next <span class="bi bi-chevron-right"></span>
-                                    </button>
-                                </div>
                             </div>
                         </div>
                     </section>

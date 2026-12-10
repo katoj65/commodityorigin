@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import axios from 'axios';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import InputError from '@/Components/InputError.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
@@ -19,7 +20,7 @@ import {
     Sunny, PartlyCloudy, Cloudy, Umbrella, Lightning, Grid,
     UploadFilled, Warning, WarningFilled,
     InfoFilled, LocationFilled, HomeFilled, Aim, Top,
-    Calendar, Medal, Money, Ticket, Memo,
+    Calendar, Document, Medal, Money, Ticket, Memo,
 } from '@element-plus/icons-vue';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
@@ -659,6 +660,7 @@ async function mountMap() {
 
 onMounted(() => {
     mountMap();
+    loadFarmActivity(1);
     if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('edit') === '1' && props.canEdit) {
         openEditDialog();
     }
@@ -764,47 +766,75 @@ const productionSnapshot = computed(() => {
     };
 });
 
-/* ── Chronological Farm Activity — a genuine ledger built by merging the
-   real created_at timestamp already on every kind of farm record; nothing
-   here is a synthetic audit-log entry. ─────────────────────────────────── */
-const auditTrail = computed(() => {
-    const events = [];
-    if (props.farm.created_at) {
-        events.push({ id: 'farm', label: 'Farm registered', detail: farmName.value, at: props.farm.created_at });
-    }
-    props.collections.forEach((c) => {
-        events.push({
-            id: `col-${c.id}`,
-            label: `Collection recorded ${c.collection_code || ''}`.trim(),
-            detail: `${Number(c.quantity || 0).toLocaleString()} ${c.unit || 'kg'} · ${c.coffee_type || 'coffee'}`,
-            at: c.created_at,
-        });
+/* ── Chronological Farm Activity — records are aggregated server-side from
+   direct farm_id relationships, then paginated and sorted by event date. ── */
+const activityEvents = ref([]);
+const activityTotal = ref(0);
+const activityPage = ref(1);
+const activityNextCursor = ref(null);
+const activityHasMore = ref(false);
+const activityLoading = ref(false);
+const activityError = ref('');
+const activityTimezone = ref('UTC');
+
+const activityGroups = computed(() => {
+    const groups = new Map();
+    activityEvents.value.forEach((event) => {
+        const label = event.group_label || 'Date not recorded';
+        if (!groups.has(label)) groups.set(label, []);
+        groups.get(label).push(event);
     });
-    props.documents.forEach((d) => {
-        events.push({ id: `doc-${d.id}`, label: `Document uploaded: ${d.title}`, detail: d.document_type || 'Document', at: d.created_at });
-    });
-    props.sustainabilityPractices.forEach((p) => {
-        events.push({ id: `prac-${p.id}`, label: 'Sustainability practice recorded', detail: practiceLabel(p.practice), at: p.created_at });
-    });
-    props.owners.forEach((o) => {
-        events.push({
-            id: `own-${o.id}`,
-            label: `Ownership recorded: ${o.name}`,
-            detail: o.ownership_percentage !== null && o.ownership_percentage !== undefined ? `${o.ownership_percentage}% ownership` : 'Ownership grant',
-            at: o.created_at,
-        });
-    });
-    return events
-        .filter((e) => e.at)
-        .sort((a, b) => new Date(b.at) - new Date(a.at))
-        .slice(0, 8);
+    return [...groups].map(([label, events]) => ({ label, events }));
 });
 
-function formatEventDate(value) {
-    if (!value) return '—';
-    const date = new Date(value.replace(' ', 'T'));
-    if (Number.isNaN(date.getTime())) return '—';
-    return `${date.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })} · ${date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+async function loadFarmActivity(page = 1, cursor = null) {
+    if (activityLoading.value) return;
+    activityLoading.value = true;
+    activityError.value = '';
+    try {
+        const response = await axios.get(route('farm.activity.index', props.farm.id), {
+            params: { page, ...(cursor ? { cursor } : {}) },
+            headers: { Accept: 'application/json' },
+        });
+        const incoming = response.data?.data || [];
+        if (page === 1) {
+            activityEvents.value = incoming;
+        } else {
+            const knownIds = new Set(activityEvents.value.map((event) => event.id));
+            activityEvents.value = [...activityEvents.value, ...incoming.filter((event) => !knownIds.has(event.id))];
+        }
+        activityTotal.value = Number(response.data?.meta?.total || 0);
+        activityPage.value = Number(response.data?.meta?.page || page);
+        activityNextCursor.value = response.data?.meta?.next_cursor || null;
+        activityHasMore.value = Boolean(response.data?.meta?.has_more);
+        activityTimezone.value = response.data?.meta?.timezone || 'UTC';
+    } catch {
+        activityError.value = 'Farm activity could not be loaded.';
+    } finally {
+        activityLoading.value = false;
+    }
+}
+
+function formatActivityDate(event) {
+    return formatActivityTimestamp(event.event_date || event.recorded_at, event.date_precision);
+}
+
+function formatActivityTimestamp(value, precision = 'datetime') {
+    if (!value) return 'Date not recorded';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Date not recorded';
+    const options = precision === 'date'
+        ? { day: '2-digit', month: 'short', year: 'numeric', timeZone: activityTimezone.value }
+        : { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: activityTimezone.value };
+    return new Intl.DateTimeFormat(undefined, options).format(date);
+}
+
+function activityIcon(type) {
+    return ({ collection: Coffee, document: Document, practice: Grid, ownership: User })[type] || Calendar;
+}
+
+function activityTone(type) {
+    return `fp-timeline__marker--${type || 'default'}`;
 }
 </script>
 
@@ -1235,7 +1265,7 @@ function formatEventDate(value) {
                     <div class="fp-card">
                         <div class="fp-card-head">
                             <h2 class="fp-card-title"><el-icon><Medal /></el-icon> Active Certifications</h2>
-                            <button v-if="canEdit" type="button" class="fp-chip-add-btn" @click="openCertificationModal()"><el-icon :size="12"><Plus /></el-icon> Add Certification</button>
+                            <button v-if="canEdit" type="button" class="fp-chip-add-btn" @click="openCertificationModal()"><el-icon :size="12"><Plus /></el-icon> Add</button>
                         </div>
                         <div v-if="certificationList.length" class="fp-cert-list">
                             <article v-for="cert in certificationList" :key="cert.id" class="fp-cert-item" :class="{ 'fp-cert-item--active': cert.status === 'active' }">
@@ -1380,24 +1410,62 @@ function formatEventDate(value) {
                 <div class="fp-card">
                     <div class="fp-card-head">
                         <h2 class="fp-card-title fp-card-title--lg"><el-icon><Calendar /></el-icon> Chronological Farm Activity</h2>
-                        <span class="fp-status-pill fp-status-pill--green">{{ auditTrail.length }} Recorded Event{{ auditTrail.length === 1 ? '' : 's' }}</span>
+                        <span class="fp-status-pill fp-status-pill--green">
+                            {{ activityLoading && activityTotal === 0 ? 'Loading activity…' : `${activityTotal} Recorded Event${activityTotal === 1 ? '' : 's'}` }}
+                        </span>
                     </div>
-                    <p class="fp-card-desc">Real timeline built from this farm's own record timestamps — collections, documents, practices and ownership grants.</p>
-                    <div v-if="auditTrail.length" class="fp-timeline">
-                        <div v-for="event in auditTrail" :key="event.id" class="fp-timeline__item">
-                            <span class="fp-timeline__dot"></span>
-                            <div class="fp-timeline__body">
-                                <div class="fp-timeline__row">
-                                    <span class="fp-timeline__label">{{ event.label }}</span>
-                                    <span class="fp-timeline__date fp-mono">{{ formatEventDate(event.at) }}</span>
-                                </div>
-                                <p class="fp-timeline__detail">{{ event.detail }}</p>
+                    <p class="fp-card-desc">Recorded collections, farm documents, agricultural practices and ownership records, ordered by event date.</p>
+                    <div v-if="activityLoading && !activityEvents.length" class="fp-activity-state" role="status">
+                        <span class="fp-activity-spinner" aria-hidden="true"></span> Loading farm activity…
+                    </div>
+                    <div v-else-if="activityError && !activityEvents.length" class="fp-activity-state fp-activity-state--error" role="alert">
+                        <span>{{ activityError }}</span>
+                        <button type="button" class="fp-btn fp-btn--secondary" @click="loadFarmActivity(1)">Retry</button>
+                    </div>
+                    <div v-else-if="activityGroups.length" class="fp-timeline">
+                        <section v-for="group in activityGroups" :key="group.label" class="fp-timeline__group">
+                            <h3 class="fp-timeline__group-title">{{ group.label }}</h3>
+                            <div class="fp-timeline__items">
+                                <article v-for="event in group.events" :key="event.id" class="fp-timeline__item">
+                                    <span class="fp-timeline__marker" :class="activityTone(event.type)">
+                                        <el-icon><component :is="activityIcon(event.type)" /></el-icon>
+                                    </span>
+                                    <div class="fp-timeline__body">
+                                        <div class="fp-timeline__row">
+                                            <div class="fp-timeline__title-wrap">
+                                                <span class="fp-timeline__label">{{ event.title }}</span>
+                                                <span class="fp-timeline__category">{{ event.category }}</span>
+                                            </div>
+                                            <span class="fp-timeline__date fp-mono">{{ event.date_label }} · {{ formatActivityDate(event) }}</span>
+                                        </div>
+                                        <p v-if="event.type === 'collection' && event.date_precision === 'date' && event.recorded_at" class="fp-timeline__recorded-date">
+                                            Recorded on · {{ formatActivityTimestamp(event.recorded_at) }}
+                                        </p>
+                                        <p v-if="event.description" class="fp-timeline__detail">{{ event.description }}</p>
+                                        <div v-if="event.reference || event.status" class="fp-timeline__meta">
+                                            <span v-if="event.reference" class="fp-timeline__reference">{{ event.reference }}</span>
+                                            <span v-if="event.status" class="fp-timeline__status">{{ event.status }}</span>
+                                        </div>
+                                        <Link v-if="event.source_route" :href="event.source_route" class="fp-timeline__link">Open collection</Link>
+                                    </div>
+                                </article>
                             </div>
+                        </section>
+                        <div v-if="activityError" class="fp-activity-more-error" role="alert">
+                            <span>{{ activityError }}</span>
+                            <button type="button" class="fp-btn fp-btn--secondary" @click="loadFarmActivity(activityPage + 1, activityNextCursor)">Retry</button>
                         </div>
+                        <button v-if="activityHasMore" type="button" class="fp-btn fp-btn--secondary fp-activity-load-more" :disabled="activityLoading" @click="loadFarmActivity(activityPage + 1, activityNextCursor)">
+                            {{ activityLoading ? 'Loading…' : 'Load more activity' }}
+                        </button>
+                    </div>
+                    <div v-else-if="activityError" class="fp-activity-state fp-activity-state--error" role="alert">
+                        <span>{{ activityError }}</span>
+                        <button type="button" class="fp-btn fp-btn--secondary" @click="loadFarmActivity(1)">Retry</button>
                     </div>
                     <div v-else class="fp-empty">
                         <el-icon :size="20"><Calendar /></el-icon>
-                        <p>No activity recorded yet.</p>
+                        <p>Farm activity will appear here as collections, documents, practices and ownership relationships are recorded.</p>
                     </div>
                 </div>
             </div>
@@ -1980,15 +2048,40 @@ function formatEventDate(value) {
 }
 
 /* ── Chronological activity timeline ──────────────────────────────────── */
-.fp-timeline { position: relative; display: flex; flex-direction: column; gap: 16px; }
-.fp-timeline::before { content: ''; position: absolute; left: 3px; top: 4px; bottom: 4px; width: 2px; background: var(--dp-outline-variant); }
-.fp-timeline__item { position: relative; display: flex; align-items: flex-start; gap: 14px; padding-left: 20px; }
-.fp-timeline__dot { position: absolute; left: 0; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--dp-primary); box-shadow: 0 0 0 3px var(--dp-surface-container-lowest); }
+.fp-timeline { display: flex; flex-direction: column; gap: 20px; }
+.fp-timeline__group { min-width: 0; }
+.fp-timeline__group-title { margin: 0 0 10px; color: var(--dp-on-surface-variant); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.fp-timeline__items { position: relative; display: flex; flex-direction: column; gap: 14px; }
+.fp-timeline__items::before { content: ''; position: absolute; left: 15px; top: 28px; bottom: 28px; width: 2px; background: var(--dp-outline-variant); }
+.fp-timeline__item { position: relative; display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.fp-timeline__marker { z-index: 1; flex: 0 0 32px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 3px solid var(--dp-surface-container-lowest); border-radius: 50%; box-shadow: 0 0 0 1px var(--dp-outline-variant); }
+.fp-timeline__marker--collection { background: #ecfdf5; color: #047857; }
+.fp-timeline__marker--document { background: #eff6ff; color: #1d4ed8; }
+.fp-timeline__marker--practice { background: #f0fdf4; color: #15803d; }
+.fp-timeline__marker--default { background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); }
 .fp-timeline__body { flex: 1; min-width: 0; }
 .fp-timeline__row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .fp-timeline__label { font-size: 13px; font-weight: 700; color: var(--dp-on-surface); }
 .fp-timeline__date { font-size: 10.5px; color: var(--dp-outline); flex-shrink: 0; }
+.fp-timeline__recorded-date { margin: 3px 0 0; color: var(--dp-outline); font-size: 10.5px; }
 .fp-timeline__detail { font-size: 12px; color: var(--dp-on-surface-variant); margin: 3px 0 0; }
+.fp-timeline__title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fp-timeline__category, .fp-timeline__status { padding: 2px 7px; border-radius: 999px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; }
+.fp-timeline__meta { display: flex; gap: 7px; align-items: center; margin-top: 5px; flex-wrap: wrap; }
+.fp-timeline__reference { color: var(--dp-outline); font-size: 10.5px; font-family: var(--dp-mono-font-family, monospace); overflow-wrap: anywhere; }
+.fp-timeline__link { display: inline-block; margin-top: 6px; color: var(--dp-primary); font-size: 11px; font-weight: 700; text-decoration: none; }
+.fp-timeline__link:hover { text-decoration: underline; }
+.fp-activity-state { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 72px; color: var(--dp-on-surface-variant); font-size: 13px; }
+.fp-activity-state--error, .fp-activity-more-error { justify-content: space-between; color: #b42318; }
+.fp-activity-more-error { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.fp-activity-spinner { width: 16px; height: 16px; border: 2px solid var(--dp-outline-variant); border-top-color: var(--dp-primary); border-radius: 50%; animation: fp-activity-spin .7s linear infinite; }
+.fp-activity-load-more { align-self: center; margin-top: 4px; }
+@keyframes fp-activity-spin { to { transform: rotate(360deg); } }
+@media (max-width: 640px) {
+    .fp-timeline__row { align-items: flex-start; flex-direction: column; gap: 4px; }
+    .fp-timeline__date { white-space: normal; }
+    .fp-activity-state--error, .fp-activity-more-error { align-items: flex-start; flex-direction: column; }
+}
 
 /* ── Buttons ─────────────────────────────────────────────────────────── */
 .fp-btn {
