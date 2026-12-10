@@ -154,7 +154,9 @@ class BatchController extends Controller
         $batch = $this->batches->create($validated, $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
 
         if ($isInventoryEntry) {
-            return redirect()->route('inventory.index')->with('success', 'Batch added to your inventory.');
+            return redirect()
+                ->route('inventory.index', ['tab' => 'batches'])
+                ->with('success', 'Batch added to your inventory.');
         }
 
         return redirect()
@@ -281,7 +283,7 @@ class BatchController extends Controller
             'variety' => ['required', 'string', 'max:255'],
             'warehouse_location' => ['required', 'string', 'max:255'],
             'quantity_bags' => ['required', 'integer', 'min:1'],
-            'net_weight_kg' => ['required', 'numeric', 'min:1'],
+            'net_weight_kg' => ['required', 'numeric', 'min:1', 'decimal:0,2'],
             'price' => ['required', 'numeric', 'min:0'],
             'currency' => ['nullable', 'string', 'size:3'],
             'moisture_content' => ['nullable', 'numeric', 'between:0,100'],

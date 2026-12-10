@@ -87,6 +87,9 @@ class InventoryController extends Controller
 
         return Inertia::render('Inventory/Inventory', [
             ...$this->modalOptions(),
+            'initialTab' => in_array($request->query('tab'), ['collections', 'batches', 'lots'], true)
+                ? $request->query('tab')
+                : null,
             'inventoryState' => ! $inventory ? 'none' : ($isActive ? 'active' : 'pending_activation'),
             'activationCode' => $activationCode,
             'activationExpiresAt' => $expiresAt?->toIso8601String(),
@@ -95,6 +98,11 @@ class InventoryController extends Controller
             'availableFarmCollections' => FarmCollectionResource::collection(
                 $isActive
                     ? $this->batches->availableFarmCollections($user->id, $inventory->id)
+                    : collect()
+            )->resolve(),
+            'availableBatches' => BatchResource::collection(
+                $isActive
+                    ? $this->batches->availableForLot($user->id, $inventory->id)
                     : collect()
             )->resolve(),
             'farmCollections' => FarmCollectionResource::collection($farmCollections)->resolve(),

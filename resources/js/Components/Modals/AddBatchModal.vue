@@ -78,7 +78,7 @@ function closeDialog() {
 
 function submit() {
     form.post(props.inventoryContext ? route('inventory.batches.store') : route('batch.store'), {
-        preserveScroll: true,
+        preserveScroll: !props.inventoryContext,
         onSuccess: () => {
             closeDialog();
             ElNotification({ title: 'Batch Created', message: 'The new batch was added.', type: 'success', duration: 3200, offset: 84 });

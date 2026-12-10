@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddFarmCollectionModal from '@/Components/Modals/AddFarmCollectionModal.vue';
@@ -12,6 +12,7 @@ import TableHeaderLabel from '@/Components/TableHeaderLabel.vue';
    the existing lifecycle cards retain their original fallback presentation. */
 const props = defineProps({
     inventoryState: { type: String, default: 'none' },
+    initialTab: { type: String, default: null },
     activationCode: { type: String, default: null },
     activationExpiresAt: { type: String, default: null },
     activationRemainingSeconds: { type: Number, default: 0 },
@@ -33,6 +34,7 @@ const props = defineProps({
     aromaOptions: { type: Array, default: () => [] },
     farmCollections: { type: Array, default: () => [] },
     availableFarmCollections: { type: Array, default: () => [] },
+    availableBatches: { type: Array, default: () => [] },
     batches: { type: Array, default: () => [] },
     lots: { type: Array, default: () => [] },
 });
@@ -200,6 +202,17 @@ watch([activeTab, tableSearch, tableStatus], () => {
     tableSortOrder.value = '';
 });
 
+watch(() => props.initialTab, (tab) => {
+    if (!['collections', 'batches', 'lots'].includes(tab)) return;
+
+    activeTab.value = tab;
+    tablePage.value = 1;
+
+    if (tab === 'batches' || tab === 'lots') {
+        nextTick(() => document.getElementById('inventory-records')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+}, { immediate: true });
+
 function formatDate(value) {
     if (!value) return '—';
     const date = new Date(`${value}T00:00:00`);
@@ -210,7 +223,7 @@ function formatDate(value) {
 
 function statusTagType(status) {
     const normalized = String(status || '').toLowerCase();
-    if (/approved|verified|ready|published|complete|batched/.test(normalized)) return 'success';
+    if (/approved|verified|ready|published|complete|batched|assigned_to_lot/.test(normalized)) return 'success';
     if (/pending|queued|review/.test(normalized)) return 'warning';
     if (/reject|cancel|fail|deplet/.test(normalized)) return 'danger';
     return 'info';
@@ -319,7 +332,7 @@ function openInventoryRecord(type, row) {
             </section>
 
             <div class="inv-body">
-                <section class="inv-records inv-card">
+                <section id="inventory-records" class="inv-records inv-card">
                     <div class="inv-record-toolbar">
                         <div class="inv-category-tabs" role="group" aria-label="Inventory categories">
                             <button type="button" :aria-pressed="activeTab === 'collections'" class="inv-category-tab" :class="{ 'is-active': activeTab === 'collections' }" @click="activeTab = 'collections'">
@@ -548,6 +561,7 @@ function openInventoryRecord(type, row) {
         <AddBatchModal
             v-if="inventoryState === 'active'"
             v-model="addBatchOpen"
+            inventory-context
             :process-options="processOptions"
             :variety-options="coffeeTypeOptions"
             :drying-method-options="dryingMethodOptions"
@@ -558,6 +572,7 @@ function openInventoryRecord(type, row) {
         <AddLotModal
             v-if="inventoryState === 'active'"
             v-model="addLotOpen"
+            inventory-context
             :process-options="processOptions"
             :coffee-grade-options="coffeeGradeOptions"
             :packaging-type-options="packagingTypeOptions"
@@ -565,6 +580,7 @@ function openInventoryRecord(type, row) {
             :origin-options="originOptions"
             :currency-options="currencyOptions"
             :currency-countries="currencyCountries"
+            :available-batches="availableBatches"
             :flavor-options="flavorOptions"
             :body-options="bodyOptions"
             :acidity-options="acidityOptions"

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class LotBatch extends Model
 {
@@ -25,6 +26,7 @@ class LotBatch extends Model
         'batch_id',
         'batch_number',
         'allocation_kg',
+        'previous_batch_status',
         'user_id',
     ];
 
@@ -59,5 +61,10 @@ class LotBatch extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function reconciliationReviews(): HasMany
+    {
+        return $this->hasMany(LotBatchReconciliationReview::class);
     }
 }

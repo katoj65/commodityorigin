@@ -7,6 +7,8 @@ import { Close, Link as LinkIcon } from '@element-plus/icons-vue';
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
     lotId: { type: [Number, String], required: true },
+    lotWeightKg: { type: Number, default: 0 },
+    allocatedKg: { type: Number, default: 0 },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -16,7 +18,9 @@ const dialogVisible = computed({
     set: (value) => emit('update:modelValue', value),
 });
 
-const form = useForm({ batch_number: '' });
+const remainingLotKg = computed(() => Math.max(Number(props.lotWeightKg) - Number(props.allocatedKg), 0));
+const batchWeightKg = computed(() => Number(foundBatch.value?.net_weight_kg ?? foundBatch.value?.weight ?? 0));
+const form = useForm({ batch_number: '', allocation_kg: '' });
 
 /* ── Batch-by-number lookup ────────────────────────────────────────────
    Mirrors AttachFarmCollectionModal.vue's collection-by-code lookup — a
@@ -26,6 +30,7 @@ const form = useForm({ batch_number: '' });
    lookup. */
 const lookupStatus = ref('idle'); // idle | loading | found | not-found
 const foundBatch = ref(null);
+const lastResolvedNumber = ref('');
 
 async function findByNumber() {
     const number = form.batch_number.trim();
@@ -39,11 +44,12 @@ async function findByNumber() {
     lookupStatus.value = 'loading';
     try {
         const { data } = await axios.get(route('batch.find-by-number'), { params: { batch_number: number } });
+        // Normalize first; the watcher clears an old lookup if the user edits
+        // the number after looking it up.
+        form.batch_number = number;
+        lastResolvedNumber.value = number;
         foundBatch.value = data;
         lookupStatus.value = 'found';
-        // Normalize the field to the trimmed value that was actually
-        // matched, so submit() posts the same string the lookup verified.
-        form.batch_number = number;
     } catch (error) {
         lookupStatus.value = 'not-found';
     }
@@ -53,8 +59,17 @@ watch(() => props.modelValue, (open) => {
     if (!open) return;
     form.reset();
     form.clearErrors();
+    form.allocation_kg = remainingLotKg.value > 0 ? remainingLotKg.value : '';
     lookupStatus.value = 'idle';
     foundBatch.value = null;
+    lastResolvedNumber.value = '';
+});
+
+watch(() => form.batch_number, () => {
+    if (lookupStatus.value === 'found' && form.batch_number.trim() !== lastResolvedNumber.value) {
+        foundBatch.value = null;
+        lookupStatus.value = 'idle';
+    }
 });
 
 function closeDialog() {
@@ -62,7 +77,7 @@ function closeDialog() {
 }
 
 function submit() {
-    if (!foundBatch.value) return;
+    if (!foundBatch.value || Number(form.allocation_kg) <= 0) return;
 
     form.post(route('lot.batches.store', props.lotId), {
         preserveScroll: true,
@@ -72,6 +87,7 @@ function submit() {
             form.clearErrors();
             lookupStatus.value = 'idle';
             foundBatch.value = null;
+            lastResolvedNumber.value = '';
             ElNotification({ title: 'Batch Linked', message: 'The batch was linked to this lot.', type: 'success', duration: 3200, offset: 84 });
             // The host page's derived display state (Parent Milling Batch,
             // traceability pipeline, etc.) is computed once from props at
@@ -124,6 +140,24 @@ function submit() {
                 <span v-if="form.errors.batch_number" class="abtm-field__error">{{ form.errors.batch_number }}</span>
             </div>
 
+            <div class="abtm-field">
+                <label class="abtm-field__label">Allocation to this lot (kg)</label>
+                <el-input
+                    v-model="form.allocation_kg"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    :max="remainingLotKg"
+                    placeholder="Enter the batch quantity for this lot"
+                    class="abtm-input"
+                />
+                <span class="abtm-field__hint">
+                    {{ remainingLotKg.toLocaleString(undefined, { maximumFractionDigits: 2 }) }} kg remains in this lot.
+                    <template v-if="foundBatch"> Batch capacity: {{ batchWeightKg.toLocaleString(undefined, { maximumFractionDigits: 2 }) }} kg.</template>
+                </span>
+                <span v-if="form.errors.allocation_kg" class="abtm-field__error">{{ form.errors.allocation_kg }}</span>
+            </div>
+
             <div v-if="lookupStatus === 'found' && foundBatch" class="abtm-preview">
                 <div class="abtm-preview__row abtm-preview__row--head">
                     <span class="abtm-preview__variety">{{ foundBatch.variety || `Batch #${foundBatch.id}` }}</span>
@@ -146,7 +180,7 @@ function submit() {
 
         <template #footer>
             <div class="abtm-modal__footer">
-                <button type="button" class="abtm-btn-primary" :disabled="form.processing || !foundBatch" @click="submit">
+                <button type="button" class="abtm-btn-primary" :disabled="form.processing || !foundBatch || Number(form.allocation_kg) <= 0 || Number(form.allocation_kg) > remainingLotKg || Number(form.allocation_kg) > batchWeightKg" @click="submit">
                     {{ form.processing ? 'Linking…' : 'Link Batch' }}
                 </button>
             </div>

@@ -12,6 +12,7 @@ use App\Models\CropVarietyMetadata;
 use App\Models\FlavorMetadata;
 use App\Models\ProcessingMetadata;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -21,7 +22,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_the_new_lot_forms_provenance_fields_are_required(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $response = $this->actingAs($user)->post(route('lot.store'), [
             'process' => $this->processingMethod(),
@@ -38,7 +39,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_variety_must_be_an_active_crop_variety(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $response = $this->actingAs($user)->post(route('lot.store'), $this->validPayload([
             'variety' => 'Not A Real Variety',
@@ -50,7 +51,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_origin_must_be_a_coffee_producing_country(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         Country::query()->create([
             'name' => 'Iceland',
@@ -69,7 +70,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_a_lot_is_created_when_every_provenance_field_is_valid(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $this->actingAs($user)->post(route('lot.store'), $this->validPayload(['altitude' => 1900]))
             ->assertSessionHasNoErrors();
@@ -86,7 +87,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_altitude_is_optional_and_persists_when_given(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $this->actingAs($user)->post(route('lot.store'), $this->validPayload())
             ->assertSessionHasNoErrors();
@@ -96,7 +97,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_cupping_attributes_are_optional_and_persist_when_given(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $this->actingAs($user)->post(route('lot.store'), $this->validPayload([
             'balance' => 8.0,
@@ -109,7 +110,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_cupping_attributes_must_be_within_the_zero_to_ten_scale(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $response = $this->actingAs($user)->post(route('lot.store'), $this->validPayload(['balance' => 10.5]));
 
@@ -119,7 +120,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_flavor_is_optional_and_persists_as_a_flavor_metadata_slug(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
         $slug = $this->flavorSlug();
 
         $response = $this->actingAs($user)->post(route('lot.store'), $this->validPayload(['flavor' => $slug]));
@@ -130,7 +131,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_flavor_must_reference_real_flavor_metadata(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $response = $this->actingAs($user)->post(route('lot.store'), $this->validPayload(['flavor' => 'not-a-real-flavor']));
 
@@ -140,7 +141,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_body_acidity_aftertaste_and_aroma_are_optional_and_persist_as_metadata_slugs(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
         $body = $this->bodySlug();
         $acidity = $this->aciditySlug();
         $aftertaste = $this->aftertasteSlug();
@@ -159,7 +160,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_body_acidity_aftertaste_and_aroma_must_reference_real_metadata(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
         $payload = $this->validPayload();
 
         $this->actingAs($user)->post(route('lot.store'), [...$payload, 'body' => 'not-a-real-body'])
@@ -175,7 +176,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_flavor_notes_are_optional_and_persist_when_given(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
         $chocolate = FlavorMetadata::query()->create(['slug' => 'chocolate', 'name' => 'Chocolate', 'sort_order' => 1, 'is_active' => true]);
         $citrus = FlavorMetadata::query()->create(['slug' => 'citrus', 'name' => 'Citrus', 'sort_order' => 2, 'is_active' => true]);
 
@@ -191,7 +192,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_flavor_ids_must_reference_real_flavor_metadata(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $response = $this->actingAs($user)->post(route('lot.store'), $this->validPayload([
             'flavor_ids' => [999999],
@@ -203,7 +204,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_currency_defaults_to_the_column_default_when_omitted(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $this->actingAs($user)->post(route('lot.store'), $this->validPayload())
             ->assertSessionHasNoErrors();
@@ -213,7 +214,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_currency_persists_when_given(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $this->actingAs($user)->post(route('lot.store'), $this->validPayload(['currency' => 'KES']))
             ->assertSessionHasNoErrors();
@@ -223,7 +224,7 @@ class LotStoreValidationTest extends TestCase
 
     public function test_currency_must_be_a_3_letter_code(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         $this->actingAs($user)->post(route('lot.store'), $this->validPayload(['currency' => 'US']))
             ->assertSessionHasErrors(['currency']);
@@ -251,6 +252,14 @@ class LotStoreValidationTest extends TestCase
             'bag_weight_kg' => 60,
             ...$overrides,
         ];
+    }
+
+    private function userWithProfile(): User
+    {
+        $user = User::factory()->create();
+        UserProfile::query()->create(['user_id' => $user->id]);
+
+        return $user;
     }
 
     /**

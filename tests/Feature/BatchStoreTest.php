@@ -6,6 +6,8 @@ use App\Models\Batch;
 use App\Models\BatchFarmCollection;
 use App\Models\Farm;
 use App\Models\FarmCollection;
+use App\Models\Lot;
+use App\Models\LotBatch;
 use App\Models\User;
 use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -280,6 +282,75 @@ class BatchStoreTest extends TestCase
             'processing_method' => 'Washed',
             'drying_method' => 'Raised beds',
             'milling_status' => 'Ready for grading',
+        ]);
+    }
+
+    public function test_batch_with_lot_allocation_cannot_be_reduced_or_renumbered(): void
+    {
+        $creator = $this->userWithProfile();
+        $batch = Batch::query()->create([
+            'user_id' => $creator->id,
+            'batch_number' => 'BATCH-TRACE-001',
+            'variety' => 'Bourbon',
+            'warehouse_location' => 'Kampala Warehouse',
+            'quantity' => 10,
+            'weight' => 600,
+            'price' => 2100,
+            'processing_date' => '2026-04-19',
+            'processing_method' => 'Natural',
+            'drying_method' => 'Patio',
+            'status' => 'assigned_to_lot',
+        ]);
+        $lot = Lot::query()->create([
+            'user_id' => $creator->id,
+            'lot_number' => 'LOT-TRACE-001',
+            'process' => 'Washed',
+            'grade' => 'A1',
+            'quantity_bags' => 10,
+            'bag_weight_kg' => 60,
+            'net_weight_kg' => 600,
+            'status' => 'draft',
+        ]);
+        LotBatch::query()->create([
+            'lot_id' => $lot->id,
+            'batch_id' => $batch->id,
+            'batch_number' => $batch->batch_number,
+            'allocation_kg' => 600,
+            'user_id' => $creator->id,
+        ]);
+
+        $payload = [
+            'batch_number' => $batch->batch_number,
+            'variety' => 'Bourbon',
+            'warehouse_location' => 'Kampala Warehouse',
+            'quantity_bags' => 10,
+            'price' => 2100,
+            'processing_date' => '2026-04-19',
+            'processing_method' => 'Natural',
+            'drying_method' => 'Patio',
+        ];
+
+        $this->actingAs($creator)->patch(route('batch.update', $batch), [
+            ...$payload,
+            'net_weight_kg' => 599,
+        ])->assertSessionHasErrors('net_weight_kg');
+
+        $this->actingAs($creator)->patch(route('batch.update', $batch), [
+            ...$payload,
+            'batch_number' => 'BATCH-TRACE-RENAMED',
+            'net_weight_kg' => 600,
+        ])->assertSessionHasErrors('batch_number');
+
+        $this->assertDatabaseHas('batches', [
+            'id' => $batch->id,
+            'batch_number' => 'BATCH-TRACE-001',
+            'weight' => 600,
+        ]);
+        $this->assertDatabaseHas('lot_batch', [
+            'lot_id' => $lot->id,
+            'batch_id' => $batch->id,
+            'batch_number' => 'BATCH-TRACE-001',
+            'allocation_kg' => 600,
         ]);
     }
 

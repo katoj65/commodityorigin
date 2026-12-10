@@ -6,6 +6,7 @@ use App\Models\Batch;
 use App\Models\BatchFarmCollection;
 use App\Models\Farm;
 use App\Models\FarmCollection;
+use App\Models\Inventory;
 use App\Models\User;
 use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -51,6 +52,30 @@ class BatchFarmCollectionRelationshipTest extends TestCase
                 'status' => 'processing',
             ]);
         }
+    }
+
+    public function test_batch_created_from_inventory_returns_to_inventory_with_batches_tab_selected(): void
+    {
+        $user = $this->user();
+        $inventory = Inventory::query()->create([
+            'user_id' => $user->id,
+            'status' => Inventory::STATUS_ACTIVE,
+            'activated_at' => now(),
+        ]);
+        $collection = $this->collection($user, 'COL-2026-INVENTORY-BATCH', ['inventory_id' => $inventory->id]);
+
+        $response = $this->actingAs($user)->post(route('inventory.batches.store'), [
+            ...$this->batchPayload(),
+            'farm_collection_ids' => [$collection->id],
+        ]);
+
+        $batch = Batch::query()->where('inventory_id', $inventory->id)->firstOrFail();
+        $response->assertSessionHasNoErrors()
+            ->assertRedirect(route('inventory.index', ['tab' => 'batches']));
+        $this->assertDatabaseHas('batch_farm_collection', [
+            'batch_id' => $batch->id,
+            'farm_collection_id' => $collection->id,
+        ]);
     }
 
     public function test_duplicate_collection_ids_are_attached_only_once(): void

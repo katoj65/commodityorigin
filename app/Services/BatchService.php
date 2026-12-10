@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Batch;
 use App\Models\BatchFarmCollection;
 use App\Models\FarmCollection;
+use App\Models\LotBatch;
+use App\Support\WeightMath;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
@@ -116,6 +118,27 @@ class BatchService
     }
 
     /**
+     * Return unassigned batches that can be connected to a lot in this inventory.
+     *
+     * @return EloquentCollection<int, Batch>
+     */
+    public function availableForLot(int $userId, ?int $inventoryId): EloquentCollection
+    {
+        $query = Batch::query()
+            ->eligibleForLot()
+            ->whereDoesntHave('lotBatches')
+            ->orderBy('batch_number');
+
+        if ($inventoryId !== null) {
+            $query->where('inventory_id', $inventoryId);
+        } else {
+            $query->whereNull('inventory_id')->where('user_id', $userId);
+        }
+
+        return $query->get();
+    }
+
+    /**
      * Create a batch from validated payload data.
      *
      * @param  array<string, mixed>  $validated
@@ -181,27 +204,52 @@ class BatchService
      */
     public function update(Batch $batch, array $validated): Batch
     {
-        $batch->update([
-            'batch_number' => $validated['batch_number'],
-            'variety' => $validated['variety'],
-            'warehouse_location' => $validated['warehouse_location'],
-            'quantity' => $validated['quantity_bags'],
-            'weight' => $validated['net_weight_kg'],
-            'price' => $validated['price'],
-            'currency' => $validated['currency'] ?? $batch->currency,
-            'moisture_content' => $validated['moisture_content'] ?? null,
-            'processing_date' => $validated['processing_date'],
-            'processing_method' => $validated['processing_method'],
-            'drying_method' => $validated['drying_method'],
-            'drying_duration' => $validated['drying_duration'] ?? null,
-            'milling_status' => $validated['milling_status'] ?? null,
-            'screen_size' => $validated['screen_size'] ?? null,
-            'defect_count' => $validated['defect_count'] ?? null,
-            'cup_score' => $validated['cup_score'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-        ]);
+        return DB::transaction(function () use ($batch, $validated): Batch {
+            $lockedBatch = Batch::query()->lockForUpdate()->findOrFail($batch->id);
+            $hasLotLinks = $lockedBatch->lotBatches()->exists();
+            $newWeight = $validated['net_weight_kg'];
+            $allocatedKg = LotBatch::query()
+                ->where('batch_id', $lockedBatch->id)
+                ->lockForUpdate()
+                ->sum('allocation_kg');
 
-        return $batch;
+            $newWeightHundredths = WeightMath::toHundredths($validated['net_weight_kg']);
+            $allocatedHundredths = WeightMath::toHundredths($allocatedKg);
+
+            if ($hasLotLinks && $newWeightHundredths < $allocatedHundredths) {
+                throw ValidationException::withMessages([
+                    'net_weight_kg' => sprintf('Batch weight (%s kg) cannot be less than its %s kg of recorded lot allocations.', WeightMath::fromHundredths($newWeightHundredths), WeightMath::fromHundredths($allocatedHundredths)),
+                ]);
+            }
+
+            if ($hasLotLinks && $validated['batch_number'] !== $lockedBatch->batch_number) {
+                throw ValidationException::withMessages([
+                    'batch_number' => 'A batch number cannot be changed after it has been recorded in a lot traceability link.',
+                ]);
+            }
+
+            $lockedBatch->update([
+                'batch_number' => $validated['batch_number'],
+                'variety' => $validated['variety'],
+                'warehouse_location' => $validated['warehouse_location'],
+                'quantity' => $validated['quantity_bags'],
+                'weight' => $newWeight,
+                'price' => $validated['price'],
+                'currency' => $validated['currency'] ?? $lockedBatch->currency,
+                'moisture_content' => $validated['moisture_content'] ?? null,
+                'processing_date' => $validated['processing_date'],
+                'processing_method' => $validated['processing_method'],
+                'drying_method' => $validated['drying_method'],
+                'drying_duration' => $validated['drying_duration'] ?? null,
+                'milling_status' => $validated['milling_status'] ?? null,
+                'screen_size' => $validated['screen_size'] ?? null,
+                'defect_count' => $validated['defect_count'] ?? null,
+                'cup_score' => $validated['cup_score'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            return $lockedBatch->refresh();
+        });
     }
 
     /**
@@ -209,7 +257,16 @@ class BatchService
      */
     public function destroy(Batch $batch): void
     {
-        $batch->delete();
+        DB::transaction(function () use ($batch): void {
+            $lockedBatch = Batch::query()->lockForUpdate()->findOrFail($batch->id);
+            if ($lockedBatch->lotBatches()->exists()) {
+                throw ValidationException::withMessages([
+                    'batch' => 'This batch has lot traceability links and cannot be deleted.',
+                ]);
+            }
+
+            $lockedBatch->delete();
+        });
     }
 
     /**
@@ -217,7 +274,7 @@ class BatchService
      */
     public function destroyById(int $id): void
     {
-        Batch::query()->findOrFail($id)->delete();
+        $this->destroy(Batch::query()->findOrFail($id));
     }
 
     /**

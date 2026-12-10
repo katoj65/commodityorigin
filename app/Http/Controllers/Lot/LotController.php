@@ -112,7 +112,7 @@ class LotController extends Controller
             'screen' => ['required', 'string', 'max:50'],
             'packaging_type' => ['nullable', 'string', Rule::in(['GrainPro', 'Jute Only', 'Vacuum'])],
             'quantity_bags' => ['required', 'integer', 'min:1'],
-            'bag_weight_kg' => ['required', 'numeric', 'min:1'],
+            'bag_weight_kg' => ['required', 'numeric', 'min:1', 'decimal:0,2'],
             'price' => ['nullable', 'numeric', 'min:0'],
             'currency' => ['nullable', 'string', 'size:3'],
             'quality_score' => ['nullable', 'numeric', 'between:0,100'],
@@ -124,6 +124,8 @@ class LotController extends Controller
             'aftertaste' => ['nullable', 'string', Rule::exists('aftertaste_metadata', 'slug')->where('is_active', true)],
             'flavor_ids' => ['nullable', 'array'],
             'flavor_ids.*' => ['integer', 'exists:flavor_metadata,id'],
+            'batch_ids' => ['nullable', 'array', 'max:100'],
+            'batch_ids.*' => ['integer', 'distinct', 'exists:batches,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -135,7 +137,9 @@ class LotController extends Controller
         $lot = $this->lots->create($validated, $request->file('image'), $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
 
         if ($isInventoryEntry) {
-            return redirect()->route('inventory.index')->with('success', 'Lot added to your inventory.');
+            return redirect()
+                ->route('inventory.index', ['tab' => 'lots'])
+                ->with('success', 'Lot added to your inventory.');
         }
 
         return redirect()
@@ -260,9 +264,9 @@ class LotController extends Controller
             'lot_name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:4000'],
             'image' => ImageUploadHelper::rules(),
-            'allocation_kg' => ['required', 'numeric', 'gt:0'],
+            'allocation_kg' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'quantity_bags' => ['required', 'integer', 'min:1'],
-            'bag_weight_kg' => ['required', 'numeric', 'min:1'],
+            'bag_weight_kg' => ['required', 'numeric', 'min:1', 'decimal:0,2'],
             'grade' => ['required', 'string', 'max:100'],
             'process' => [
                 'required',
@@ -460,7 +464,7 @@ class LotController extends Controller
             'screen' => ['required', 'string', 'max:50'],
             'packaging_type' => ['nullable', 'string', Rule::in(['GrainPro', 'Jute Only', 'Vacuum'])],
             'quantity_bags' => ['required', 'integer', 'min:1'],
-            'bag_weight_kg' => ['required', 'numeric', 'min:1'],
+            'bag_weight_kg' => ['required', 'numeric', 'min:1', 'decimal:0,2'],
             'price' => ['nullable', 'numeric', 'min:0'],
             'currency' => ['nullable', 'string', 'size:3'],
             'quality_score' => ['nullable', 'numeric', 'between:0,100'],
@@ -502,15 +506,17 @@ class LotController extends Controller
 
         $validated = $request->validate([
             'batch_number' => ['required', 'string', 'max:255'],
+            'allocation_kg' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
         ]);
 
-        $this->lots->attachBatchByNumber($lot, $validated['batch_number'], $request->user()->id);
+        $this->lots->attachBatchByNumber($lot, $validated['batch_number'], $request->user()->id, (float) $validated['allocation_kg']);
 
         return back()->with('success', 'Batch linked to this lot.');
     }
 
     /**
-     * Unlink a batch from this lot.
+     * Legacy endpoint retained for compatibility. Lot-to-batch links are
+     * traceability records and the service rejects ordinary deletion.
      */
     public function detachBatch(Lot $lot, Batch $batch): RedirectResponse
     {

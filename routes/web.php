@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\About\AboutController;
+use App\Http\Controllers\Admin\LotBatchReconciliationController;
 use App\Http\Controllers\Agent\AgentController;
 use App\Http\Controllers\AI\AiChatController;
 use App\Http\Controllers\Analysis\AnalysisController;
@@ -172,6 +173,11 @@ Route::middleware([
         Route::post('/{agreement}/documents', [PurchaseDueDiligenceController::class, 'storeDocument'])->name('documents.store');
         Route::get('/{agreement}/documents/{document}', [PurchaseDueDiligenceController::class, 'downloadDocument'])->name('documents.download');
         Route::post('/checklist', [PurchaseDueDiligenceController::class, 'createChecklistItem'])->name('checklist.store');
+    });
+
+    Route::prefix('admin/lot-batch-reconciliation')->name('admin.lot-batch-reconciliation.')->middleware('role:admin')->group(function () {
+        Route::get('/', [LotBatchReconciliationController::class, 'index'])->name('index');
+        Route::post('/{lotBatch}/decisions', [LotBatchReconciliationController::class, 'decide'])->name('decisions.store');
     });
 
     // Apps (agents) directory.

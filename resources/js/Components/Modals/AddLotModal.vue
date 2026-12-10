@@ -14,6 +14,7 @@ const props = defineProps({
     originOptions: { type: Array, default: () => [] },
     currencyOptions: { type: Array, default: () => [] },
     currencyCountries: { type: Object, default: () => ({}) },
+    availableBatches: { type: Array, default: () => [] },
     flavorOptions: { type: Array, default: () => [] },
     bodyOptions: { type: Array, default: () => [] },
     acidityOptions: { type: Array, default: () => [] },
@@ -38,6 +39,7 @@ function emptyForm() {
         lot_name: '',
         description: '',
         image: null,
+        batch_ids: [],
         process: '',
         grade: '',
         variety: '',
@@ -65,6 +67,13 @@ function emptyForm() {
 }
 
 const form = useForm(emptyForm());
+const selectedBatches = computed(() => props.availableBatches.filter((batch) => form.batch_ids.includes(batch.id)));
+const batchSelectionError = computed(() => form.errors.batch_ids
+    || Object.entries(form.errors).find(([key]) => key.startsWith('batch_ids.'))?.[1]);
+
+function removeBatch(id) {
+    form.batch_ids = form.batch_ids.filter((selectedId) => selectedId !== id);
+}
 
 /* ── Open instantly, reveal the field grid a frame later — see the
    identical comment in AddFarmCollectionModal.vue for why two nested
@@ -94,7 +103,7 @@ function onImageChange(event) {
 
 function submit() {
     form.post(props.inventoryContext ? route('inventory.lots.store') : route('lot.store'), {
-        preserveScroll: true,
+        preserveScroll: !props.inventoryContext,
         forceFormData: true,
         onSuccess: () => {
             closeDialog();
@@ -135,6 +144,41 @@ function submit() {
                     <span>Preparing form…</span>
                 </div>
                 <div v-else class="alm-grid">
+                    <div v-if="inventoryContext" class="alm-field alm-field--span2">
+                        <label class="alm-field__label">Source Batches <small>(optional)</small></label>
+                        <el-select
+                            v-model="form.batch_ids"
+                            size="small"
+                            multiple
+                            filterable
+                            clearable
+                            collapse-tags
+                            :max-collapse-tags="3"
+                            placeholder="Search by batch number"
+                            class="alm-input w-100"
+                            :class="{ 'alm-input--error': batchSelectionError }"
+                        >
+                            <el-option
+                                v-for="batch in availableBatches"
+                                :key="batch.id"
+                                :label="`${batch.batch_number} · ${batch.variety || 'Coffee'} · ${Number(batch.net_weight_kg || 0).toLocaleString()} kg`"
+                                :value="batch.id"
+                            />
+                        </el-select>
+                        <span v-if="batchSelectionError" class="alm-field__error">{{ batchSelectionError }}</span>
+                        <span v-else-if="!availableBatches.length" class="alm-field__hint">No eligible, unassigned batches are available in this inventory.</span>
+                        <div v-if="selectedBatches.length" class="alm-selected-batches">
+                            <div v-for="batch in selectedBatches" :key="batch.id" class="alm-selected-batch">
+                                <div class="alm-selected-batch__identity">
+                                    <strong>{{ batch.batch_number }}</strong>
+                                    <span>{{ batch.variety || 'Coffee' }} · {{ Number(batch.net_weight_kg || 0).toLocaleString() }} kg</span>
+                                </div>
+                                <button type="button" :aria-label="`Remove ${batch.batch_number}`" @click="removeBatch(batch.id)">
+                                    <el-icon :size="13"><Close /></el-icon>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="alm-field alm-field--span2">
                         <label class="alm-field__label">Lot Name <small>(optional)</small></label>
                         <el-input v-model="form.lot_name" size="small" placeholder="e.g. Yirgacheffe Reserve" class="alm-input" :class="{ 'alm-input--error': form.errors.lot_name }" />
@@ -374,6 +418,13 @@ function submit() {
 .alm-field__label { font-size: 12px; font-weight: 600; color: #121516; }
 .alm-field__label small { font-weight: 500; color: #6F7677; text-transform: none; }
 .alm-field__error { font-size: 12px; font-weight: 500; color: #F85149; line-height: 1.4; }
+.alm-field__hint { color: #6F7677; font-size: 11px; line-height: 1.4; }
+.alm-selected-batches { display: grid; gap: 6px; margin-top: 4px; }
+.alm-selected-batch { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F8FAFC; }
+.alm-selected-batch__identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.alm-selected-batch__identity strong { color: #145C42; font-size: 11px; }
+.alm-selected-batch__identity span { color: #6F7677; font-size: 10px; }
+.alm-selected-batch button { display: grid; width: 25px; height: 25px; flex: 0 0 25px; place-items: center; border: 0; border-radius: 5px; background: #E9EFEC; color: #41504A; cursor: pointer; }
 
 .alm-input { width: 100%; }
 .alm-input :deep(.el-input__wrapper),

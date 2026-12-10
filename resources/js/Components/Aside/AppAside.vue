@@ -34,6 +34,7 @@ const emit = defineEmits(['close']);
 const page = usePage();
 
 const user = computed(() => page.props.auth.user);
+const isAdmin = computed(() => user.value?.role === 'admin');
 const purchaseRequestsActive = computed(() => {
     // Track the Inertia URL so the nav state updates on client-side visits.
     page.url;
@@ -79,6 +80,7 @@ const sideSections = computed(() => [
             { label: 'Season', href: route('season.index'), active: route().current('season.*'), icon: Calendar },
             { label: 'All Lots', href: route('lot.index'), active: route().current('lot.index'), icon: CoffeeCup },
             { label: 'Batches', href: route('batch.index'), active: route().current('batch.*'), icon: Box },
+            { label: 'Lot–Batch Review', href: route('admin.lot-batch-reconciliation.index'), active: route().current('admin.lot-batch-reconciliation.*'), icon: Document },
         ],
     },
     {

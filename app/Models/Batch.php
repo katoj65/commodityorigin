@@ -8,10 +8,27 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Database\Eloquent\Builder;
 
 class Batch extends Model
 {
     use HasFactory;
+
+    /** Pending batches plus the legacy received state used by existing workflows. */
+    public const LOT_ASSIGNABLE_STATUSES = ['pending', 'received'];
+
+    public const STATUS_ASSIGNED_TO_LOT = 'assigned_to_lot';
+
+    /** Keep legacy received batches eligible until the lifecycle is deliberately changed. */
+    public static function isEligibleForLot(?string $status): bool
+    {
+        return in_array($status, self::LOT_ASSIGNABLE_STATUSES, true);
+    }
+
+    public function scopeEligibleForLot(Builder $query): Builder
+    {
+        return $query->whereIn('status', self::LOT_ASSIGNABLE_STATUSES);
+    }
 
     /**
      * The attributes that are mass assignable.

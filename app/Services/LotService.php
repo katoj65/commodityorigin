@@ -20,9 +20,11 @@ use App\Models\Market;
 use App\Models\ProcessingMetadata;
 use App\Models\User;
 use App\Models\UserFarmOwnership;
+use App\Support\WeightMath;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -46,10 +48,8 @@ class LotService
     }
 
     /**
-     * Create a lot from the simple creation form. The lot number is always
-     * generated server-side; linking to a batch happens afterward, from
-     * the lot profile page, via attachBatch(). Every lot created here gets
-     * its traceability QR code and its blockchain commit before returning.
+     * Create a lot and optionally connect multiple eligible batches in one
+     * transaction. Every lot gets its traceability QR code and ledger commit.
      * `flavor_ids`, if present, is synced onto the lot's flavor-notes
      * many-to-many relation rather than mass-assigned as a plain column.
      *
@@ -58,25 +58,38 @@ class LotService
     public function create(array $data, ?UploadedFile $image, int $userId, ?int $inventoryId = null): Lot
     {
         $flavorIds = $data['flavor_ids'] ?? null;
+        $batchIds = $data['batch_ids'] ?? [];
         unset($data['flavor_ids']);
+        unset($data['batch_ids']);
 
-        $lot = Lot::query()->create([
-            ...$data,
-            'lot_number' => $this->generateLotNumber(),
-            'image' => ImageUploadHelper::store($image, 'lots'),
-            'net_weight_kg' => round((float) $data['quantity_bags'] * (float) $data['bag_weight_kg'], 2),
-            'user_id' => $userId,
-            'inventory_id' => $inventoryId,
-            'status' => 'draft',
-        ]);
+        return DB::transaction(function () use ($data, $image, $userId, $inventoryId, $flavorIds, $batchIds): Lot {
+            $batches = $this->lockAndValidateAssignableBatches($batchIds, $userId, $inventoryId, $userId);
+            $netWeightHundredths = (int) $data['quantity_bags'] * WeightMath::toHundredths($data['bag_weight_kg']);
+            $netWeight = WeightMath::fromHundredths($netWeightHundredths);
+            $this->assertAllocationsFitLot($batches, $netWeightHundredths);
 
-        if ($flavorIds !== null) {
-            $lot->flavors()->sync($flavorIds);
-        }
+            $lot = Lot::query()->create([
+                ...$data,
+                'lot_number' => $this->generateLotNumber(),
+                'image' => ImageUploadHelper::store($image, 'lots'),
+                'net_weight_kg' => $netWeight,
+                'user_id' => $userId,
+                'inventory_id' => $inventoryId,
+                'status' => 'draft',
+            ]);
 
-        $this->blockchain->commitLot($lot, $userId);
+            if ($flavorIds !== null) {
+                $lot->flavors()->sync($flavorIds);
+            }
 
-        return $this->ensureQrCode($lot);
+            if ($batches->isNotEmpty()) {
+                $this->persistBatchAssignments($lot, $batches, $userId, $netWeight);
+            }
+
+            $this->blockchain->commitLot($lot, $userId);
+
+            return $this->ensureQrCode($lot);
+        });
     }
 
     /**
@@ -107,16 +120,38 @@ class LotService
         $flavorIds = $validated['flavor_ids'] ?? null;
         unset($validated['flavor_ids']);
 
-        $lot->update([
-            ...$validated,
-            'image' => $image ? ImageUploadHelper::store($image, 'lots') : $lot->image,
-        ]);
+        return DB::transaction(function () use ($lot, $validated, $image, $flavorIds): Lot {
+            $lockedLot = Lot::query()->lockForUpdate()->findOrFail($lot->id);
+            $quantityBags = (int) ($validated['quantity_bags'] ?? $lockedLot->quantity_bags);
+            $bagWeightKg = $validated['bag_weight_kg'] ?? $lockedLot->bag_weight_kg;
+            $nextNetWeightHundredths = $quantityBags * WeightMath::toHundredths($bagWeightKg);
+            $allocatedHundredths = WeightMath::toHundredths(LotBatch::query()
+                ->where('lot_id', $lockedLot->id)
+                ->lockForUpdate()
+                ->sum('allocation_kg'));
 
-        if ($flavorIds !== null) {
-            $lot->flavors()->sync($flavorIds);
-        }
+            if ($lockedLot->lotBatches()->exists() && $allocatedHundredths > $nextNetWeightHundredths) {
+                throw ValidationException::withMessages([
+                    'quantity_bags' => sprintf(
+                        'Lot weight (%s kg) cannot be less than the %s kg already allocated from its batches.',
+                        WeightMath::fromHundredths($nextNetWeightHundredths),
+                        WeightMath::fromHundredths($allocatedHundredths),
+                    ),
+                ]);
+            }
 
-        return $lot;
+            $lockedLot->update([
+                ...$validated,
+                'net_weight_kg' => WeightMath::fromHundredths($nextNetWeightHundredths),
+                'image' => $image ? ImageUploadHelper::store($image, 'lots') : $lockedLot->image,
+            ]);
+
+            if ($flavorIds !== null) {
+                $lockedLot->flavors()->sync($flavorIds);
+            }
+
+            return $lockedLot->refresh();
+        });
     }
 
     /**
@@ -124,7 +159,16 @@ class LotService
      */
     public function destroy(Lot $lot): void
     {
-        $lot->delete();
+        DB::transaction(function () use ($lot): void {
+            $lockedLot = Lot::query()->lockForUpdate()->findOrFail($lot->id);
+            if ($lockedLot->lotBatches()->exists()) {
+                throw ValidationException::withMessages([
+                    'lot' => 'This lot has batch traceability links and cannot be deleted. Preserve or reconcile its links before removal.',
+                ]);
+            }
+
+            $lockedLot->delete();
+        });
     }
 
     /**
@@ -144,26 +188,52 @@ class LotService
      * the batch's number and snapshotting the lot's own net weight as the
      * allocation drawn from that batch.
      */
-    public function attachBatch(Lot $lot, Batch $batch, int $userId): LotBatch
+    public function attachBatch(Lot $lot, Batch $batch, int $userId, float $allocationKg): LotBatch
     {
-        $lotBatch = LotBatch::query()->create([
-            'lot_id' => $lot->id,
-            'batch_id' => $batch->id,
-            'batch_number' => $batch->batch_number,
-            'allocation_kg' => $lot->net_weight_kg,
-            'user_id' => $userId,
-        ]);
+        return DB::transaction(function () use ($lot, $batch, $userId, $allocationKg): LotBatch {
+            $lockedLot = Lot::query()->lockForUpdate()->findOrFail($lot->id);
+            $lockedBatches = $this->lockAndValidateAssignableBatches(
+                [$batch->id],
+                $userId,
+                $lockedLot->inventory_id,
+                $lockedLot->user_id,
+                'batch_number',
+            );
+            $lockedBatch = $lockedBatches->firstOrFail();
+            $allocatedHundredths = WeightMath::toHundredths(LotBatch::query()
+                ->where('lot_id', $lockedLot->id)
+                ->lockForUpdate()
+                ->sum('allocation_kg'));
+            $remainingLotHundredths = WeightMath::toHundredths($lockedLot->net_weight_kg) - $allocatedHundredths;
+            $allocationHundredths = WeightMath::toHundredths($allocationKg);
 
-        $this->lotBatchFarmCollections->syncForLotBatch($lot, $batch);
+            if ($allocationHundredths <= 0) {
+                throw ValidationException::withMessages([
+                    'allocation_kg' => 'Enter an allocation greater than zero.',
+                ]);
+            }
 
-        return $lotBatch;
+            if ($allocationHundredths > WeightMath::toHundredths($lockedBatch->weight)) {
+                throw ValidationException::withMessages([
+                    'allocation_kg' => sprintf('Allocation cannot exceed the batch weight of %.2f kg.', (float) $lockedBatch->weight),
+                ]);
+            }
+
+            if ($allocationHundredths > $remainingLotHundredths) {
+                throw ValidationException::withMessages([
+                    'allocation_kg' => sprintf('Only %s kg remains unallocated for this lot.', WeightMath::fromHundredths(max($remainingLotHundredths, 0))),
+                ]);
+            }
+
+            return $this->persistBatchAssignment($lockedLot, $lockedBatch, $userId, $allocationKg);
+        });
     }
 
     /**
      * Resolve a batch by its batch_number and link it to a lot — used by
      * the "Attach Batch" modal on the lot profile page.
      */
-    public function attachBatchByNumber(Lot $lot, string $batchNumber, int $userId): LotBatch
+    public function attachBatchByNumber(Lot $lot, string $batchNumber, int $userId, float $allocationKg): LotBatch
     {
         $batch = $this->batches->findByNumber($batchNumber);
 
@@ -173,32 +243,163 @@ class LotService
             ]);
         }
 
-        $alreadyLinked = LotBatch::query()
-            ->where('lot_id', $lot->id)
-            ->where('batch_id', $batch->id)
-            ->exists();
-
-        if ($alreadyLinked) {
-            throw ValidationException::withMessages([
-                'batch_number' => 'This batch is already linked to this lot.',
-            ]);
-        }
-
-        return $this->attachBatch($lot, $batch, $userId);
+        return $this->attachBatch($lot, $batch, $userId, $allocationKg);
     }
 
     /**
-     * Unlink a batch from a lot — removes the lot_batch pivot row only;
-     * the batch record itself is untouched.
+     * Keep lot-to-batch links as traceability history. Corrections require
+     * a controlled reconciliation process, not ordinary unlinking.
      */
     public function detachBatch(Lot $lot, Batch $batch): void
     {
-        LotBatch::query()
-            ->where('lot_id', $lot->id)
-            ->where('batch_id', $batch->id)
-            ->delete();
+        throw ValidationException::withMessages([
+            'batch' => 'Lot–batch links are retained for traceability and cannot be deleted. Use the controlled reconciliation process for a correction.',
+        ]);
+    }
 
-        $this->lotBatchFarmCollections->removeForLotBatch($lot, $batch);
+    /**
+     * Lock and validate batches before any lot or relationship records are written.
+     *
+     * @param  array<int, int|string>  $batchIds
+     * @return Collection<int, Batch>
+     */
+    private function lockAndValidateAssignableBatches(
+        array $batchIds,
+        int $actorId,
+        ?int $inventoryId,
+        int $lotOwnerId,
+        string $errorKey = 'batch_ids',
+    ): Collection
+    {
+        if ($batchIds === []) {
+            return new Collection();
+        }
+
+        $ids = collect($batchIds)
+            ->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT))
+            ->filter(fn ($id) => $id !== false && $id > 0)
+            ->values();
+
+        if ($ids->count() !== count($batchIds) || $ids->unique()->count() !== $ids->count()) {
+            throw ValidationException::withMessages([
+                $errorKey => 'Remove invalid or duplicate batch selections and try again.',
+            ]);
+        }
+
+        $normalizedIds = $ids->sort()->values()->all();
+        $batches = Batch::query()
+            ->whereIn('id', $normalizedIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($batches->count() !== count($normalizedIds)) {
+            throw ValidationException::withMessages([
+                $errorKey => 'One or more selected batches could not be found.',
+            ]);
+        }
+
+        $isAdmin = User::query()->find($actorId)?->isAdmin() ?? false;
+
+        foreach ($batches as $batch) {
+            if (! Batch::isEligibleForLot($batch->status)) {
+                throw ValidationException::withMessages([
+                    $errorKey => "Batch {$batch->batch_number} is not eligible for lot assignment.",
+                ]);
+            }
+
+            if ($batch->lotBatches()->exists()) {
+                throw ValidationException::withMessages([
+                    $errorKey => "Batch {$batch->batch_number} is already attached to a lot.",
+                ]);
+            }
+
+            $belongsToInventory = $inventoryId !== null
+                ? (int) $batch->inventory_id === $inventoryId
+                : ($batch->inventory_id === null && ($isAdmin || (int) $batch->user_id === $lotOwnerId));
+
+            if (! $belongsToInventory) {
+                throw ValidationException::withMessages([
+                    $errorKey => "Batch {$batch->batch_number} is outside this inventory or account.",
+                ]);
+            }
+        }
+
+        return $batches;
+    }
+
+    /**
+     * Ensure selected batch capacity covers the lot weight, then assign
+     * persisted hundredths of kilograms without floating-point arithmetic.
+     *
+     * @param  Collection<int, Batch>  $batches
+     */
+    private function assertAllocationsFitLot(Collection $batches, int $lotWeightHundredths): void
+    {
+        if ($batches->isEmpty()) {
+            return;
+        }
+
+        if ($lotWeightHundredths <= 0) {
+            throw ValidationException::withMessages(['batch_ids' => 'Lot weight must be greater than zero.']);
+        }
+
+        $selectedCapacityHundredths = $batches->sum(fn (Batch $batch): int => WeightMath::toHundredths($batch->weight));
+        if ($selectedCapacityHundredths < $lotWeightHundredths) {
+            throw ValidationException::withMessages([
+                'batch_ids' => sprintf(
+                    'Selected batches contain %s kg, less than this lot’s %s kg.',
+                    WeightMath::fromHundredths($selectedCapacityHundredths),
+                    WeightMath::fromHundredths($lotWeightHundredths),
+                ),
+            ]);
+        }
+    }
+
+    /**
+     * @param  Collection<int, Batch>  $batches
+     */
+    private function persistBatchAssignments(Lot $lot, Collection $batches, int $userId, float $lotWeightKg): void
+    {
+        $remainingAllocation = WeightMath::toHundredths($lotWeightKg);
+
+        foreach ($batches->values() as $batch) {
+            $batchCapacity = WeightMath::toHundredths($batch->weight);
+            $allocation = min($batchCapacity, $remainingAllocation);
+
+            if ($allocation <= 0 || $allocation > $batchCapacity) {
+                throw ValidationException::withMessages([
+                    'batch_ids' => "The selected batches cannot provide a valid allocation for {$batch->batch_number}.",
+                ]);
+            }
+
+            $this->persistBatchAssignment($lot, $batch, $userId, WeightMath::fromHundredths($allocation));
+            $remainingAllocation -= $allocation;
+            if ($remainingAllocation === 0) {
+                break;
+            }
+        }
+
+        if ($remainingAllocation !== 0) {
+            throw ValidationException::withMessages(['batch_ids' => 'Batch allocations do not equal the lot weight.']);
+        }
+    }
+
+    private function persistBatchAssignment(Lot $lot, Batch $batch, int $userId, float|string $allocationKg): LotBatch
+    {
+        $lotBatch = LotBatch::query()->create([
+            'lot_id' => $lot->id,
+            'batch_id' => $batch->id,
+            'batch_number' => $batch->batch_number,
+            'allocation_kg' => WeightMath::fromHundredths(WeightMath::toHundredths($allocationKg)),
+            'previous_batch_status' => $batch->status,
+            'user_id' => $userId,
+        ]);
+
+        $batch->update(['status' => Batch::STATUS_ASSIGNED_TO_LOT]);
+        $this->lotBatchFarmCollections->syncForLotBatch($lot, $batch);
+
+        return $lotBatch;
     }
 
     /**
@@ -211,85 +412,68 @@ class LotService
      */
     public function createFromBatch(array $data, ?UploadedFile $image, Batch $batch, int $userId, ?int $inventoryId = null): array
     {
-        $metrics = $this->batchMetrics($batch);
+        return DB::transaction(function () use ($data, $image, $batch, $userId, $inventoryId): array {
+            $batch = $this->lockAndValidateAssignableBatches([$batch->id], $userId, $inventoryId, $userId, 'batch')->firstOrFail();
+            $metrics = $this->batchMetrics($batch);
 
-        if (! $metrics['source_farm']) {
-            throw ValidationException::withMessages([
-                'batch' => 'This batch must be linked to at least one farm collection before a lot can be created.',
+            if (! $metrics['source_farm']) {
+                throw ValidationException::withMessages([
+                    'batch' => 'This batch must be linked to at least one farm collection before a lot can be created.',
+                ]);
+            }
+
+            $allocationHundredths = WeightMath::toHundredths($data['allocation_kg']);
+            $batchWeightHundredths = WeightMath::toHundredths($batch->weight);
+            if ($allocationHundredths <= 0 || $allocationHundredths > $batchWeightHundredths) {
+                throw ValidationException::withMessages([
+                    'allocation_kg' => sprintf('Lot allocation must be greater than zero and cannot exceed the batch weight of %s kg.', WeightMath::fromHundredths($batchWeightHundredths)),
+                ]);
+            }
+
+            $lot = Lot::query()->create([
+                'user_id' => $userId,
+                'inventory_id' => $inventoryId,
+                'lot_number' => $data['lot_number'],
+                'lot_name' => $data['lot_name'] ?? null,
+                'description' => $data['description'] ?? null,
+                'image' => ImageUploadHelper::store($image, 'lots'),
+                'process' => $data['process'],
+                'grade' => $data['grade'],
+                'variety' => $data['variety'] ?? null,
+                'origin' => $data['origin'] ?? null,
+                'region' => $data['region'] ?? null,
+                'year_of_harvest' => $data['year_of_harvest'] ?? null,
+                'moisture' => $data['moisture'] ?? null,
+                'defects_percentage' => $data['defects_percentage'] ?? null,
+                'screen' => $data['screen'] ?? null,
+                'quantity_bags' => $data['quantity_bags'],
+                'bag_weight_kg' => $data['bag_weight_kg'],
+                'packaging_type' => $data['packaging_type'],
+                'net_weight_kg' => WeightMath::fromHundredths($allocationHundredths),
+                'price' => $data['price'] ?? null,
+                'quality_score' => $data['quality_score'] ?? $batch->cup_score,
+                'acidity' => $data['acidity'] ?? null,
+                'body' => $data['body'] ?? null,
+                'flavor' => $data['flavor'] ?? null,
+                'aroma' => $data['aroma'] ?? null,
+                'balance' => $data['balance'] ?? null,
+                'aftertaste' => $data['aftertaste'] ?? null,
+                'status' => $this->resolveLotStatus($data['submission_intent'] ?? 'create'),
+                'notes' => $data['notes'] ?? null,
             ]);
-        }
 
-        if ($metrics['remaining_kg'] <= 0) {
-            throw ValidationException::withMessages([
-                'allocation_kg' => 'This batch is fully allocated. No remaining quantity is available for a new lot.',
-            ]);
-        }
+            if (! empty($data['flavor_ids'])) {
+                $lot->flavors()->sync($data['flavor_ids']);
+            }
 
-        if ((float) $data['allocation_kg'] > (float) $batch->weight) {
-            throw ValidationException::withMessages([
-                'allocation_kg' => sprintf(
-                    'Lot allocation cannot exceed the total batch weight of %.2f kg.',
-                    (float) $batch->weight
-                ),
-            ]);
-        }
+            $this->attachBatch($lot, $batch, $userId, (float) $data['allocation_kg']);
+            $this->blockchain->commitLot($lot, $userId);
 
-        if ((float) $data['allocation_kg'] > $metrics['remaining_kg']) {
-            throw ValidationException::withMessages([
-                'allocation_kg' => sprintf(
-                    'Lot allocation cannot exceed the remaining batch quantity of %.2f kg.',
-                    $metrics['remaining_kg']
-                ),
-            ]);
-        }
-
-        $lot = Lot::query()->create([
-            'user_id' => $userId,
-            'inventory_id' => $inventoryId,
-            'lot_number' => $data['lot_number'],
-            'lot_name' => $data['lot_name'] ?? null,
-            'description' => $data['description'] ?? null,
-            'image' => ImageUploadHelper::store($image, 'lots'),
-            'process' => $data['process'],
-            'grade' => $data['grade'],
-            'variety' => $data['variety'] ?? null,
-            'origin' => $data['origin'] ?? null,
-            'region' => $data['region'] ?? null,
-            'year_of_harvest' => $data['year_of_harvest'] ?? null,
-            'moisture' => $data['moisture'] ?? null,
-            'defects_percentage' => $data['defects_percentage'] ?? null,
-            'screen' => $data['screen'] ?? null,
-            'quantity_bags' => $data['quantity_bags'],
-            'bag_weight_kg' => $data['bag_weight_kg'],
-            'packaging_type' => $data['packaging_type'],
-            'net_weight_kg' => round((float) $data['allocation_kg'], 2),
-            'price' => $data['price'] ?? null,
-            'quality_score' => $data['quality_score'] ?? $batch->cup_score,
-            'acidity' => $data['acidity'] ?? null,
-            'body' => $data['body'] ?? null,
-            'flavor' => $data['flavor'] ?? null,
-            'aroma' => $data['aroma'] ?? null,
-            'balance' => $data['balance'] ?? null,
-            'aftertaste' => $data['aftertaste'] ?? null,
-            'status' => $this->resolveLotStatus($data['submission_intent'] ?? 'create'),
-            'notes' => $data['notes'] ?? null,
-        ]);
-
-        if (! empty($data['flavor_ids'])) {
-            $lot->flavors()->sync($data['flavor_ids']);
-        }
-
-        $this->attachBatch($lot, $batch, $userId);
-
-        $this->blockchain->commitLot($lot, $userId);
-
-        // Guarantee the traceability QR code link is stored on the lot row.
-        $this->ensureQrCode($lot);
-
-        return [
-            'lot' => $lot,
-            'fully_allocated' => $metrics['remaining_kg'] - (float) $data['allocation_kg'] <= 0,
-        ];
+            return [
+                'lot' => $this->ensureQrCode($lot),
+                'fully_allocated' => $allocationHundredths >= $batchWeightHundredths,
+            ];
+        });
     }
 
     /**

@@ -58,8 +58,6 @@ const attachBatchModalOpen = ref(false);
 const addVerificationModalOpen = ref(false);
 const deleteVerificationDialogOpen = ref(false);
 const deleteVerificationLoading = ref(false);
-const detachBatchDialogOpen = ref(false);
-const detachBatchLoading = ref(false);
 
 function confirmDelete() {
     if (!has(l.id)) return;
@@ -105,6 +103,8 @@ const fmtActivityDate = (s) => {
 const truncateHash = (h) => (has(h) ? `${String(h).slice(0, 6)}...${String(h).slice(-4)}` : null);
 
 const lotBatches = l.lot_batches ?? [];
+const allocatedBatchKg = lotBatches.reduce((sum, link) => sum + Number(link.allocation_kg || 0), 0);
+const remainingLotKg = Math.max(Number(l.net_weight_kg || 0) - allocatedBatchKg, 0);
 const primaryLotBatch = lotBatches[0] ?? null;
 const primaryBatch = primaryLotBatch?.batch ?? null;
 const collectionLinks = lotBatches.flatMap((lb) => lb.batch?.farm_collection_links ?? []);
@@ -201,45 +201,6 @@ const parentBatches = lotBatches
         code: lb.batch.batch_number,
         qty: has(lb.batch.net_weight_kg) ? `${lb.batch.net_weight_kg} kg` : null,
     }));
-
-const batchToDetach = ref(null);
-
-function requestDetachBatch(batch) {
-    batchToDetach.value = batch;
-    detachBatchDialogOpen.value = true;
-}
-
-function confirmDetachBatch() {
-    if (!batchToDetach.value) return;
-    const batch = batchToDetach.value;
-    detachBatchLoading.value = true;
-    router.delete(route('lot.batches.destroy', { lot: l.id, batch: batch.id }), {
-        preserveScroll: true,
-        onSuccess: () => {
-            ElNotification({
-                title: 'Batch Removed',
-                message: `Batch #${batch.code} was removed from this lot.`,
-                type: 'success',
-                duration: 3200,
-                offset: 84,
-            });
-            window.location.reload();
-        },
-        onError: () => {
-            ElNotification({
-                title: 'Remove Failed',
-                message: 'This batch could not be removed from the lot.',
-                type: 'error',
-                duration: 3200,
-                offset: 84,
-            });
-        },
-        onFinish: () => {
-            detachBatchLoading.value = false;
-            detachBatchDialogOpen.value = false;
-        },
-    });
-}
 
 const verificationToDelete = ref(null);
 
@@ -544,10 +505,11 @@ const aiInsight = {
                     <div class="lp-subpanel">
                         <div class="lp-subpanel__head">
                             <span class="lp-strong">Parent Milling Batch:</span>
-                            <button type="button" class="lp-btn lp-btn--outline lp-btn--sm" @click="attachBatchModalOpen = true">
+                            <button type="button" class="lp-btn lp-btn--outline lp-btn--sm" :disabled="remainingLotKg <= 0" @click="attachBatchModalOpen = true">
                                 <el-icon><Plus /></el-icon> Add Batch
                             </button>
                         </div>
+                        <p class="lp-muted">{{ remainingLotKg.toLocaleString(undefined, { maximumFractionDigits: 2 }) }} kg remains available for batch allocation.</p>
                         <div v-if="!parentBatches.length" class="lp-batch-row">
                             <span><el-icon><Box /></el-icon> <strong>None</strong></span>
                         </div>
@@ -562,14 +524,6 @@ const aiInsight = {
                                 <span :title="`Batch #${batch.code}`"><el-icon><Box /></el-icon> <strong>{{ `Batch #${batch.code}` }}</strong></span>
                                 <span class="lp-batch-row__right">
                                     <span v-if="batch.qty" class="lp-tag-mono">{{ batch.qty }}</span>
-                                    <button
-                                        type="button"
-                                        class="lp-batch-row__remove"
-                                        title="Remove this batch from the lot"
-                                        @click.stop.prevent="requestDetachBatch(batch)"
-                                    >
-                                        <el-icon><Delete /></el-icon>
-                                    </button>
                                 </span>
                             </component>
                         </div>
@@ -817,18 +771,13 @@ const aiInsight = {
             :auto-close="false"
             @confirm="confirmDelete"
         />
-        <AttachBatchModal v-model="attachBatchModalOpen" :lot-id="l.id" />
-        <AddSustainabilityVerificationModal v-model="addVerificationModalOpen" :lot-id="l.id" :options="sustainabilityVerificationOptions" />
-        <ConfirmDialog
-            v-model="detachBatchDialogOpen"
-            eyebrow="Lot Profile"
-            title="Remove this batch from the lot?"
-            :message="`Batch #${batchToDetach?.code} will be unlinked from this lot. The batch record itself is not deleted.`"
-            confirm-text="Remove Batch"
-            :loading="detachBatchLoading"
-            :auto-close="false"
-            @confirm="confirmDetachBatch"
+        <AttachBatchModal
+            v-model="attachBatchModalOpen"
+            :lot-id="l.id"
+            :lot-weight-kg="Number(l.net_weight_kg || 0)"
+            :allocated-kg="allocatedBatchKg"
         />
+        <AddSustainabilityVerificationModal v-model="addVerificationModalOpen" :lot-id="l.id" :options="sustainabilityVerificationOptions" />
         <ConfirmDialog
             v-model="deleteVerificationDialogOpen"
             eyebrow="Lot Profile"
