@@ -4,23 +4,27 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\FarmCollectionResource;
+use App\Http\Resources\BatchResource;
+use App\Http\Resources\LotResource;
 use App\Models\AcidityMetadata;
 use App\Models\AftertasteMetadata;
 use App\Models\AromaMetadata;
-use App\Models\Batch;
 use App\Models\BodyMetadata;
 use App\Models\Currency;
 use App\Models\CropVarietyMetadata;
 use App\Models\DryingMethodMetadata;
-use App\Models\FarmCollection;
 use App\Models\FlavorMetadata;
-use App\Models\Lot;
+use App\Models\Inventory;
 use App\Models\MillingMetadata;
 use App\Models\ProcessingMetadata;
 use App\Models\SeasonMetadata;
 use App\Services\CoffeeGradeService;
+use App\Services\BatchService;
 use App\Services\CountryService;
+use App\Services\InventoryActivationService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,70 +33,91 @@ class InventoryController extends Controller
     public function __construct(
         private readonly CoffeeGradeService $coffeeGrades,
         private readonly CountryService $countries,
+        private readonly InventoryActivationService $activation,
+        private readonly BatchService $batches,
     ) {
     }
 
-    /**
-     * Display the Inventory page. The "Registered Smallholder Deliveries"
-     * table is real farm collection data for the authenticated user;
-     * every other stat/card on the page is still illustrative dummy data.
-     */
     public function index(Request $request): Response
     {
-        $farmCollections = FarmCollection::query()
-            ->where('user_id', $request->user()->id)
-            ->with('farm')
-            ->latest('collection_date')
-            ->get();
+        $user = $request->user();
+        $inventory = $user->inventory;
+        $activationCode = null;
+
+        if ($inventory?->isActive()) {
+            $request->session()->forget($this->activationCodeSessionKey($inventory->id));
+        } else {
+            $result = $this->activation->ensurePendingActivation($user);
+            $inventory = $result['inventory'];
+            $sessionKey = $this->activationCodeSessionKey($inventory->id);
+
+            if ($result['code'] !== null) {
+                // The database stores only a hash. This encrypted, authenticated-session
+                // value lets the local development screen redisplay the code on refresh.
+                $request->session()->put($sessionKey, Crypt::encryptString($result['code']));
+            }
+
+            if (
+                $inventory->status === Inventory::STATUS_PENDING_ACTIVATION
+                && $inventory->activation_code_hash
+                && $inventory->activation_code_expires_at?->isFuture()
+            ) {
+                $encryptedCode = $request->session()->get($sessionKey);
+                if (is_string($encryptedCode)) {
+                    try {
+                        $activationCode = Crypt::decryptString($encryptedCode);
+                    } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+                        $request->session()->forget($sessionKey);
+                    }
+                }
+            }
+        }
+
+        $isActive = $inventory?->isActive() ?? false;
+        $expiresAt = $inventory?->activation_code_expires_at;
+        $farmCollections = $isActive
+            ? $inventory->farmCollections()->with('farm')->latest('collection_date')->get()
+            : collect();
+        $batches = $isActive
+            ? $inventory->batches()->with(['lotBatches.lot', 'batchFarmCollections.farmCollection.farm'])->latest()->get()
+            : collect();
+        $lots = $isActive
+            ? $inventory->lots()->with(['lotBatches.batch', 'market', 'blockchain'])->latest()->get()
+            : collect();
 
         return Inertia::render('Inventory/Inventory', [
             ...$this->modalOptions(),
+            'inventoryState' => ! $inventory ? 'none' : ($isActive ? 'active' : 'pending_activation'),
+            'activationCode' => $activationCode,
+            'activationExpiresAt' => $expiresAt?->toIso8601String(),
+            'activationRemainingSeconds' => $expiresAt?->isFuture() ? (int) now()->diffInSeconds($expiresAt) : 0,
+            'canAddFarmCollections' => $request->user()->isAdmin(),
+            'availableFarmCollections' => FarmCollectionResource::collection(
+                $isActive
+                    ? $this->batches->availableFarmCollections($user->id, $inventory->id)
+                    : collect()
+            )->resolve(),
             'farmCollections' => FarmCollectionResource::collection($farmCollections)->resolve(),
-            'lifecycleStats' => $this->lifecycleStats($request->user()->id),
+            'batches' => BatchResource::collection($batches)->resolve(),
+            'lots' => LotResource::collection($lots)->resolve(),
         ]);
     }
 
-    /**
-     * Real per-stage totals for the "Physical Inventory Lifecycle" KPI
-     * cards — a count and a kg total for each of the four stages, scoped
-     * to the authenticated user. The frontend falls back to the card's
-     * own dummy figure wherever a stage's count is 0, rather than
-     * showing a bare "0 MT" for a user with no real records yet.
-     *
-     * Tokenised is deliberately NOT "lots with a truthy status flag" —
-     * it's real lots that have an actual row in `blockchains`, the same
-     * definition StoreController::stageSummary() uses, joined rather
-     * than summed in PHP so the figure is computed straight from the
-     * two tables it describes.
-     *
-     * @return array<string, array{weight_kg: float, count: int}>
-     */
-    private function lifecycleStats(int $userId): array
+    public function verifyActivationCode(Request $request): RedirectResponse
     {
-        $collectionWeightKg = (float) FarmCollection::query()
-            ->where('user_id', $userId)
-            ->where('unit', 'kg')
-            ->sum('quantity');
-        $collectionCount = FarmCollection::query()->where('user_id', $userId)->count();
+        $validated = $request->validate(['code' => ['required', 'regex:/^\d{5}$/']]);
+        $this->activation->verifyCode($request->user(), $validated['code']);
+        $inventoryId = $request->user()->inventory?->id;
+        if ($inventoryId) {
+            $request->session()->forget($this->activationCodeSessionKey($inventoryId));
+        }
 
-        $batchWeightKg = (float) Batch::query()->where('user_id', $userId)->sum('weight');
-        $batchCount = Batch::query()->where('user_id', $userId)->count();
+        return redirect()->route('inventory.index')->with('success', 'Your inventory is now active.');
+    }
 
-        $lotWeightKg = (float) Lot::query()->where('user_id', $userId)->sum('net_weight_kg');
-        $lotCount = Lot::query()->where('user_id', $userId)->count();
-
-        $tokenisedQuery = Lot::query()
-            ->join('blockchains', 'blockchains.lot_id', '=', 'lots.id')
-            ->where('lots.user_id', $userId);
-        $tokenisedWeightKg = (float) (clone $tokenisedQuery)->sum('lots.net_weight_kg');
-        $tokenisedCount = (clone $tokenisedQuery)->count();
-
-        return [
-            'collection' => ['weight_kg' => $collectionWeightKg, 'count' => $collectionCount],
-            'batch' => ['weight_kg' => $batchWeightKg, 'count' => $batchCount],
-            'lot' => ['weight_kg' => $lotWeightKg, 'count' => $lotCount],
-            'tokenised' => ['weight_kg' => $tokenisedWeightKg, 'count' => $tokenisedCount],
-        ];
+    private function activationCodeSessionKey(int $inventoryId): string
+    {
+        return 'inventory.activation.display_code.'.$inventoryId;
     }
 
     /**

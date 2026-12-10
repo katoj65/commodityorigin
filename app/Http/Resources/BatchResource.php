@@ -17,6 +17,7 @@ class BatchResource extends JsonResource
         return [
             'id' => $this->id,
             'user_id' => $this->user_id,
+            'inventory_id' => $this->inventory_id,
             'batch_number' => $this->batch_number,
             'variety' => $this->variety,
             'warehouse_location' => $this->warehouse_location,

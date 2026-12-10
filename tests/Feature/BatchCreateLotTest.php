@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Batch;
+use App\Models\BatchFarmCollection;
 use App\Models\Farm;
 use App\Models\Farmer;
-use App\Models\Harvest;
+use App\Models\FarmCollection;
 use App\Models\Lot;
+use App\Models\ProcessingMetadata;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -27,7 +30,7 @@ class BatchCreateLotTest extends TestCase
     public function test_non_creator_cannot_view_the_batch_lot_creation_page(): void
     {
         $context = $this->makeBatchCreationContext();
-        $otherUser = User::factory()->create([
+        $otherUser = $this->userWithProfile([
             'role' => 'processor',
         ]);
 
@@ -48,6 +51,7 @@ class BatchCreateLotTest extends TestCase
                 'quantity_bags' => 10,
                 'bag_weight_kg' => 60,
                 'grade' => 'A1',
+                'process' => 'Washed',
                 'warehouse' => 'Addis Ababa Central',
                 'packaging_type' => 'GrainPro',
                 'screen_size' => '17/18',
@@ -56,29 +60,28 @@ class BatchCreateLotTest extends TestCase
                 'acidity_score' => 9.00,
                 'body_score' => 8.25,
                 'target_market' => 'United Arab Emirates (Specialty)',
-                'price_per_kg' => 12.50,
+                'price' => 12.50,
                 'tokenize' => true,
                 'submission_intent' => 'create_and_tokenise',
             ]);
 
         $response->assertSessionHasNoErrors();
-        $response->assertRedirect(route('batch.show', $context['batch']));
-
         $lot = Lot::query()->where('lot_number', 'LOT-BATCH-2026-01')->firstOrFail();
+        $response->assertRedirect(route('lot.show', $lot));
 
-        $this->assertSame($context['batch']->id, $lot->batch_id);
+        $this->assertDatabaseHas('lot_batch', [
+            'lot_id' => $lot->id,
+            'batch_id' => $context['batch']->id,
+        ]);
         $this->assertSame($context['user']->id, $lot->user_id);
         $this->assertSame('400.00', (string) $lot->net_weight_kg);
 
         $this->assertDatabaseHas('lots', [
             'id' => $lot->id,
             'lot_name' => 'Sidama Bensa - Special Selection',
-            'allocation_kg' => 400,
             'net_weight_kg' => 400,
             'packaging_type' => 'GrainPro',
-            'target_market' => 'United Arab Emirates (Specialty)',
-            'price_per_kg' => 12.50,
-            'tokenize' => 1,
+            'price' => 12.50,
             'status' => 'tokenisation_ready',
         ]);
     }
@@ -86,7 +89,7 @@ class BatchCreateLotTest extends TestCase
     public function test_admin_can_create_a_lot_from_another_users_batch(): void
     {
         $context = $this->makeBatchCreationContext();
-        $admin = User::factory()->create([
+        $admin = $this->userWithProfile([
             'role' => 'admin',
         ]);
 
@@ -98,6 +101,7 @@ class BatchCreateLotTest extends TestCase
                 'quantity_bags' => 5,
                 'bag_weight_kg' => 50,
                 'grade' => 'A1',
+                'process' => 'Washed',
                 'warehouse' => 'Kampala Export Hub',
                 'packaging_type' => 'Vacuum',
                 'screen_size' => '16/18',
@@ -106,29 +110,38 @@ class BatchCreateLotTest extends TestCase
                 'acidity_score' => 8.8,
                 'body_score' => 8.2,
                 'target_market' => 'Japan Premium Roasters',
-                'price_per_kg' => 11.90,
+                'price' => 11.90,
                 'tokenize' => false,
                 'submission_intent' => 'create',
             ])
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('batch.show', $context['batch']));
+            ->assertRedirect(route('lot.show', Lot::query()->where('lot_number', 'LOT-BATCH-2026-02')->firstOrFail()));
 
         $this->assertDatabaseHas('lots', [
             'lot_number' => 'LOT-BATCH-2026-02',
             'user_id' => $admin->id,
-            'batch_id' => $context['batch']->id,
             'status' => 'ready',
+        ]);
+        $lot = Lot::query()->where('lot_number', 'LOT-BATCH-2026-02')->firstOrFail();
+        $this->assertDatabaseHas('lot_batch', [
+            'lot_id' => $lot->id,
+            'batch_id' => $context['batch']->id,
         ]);
     }
 
     /**
-     * @return array{user: User, batch: Batch, farm: Farm, harvest: Harvest}
+     * @return array{user: User, batch: Batch, farm: Farm, collection: FarmCollection}
      */
     private function makeBatchCreationContext(): array
     {
-        $user = User::factory()->create([
+        $user = $this->userWithProfile([
             'role' => 'processor',
         ]);
+
+        ProcessingMetadata::query()->firstOrCreate(
+            ['slug' => 'washed'],
+            ['name' => 'Washed', 'is_active' => true, 'sort_order' => 1],
+        );
 
         $farmer = Farmer::query()->create([
             'user_id' => $user->id,
@@ -152,22 +165,16 @@ class BatchCreateLotTest extends TestCase
             'longitude' => 34.4167,
         ]);
 
-        $harvest = Harvest::query()->create([
+        $collection = FarmCollection::query()->create([
             'user_id' => $user->id,
             'farm_id' => $farm->id,
+            'collection_code' => 'COL-LOT-TEST-01',
+            'status' => 'processing',
+            'collection_date' => '2026-04-20',
+            'coffee_type' => 'Arabica',
             'variety' => 'Heirloom Arabica',
-            'date_planted' => '2026-01-14',
-            'harvest_date' => '2026-04-20',
-            'harvest_season' => 'Main Crop',
-            'status' => 'active',
-            'pick_method' => 'Selective Picking',
-            'price' => 4.85,
-            'weight' => 1000,
-            'ripeness_percentage' => 94,
-            'foreign_matter_present' => false,
-            'pest_damage' => false,
-            'disease_signs' => false,
-            'visible_defects' => false,
+            'quantity' => 1000,
+            'unit' => 'kg',
         ]);
 
         $batch = Batch::query()->create([
@@ -187,6 +194,23 @@ class BatchCreateLotTest extends TestCase
             'status' => 'received',
         ]);
 
-        return compact('user', 'batch', 'farm', 'harvest');
+        BatchFarmCollection::query()->create([
+            'batch_id' => $batch->id,
+            'farm_collection_id' => $collection->id,
+            'farm_collection_code' => $collection->collection_code,
+            'user_id' => $user->id,
+            'status' => 'processing',
+        ]);
+
+        return compact('user', 'batch', 'farm', 'collection');
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private function userWithProfile(array $attributes = []): User
+    {
+        $user = User::factory()->create($attributes);
+        UserProfile::query()->create(['user_id' => $user->id]);
+
+        return $user;
     }
 }

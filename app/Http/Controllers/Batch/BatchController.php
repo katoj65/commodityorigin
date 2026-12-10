@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Batch;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\BatchActivityResource;
 use App\Http\Resources\BatchResource;
+use App\Http\Resources\FarmCollectionResource;
 use App\Models\Batch;
 use App\Models\BatchActivity;
 use App\Models\BatchActivityMetadata;
@@ -89,15 +90,25 @@ class BatchController extends Controller
     /**
      * Show the batch creation form.
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('Batch/Create');
+        $user = $request->user();
+        $inventory = $user->inventory;
+
+        return Inertia::render('Batch/Create', [
+            'availableFarmCollections' => FarmCollectionResource::collection(
+                $this->batches->availableFarmCollections(
+                    $user->id,
+                    $inventory?->isActive() ? $inventory->id : null,
+                )
+            )->resolve(),
+        ]);
     }
 
     /**
      * Display the specified batch profile.
      */
-    public function show(Batch $batch): Response
+    public function show(Request $request, Batch $batch): Response
     {
         Gate::authorize('view', $batch);
         $this->batches->loadProfileRelations($batch);
@@ -119,6 +130,13 @@ class BatchController extends Controller
                     'slug' => $option->slug,
                     'name' => $option->name,
                 ]),
+            'availableFarmCollections' => FarmCollectionResource::collection(
+                $this->batches->availableFarmCollections(
+                    $request->user()->id,
+                    $batch->inventory_id,
+                    $batch,
+                )
+            )->resolve(),
         ]);
     }
 
@@ -128,8 +146,16 @@ class BatchController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validateBatchData($request);
+        $inventory = $request->user()->inventory;
+        $isInventoryEntry = $request->routeIs('inventory.batches.store');
 
-        $batch = $this->batches->create($validated, $request->user()->id);
+        abort_if($isInventoryEntry && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a batch.');
+
+        $batch = $this->batches->create($validated, $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
+
+        if ($isInventoryEntry) {
+            return redirect()->route('inventory.index')->with('success', 'Batch added to your inventory.');
+        }
 
         return redirect()
             ->route('batch.show', $batch)
@@ -173,10 +199,16 @@ class BatchController extends Controller
         Gate::authorize('update', $batch);
 
         $validated = $request->validate([
-            'collection_code' => ['required', 'string', 'max:255'],
+            'farm_collection_ids' => ['required_without:collection_code', 'array', 'min:1', 'max:100'],
+            'farm_collection_ids.*' => ['integer', 'exists:farm_collections,id'],
+            'collection_code' => ['required_without:farm_collection_ids', 'string', 'max:255'],
         ]);
 
-        $this->batches->attachFarmCollection($batch, $validated['collection_code'], $request->user()->id);
+        if (isset($validated['farm_collection_ids'])) {
+            $this->batches->attachFarmCollections($batch, $validated['farm_collection_ids'], $request->user()->id);
+        } else {
+            $this->batches->attachFarmCollection($batch, $validated['collection_code'], $request->user()->id);
+        }
 
         return back()->with('success', 'Farm collection linked to this batch.');
     }
@@ -274,6 +306,9 @@ class BatchController extends Controller
                 'max:100',
                 Rule::unique('batches', 'batch_number')->ignore($batch),
             ];
+        } else {
+            $rules['farm_collection_ids'] = ['required', 'array', 'min:1', 'max:100'];
+            $rules['farm_collection_ids.*'] = ['integer', 'exists:farm_collections,id'];
         }
 
         return $request->validate($rules);

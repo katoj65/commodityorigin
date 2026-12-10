@@ -17,6 +17,7 @@ class LotResource extends JsonResource
         return [
             'id' => $this->id,
             'user_id' => $this->user_id,
+            'inventory_id' => $this->inventory_id,
             'lot_number' => $this->lot_number,
             'lot_name' => $this->lot_name,
             'description' => $this->description,

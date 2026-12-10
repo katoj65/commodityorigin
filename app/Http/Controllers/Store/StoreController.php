@@ -12,6 +12,7 @@ use App\Http\Resources\StoreResource;
 use App\Models\Batch;
 use App\Models\Bid;
 use App\Models\FarmCollection;
+use App\Models\Inventory;
 use App\Models\Lot;
 use App\Models\CropVarietyMetadata;
 use App\Models\AcidityMetadata;
@@ -27,6 +28,7 @@ use App\Models\SeasonMetadata;
 use App\Models\Store;
 use App\Models\StoreItem;
 use App\Services\CoffeeGradeService;
+use App\Services\BatchService;
 use App\Services\CountryService;
 use App\Services\StoreService;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +44,7 @@ class StoreController extends Controller
         private readonly StoreService $stores,
         private readonly CoffeeGradeService $coffeeGrades,
         private readonly CountryService $countries,
+        private readonly BatchService $batches,
     ) {
     }
 
@@ -219,7 +222,8 @@ class StoreController extends Controller
     /**
      * Real cross-stage numbers for the inventory hero — per-stage volume/
      * record counts and how many have moved to the next stage (a farm
-     * collection's own `status` column already tracks "batched" vs
+     * collection's own `status` column tracks pending vs processing (and
+     * retains the historical "batched" value for older records);
      * "pending"; batches/lots use their real pivot links instead, since
      * neither has an equivalent status column), a merged recent-activity
      * feed, one real farm→collection→batch→lot→token chain example, and
@@ -246,7 +250,7 @@ class StoreController extends Controller
            dropped. ─────────────────────────────────────────────────── */
         $kgCollections = $collections->where('unit', 'kg');
         $otherUnitCollections = $collections->count() - $kgCollections->count();
-        $batchedCollections = $kgCollections->where('status', 'batched')->count();
+        $batchedCollections = $kgCollections->whereIn('status', ['processing', 'batched'])->count();
         $batchesLinkedToLot = $batches->filter(fn (Batch $b) => $b->lotBatches->isNotEmpty())->count();
 
         /* ── Tokenisation is defined strictly as "has a row in the
@@ -380,6 +384,11 @@ class StoreController extends Controller
      */
     private function inventoryContext(int $userId): array
     {
+        $activeInventoryId = Inventory::query()
+            ->where('user_id', $userId)
+            ->where('status', Inventory::STATUS_ACTIVE)
+            ->value('id');
+
         return [
             ...$this->stageSummary($userId),
             'farmCollections' => FarmCollectionResource::collection(
@@ -388,6 +397,9 @@ class StoreController extends Controller
                     ->with('farm')
                     ->latest('collection_date')
                     ->get()
+            )->resolve(),
+            'availableFarmCollections' => FarmCollectionResource::collection(
+                $this->batches->availableFarmCollections($userId, $activeInventoryId ? (int) $activeInventoryId : null)
             )->resolve(),
             'batches' => BatchResource::collection(
                 Batch::query()->where('user_id', $userId)->latest()->get()

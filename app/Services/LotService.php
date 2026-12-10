@@ -55,7 +55,7 @@ class LotService
      *
      * @param  array<string, mixed>  $data
      */
-    public function create(array $data, ?UploadedFile $image, int $userId): Lot
+    public function create(array $data, ?UploadedFile $image, int $userId, ?int $inventoryId = null): Lot
     {
         $flavorIds = $data['flavor_ids'] ?? null;
         unset($data['flavor_ids']);
@@ -66,6 +66,7 @@ class LotService
             'image' => ImageUploadHelper::store($image, 'lots'),
             'net_weight_kg' => round((float) $data['quantity_bags'] * (float) $data['bag_weight_kg'], 2),
             'user_id' => $userId,
+            'inventory_id' => $inventoryId,
             'status' => 'draft',
         ]);
 
@@ -208,7 +209,7 @@ class LotService
      * @param  array<string, mixed>  $data
      * @return array{lot: Lot, fully_allocated: bool}
      */
-    public function createFromBatch(array $data, ?UploadedFile $image, Batch $batch, int $userId): array
+    public function createFromBatch(array $data, ?UploadedFile $image, Batch $batch, int $userId, ?int $inventoryId = null): array
     {
         $metrics = $this->batchMetrics($batch);
 
@@ -244,6 +245,7 @@ class LotService
 
         $lot = Lot::query()->create([
             'user_id' => $userId,
+            'inventory_id' => $inventoryId,
             'lot_number' => $data['lot_number'],
             'lot_name' => $data['lot_name'] ?? null,
             'description' => $data['description'] ?? null,

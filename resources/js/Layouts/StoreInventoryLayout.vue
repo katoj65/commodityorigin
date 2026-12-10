@@ -17,7 +17,8 @@ import {
 
    Everything in this file is real data passed in from
    StoreController::stageSummary() — no fabricated SLA/yield percentages:
-   a farm collection's own `status` column tracks batched-vs-pending;
+   a farm collection's own `status` column tracks processing-vs-pending
+   (with the historic "batched" status still recognized);
    batches/lots don't have an equivalent status, so "moved to next stage"
    is derived from their real pivot links (batchFarmCollections/
    lotBatches) and blockchain relation instead. ────────────────────────── */
@@ -27,6 +28,7 @@ const props = defineProps({
     importResult: { type: Object, default: null },
     activeTab: { type: String, required: true }, // 'collections' | 'batches' | 'lots' | 'tokenised'
     farmCollections: { type: Array, default: () => [] },
+    availableFarmCollections: { type: Array, default: () => [] },
     batches: { type: Array, default: () => [] },
     lots: { type: Array, default: () => [] },
     stageProgress: { type: Array, default: () => [] },
@@ -275,7 +277,7 @@ const importResultVisible = ref(Boolean(props.importResult));
             :harvest-season-options="harvestSeasonOptions"
             :currency-options="currencyOptions"
         />
-        <AddBatchModal v-model="addBatchOpen" :process-options="processOptions" :variety-options="coffeeTypeOptions" :drying-method-options="dryingMethodOptions" :currency-options="currencyOptions" :milling-options="millingOptions" />
+        <AddBatchModal v-model="addBatchOpen" :process-options="processOptions" :variety-options="coffeeTypeOptions" :drying-method-options="dryingMethodOptions" :currency-options="currencyOptions" :milling-options="millingOptions" :available-farm-collections="availableFarmCollections" />
         <AddLotModal
             v-model="addLotOpen"
             :process-options="processOptions"

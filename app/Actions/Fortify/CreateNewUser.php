@@ -41,7 +41,7 @@ class CreateNewUser implements CreatesNewUsers
             'telephone'  => $input['telephone'],
             'email'      => $input['email'],
             'password'   => Hash::make($input['password']),
-            'email_verified_at' => now(), // Auto-verify since feature is off in config
+            'email_verified_at' => null,
         ]);
 
         $this->wallets->ensureForUser($user->id);

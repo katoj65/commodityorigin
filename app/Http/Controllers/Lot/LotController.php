@@ -127,7 +127,16 @@ class LotController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $lot = $this->lots->create($validated, $request->file('image'), $request->user()->id);
+        $inventory = $request->user()->inventory;
+        $isInventoryEntry = $request->routeIs('inventory.lots.store');
+
+        abort_if($isInventoryEntry && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a lot.');
+
+        $lot = $this->lots->create($validated, $request->file('image'), $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
+
+        if ($isInventoryEntry) {
+            return redirect()->route('inventory.index')->with('success', 'Lot added to your inventory.');
+        }
 
         return redirect()
             ->route('lot.show', $lot)
@@ -276,7 +285,10 @@ class LotController extends Controller
             'submission_intent' => ['nullable', 'string', Rule::in(['draft', 'create', 'create_and_tokenise', 'create_and_list'])],
         ]);
 
-        $result = $this->lots->createFromBatch($validated, $request->file('image'), $batch, $request->user()->id);
+        $inventory = $request->user()->inventory;
+        abort_if($request->routeIs('inventory.lots.store') && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a lot.');
+
+        $result = $this->lots->createFromBatch($validated, $request->file('image'), $batch, $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
 
         $message = $result['fully_allocated']
             ? 'Lot created and the batch is now fully allocated.'

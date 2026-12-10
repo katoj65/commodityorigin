@@ -28,6 +28,7 @@ const props = defineProps({
     currencyOptions: { type: Array, default: () => [] },
     activities: { type: Array, default: () => [] },
     activityOptions: { type: Array, default: () => [] },
+    availableFarmCollections: { type: Array, default: () => [] },
 });
 const b = props.batch ?? {};
 
@@ -99,7 +100,7 @@ const primaryFarm = uniqueFarms[0] ?? null;
    Mixed or non-kg units fall back to netWeight for both sides rather than
    silently comparing incompatible units. */
 const collectionUnits = [...new Set(collectionLinks.map((l) => l.farm_collection?.unit).filter(has))];
-const collectionsAreAllKg = collectionUnits.length === 0 || (collectionUnits.length === 1 && collectionUnits[0].toLowerCase() === 'kg');
+const collectionsAreAllKg = collectionUnits.length === 1 && collectionUnits[0].toLowerCase() === 'kg';
 const totalCollectionQty = collectionLinks.length && collectionsAreAllKg
     ? collectionLinks.reduce((sum, l) => sum + (parseFloat(l.farm_collection?.quantity) || 0), 0)
     : null;
@@ -110,7 +111,7 @@ const totalCollectionQty = collectionLinks.length && collectionsAreAllKg
    collections (its real upstream input), while net_weight_kg stands in for
    the "clean" output — an honest real comparison, not a fabricated one. */
 const netWeight = has(b.net_weight_kg) ? parseFloat(b.net_weight_kg) : null;
-const inputWeight = totalCollectionQty !== null ? totalCollectionQty : netWeight;
+const inputWeight = totalCollectionQty;
 const hasYieldPair = inputWeight !== null && netWeight !== null && inputWeight > netWeight;
 
 const header = {
@@ -125,7 +126,7 @@ const header = {
 };
 
 const kpis = [
-    { icon: Box, label: 'Input Quantity', value: has(inputWeight) ? inputWeight.toLocaleString() : '1,000', unit: 'kg', sub: collectionLinks.length ? `Aggregated from ${collectionLinks.length} collection${collectionLinks.length === 1 ? '' : 's'}` : 'Aggregated from 3 collections', bar: 100, barColor: 'outline' },
+    { icon: Box, label: 'Input Quantity', value: has(inputWeight) ? inputWeight.toLocaleString() : '—', unit: has(inputWeight) ? 'kg' : '', sub: collectionLinks.length ? `Aggregated from ${collectionLinks.length} collection${collectionLinks.length === 1 ? '' : 's'}${collectionsAreAllKg ? '' : ' · mixed or unspecified units'}` : 'No source collections attached', bar: has(inputWeight) ? 100 : 0, barColor: 'outline' },
     {
         icon: CircleCheck, label: 'Current Clean', value: has(netWeight) ? netWeight.toLocaleString() : '850', unit: 'kg',
         sub: hasYieldPair ? `-${(inputWeight - netWeight).toLocaleString()} kg outturn loss (${((inputWeight - netWeight) / inputWeight * 100).toFixed(1)}%)` : '-150 kg outturn loss (15.0%)',
@@ -178,27 +179,20 @@ const yieldLegend = [
     { label: `${wfLossThird.toLocaleString()} kg Screen 15/17 Offgrade`, color: 'error' },
 ];
 
-const dummyCollections = [
-    { code: 'FC-001', farm: 'Kato Family Farm', plot: 'Plot #MK-01 · Verified Smallholder', date: '10 Sep 2026', qty: '300 kg', moisture: '12.0%', status: 'Accepted' },
-    { code: 'FC-002', farm: 'Namaganda Estate', plot: 'Plot #MK-04 · Verified Smallholder', date: '11 Sep 2026', qty: '400 kg', moisture: '11.8%', status: 'Accepted' },
-    { code: 'FC-003', farm: 'Ssemwogerere Plot', plot: 'Plot #MK-09 · Verified Smallholder', date: '12 Sep 2026', qty: '300 kg', moisture: '11.9%', status: 'Accepted' },
-];
-const collections = collectionLinks.length
-    ? collectionLinks.map((link) => {
+const collections = collectionLinks.map((link) => {
         const fc = link.farm_collection;
         const farm = fc?.farm;
         return {
             id: link.farm_collection_id ?? fc?.id ?? null,
             code: link.farm_collection_code || fc?.collection_code,
             farm: farm?.name || `Collection ${link.farm_collection_code}`,
-            plot: [farm?.farm_code ? `Plot #${farm.farm_code}` : null, 'Verified Smallholder'].filter(has).join(' · '),
+            plot: [farm?.farm_code ? `Farm ${farm.farm_code}` : null, farm?.village, farm?.district].filter(has).join(' · '),
             date: fmtShortDate(fc?.collection_date) || '—',
             qty: has(fc?.quantity) ? `${Number(fc.quantity).toLocaleString()} ${fc?.unit || 'kg'}` : '—',
             moisture: has(fc?.initial_moisture) ? `${fc.initial_moisture}%` : '—',
-            status: fc?.status ? titleCase(fc.status) : 'Pending',
+            status: fc?.status ? titleCase(fc.status) : (link.status ? titleCase(link.status) : 'Unknown'),
         };
-    })
-    : dummyCollections;
+    });
 const avgMoisture = collectionLinks.length
     ? (collectionLinks.reduce((sum, l) => sum + (parseFloat(l.farm_collection?.initial_moisture) || 0), 0) / collectionLinks.length)
     : null;
@@ -352,7 +346,7 @@ const reconciliationText = hasYieldPair
                         <button type="button" class="btp-btn btp-btn--outline btp-btn--danger" @click="deleteDialogOpen = true"><el-icon><Delete /></el-icon> Delete Batch</button>
                     </template>
                     <button v-if="b.can_manage" type="button" class="btp-btn btp-btn--outline" @click="addActivityModalOpen = true"><el-icon><Operation /></el-icon> Record Processing</button>
-                    <button v-if="b.can_manage" type="button" class="btp-btn btp-btn--secondary" @click="attachModalOpen = true"><el-icon><Plus /></el-icon> Add Collection</button>
+                    <button v-if="b.can_manage && !b.lots?.length" type="button" class="btp-btn btp-btn--secondary" @click="attachModalOpen = true"><el-icon><Plus /></el-icon> Add Collection</button>
                     <button v-if="b.can_manage" type="button" class="btp-btn btp-btn--primary" @click="addStorageModalOpen = true"><el-icon><Box /></el-icon> Add Storage Record</button>
                 </div>
             </div>
@@ -451,9 +445,9 @@ const reconciliationText = hasYieldPair
                 <div class="btp-card__head">
                     <div>
                         <h2 class="btp-card__title"><el-icon><OfficeBuilding /></el-icon> Contributing Farm Collections</h2>
-                        <span class="btp-muted">{{ collections.length }} smallholder intake batch{{ collections.length === 1 ? '' : 'es' }} verified with farmgate biometric IDs and moisture log</span>
+                    <span class="btp-muted">{{ collections.length }} farm collection{{ collections.length === 1 ? '' : 's' }} attached to this batch</span>
                     </div>
-                    <span class="btp-tag-mono btp-tag-mono--success">Total Intake: {{ Math.round(inputWeight ?? 1000).toLocaleString() }} kg</span>
+                    <span class="btp-tag-mono btp-tag-mono--success">Total Intake: {{ inputWeight !== null ? `${Math.round(inputWeight).toLocaleString()} kg` : '—' }}</span>
                 </div>
                 <div class="btp-collections-table-wrap">
                     <table class="btp-collections-table">
@@ -461,6 +455,7 @@ const reconciliationText = hasYieldPair
                             <tr><th>Collection ID</th><th>Farm / Smallholder</th><th>Intake Date</th><th>Intake Qty</th><th>Moisture</th><th>QA Status</th><th class="btp-collections-table__action-head" /></tr>
                         </thead>
                         <tbody>
+                            <tr v-if="!collections.length"><td colspan="7" class="btp-muted-inline">No farm collections have been attached to this batch yet.</td></tr>
                             <tr v-for="c in collections" :key="c.code">
                                 <td class="btp-mono btp-accent-text btp-collections-table__id">{{ c.code }}</td>
                                 <td>
@@ -480,8 +475,8 @@ const reconciliationText = hasYieldPair
                     </table>
                 </div>
                 <div class="btp-info-strip">
-                    <span><el-icon><CircleCheck /></el-icon> Aggregate Intake Summary: <span class="btp-muted">{{ Math.round(inputWeight ?? 1000).toLocaleString() }} kg across {{ uniqueFarms.length || 3 }} cooperative partner farm{{ (uniqueFarms.length || 3) === 1 ? '' : 's' }}.</span></span>
-                    <span class="btp-mono">Avg. Intake Moisture: <strong>{{ avgMoisture !== null ? avgMoisture.toFixed(1) + '%' : '11.9%' }}</strong></span>
+                    <span><el-icon><CircleCheck /></el-icon> Aggregate Intake Summary: <span class="btp-muted">{{ inputWeight !== null ? `${Math.round(inputWeight).toLocaleString()} kg across ${uniqueFarms.length} linked farm${uniqueFarms.length === 1 ? '' : 's'}.` : 'Collection quantities cannot be combined because their units are mixed or unrecorded.' }}</span></span>
+                    <span class="btp-mono">Avg. Intake Moisture: <strong>{{ avgMoisture !== null ? avgMoisture.toFixed(1) + '%' : '—' }}</strong></span>
                 </div>
             </div>
 
@@ -625,7 +620,7 @@ const reconciliationText = hasYieldPair
             :loading="deleting"
             @confirm="deleteBatch"
         />
-        <AttachFarmCollectionModal v-if="b.can_manage" v-model="attachModalOpen" :batch-id="b.id" />
+        <AttachFarmCollectionModal v-if="b.can_manage && !b.lots?.length" v-model="attachModalOpen" :batch-id="b.id" :available-farm-collections="availableFarmCollections" />
         <AddBatchActivityModal v-if="b.can_manage" v-model="addActivityModalOpen" :batch-id="b.id" :activity-options="activityOptions" />
         <AddStorageRecordModal v-if="b.can_manage" v-model="addStorageModalOpen" :batch-id="b.id" :batch-storage="batchStorage" />
         <ConfirmDialog

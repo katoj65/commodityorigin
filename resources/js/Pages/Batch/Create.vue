@@ -1,14 +1,19 @@
 <script setup>
 import { computed } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { Box, Document, Location, OfficeBuilding } from '@element-plus/icons-vue';
+import { Box, Close, Document, Location, OfficeBuilding } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import InputError from '@/Components/InputError.vue';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
 
+const props = defineProps({
+    availableFarmCollections: { type: Array, default: () => [] },
+});
+
 const page = usePage();
 
 const form = useForm({
+    farm_collection_ids: [],
     variety: '',
     warehouse_location: '',
     quantity_bags: '',
@@ -25,6 +30,9 @@ const form = useForm({
     cup_score: '',
     notes: '',
 });
+
+const selectedFarmCollections = computed(() => props.availableFarmCollections.filter((collection) => form.farm_collection_ids.includes(collection.id)));
+const removeFarmCollection = (id) => { form.farm_collection_ids = form.farm_collection_ids.filter((selectedId) => selectedId !== id); };
 
 const successMessage = computed(() => page.props.flash?.success ?? '');
 const hasErrors = computed(() => Object.keys(form.errors).length > 0);
@@ -62,6 +70,28 @@ const submit = () => {
                 <div class="rounded-xl border border-[#EEF2F0] bg-white px-4 py-4 sm:px-5 sm:py-5">
                     <form class="batch-create-form space-y-5" @submit.prevent="submit">
                         <div class="grid gap-4 md:grid-cols-2">
+                            <div class="md:col-span-2">
+                                <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Farm collections <span class="text-red-500">*</span></label>
+                                <el-select v-model="form.farm_collection_ids" multiple filterable clearable collapse-tags :max-collapse-tags="3" placeholder="Search by collection number or farm" class="!w-full">
+                                    <el-option
+                                        v-for="collection in availableFarmCollections"
+                                        :key="collection.id"
+                                        :label="(collection.collection_code || 'Collection') + ' · #' + collection.id + ' · ' + (collection.farm?.name || 'Farm not recorded')"
+                                        :value="collection.id"
+                                    />
+                                </el-select>
+                                <InputError class="batch-create-input-error" :message="form.errors.farm_collection_ids" />
+                                <p v-if="!availableFarmCollections.length" class="mt-1.5 text-[11px] text-[#6B7280]">No pending, unassigned collections are available.</p>
+                                <div v-if="selectedFarmCollections.length" class="mt-2 grid gap-1.5">
+                                    <div v-for="collection in selectedFarmCollections" :key="collection.id" class="flex min-w-0 items-center justify-between gap-3 rounded-md border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2">
+                                        <div class="flex min-w-0 flex-col">
+                                            <strong class="text-[11px] font-bold text-[#145C42]">{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
+                                            <span class="truncate text-[10px] text-[#6B7280]">{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.quantity || 0).toLocaleString() }} {{ collection.unit || '' }}</span>
+                                        </div>
+                                        <el-button text circle aria-label="Remove collection" @click="removeFarmCollection(collection.id)"><el-icon><Close /></el-icon></el-button>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="md:col-span-2">
                                 <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Variety <span class="text-red-500">*</span></label>
                                 <el-input v-model="form.variety" placeholder="e.g. Bourbon, Geisha, SL-28" />

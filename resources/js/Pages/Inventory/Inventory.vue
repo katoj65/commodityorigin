@@ -1,20 +1,21 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { router, useForm } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import AddFarmCollectionModal from '@/Components/Modals/AddFarmCollectionModal.vue';
 import AddBatchModal from '@/Components/Modals/AddBatchModal.vue';
 import AddLotModal from '@/Components/Modals/AddLotModal.vue';
+import TableHeaderLabel from '@/Components/TableHeaderLabel.vue';
 
-/* ── Structural/visual port of the uploaded "Inventory" mockup
-   (code.html), restyled with this app's own --dp-* theme tokens rather
-   than the mockup's own Tailwind palette. The stats/tables/cards below
-   are illustrative dummy data, not real inventory — but the three
-   "New …" header buttons open the same real modal components already
-   used from StoreInventoryLayout.vue's "Register New ▾" dropdown, wired
-   to the same real option lists (see InventoryController::modalOptions,
-   which mirrors StoreController::inventoryContext). ─────────────────── */
+/* The original inventory layout is retained with app theme tokens. The
+   summary cards and record tables use data supplied by InventoryController;
+   the existing lifecycle cards retain their original fallback presentation. */
 const props = defineProps({
+    inventoryState: { type: String, default: 'none' },
+    activationCode: { type: String, default: null },
+    activationExpiresAt: { type: String, default: null },
+    activationRemainingSeconds: { type: Number, default: 0 },
+    canAddFarmCollections: { type: Boolean, default: false },
     processOptions: { type: Array, default: () => [] },
     dryingMethodOptions: { type: Array, default: () => [] },
     millingOptions: { type: Array, default: () => [] },
@@ -31,14 +32,10 @@ const props = defineProps({
     aftertasteOptions: { type: Array, default: () => [] },
     aromaOptions: { type: Array, default: () => [] },
     farmCollections: { type: Array, default: () => [] },
-    lifecycleStats: { type: Object, default: () => ({}) },
+    availableFarmCollections: { type: Array, default: () => [] },
+    batches: { type: Array, default: () => [] },
+    lots: { type: Array, default: () => [] },
 });
-
-/* ── kg → "1,284 MT" style figure, matching the stage cards' existing
-   format (integer-leaning, one decimal only when the value needs it). ── */
-function formatStageMt(kg) {
-    return `${(Number(kg || 0) / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MT`;
-}
 
 /* ── The dialogs open the instant these are toggled — no button-level
    delay. Each modal now shows its own loader internally (over the field
@@ -47,386 +44,494 @@ function formatStageMt(kg) {
 const addCollectionOpen = ref(false);
 const addBatchOpen = ref(false);
 const addLotOpen = ref(false);
+const codeForm = useForm({ code: '' });
+const generatedActivationCode = ref(props.activationCode);
+const localActivationExpiresAt = ref(props.activationExpiresAt);
+const secondsRemaining = ref(props.activationRemainingSeconds);
+const codeCopied = ref(false);
+let countdownInterval;
 
-/* ── Physical Inventory Lifecycle KPI cards — the headline `value` (the
-   big MT figure) uses real per-user totals from InventoryController's
-   `lifecycleStats` prop wherever that stage actually has records
-   (`count > 0`); a stage with no real records yet keeps its original
-   dummy figure below rather than showing a bare "0 MT". Tokenised is
-   real lots with an actual `blockchains` row (see
-   InventoryController::lifecycleStats), not a status flag. The
-   description/meta-line text stays illustrative either way — this app
-   has no real "24 Wet/Dry Mills" or "22 Commercial" style metric to
-   report.
+function verifyCode() {
+    codeForm.post(route('inventory.verify-code'), {
+        preserveScroll: true,
+        onSuccess: () => codeForm.reset(),
+    });
+}
 
-   Each card also links to that stage's inventory workspace page — the
-   same Store/* tab pages the store's "Register New ▾" flow uses,
-   relocated to the inventory.* routes. Those pages require a verified
-   store (StoreController::renderInventoryTab redirects to store.show
-   otherwise), same as before the move. ───────────────────────────── */
-const dummyLifecycleStages = [
-    {
-        num: 1, label: 'Collection', value: '1,284 MT', icon: 'flower1', statKey: 'collection',
-        desc: 'Coffee collected from specific farm or producer smallholders.',
-        metaLabel: 'Historical Inbound', metaValue: '100% Traceable', current: true,
-        href: route('farm-collection.index'),
-    },
-    {
-        num: 2, label: 'Batch', value: '842 MT', icon: 'gear-wide-connected', statKey: 'batch',
-        desc: 'Aggregated coffee undergoing processing, milling, and grading.',
-        metaLabel: 'Active Operations', metaValue: '24 Wet/Dry Mills',
-        href: route('inventory.batches'),
-    },
-    {
-        num: 3, label: 'Lot', value: '412 MT', icon: 'box2', statKey: 'lot',
-        desc: 'Defined commercial consignment prepared for trading & export.',
-        metaLabel: 'Export-Grade', metaValue: '22 Commercial',
-        href: route('inventory.lots'),
-    },
-    {
-        num: 4, label: 'Tokenised', value: '180 MT', icon: 'coin', statKey: 'tokenised',
-        desc: 'Commercial Lot registered as a digital asset with on-chain provenance.',
-        metaLabel: 'Digital Twin', metaValue: '8 Lots Collateral', tone: 'secondary',
-        href: route('inventory.tokenised'),
-    },
-];
+function updateCountdown() {
+    secondsRemaining.value = localActivationExpiresAt.value
+        ? Math.max(0, Math.ceil((new Date(localActivationExpiresAt.value).getTime() - Date.now()) / 1000))
+        : 0;
+}
 
-const lifecycleStages = computed(() => dummyLifecycleStages.map((stage) => {
-    const stat = props.lifecycleStats?.[stage.statKey];
-    if (!stat || !stat.count) return stage;
-    return { ...stage, value: formatStageMt(stat.weight_kg) };
-}));
+function formatCountdown(seconds) {
+    return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
+        .map((part) => String(part).padStart(2, '0')).join(':');
+}
 
-const tabs = [
-    { key: 'collections', label: 'Farm Collections', count: 48 },
-    { key: 'batches', label: 'Batches', count: 24 },
-    { key: 'lots', label: 'Lots', count: 22 },
-    { key: 'tokenised', label: 'Tokenised Coffee', count: 8 },
-];
+async function copyActivationCode() {
+    if (!generatedActivationCode.value || !navigator.clipboard) return;
+    try {
+        await navigator.clipboard.writeText(generatedActivationCode.value);
+        codeCopied.value = true;
+        window.setTimeout(() => { codeCopied.value = false; }, 1800);
+    } catch {
+        codeCopied.value = false;
+    }
+}
+
+function sanitizeCodeInput(event) {
+    codeForm.code = event.target.value.replace(/\D/g, '').slice(0, 5);
+}
+
+watch(() => props.activationExpiresAt, (value) => {
+    localActivationExpiresAt.value = value;
+    updateCountdown();
+});
+watch(() => props.activationCode, (value) => { generatedActivationCode.value = value; });
+watch(() => props.inventoryState, (value) => {
+    if (value === 'active') generatedActivationCode.value = null;
+});
+onMounted(() => {
+    updateCountdown();
+    countdownInterval = window.setInterval(updateCountdown, 1000);
+});
+onUnmounted(() => window.clearInterval(countdownInterval));
+
+const totalRecords = computed(() => props.farmCollections.length + props.batches.length + props.lots.length);
+
+function kgFromCollection(row) {
+    const quantity = Number(row.quantity || 0);
+    const unit = String(row.unit || '').trim().toUpperCase();
+    if (['KG', 'KGS'].includes(unit)) return quantity;
+    if (['MT', 'TONNE', 'TONNES'].includes(unit)) return quantity * 1000;
+    return 0;
+}
+
+function totalKg(rows, accessor) {
+    return rows.reduce((sum, row) => sum + Number(accessor(row) || 0), 0);
+}
+
+function formatQuantity(value) {
+    return Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+const collectionKg = computed(() => totalKg(props.farmCollections, kgFromCollection));
+const batchKg = computed(() => totalKg(props.batches, (row) => row.net_weight_kg));
+const lotKg = computed(() => totalKg(props.lots, (row) => row.net_weight_kg));
+
 const activeTab = ref('collections');
+const tableSearch = ref('');
+const tableStatus = ref('');
+const tablePage = ref(1);
+const tablePageSize = 10;
+const tableSortProp = ref('');
+const tableSortOrder = ref('');
 
-/* ── "Registered Smallholder Deliveries" — real farm collection data
-   for the authenticated user (InventoryController::index), everything
-   else on the page stays dummy. Columns are adapted to fields that
-   actually exist on FarmCollectionResource/FarmResource rather than the
-   mockup's invented ones (no EUDR/geofencing or "#SH-xxx" smallholder
-   ID column exists in the schema, so those aren't ported). ──────────── */
-function goToCollection(row) {
-    router.visit(route('farm-collection.show', row.id));
+const activeRows = computed(() => ({
+    collections: props.farmCollections,
+    batches: props.batches,
+    lots: props.lots,
+}[activeTab.value] || []));
+
+const categoryLabel = computed(() => ({ collections: 'farm collections', batches: 'processing batches', lots: 'commercial lots' }[activeTab.value]));
+const availableStatuses = computed(() => [...new Set(activeRows.value.map((row) => row.status).filter(Boolean))].sort());
+const filteredRows = computed(() => {
+    const query = tableSearch.value.trim().toLocaleLowerCase();
+    return activeRows.value.filter((row) => {
+        if (tableStatus.value && String(row.status || '') !== tableStatus.value) return false;
+        if (!query) return true;
+
+        const searchableValues = {
+            collections: [row.collection_code, row.reference, row.farm?.name, row.farm?.district, row.farm?.region, row.coffee_type, row.variety, row.initial_grade, row.status],
+            batches: [row.batch_number, row.variety, row.processing_method, row.drying_method, row.warehouse_location, row.screen_size, row.status],
+            lots: [row.lot_number, row.lot_name, row.variety, row.grade, row.process, row.origin, row.region, row.status],
+        }[activeTab.value] || [];
+
+        return searchableValues.filter(Boolean).join(' ').toLocaleLowerCase().includes(query);
+    });
+});
+const emptyTableMessage = computed(() => {
+    if (activeRows.value.length && (tableSearch.value || tableStatus.value)) return 'No records match these filters.';
+    return ({
+        collections: 'No farm collections recorded yet.',
+        batches: 'No batches recorded yet.',
+        lots: 'No lots recorded yet.',
+    }[activeTab.value]);
+});
+const paginationSummary = computed(() => {
+    const first = filteredRows.value.length ? ((tablePage.value - 1) * tablePageSize) + 1 : 0;
+    const last = Math.min(tablePage.value * tablePageSize, filteredRows.value.length);
+    return `Showing ${first}–${last} of ${filteredRows.value.length} ${categoryLabel.value}`;
+});
+
+function pageRows(rows) {
+    let orderedRows = rows;
+    if (tableSortProp.value && tableSortOrder.value) {
+        const direction = tableSortOrder.value === 'ascending' ? 1 : -1;
+        const numericProps = ['quantity', 'net_weight_kg', 'quantity_bags', 'price'];
+        orderedRows = [...rows].sort((left, right) => {
+            const leftValue = left[tableSortProp.value];
+            const rightValue = right[tableSortProp.value];
+            if (leftValue == null) return 1;
+            if (rightValue == null) return -1;
+
+            const comparison = numericProps.includes(tableSortProp.value)
+                ? Number(leftValue) - Number(rightValue)
+                : String(leftValue).localeCompare(String(rightValue));
+
+            return comparison * direction;
+        });
+    }
+
+    const offset = (tablePage.value - 1) * tablePageSize;
+    return orderedRows.slice(offset, offset + tablePageSize);
 }
 
-function formatCollectionDate(value) {
+function handleTableSort({ prop, order }) {
+    tableSortProp.value = prop || '';
+    tableSortOrder.value = order || '';
+    tablePage.value = 1;
+}
+
+watch([activeTab, tableSearch, tableStatus], () => {
+    tablePage.value = 1;
+    tableSortProp.value = '';
+    tableSortOrder.value = '';
+});
+
+function formatDate(value) {
     if (!value) return '—';
-    return new Date(value.replace(' ', 'T')).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+    const date = new Date(`${value}T00:00:00`);
+    return Number.isNaN(date.getTime())
+        ? '—'
+        : date.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function formatMoney(amount, currency) {
-    const value = Number(amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return currency ? `${currency} ${value}` : `$${value}`;
+function statusTagType(status) {
+    const normalized = String(status || '').toLowerCase();
+    if (/approved|verified|ready|published|complete|batched/.test(normalized)) return 'success';
+    if (/pending|queued|review/.test(normalized)) return 'warning';
+    if (/reject|cancel|fail|deplet/.test(normalized)) return 'danger';
+    return 'info';
 }
 
-function originLabel(farm) {
-    if (!farm) return '—';
-    return [farm.district, farm.region].filter(Boolean).join(', ') || farm.country || '—';
+function statusText(status) {
+    return String(status || 'Recorded').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-const STATUS_LABELS = { pending: 'Pending', batched: 'Batched' };
-const STATUS_TONE = { pending: false, batched: true };
-function statusLabel(status) {
-    return STATUS_LABELS[status] || (status || '—');
+function openInventoryRecord(type, row) {
+    const routeName = {
+        collections: 'farm-collection.show',
+        batches: 'batch.show',
+        lots: 'lot.show',
+    }[type];
+
+    if (routeName && row?.id) router.visit(route(routeName, row.id));
 }
 
-const processingBatches = [
-    { id: 'BAT-UG-1021', name: '(Robusta Wet Mill)', figure: '9.4 MT Final', meta1: 'Input: 10.0 MT · Loss: 6.0%', meta2: 'Drying Stage · Day 14', progress: 85, primary: true },
-    { id: 'BAT-UG-1024', name: '(Arabica Washed)', figure: '14.2 MT Input', meta1: 'From 8 Collections · Mt. Elgon', meta2: 'Pulping / Ferment', progress: 35, primary: false },
-];
-
-const readyLots = [
-    { id: 'LOT-UG-2048', name: '(Fine Robusta 18)', figure: '20 MT Total', meta1: 'Stanbic Escrow Collateral', meta2: '15 MT Free / 5 MT Res', tag: 'TOK-UG-2048 Linked', tagTone: 'secondary', qscore: 'Q-Score: 84.50', primary: true },
-    { id: 'LOT-ET-3091', name: '(Yirgacheffe Gr. 1)', figure: '19.2 MT', meta1: 'Addis Ababa Dry Port', meta2: 'Fully Available', tag: 'Tokenisation Eligible', tagTone: 'neutral', qscore: 'Q-Score: 88.25', primary: false },
-];
 
 
 </script>
 
 <template>
     <MainLayout title="Inventory">
-
+        <section v-if="inventoryState === 'pending_activation'" class="inv-gate inv-card">
+            <div class="inv-gate__icon"><span class="bi bi-shield-lock" aria-hidden="true"></span></div>
+            <p class="inv-eyebrow-sm">Inventory setup</p>
+            <h1 class="inv-title">Confirm your inventory code</h1>
+            <p class="inv-gate__copy">Enter this one-time code to connect your inventory.</p>
+            <div v-if="generatedActivationCode && secondsRemaining > 0" class="inv-code-display" aria-live="polite">
+                <strong>{{ generatedActivationCode }}</strong>
+                <button type="button" class="inv-btn inv-btn--muted" @click="copyActivationCode">
+                    <span :class="codeCopied ? 'bi bi-check2' : 'bi bi-clipboard'" aria-hidden="true"></span>
+                    {{ codeCopied ? 'Copied' : 'Copy code' }}
+                </button>
+            </div>
+            <p v-else-if="secondsRemaining > 0" class="inv-gate__copy">Enter the code from your current activation session.</p>
+            <p v-else class="inv-error">This code has expired. Reload Inventory to receive a new code.</p>
+            <form v-if="secondsRemaining > 0" class="inv-code-form" @submit.prevent="verifyCode">
+                <label for="inventory-activation-code">Five-digit activation code</label>
+                <input id="inventory-activation-code" :value="codeForm.code" type="text" inputmode="numeric"
+                    autocomplete="one-time-code" maxlength="5" placeholder="00000" @input="sanitizeCodeInput">
+                <p v-if="codeForm.errors.code" class="inv-error">{{ codeForm.errors.code }}</p>
+                <div class="inv-countdown"><span class="bi bi-clock" aria-hidden="true"></span> Code expires in {{ formatCountdown(secondsRemaining) }}</div>
+                <button type="submit" class="inv-btn inv-btn--primary inv-btn--block"
+                    :disabled="codeForm.processing || codeForm.code.length !== 5">
+                    <span class="bi bi-check2-circle" aria-hidden="true"></span>
+                    {{ codeForm.processing ? 'Confirming…' : 'Confirm code' }}
+                </button>
+            </form>
+            <button v-else type="button" class="inv-btn inv-btn--muted" @click="router.reload({ preserveScroll: true })">
+                <span class="bi bi-arrow-clockwise" aria-hidden="true"></span> Reload Inventory
+            </button>
+        </section>
+        <section v-else-if="inventoryState === 'none'" class="inv-gate inv-card" role="status">
+            <div class="inv-gate__icon"><span class="bi bi-box-seam" aria-hidden="true"></span></div>
+            <h1 class="inv-title">Preparing Inventory</h1>
+            <p class="inv-gate__copy">Reload this page to continue inventory setup.</p>
+            <button type="button" class="inv-btn inv-btn--muted" @click="router.reload({ preserveScroll: true })">Reload Inventory</button>
+        </section>
+        <template v-else-if="inventoryState === 'active'">
         <div class="inv-page">
-            <!-- ── Top operational sub-bar ─────────────────────────────── -->
-            <div class="inv-hero">
+            <header class="inv-hero">
                 <div class="inv-hero__top">
                     <div class="inv-hero__text">
                         <h1 class="inv-title">Inventory</h1>
-                        <p class="inv-subtitle">Track coffee from collection through processing, commercial lots, and tokenisation.</p>
+                        <p class="inv-subtitle">Manage recorded farm collections, processing batches, and commercial lots.</p>
                     </div>
                     <div class="inv-hero__actions">
-                        <button type="button" class="inv-btn inv-btn--muted" @click="addBatchOpen = true">
-                            <span class="bi bi-layers"></span> + Create Batch
-                        </button>
-                        <button type="button" class="inv-btn inv-btn--muted" @click="addLotOpen = true">
-                            <span class="bi bi-box2"></span> + Create Lot
-                        </button>
-                        <button type="button" class="inv-btn inv-btn--primary" @click="addCollectionOpen = true">
-                            <span class="bi bi-plus-circle"></span> + Add Farm Collection
-                        </button>
+                        <el-button v-if="canAddFarmCollections" class="inv-action-button" @click="addCollectionOpen = true">
+                            <i class="bi bi-truck" aria-hidden="true"></i><span>Add Collection</span>
+                        </el-button>
+                        <el-button class="inv-action-button" @click="addBatchOpen = true">
+                            <i class="bi bi-layers" aria-hidden="true"></i><span>Add Batch</span>
+                        </el-button>
+                        <el-button type="primary" class="inv-action-button inv-action-button--primary" @click="addLotOpen = true">
+                            <i class="bi bi-archive" aria-hidden="true"></i><span>Add Lot</span>
+                        </el-button>
                     </div>
                 </div>
 
-                <!-- ── 4-stage lifecycle stepper ───────────────────────── -->
-                <div class="inv-stepper">
-                    <div class="inv-stepper__head">
-                        <div class="inv-stepper__head-label">
-                            <span class="bi bi-diagram-3"></span>
-                            <span>Physical Inventory Lifecycle</span>
-                        </div>
-                        <div class="inv-stepper__total">
-                            <span class="inv-stepper__total-label">Total Mass Monitored</span>
-                            <span class="inv-stepper__total-value inv-mono">1,284.00 <span class="inv-stepper__total-unit">MT</span></span>
-                        </div>
-                    </div>
-                    <div class="inv-stepper__grid">
-                        <Link
-                            v-for="stage in lifecycleStages"
-                            :key="stage.num"
-                            :href="stage.href"
-                            class="inv-stage"
-                            :class="{ 'inv-stage--current': stage.current }"
-                        >
-                            <div class="inv-stage__top">
-                                <span class="inv-stage__label" :class="{ 'inv-stage__label--tone': stage.tone }">
-                                    <span class="bi inv-stage__icon" :class="[`bi-${stage.icon}`, { 'inv-stage__icon--pulse': stage.current, 'inv-stage__icon--tone': stage.tone }]"></span>
-                                    {{ stage.num }}. {{ stage.label }}
-                                </span>
-                                <span class="inv-mono inv-strong">{{ stage.value }}</span>
-                            </div>
-                            <p class="inv-stage__desc">{{ stage.desc }}</p>
-                            <div class="inv-stage__meta">
-                                <span>{{ stage.metaLabel }}</span>
-                                <span class="inv-strong" :class="{ 'inv-tone-text': stage.tone }">{{ stage.metaValue }}</span>
-                            </div>
-                        </Link>
-                    </div>
-                    <div class="inv-stepper__notice">
-                        <span class="bi bi-shield-fill-check"></span>
-                        <span><strong class="inv-strong">Physical Conservation Principle:</strong> Coffee progresses through physical transformation; quantities are accounted for at each stage and never double-counted across batches or export contracts.</span>
-                    </div>
-                </div>
-            </div>
+            </header>
 
-            <!-- ── Primary workspace ────────────────────────────────────── -->
+            <section class="inv-stats" aria-label="Inventory summary">
+                <article class="inv-card inv-stat">
+                    <div class="inv-stat__top"><span class="inv-stat__label">Inventory records</span><span class="inv-stat__icon"><i class="bi bi-collection" aria-hidden="true"></i></span></div>
+                    <strong class="inv-stat__value">{{ totalRecords }} <small>records</small></strong>
+                    <div class="inv-stat__meta"><span>Across all categories</span><strong>3 categories</strong></div>
+                </article>
+                <article class="inv-card inv-stat">
+                    <div class="inv-stat__top"><span class="inv-stat__label">Farm collections</span><span class="inv-stat__icon"><i class="bi bi-truck" aria-hidden="true"></i></span></div>
+                    <strong class="inv-stat__value">{{ formatQuantity(collectionKg) }} <small>kg</small></strong>
+                    <div class="inv-stat__meta"><span>Recorded intake</span><strong>{{ farmCollections.length }} collections</strong></div>
+                </article>
+                <article class="inv-card inv-stat">
+                    <div class="inv-stat__top"><span class="inv-stat__label">Processing batches</span><span class="inv-stat__icon"><i class="bi bi-layers" aria-hidden="true"></i></span></div>
+                    <strong class="inv-stat__value">{{ formatQuantity(batchKg) }} <small>kg</small></strong>
+                    <div class="inv-stat__meta"><span>Net batch weight</span><strong>{{ batches.length }} batches</strong></div>
+                </article>
+                <article class="inv-card inv-stat inv-stat--highlight">
+                    <div class="inv-stat__top"><span class="inv-stat__label">Commercial lots</span><span class="inv-stat__icon"><i class="bi bi-archive" aria-hidden="true"></i></span></div>
+                    <strong class="inv-stat__value">{{ formatQuantity(lotKg) }} <small>kg</small></strong>
+                    <div class="inv-stat__meta"><span>Net lot weight</span><strong>{{ lots.length }} lots</strong></div>
+                </article>
+            </section>
+
             <div class="inv-body">
-                <!-- Two-column workspace -->
-                <div class="inv-grid">
-                    <!-- ── Left column (main tables) ───────────────────── -->
-                    <div class="inv-col-main">
-                        <!-- Tab bar -->
-                        <div class="inv-tabbar">
-                            <div class="inv-tabbar__tabs">
-                                <button
-                                    v-for="tab in tabs"
-                                    :key="tab.key"
-                                    type="button"
-                                    class="inv-tab"
-                                    :class="{ 'inv-tab--active': activeTab === tab.key }"
-                                    @click="activeTab = tab.key"
-                                >
-                                    <span>{{ tab.label }}</span>
-                                    <span class="inv-tab__count">{{ tab.count }}</span>
-                                </button>
-                            </div>
-                            <div class="inv-tabbar__actions">
-                                <button type="button" class="inv-icon-btn" title="Filter columns"><span class="bi bi-layout-three-columns"></span></button>
-                                <button type="button" class="inv-icon-btn" title="Export CSV"><span class="bi bi-download"></span></button>
-                            </div>
+                <section class="inv-records inv-card">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-category-tabs" role="group" aria-label="Inventory categories">
+                            <button type="button" :aria-pressed="activeTab === 'collections'" class="inv-category-tab" :class="{ 'is-active': activeTab === 'collections' }" @click="activeTab = 'collections'">
+                                <i class="bi bi-truck" aria-hidden="true"></i><span>Farm Collection</span><span class="inv-tab-count">{{ farmCollections.length }}</span>
+                            </button>
+                            <button type="button" :aria-pressed="activeTab === 'batches'" class="inv-category-tab" :class="{ 'is-active': activeTab === 'batches' }" @click="activeTab = 'batches'">
+                                <i class="bi bi-layers" aria-hidden="true"></i><span>Batches</span><span class="inv-tab-count">{{ batches.length }}</span>
+                            </button>
+                            <button type="button" :aria-pressed="activeTab === 'lots'" class="inv-category-tab" :class="{ 'is-active': activeTab === 'lots' }" @click="activeTab = 'lots'">
+                                <i class="bi bi-archive" aria-hidden="true"></i><span>Lots</span><span class="inv-tab-count">{{ lots.length }}</span>
+                            </button>
                         </div>
-
-                        <!-- Farm collections table -->
-                        <div class="inv-table-card">
-                            <div class="inv-table-card__head">
-                                <div class="inv-table-card__title">
-                                    <span>Registered Smallholder Deliveries</span>
-                                    <span class="inv-mono inv-muted">(Active Inbound Log)</span>
-                                </div>
-                                <span class="inv-mono inv-muted">{{ farmCollections.length }} collection{{ farmCollections.length === 1 ? '' : 's' }}</span>
-                            </div>
-                            <div class="inv-table-wrap">
-                                <table class="inv-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Farm</th>
-                                            <th>Origin</th>
-                                            <th>Date</th>
-                                            <th>Weight</th>
-                                            <th>Grade</th>
-                                            <th>Status</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr
-                                            v-for="row in farmCollections"
-                                            :key="row.id"
-                                            class="inv-table__row--link"
-                                            tabindex="0"
-                                            role="button"
-                                            @click="goToCollection(row)"
-                                            @keydown.enter="goToCollection(row)"
-                                        >
-                                            <td>
-                                                <div class="inv-strong">{{ row.farm?.name || `Farm #${row.farm_id}` }}</div>
-                                                <div class="inv-muted inv-small">{{ row.coffee_type || '—' }}<span v-if="row.variety"> · {{ row.variety }}</span></div>
-                                            </td>
-                                            <td>{{ originLabel(row.farm) }}</td>
-                                            <td class="inv-mono inv-muted inv-small">{{ formatCollectionDate(row.collection_date) }}</td>
-                                            <td class="inv-mono inv-strong">
-                                                {{ Number(row.quantity || 0).toLocaleString() }} {{ row.unit || '' }}
-                                                <span v-if="row.collection_price" class="inv-block inv-small inv-muted">{{ formatMoney(row.collection_price, row.currency) }}</span>
-                                            </td>
-                                            <td><span class="inv-chip">{{ row.initial_grade || '—' }}</span></td>
-                                            <td>
-                                                <span class="inv-chip" :class="STATUS_TONE[row.status] ? 'inv-chip--tone' : 'inv-chip--fixed'">{{ statusLabel(row.status) }}</span>
-                                            </td>
-                                        </tr>
-                                        <tr v-if="!farmCollections.length">
-                                            <td colspan="6" class="inv-table__empty">No farm collections recorded yet.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                            <div class="inv-table-card__foot">
-                                <span class="inv-mono inv-muted">{{ farmCollections.length }} farm collection{{ farmCollections.length === 1 ? '' : 's' }} total</span>
-                            </div>
-                        </div>
-
-                        <!-- Secondary previews -->
-                        <div class="inv-preview-grid">
-                            <div class="inv-card">
-                                <div class="inv-card__head">
-                                    <div class="inv-card__head-label"><span class="bi bi-diagram-2"></span> Current Processing Batches</div>
-                                    <span class="inv-mono inv-strong inv-tone-text">24 Batches</span>
-                                </div>
-                                <div class="inv-mini-list">
-                                    <div v-for="b in processingBatches" :key="b.id" class="inv-mini-row">
-                                        <div class="inv-mini-row__top">
-                                            <span class="inv-mono inv-strong" :class="{ 'inv-tone-text': b.primary }">{{ b.id }} {{ b.name }}</span>
-                                            <span class="inv-mono inv-strong">{{ b.figure }}</span>
-                                        </div>
-                                        <div class="inv-mini-row__meta">
-                                            <span>{{ b.meta1 }}</span>
-                                            <span :class="b.primary ? 'inv-tone-text inv-strong' : 'inv-strong'">{{ b.meta2 }}</span>
-                                        </div>
-                                        <div class="inv-bar"><div class="inv-bar__fill" :style="{ width: b.progress + '%' }" /></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="inv-card">
-                                <div class="inv-card__head">
-                                    <div class="inv-card__head-label inv-tone-text--secondary"><span class="bi bi-patch-check"></span> <span class="inv-on-surface">Ready Commercial Lots</span></div>
-                                    <span class="inv-mono inv-strong">22 Lots</span>
-                                </div>
-                                <div class="inv-mini-list">
-                                    <div v-for="l in readyLots" :key="l.id" class="inv-mini-row">
-                                        <div class="inv-mini-row__top">
-                                            <span class="inv-mono inv-strong" :class="{ 'inv-tone-text': l.primary }">{{ l.id }} {{ l.name }}</span>
-                                            <span class="inv-mono inv-strong">{{ l.figure }}</span>
-                                        </div>
-                                        <div class="inv-mini-row__meta">
-                                            <span>{{ l.meta1 }}</span>
-                                            <span :class="l.primary ? 'inv-tone-text inv-strong' : 'inv-strong'">{{ l.meta2 }}</span>
-                                        </div>
-                                        <div class="inv-mini-row__tags">
-                                            <span class="inv-chip" :class="l.tagTone === 'secondary' ? 'inv-chip--secondary' : 'inv-chip--a'">{{ l.tag }}</span>
-                                            <span class="inv-mono inv-muted inv-small">{{ l.qscore }}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                        <div class="inv-record-controls">
+                            <el-input v-model="tableSearch" class="inv-record-search" clearable placeholder="Filter by ID, origin, grade..." aria-label="Search inventory records">
+                                <template #prefix><i class="bi bi-search" aria-hidden="true"></i></template>
+                            </el-input>
+                            <el-select v-model="tableStatus" class="inv-record-status" clearable placeholder="All statuses" aria-label="Filter inventory by status">
+                                <el-option v-for="status in availableStatuses" :key="status" :label="statusText(status)" :value="status" />
+                            </el-select>
                         </div>
                     </div>
 
-                    <!-- ── Right column (inspection & intelligence) ────── -->
-                    <div class="inv-col-side">
-                        <!-- Inspection dossier -->
-                        <div class="inv-card">
-                            <div class="inv-card__head">
-                                <div class="inv-card__head-label"><span class="inv-dot"></span> Inspection Dossier</div>
-                                <span class="inv-chip inv-chip--fixed">Commercial Lot</span>
-                            </div>
-
-                            <div class="inv-dossier">
-                                <div class="inv-dossier__top">
-                                    <div>
-                                        <span class="inv-eyebrow-sm">Designation</span>
-                                        <h2 class="inv-dossier__title">LOT-UG-2048</h2>
-                                        <p class="inv-muted inv-small">Uganda Fine Robusta Screen 18 Washed</p>
-                                    </div>
-                                    <span class="inv-chip">84.5 CQI</span>
-                                </div>
-
-                                <div class="inv-dossier__panel">
-                                    <div class="inv-kv"><span class="inv-muted">Total Weight:</span><span class="inv-mono inv-strong">20.00 MT (333 bags)</span></div>
-                                    <div class="inv-kv"><span class="inv-muted">Uncommitted Available:</span><span class="inv-mono inv-strong inv-tone-text">15.00 MT</span></div>
-                                    <div class="inv-kv"><span class="inv-muted">Escrow Reserved:</span><span class="inv-mono inv-strong inv-tone-text--secondary">5.00 MT (OFF-1048)</span></div>
-                                </div>
-
-                                <div class="inv-dossier__section">
-                                    <span class="inv-eyebrow-sm">Transformation Provenance</span>
-                                    <div class="inv-dossier__panel inv-dossier__panel--tight">
-                                        <div class="inv-kv inv-kv--sm"><span class="inv-muted">Parent Batch:</span><span class="inv-mono inv-strong">BAT-UG-1021</span></div>
-                                        <div class="inv-kv inv-kv--sm"><span class="inv-muted">Batch Hulling Loss:</span><span class="inv-mono inv-muted">600 kg (6.0%)</span></div>
-                                        <div class="inv-kv inv-kv--sm"><span class="inv-muted">Constituent Collections:</span><span class="inv-mono inv-strong inv-tone-text">COL-1048, 1051, 1054, 1059</span></div>
-                                        <div class="inv-kv inv-kv--sm"><span class="inv-muted">Moisture Content:</span><span class="inv-mono">11.2% (ISO 6673)</span></div>
-                                    </div>
-                                </div>
-
-                                <div class="inv-dossier__section">
-                                    <span class="inv-eyebrow-sm">Market &amp; Liquidity</span>
-                                    <div class="inv-dossier__panel inv-dossier__market">
-                                        <div>
-                                            <span class="inv-strong inv-small inv-block">Mombasa Floor Listing</span>
-                                            <span class="inv-mono inv-muted inv-small">3 Active Bids · 2 RFQ Matches</span>
-                                        </div>
-                                        <span class="inv-mono inv-strong inv-tone-text">$4.15/kg</span>
-                                    </div>
-                                </div>
-
-                                <div class="inv-dossier__panel inv-dossier__token">
-                                    <div class="inv-kv">
-                                        <span class="inv-eyebrow-sm">Digital Asset Twin</span>
-                                        <span class="inv-chip inv-chip--secondary">ERC-3643 RWA</span>
-                                    </div>
-                                    <div class="inv-kv">
-                                        <span class="inv-mono inv-strong">TOK-UG-2048</span>
-                                        <span class="inv-mono inv-muted inv-small">Vault: Stanbic Custody</span>
-                                    </div>
-                                    <p class="inv-muted inv-small">Represents physical title held in bonded warehouse custody. Not algorithmic or speculative collateral.</p>
-                                </div>
-
-                                <div class="inv-dossier__actions">
-                                    <button type="button" class="inv-btn inv-btn--primary inv-btn--block">Traceability Dossier</button>
-                                    <button type="button" class="inv-btn inv-btn--muted inv-btn--block">Exchange Listing</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Mass-balance accounting -->
-                        <div class="inv-card">
-                            <div class="inv-card__head">
-                                <span class="inv-card__title-plain">Mass-Balance Accounting</span>
-                                <span class="bi bi-bank2 inv-tone-text"></span>
-                            </div>
-                            <div class="inv-dossier__panel">
-                                <div class="inv-kv inv-kv--sm"><span class="inv-muted">Historical Collected</span><span class="inv-mono inv-strong">1,284 MT</span></div>
-                                <div class="inv-kv inv-kv--sm"><span class="inv-muted">Processing Outturn Loss</span><span class="inv-mono inv-error">-442 MT (34.4%)</span></div>
-                                <div class="inv-kv inv-kv--sm"><span class="inv-muted">Current Active Batches</span><span class="inv-mono inv-strong">842 MT</span></div>
-                                <div class="inv-kv inv-kv--sm"><span class="inv-muted">Commercial Export Lots</span><span class="inv-mono inv-strong inv-tone-text">412 MT</span></div>
-                                <div class="inv-kv inv-kv--divider"><span class="inv-strong inv-tone-text--secondary">Tokenised Ownership Claims</span><span class="inv-mono inv-tone-text--secondary">180 MT (of 412 MT)</span></div>
-                            </div>
-                            <p class="inv-muted inv-small">* Note: Tokenised representation acts as an electronic title deed over the physical 412 MT commercial lot pool and does not augment physical volume.</p>
-                        </div>
+                    <div v-if="activeTab === 'collections'" class="inv-table-frame">
+                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table" :empty-text="emptyTableMessage" @sort-change="handleTableSort">
+                                    <el-table-column label="Collection" min-width="110">
+                                        <template #header><TableHeaderLabel icon="bi-upc-scan" label="Collection" /></template>
+                                        <template #default="{ row }">
+                                            <strong class="inv-row-primary">{{ row.collection_code || row.reference || ('Collection #' + row.id) }}</strong>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column label="Farm" min-width="125">
+                                        <template #header><TableHeaderLabel icon="bi-geo-alt" label="Farm" /></template>
+                                        <template #default="{ row }">
+                                            <strong class="inv-row-primary">{{ row.farm?.name || ('Farm #' + row.farm_id) }}</strong>
+                                            <small class="inv-row-secondary">{{ [row.farm?.district, row.farm?.region].filter(Boolean).join(', ') || 'Location not recorded' }}</small>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column label="Coffee" min-width="125">
+                                        <template #header><TableHeaderLabel icon="bi-cup-hot" label="Coffee" /></template>
+                                        <template #default="{ row }">
+                                            <span>{{ row.coffee_type || '—' }}</span>
+                                            <small v-if="row.variety" class="inv-row-secondary">{{ row.variety }}</small>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column prop="quantity" label="Quantity" min-width="90" align="right" sortable="custom">
+                                        <template #header><TableHeaderLabel icon="bi-speedometer2" label="Quantity" /></template>
+                                        <template #default="{ row }">{{ formatQuantity(row.quantity) }} {{ row.unit || '' }}</template>
+                                    </el-table-column>
+                                    <el-table-column label="Grade" min-width="75">
+                                        <template #header><TableHeaderLabel icon="bi-award" label="Grade" /></template>
+                                        <template #default="{ row }">{{ row.initial_grade || '—' }}</template>
+                                    </el-table-column>
+                                    <el-table-column prop="collection_date" label="Collection date" min-width="100" sortable="custom">
+                                        <template #header><TableHeaderLabel icon="bi-calendar3" label="Date" /></template>
+                                        <template #default="{ row }">{{ formatDate(row.collection_date) }}</template>
+                                    </el-table-column>
+                                    <el-table-column label="Status" min-width="95">
+                                        <template #header><TableHeaderLabel icon="bi-check2-circle" label="Status" /></template>
+                                        <template #default="{ row }">
+                                            <el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column label="" width="80" align="right" fixed="right">
+                                        <template #default="{ row }">
+                                            <el-button link type="primary" @click="openInventoryRecord('collections', row)">Open</el-button>
+                                        </template>
+                                    </el-table-column>
+                                    <template #empty><el-empty :description="emptyTableMessage" :image-size="64" /></template>
+                                </el-table>
                     </div>
-                </div>
+
+                    <div v-else-if="activeTab === 'batches'" class="inv-table-frame">
+                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table" :empty-text="emptyTableMessage" @sort-change="handleTableSort">
+                                    <el-table-column label="Batch" min-width="110">
+                                        <template #header><TableHeaderLabel icon="bi-upc-scan" label="Batch" /></template>
+                                        <template #default="{ row }"><strong class="inv-row-primary">{{ row.batch_number || ('Batch #' + row.id) }}</strong></template>
+                                    </el-table-column>
+                                    <el-table-column label="Coffee" min-width="100">
+                                        <template #header><TableHeaderLabel icon="bi-cup-hot" label="Coffee" /></template>
+                                        <template #default="{ row }">{{ row.variety || '—' }}</template>
+                                    </el-table-column>
+                                    <el-table-column label="Processing" min-width="125">
+                                        <template #header><TableHeaderLabel icon="bi-gear" label="Processing" /></template>
+                                        <template #default="{ row }">
+                                            <span>{{ row.processing_method || '—' }}</span>
+                                            <small class="inv-row-secondary">{{ [row.drying_method, row.screen_size].filter(Boolean).join(' · ') || 'No additional details' }}</small>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column label="Warehouse" min-width="110">
+                                        <template #header><TableHeaderLabel icon="bi-building" label="Warehouse" /></template>
+                                        <template #default="{ row }">{{ row.warehouse_location || '—' }}</template>
+                                    </el-table-column>
+                                    <el-table-column label="Bags" min-width="75" align="right">
+                                        <template #header><TableHeaderLabel icon="bi-bag" label="Bags" /></template>
+                                        <template #default="{ row }">{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</template>
+                                    </el-table-column>
+                                    <el-table-column prop="net_weight_kg" label="Net weight" min-width="100" align="right" sortable="custom">
+                                        <template #header><TableHeaderLabel icon="bi-speedometer2" label="Net weight" /></template>
+                                        <template #default="{ row }">{{ row.net_weight_kg == null ? '—' : formatQuantity(row.net_weight_kg) + ' kg' }}</template>
+                                    </el-table-column>
+                                    <el-table-column prop="processing_date" label="Processing date" min-width="100" sortable="custom">
+                                        <template #header><TableHeaderLabel icon="bi-calendar3" label="Date" /></template>
+                                        <template #default="{ row }">{{ formatDate(row.processing_date) }}</template>
+                                    </el-table-column>
+                                    <el-table-column label="Status" min-width="95">
+                                        <template #header><TableHeaderLabel icon="bi-check2-circle" label="Status" /></template>
+                                        <template #default="{ row }"><el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag></template>
+                                    </el-table-column>
+                                    <el-table-column label="" width="80" align="right" fixed="right">
+                                        <template #default="{ row }"><el-button link type="primary" @click="openInventoryRecord('batches', row)">Open</el-button></template>
+                                    </el-table-column>
+                                    <template #empty><el-empty :description="emptyTableMessage" :image-size="64" /></template>
+                                </el-table>
+                    </div>
+
+                    <div v-else class="inv-table-frame">
+                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table" :empty-text="emptyTableMessage" @sort-change="handleTableSort">
+                                    <el-table-column label="Lot" min-width="115">
+                                        <template #header><TableHeaderLabel icon="bi-upc-scan" label="Lot" /></template>
+                                        <template #default="{ row }">
+                                            <strong class="inv-row-primary">{{ row.lot_number || ('Lot #' + row.id) }}</strong>
+                                            <small v-if="row.lot_name" class="inv-row-secondary">{{ row.lot_name }}</small>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column label="Coffee" min-width="120">
+                                        <template #header><TableHeaderLabel icon="bi-cup-hot" label="Coffee" /></template>
+                                        <template #default="{ row }">
+                                            <span>{{ [row.variety, row.grade].filter(Boolean).join(' · ') || '—' }}</span>
+                                            <small v-if="row.process" class="inv-row-secondary">{{ row.process }}</small>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column label="Origin" min-width="115">
+                                        <template #header><TableHeaderLabel icon="bi-geo-alt" label="Origin" /></template>
+                                        <template #default="{ row }">{{ [row.region, row.origin].filter(Boolean).join(', ') || '—' }}</template>
+                                    </el-table-column>
+                                    <el-table-column prop="net_weight_kg" label="Quantity" min-width="95" align="right" sortable="custom">
+                                        <template #header><TableHeaderLabel icon="bi-speedometer2" label="Quantity" /></template>
+                                        <template #default="{ row }">{{ row.net_weight_kg == null ? '—' : formatQuantity(row.net_weight_kg) + ' kg' }}</template>
+                                    </el-table-column>
+                                    <el-table-column label="Bags" min-width="70" align="right">
+                                        <template #header><TableHeaderLabel icon="bi-bag" label="Bags" /></template>
+                                        <template #default="{ row }">{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</template>
+                                    </el-table-column>
+                                    <el-table-column prop="price" label="Price" min-width="95" align="right" sortable="custom">
+                                        <template #header><TableHeaderLabel icon="bi-currency-exchange" label="Price" /></template>
+                                        <template #default="{ row }">{{ row.price == null ? '—' : ((row.currency || '') + ' ' + formatQuantity(row.price)).trim() }}</template>
+                                    </el-table-column>
+                                    <el-table-column label="Status" min-width="95">
+                                        <template #header><TableHeaderLabel icon="bi-check2-circle" label="Status" /></template>
+                                        <template #default="{ row }"><el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag></template>
+                                    </el-table-column>
+                                    <el-table-column label="" width="80" align="right" fixed="right">
+                                        <template #default="{ row }"><el-button link type="primary" @click="openInventoryRecord('lots', row)">Open</el-button></template>
+                                    </el-table-column>
+                                    <template #empty><el-empty :description="emptyTableMessage" :image-size="64" /></template>
+                                </el-table>
+                    </div>
+                    <div class="inv-mobile-records">
+                        <template v-if="activeTab === 'collections'">
+                            <article v-for="row in pageRows(filteredRows)" :key="row.id" class="inv-mobile-record">
+                                <div class="inv-mobile-record__head">
+                                    <div><strong>{{ row.collection_code || row.reference || ('Collection #' + row.id) }}</strong><small>{{ row.farm?.name || ('Farm #' + row.farm_id) }} · {{ [row.farm?.district, row.farm?.region].filter(Boolean).join(', ') || 'Location not recorded' }}</small></div>
+                                    <el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag>
+                                </div>
+                                <div class="inv-mobile-record__grid">
+                                    <div><small>Coffee</small><strong>{{ [row.coffee_type, row.variety].filter(Boolean).join(' · ') || '—' }}</strong></div>
+                                    <div><small>Quantity</small><strong>{{ formatQuantity(row.quantity) }} {{ row.unit || '' }}</strong></div>
+                                    <div><small>Grade</small><strong>{{ row.initial_grade || '—' }}</strong></div>
+                                    <div><small>Collection date</small><strong>{{ formatDate(row.collection_date) }}</strong></div>
+                                </div>
+                                <el-button link type="primary" @click="openInventoryRecord('collections', row)">Open collection <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
+                            </article>
+                        </template>
+                        <template v-else-if="activeTab === 'batches'">
+                            <article v-for="row in pageRows(filteredRows)" :key="row.id" class="inv-mobile-record">
+                                <div class="inv-mobile-record__head">
+                                    <div><strong>{{ row.batch_number || ('Batch #' + row.id) }}</strong><small>{{ row.processing_method || 'Processing not recorded' }} · {{ row.warehouse_location || 'Warehouse not recorded' }}</small></div>
+                                    <el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag>
+                                </div>
+                                <div class="inv-mobile-record__grid">
+                                    <div><small>Coffee</small><strong>{{ row.variety || '—' }}</strong></div>
+                                    <div><small>Net weight</small><strong>{{ row.net_weight_kg == null ? '—' : formatQuantity(row.net_weight_kg) + ' kg' }}</strong></div>
+                                    <div><small>Bags</small><strong>{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</strong></div>
+                                    <div><small>Processing date</small><strong>{{ formatDate(row.processing_date) }}</strong></div>
+                                </div>
+                                <el-button link type="primary" @click="openInventoryRecord('batches', row)">Open batch <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
+                            </article>
+                        </template>
+                        <template v-else>
+                            <article v-for="row in pageRows(filteredRows)" :key="row.id" class="inv-mobile-record">
+                                <div class="inv-mobile-record__head">
+                                    <div><strong>{{ row.lot_number || ('Lot #' + row.id) }}</strong><small>{{ [row.region, row.origin].filter(Boolean).join(', ') || 'Origin not recorded' }}</small></div>
+                                    <el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag>
+                                </div>
+                                <div class="inv-mobile-record__grid">
+                                    <div><small>Coffee</small><strong>{{ [row.variety, row.grade].filter(Boolean).join(' · ') || '—' }}</strong></div>
+                                    <div><small>Quantity</small><strong>{{ row.net_weight_kg == null ? '—' : formatQuantity(row.net_weight_kg) + ' kg' }}</strong></div>
+                                    <div><small>Bags</small><strong>{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</strong></div>
+                                    <div><small>Price</small><strong>{{ row.price == null ? '—' : ((row.currency || '') + ' ' + formatQuantity(row.price)).trim() }}</strong></div>
+                                </div>
+                                <el-button link type="primary" @click="openInventoryRecord('lots', row)">Open lot <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
+                            </article>
+                        </template>
+                        <el-empty v-if="filteredRows.length === 0" :description="emptyTableMessage" :image-size="56" />
+                    </div>
+                    <div class="inv-table-pagination">
+                        <span class="inv-table-result-count">{{ paginationSummary }}</span>
+                        <el-pagination v-model:current-page="tablePage" :page-size="tablePageSize"
+                            :total="filteredRows.length" layout="prev, pager, next" background
+                            :hide-on-single-page="true" />
+                    </div>
+                </section>
             </div>
         </div>
 
@@ -434,20 +539,24 @@ const readyLots = [
              components StoreInventoryLayout.vue's "Register New ▾"
              dropdown opens, reused here rather than rebuilt. ────────── -->
         <AddFarmCollectionModal
+            v-if="canAddFarmCollections"
             v-model="addCollectionOpen"
             :coffee-type-options="coffeeTypeOptions"
             :harvest-season-options="harvestSeasonOptions"
             :currency-options="currencyOptions"
         />
         <AddBatchModal
+            v-if="inventoryState === 'active'"
             v-model="addBatchOpen"
             :process-options="processOptions"
             :variety-options="coffeeTypeOptions"
             :drying-method-options="dryingMethodOptions"
             :currency-options="currencyOptions"
             :milling-options="millingOptions"
+            :available-farm-collections="availableFarmCollections"
         />
         <AddLotModal
+            v-if="inventoryState === 'active'"
             v-model="addLotOpen"
             :process-options="processOptions"
             :coffee-grade-options="coffeeGradeOptions"
@@ -462,6 +571,7 @@ const readyLots = [
             :aftertaste-options="aftertasteOptions"
             :aroma-options="aromaOptions"
         />
+        </template>
     </MainLayout>
 </template>
 
@@ -483,12 +593,16 @@ const readyLots = [
 .inv-error { color: var(--dp-error); font-weight: 600; }
 
 /* ── Hero / sub-bar ──────────────────────────────────────────────────── */
-.inv-hero { background: var(--dp-surface-container-lowest); border-radius: var(--dp-card-radius); padding: 0; display: flex; flex-direction: column; gap: 20px; }
-.inv-hero__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.inv-hero { background: transparent; padding: 0; }
+.inv-hero__top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .inv-hero__text { min-width: 0; }
-.inv-title { font-size: 1.5rem; line-height: 2.1rem; font-weight: 800; letter-spacing: -.015em; color: var(--dp-on-surface); margin: 0; }
-.inv-subtitle { font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); margin: 4px 0 0; }
+.inv-title { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -.025em; color: var(--dp-on-surface); margin: 0; }
+.inv-subtitle { font-size: 13px; line-height: 1.5; color: var(--dp-on-surface-variant); margin: 6px 0 0; }
 .inv-hero__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex-shrink: 0; }
+.inv-action-button.el-button { height: 36px; margin: 0; padding: 0 13px; border-color: var(--dp-outline-variant); border-radius: 7px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: 12px; font-weight: 700; }
+.inv-action-button.el-button:hover { border-color: var(--dp-primary); background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.inv-action-button.el-button i { margin-right: 6px; font-size: 14px; }
+.inv-action-button--primary.el-button, .inv-action-button--primary.el-button:hover { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
 
 /* ── Buttons ─────────────────────────────────────────────────────────── */
 .inv-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 6px; border: none; font-size: var(--dp-content-font-size); font-weight: 700; cursor: pointer; white-space: nowrap; transition: opacity .12s ease, background .12s ease; font-family: var(--dp-font-sans); }
@@ -499,47 +613,12 @@ const readyLots = [
 .inv-btn--primary:hover { opacity: .9; }
 .inv-btn--block { width: 100%; justify-content: center; }
 
-/* ── Lifecycle stepper ───────────────────────────────────────────────── */
-.inv-stepper { background: var(--dp-surface-container-low); border-radius: 10px; padding: 16px; }
-.inv-stepper__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; flex-wrap: wrap; }
-.inv-stepper__head-label { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--dp-on-surface); }
-.inv-stepper__head-label .bi { color: var(--dp-primary); font-size: 18px; }
-.inv-stepper__total { display: flex; align-items: baseline; gap: 8px; }
-.inv-stepper__total-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--dp-on-surface-variant); }
-.inv-stepper__total-value { font-size: 1rem; font-weight: 800; color: var(--dp-on-surface); letter-spacing: -.01em; }
-.inv-stepper__total-unit { font-size: .75rem; font-weight: 700; color: var(--dp-on-surface-variant); }
-.inv-stepper__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.inv-stage { position: relative; display: block; background: var(--dp-surface-container-lowest); padding: 14px; border-radius: 8px; text-decoration: none; color: inherit; cursor: pointer; transition: box-shadow .15s ease; }
-.inv-stage:hover { box-shadow: 0 3px 10px rgba(18, 21, 22, 0.1); }
-.inv-stage--current { box-shadow: 0 1px 3px rgba(18, 21, 22, 0.08); }
-.inv-stage__top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 8px; }
-.inv-stage__label { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--dp-on-surface); }
-.inv-stage--current .inv-stage__label { color: var(--dp-primary); }
-.inv-stage__label--tone { color: var(--dp-on-secondary-container); }
-.inv-stage__icon { font-size: 15px; color: var(--dp-on-surface-variant); flex-shrink: 0; }
-.inv-stage__icon--pulse { color: var(--dp-primary); animation: inv-pulse 1.8s ease-in-out infinite; }
-.inv-stage__icon--tone { color: var(--dp-on-secondary-container); }
-.inv-stage__desc { font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); line-height: 1.5; margin: 0 0 10px; min-height: 32px; }
-.inv-stage__meta { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-family: var(--dp-font-mono); color: var(--dp-on-surface-variant); }
-@keyframes inv-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-
-.inv-stepper__notice { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 10px 12px; background: var(--dp-surface-container-high); border-radius: 8px; font-size: var(--dp-content-font-size); color: var(--dp-on-surface-variant); }
-.inv-stepper__notice .bi { color: var(--dp-primary); font-size: 16px; flex-shrink: 0; }
-
-@media (max-width: 1180px) {
-    .inv-stepper__grid { grid-template-columns: repeat(2, 1fr); }
-}
-@media (max-width: 640px) {
-    .inv-stepper__grid { grid-template-columns: 1fr; }
-}
-
 /* ── Body ────────────────────────────────────────────────────────────── */
 .inv-body { display: flex; flex-direction: column; gap: 20px; }
 
 /* Two-column grid */
-.inv-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+.inv-grid { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
 .inv-col-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-.inv-col-side { display: flex; flex-direction: column; gap: 20px; }
 @media (max-width: 1180px) {
     .inv-grid { grid-template-columns: 1fr; }
 }
@@ -614,9 +693,117 @@ const readyLots = [
 .inv-dossier__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 @media (max-width: 640px) {
-    .inv-hero { padding: 18px; }
+    .inv-hero { padding: 0; }
     .inv-hero__actions { width: 100%; }
-    .inv-hero__actions .inv-btn { flex: 1; justify-content: center; }
+    .inv-hero__actions .inv-action-button { flex: 1; justify-content: center; }
+    .inv-stats { grid-template-columns: 1fr; }
     .inv-dossier__actions { grid-template-columns: 1fr; }
+}
+.inv-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.inv-stat { min-width: 0; min-height: 130px; padding: 17px 18px; overflow: hidden; gap: 0; box-shadow: 0 2px 8px rgb(18 21 22 / 3%); }
+.inv-stat__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.inv-stat__label { color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.inv-stat__value { display: block; margin-top: 13px; overflow: hidden; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: clamp(22px, 2vw, 28px); line-height: 1.1; font-weight: 800; letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap; }
+.inv-stat__value small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-sans); font-size: 11px; font-weight: 600; letter-spacing: 0; }
+.inv-stat__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 11px; color: var(--dp-on-surface-variant); font-size: 10px; }
+.inv-stat__meta strong { overflow: hidden; color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.inv-stat__icon { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border-radius: 8px; background: var(--dp-secondary-container); color: var(--dp-primary); font-size: 15px; }
+.inv-stat--highlight { border-color: var(--dp-primary); background: var(--dp-primary); }
+.inv-stat--highlight .inv-stat__label, .inv-stat--highlight .inv-stat__value, .inv-stat--highlight .inv-stat__meta { color: var(--dp-on-primary); }
+.inv-stat--highlight .inv-stat__label, .inv-stat--highlight .inv-stat__meta { opacity: .85; }
+.inv-stat--highlight .inv-stat__value small, .inv-stat--highlight .inv-stat__meta strong { color: var(--dp-on-primary); }
+.inv-stat--highlight .inv-stat__icon { background: color-mix(in srgb, var(--dp-on-primary) 14%, transparent); color: var(--dp-on-primary); }
+.inv-stats-note { grid-column: 1 / -1; margin: -5px 1px 0; color: var(--dp-on-surface-variant); font-size: 11px; line-height: 1.45; }
+.inv-records { padding: 0; gap: 0; overflow: hidden; border-color: color-mix(in srgb, var(--dp-outline-variant) 82%, transparent); box-shadow: 0 5px 20px rgb(24 36 32 / 5%); }
+.inv-record-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 17px 20px; border-bottom: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-lowest); }
+.inv-category-tabs { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; padding: 4px; border-radius: 8px; background: var(--dp-surface-container-low); }
+.inv-category-tab { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 10px; padding: 0 15px; border: 0; border-radius: 6px; background: transparent; color: var(--dp-on-surface-variant); font: 600 13px/1.2 var(--dp-font-sans); cursor: pointer; white-space: nowrap; transition: background-color .16s ease, color .16s ease, box-shadow .16s ease; }
+.inv-category-tab > i { color: currentColor; font-size: 17px; }
+.inv-category-tab:hover:not(.is-active) { background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
+.inv-category-tab.is-active { background: var(--dp-primary); color: var(--dp-on-primary); box-shadow: 0 2px 5px rgb(0 0 0 / 12%); }
+.inv-category-tab.is-active .inv-tab-count { background: color-mix(in srgb, var(--dp-on-primary) 14%, transparent); color: var(--dp-on-primary); }
+.inv-tab-count { display: inline-flex; min-width: 24px; height: 24px; align-items: center; justify-content: center; padding: 0 6px; border-radius: 5px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font: 700 11px/1 var(--dp-font-mono); }
+.inv-record-controls { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 12px; }
+.inv-record-search { width: clamp(210px, 25vw, 330px); }
+.inv-record-status { width: 180px; flex: 0 0 180px; }
+:deep(.inv-record-search .el-input__wrapper), :deep(.inv-record-status .el-select__wrapper) { min-height: 42px; padding: 0 13px; border-radius: 8px; background: var(--dp-surface-container-low); box-shadow: none; }
+:deep(.inv-record-search .el-input__wrapper.is-focus), :deep(.inv-record-status .el-select__wrapper.is-focused) { box-shadow: 0 0 0 1px var(--dp-primary) inset; }
+:deep(.inv-record-search .el-input__inner), :deep(.inv-record-search .el-input__prefix-inner), :deep(.inv-record-status .el-select__placeholder), :deep(.inv-record-status .el-select__selected-item) { color: var(--dp-on-surface); font: 500 12px/1.4 var(--dp-font-sans); }
+.inv-table-frame { width: 100%; overflow: hidden; border: 0; border-radius: 0; background: var(--dp-surface-container-lowest); }
+.inv-row-primary { color: var(--dp-on-surface); font-weight: 700; }
+.inv-row-secondary { display: block; margin-top: 4px; color: var(--dp-on-surface-variant); font-size: 11px; line-height: 1.35; }
+:deep(.inv-el-table) { --el-table-border-color: var(--dp-outline-variant); --el-table-header-bg-color: var(--dp-surface-container-low); --el-table-row-hover-bg-color: var(--dp-surface-container-low); --el-table-current-row-bg-color: var(--dp-surface-container-low); color: var(--dp-on-surface); font-family: var(--dp-font-sans); }
+:deep(.inv-el-table .el-table__inner-wrapper) { min-width: 0; }
+:deep(.inv-el-table .cell) { padding-right: 7px; padding-left: 7px; line-height: 1.35; overflow-wrap: anywhere; white-space: normal; }
+:deep(.inv-el-table .el-table__header-wrapper th.el-table__cell) { height: 58px; background: var(--dp-surface-container-low); }
+:deep(.inv-el-table th.el-table__cell) { color: var(--dp-on-surface-variant); font-size: 11px; font-weight: 750; letter-spacing: .03em; text-transform: uppercase; }
+:deep(.inv-el-table th.el-table__cell .cell) { text-align: center; }
+:deep(.inv-el-table td.el-table__cell) { height: 68px; color: var(--dp-on-surface); font-size: 12px; }
+:deep(.inv-el-table .el-table__row--striped td.el-table__cell) { background: var(--dp-surface-container-lowest); }
+:deep(.inv-el-table .el-table__inner-wrapper::before) { background: var(--dp-outline-variant); }
+:deep(.inv-el-table .el-table__empty-text) { color: var(--dp-on-surface-variant); }
+:deep(.inv-el-table .el-tag) { border-radius: 12px; font-size: 10px; font-weight: 700; }
+:deep(.inv-el-table .el-button.is-link) { color: var(--dp-primary); font-weight: 700; }
+.inv-table-pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; margin: 0; padding: 10px 20px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); }
+.inv-table-result-count { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 550; }
+:deep(.inv-table-pagination .el-pagination) { --el-pagination-button-bg-color: var(--dp-surface-container-lowest); --el-pagination-hover-color: var(--dp-primary); font-family: var(--dp-font-sans); }
+.inv-mobile-records { display: none; }
+.inv-mobile-record { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--dp-outline-variant); border-radius: 9px; background: var(--dp-surface-container-lowest); }
+.inv-mobile-record__head { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.inv-mobile-record__head > div { min-width: 0; }
+.inv-mobile-record__head > div > strong { display: block; overflow-wrap: anywhere; color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 12px; }
+.inv-mobile-record__head .el-tag { flex: 0 0 auto; max-width: 45%; white-space: normal; }
+.inv-mobile-record__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.inv-mobile-record__grid > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; padding: 9px; border-radius: 6px; background: var(--dp-surface-container-low); }
+.inv-mobile-record__grid small { color: var(--dp-on-surface-variant); font-size: 9px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
+.inv-mobile-record__grid strong { overflow-wrap: anywhere; color: var(--dp-on-surface); font-size: 11px; line-height: 1.4; }
+.inv-mobile-record > .el-button { align-self: flex-end; }
+@media (max-width: 900px) {
+    .inv-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .inv-record-toolbar { align-items: stretch; flex-direction: column; gap: 12px; }
+    .inv-record-controls { justify-content: flex-start; }
+    .inv-table-frame { display: none; }
+    .inv-mobile-records { display: grid; gap: 10px; padding: 12px; background: var(--dp-surface-container-low); }
+}
+@media (max-width: 420px) {
+    .inv-stat { min-height: 116px; padding: 13px; }
+    .inv-record-toolbar { align-items: stretch; flex-direction: column; gap: 13px; padding: 13px; }
+    .inv-category-tabs { width: 100%; }
+    .inv-category-tab { min-width: 0; min-height: 42px; flex: 1 1 0; gap: 6px; padding: 0 6px; font-size: 10px; }
+    .inv-category-tab > i { display: none; }
+    .inv-tab-count { min-width: 19px; height: 19px; padding: 0 4px; font-size: 9px; }
+    .inv-record-controls { width: 100%; justify-content: flex-start; gap: 8px; }
+    .inv-record-search { width: auto; flex: 1 1 auto; }
+    .inv-record-status { width: 125px; flex: 0 0 125px; }
+    :deep(.inv-record-search .el-input__wrapper), :deep(.inv-record-status .el-select__wrapper) { min-height: 38px; padding: 0 9px; }
+    :deep(.inv-record-search .el-input__inner), :deep(.inv-record-status .el-select__placeholder), :deep(.inv-record-status .el-select__selected-item) { font-size: 10px; }
+    .inv-table-pagination { align-items: center; flex-direction: column; gap: 8px; padding: 11px 13px; }
+    :deep(.inv-table-pagination .el-pagination) { align-self: flex-end; }
+    .inv-mobile-records { gap: 8px; padding: 9px; }
+    .inv-mobile-record { gap: 10px; padding: 11px; }
+}
+@media (max-width: 640px) {
+    .inv-hero__top { align-items: stretch; flex-direction: column; gap: 14px; }
+    .inv-hero__actions { width: 100%; }
+    .inv-hero__actions .inv-action-button { flex: 1; justify-content: center; }
+    .inv-stats { grid-template-columns: 1fr; }
+}
+.inv-gate { width: min(100%, 520px); margin: clamp(18px, 6vh, 70px) auto; padding: clamp(22px, 5vw, 38px); text-align: center; }
+.inv-gate__icon { display: grid; width: 52px; height: 52px; place-items: center; margin: 0 auto 17px; border-radius: 50%; background: var(--dp-secondary-container); color: var(--dp-primary); font-size: 21px; }
+.inv-gate .inv-title { margin: 3px 0 0; }
+.inv-gate__copy { margin: 8px 0 0; color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); line-height: 1.55; }
+.inv-code-display { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 24px 0; padding: 15px; border: 1px dashed var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-low); }
+.inv-code-display strong { color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: clamp(25px, 7vw, 34px); letter-spacing: .2em; }
+.inv-code-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.inv-code-form label { color: var(--dp-on-surface); font-size: var(--dp-content-font-size); font-weight: 700; }
+.inv-code-form input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--dp-outline-variant); border-radius: 6px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font: 650 15px/1 var(--dp-font-mono); letter-spacing: .25em; }
+.inv-code-form input:focus { border-color: var(--dp-primary); outline: 3px solid color-mix(in srgb, var(--dp-primary) 14%, transparent); }
+.inv-countdown { display: flex; align-items: center; gap: 7px; color: var(--dp-on-surface-variant); font-size: 11px; }
+.inv-code-form .inv-btn { margin-top: 5px; }
+.inv-error { margin: 0; color: var(--dp-error); font-size: 11px; font-weight: 700; }
+.inv-gate > .inv-btn { margin-top: 20px; }
+@media (max-width: 640px) {
+    .inv-code-display { align-items: stretch; flex-direction: column; }
+    .inv-code-display .inv-btn { align-self: center; }
 }
 </style>

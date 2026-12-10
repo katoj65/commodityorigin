@@ -3,11 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Batch;
+use App\Models\BatchFarmCollection;
 use App\Models\Farm;
-use App\Models\Farmer;
-use App\Models\Harvest;
-use App\Models\Season;
+use App\Models\FarmCollection;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,7 +17,7 @@ class BatchStoreTest extends TestCase
 
     public function test_authenticated_users_can_view_the_batch_index_page(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
 
         Batch::query()->create([
             'user_id' => $user->id,
@@ -40,7 +40,18 @@ class BatchStoreTest extends TestCase
 
     public function test_authenticated_users_can_store_a_batch(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithProfile();
+        $farm = Farm::query()->create(['user_id' => $user->id, 'name' => 'Sipi Falls Farm']);
+        $collection = FarmCollection::query()->create([
+            'user_id' => $user->id,
+            'farm_id' => $farm->id,
+            'collection_code' => 'COL-2026-001',
+            'status' => 'pending',
+            'collection_date' => '2026-04-20',
+            'coffee_type' => 'Arabica',
+            'quantity' => 720.5,
+            'unit' => 'kg',
+        ]);
 
         $response = $this->actingAs($user)->post(route('batch.store'), [
             'batch_number' => 'BATCH-2026-001',
@@ -59,10 +70,11 @@ class BatchStoreTest extends TestCase
             'defect_count' => 8,
             'cup_score' => 86.75,
             'notes' => 'Initial intake for quality review.',
+            'farm_collection_ids' => [$collection->id],
         ]);
 
         $response->assertSessionHasNoErrors();
-        $batch = \App\Models\Batch::query()->where('batch_number', 'BATCH-2026-001')->firstOrFail();
+        $batch = Batch::query()->where('user_id', $user->id)->firstOrFail();
 
         $response->assertRedirect(route('batch.show', $batch));
 
@@ -70,7 +82,7 @@ class BatchStoreTest extends TestCase
 
         $this->assertDatabaseHas('batches', [
             'user_id' => $user->id,
-            'batch_number' => 'BATCH-2026-001',
+            'batch_number' => $batch->batch_number,
             'warehouse_location' => 'Kampala Warehouse',
             'quantity' => 12,
             'weight' => 720.5,
@@ -88,118 +100,63 @@ class BatchStoreTest extends TestCase
         ]);
     }
 
-    public function test_authenticated_users_can_store_a_batch_with_linked_season_and_harvests(): void
+    public function test_batch_creation_requires_at_least_one_farm_collection(): void
     {
-        $user = User::factory()->create([
-            'role' => 'admin',
-        ]);
+        $user = $this->userWithProfile();
 
-        $season = Season::query()->create([
+        $this->actingAs($user)
+            ->post(route('batch.store'), [
+                'variety' => 'Bourbon',
+                'warehouse_location' => 'Kampala Warehouse',
+                'quantity_bags' => 12,
+                'net_weight_kg' => 720.5,
+                'price' => 2450.75,
+                'processing_date' => '2026-04-20',
+                'processing_method' => 'Washed',
+                'drying_method' => 'Raised beds',
+            ])
+            ->assertSessionHasErrors('farm_collection_ids');
+
+        $this->assertDatabaseCount('batches', 0);
+    }
+
+    public function test_authenticated_users_can_store_a_batch_with_multiple_farm_collections(): void
+    {
+        $user = $this->userWithProfile();
+        $farm = Farm::query()->create(['user_id' => $user->id, 'name' => 'Sipi Falls Farm']);
+        $collections = collect(['COL-2026-101', 'COL-2026-102'])->map(fn (string $code): FarmCollection => FarmCollection::query()->create([
             'user_id' => $user->id,
-            'name' => 'Main Crop 2026',
-            'region' => 'Mount Elgon',
-            'start_date' => '2026-02-01',
-            'end_date' => '2026-06-30',
-            'status' => 'active',
-        ]);
-
-        $farmer = Farmer::query()->create([
-            'user_id' => $user->id,
-            'first_name' => 'Samuel',
-            'last_name' => 'Okello',
-            'tel' => '+256700000001',
-            'email' => 'samuel@example.com',
-            'district' => 'Mbale',
-            'subcounty' => 'Bungokho',
-            'farmer_number' => 'FMR-TEST-'.uniqid(),
-        ]);
-
-        $farm = Farm::query()->create([
-            'farmer_id' => $farmer->id,
-            'name' => 'Sipi Falls Micro-Lot B',
-            'location' => 'Mount Elgon',
-            'size' => '6 acres',
-            'altitude' => '1850m',
-            'variety' => 'Arabica SL28',
-            'latitude' => 1.2167,
-            'longitude' => 34.4167,
-        ]);
-
-        $firstHarvest = Harvest::query()->create([
-            'user_id' => $user->id,
-            'season_id' => $season->id,
             'farm_id' => $farm->id,
-            'variety' => 'Arabica SL28',
-            'date_planted' => '2026-04-20',
-            'harvest_date' => '2026-04-22',
-            'harvest_season' => 'Main Crop',
-            'status' => 'active',
-            'pick_method' => 'Selective Picking',
-            'price' => 4.85,
-            'weight' => 1250,
-            'ripeness_percentage' => 94,
-            'foreign_matter_present' => false,
-            'pest_damage' => false,
-            'disease_signs' => false,
-            'visible_defects' => false,
-        ]);
-
-        $secondHarvest = Harvest::query()->create([
-            'user_id' => $user->id,
-            'season_id' => $season->id,
-            'farm_id' => $farm->id,
-            'variety' => 'Arabica SL34',
-            'date_planted' => '2026-04-18',
-            'harvest_date' => '2026-04-24',
-            'harvest_season' => 'Main Crop',
-            'status' => 'active',
-            'pick_method' => 'Strip Picking',
-            'price' => 4.9,
-            'weight' => 1180,
-            'ripeness_percentage' => 92,
-            'foreign_matter_present' => false,
-            'pest_damage' => false,
-            'disease_signs' => false,
-            'visible_defects' => false,
-        ]);
+            'collection_code' => $code,
+            'status' => 'pending',
+            'collection_date' => '2026-04-20',
+            'coffee_type' => 'Arabica',
+            'quantity' => 1000,
+            'unit' => 'kg',
+        ]));
 
         $response = $this->actingAs($user)->post(route('batch.store'), [
-            'batch_number' => 'BATCH-2026-101',
             'variety' => 'Arabica',
             'warehouse_location' => 'Kampala Warehouse',
             'quantity_bags' => 18,
-            'net_weight_kg' => 2430,
+            'net_weight_kg' => 1800,
             'price' => 3650,
-            'moisture_content' => 11.2,
             'processing_date' => '2026-04-20',
             'processing_method' => 'Washed',
             'drying_method' => 'Raised beds',
-            'drying_duration' => 14,
-            'milling_status' => 'Milled',
-            'screen_size' => '16/18',
-            'defect_count' => 4,
-            'cup_score' => 87.2,
-            'notes' => 'Season-linked batch',
-            'season_id' => $season->id,
-            'harvest_ids' => [$firstHarvest->id, $secondHarvest->id],
+            'farm_collection_ids' => $collections->pluck('id')->all(),
         ]);
 
-        $batch = Batch::query()->where('batch_number', 'BATCH-2026-101')->firstOrFail();
-
-        $response->assertRedirect(route('batch.show', $batch));
-
-        $this->assertSame($season->id, $batch->season_id);
-
-        $this->assertDatabaseHas('batches', [
-            'id' => $batch->id,
-            'season_id' => $season->id,
-        ]);
+        $batch = Batch::query()->where('user_id', $user->id)->firstOrFail();
+        $response->assertSessionHasNoErrors()->assertRedirect(route('batch.show', $batch));
+        $this->assertSame(2, $batch->batchFarmCollections()->count());
+        $this->assertSame(2, FarmCollection::query()->where('farm_id', $farm->id)->where('status', 'processing')->count());
     }
 
     public function test_only_the_creator_can_view_the_batch_profile(): void
     {
-        $creator = User::factory()->create();
-        $otherUser = User::factory()->create();
+        $creator = $this->userWithProfile();
+        $otherUser = $this->userWithProfile();
 
         $batch = Batch::query()->create([
             'user_id' => $creator->id,
@@ -219,65 +176,13 @@ class BatchStoreTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_batch_profile_queries_the_linked_season_and_harvests_payload(): void
+    public function test_batch_profile_displays_all_linked_farm_collections(): void
     {
-        $creator = User::factory()->create([
-            'role' => 'admin',
-        ]);
-
-        $season = Season::query()->create([
-            'user_id' => $creator->id,
-            'name' => 'Main Crop 2026',
-            'region' => 'Mount Elgon',
-            'start_date' => '2026-02-01',
-            'end_date' => '2026-06-30',
-            'status' => 'active',
-        ]);
-
-        $farmer = Farmer::query()->create([
-            'user_id' => $creator->id,
-            'first_name' => 'Abebe',
-            'last_name' => 'Bikila',
-            'tel' => '+256700000002',
-            'email' => 'abebe@example.com',
-            'district' => 'Mbale',
-            'subcounty' => 'Bungokho',
-            'farmer_number' => 'FMR-TEST-'.uniqid(),
-        ]);
-
-        $farm = Farm::query()->create([
-            'farmer_id' => $farmer->id,
-            'name' => 'Mount Elgon Heights',
-            'location' => 'Mount Elgon',
-            'size' => '8 acres',
-            'altitude' => '2100m',
-            'variety' => 'Arabica SL14',
-            'latitude' => 1.1490,
-            'longitude' => 34.3310,
-        ]);
-
-        $harvest = Harvest::query()->create([
-            'user_id' => $creator->id,
-            'season_id' => $season->id,
-            'farm_id' => $farm->id,
-            'variety' => 'Arabica SL14',
-            'date_planted' => '2026-04-12',
-            'harvest_date' => '2026-04-22',
-            'harvest_season' => 'Main Crop',
-            'status' => 'active',
-            'pick_method' => 'Selective Picking',
-            'price' => 4.85,
-            'weight' => 4200,
-            'ripeness_percentage' => 94,
-            'foreign_matter_present' => false,
-            'pest_damage' => false,
-            'disease_signs' => false,
-            'visible_defects' => false,
-        ]);
+        $creator = $this->userWithProfile();
+        $farm = Farm::query()->create(['user_id' => $creator->id, 'name' => 'Mount Elgon Heights']);
 
         $batch = Batch::query()->create([
             'user_id' => $creator->id,
-            'season_id' => $season->id,
             'batch_number' => 'BATCH-2026-200',
             'variety' => 'Arabica SL-14',
             'warehouse_location' => 'Ventilated Silo',
@@ -294,17 +199,39 @@ class BatchStoreTest extends TestCase
             'status' => 'verified',
         ]);
 
+        foreach (['COL-PROFILE-01', 'COL-PROFILE-02'] as $code) {
+            $collection = FarmCollection::query()->create([
+                'user_id' => $creator->id,
+                'farm_id' => $farm->id,
+                'collection_code' => $code,
+                'status' => 'processing',
+                'collection_date' => '2026-04-20',
+                'coffee_type' => 'Arabica',
+                'quantity' => 100,
+                'unit' => 'kg',
+            ]);
+
+            BatchFarmCollection::query()->create([
+                'batch_id' => $batch->id,
+                'farm_collection_id' => $collection->id,
+                'farm_collection_code' => $collection->collection_code,
+                'user_id' => $creator->id,
+                'status' => 'processing',
+            ]);
+        }
+
         $response = $this->actingAs($creator)->get(route('batch.show', $batch));
 
         $response->assertOk();
         $response->assertSee('Batch/BatchProfile');
-        $response->assertSee('Main Crop 2026');
         $response->assertSee('Mount Elgon Heights');
+        $response->assertSee('COL-PROFILE-01');
+        $response->assertSee('COL-PROFILE-02');
     }
 
     public function test_the_creator_can_update_batch_data(): void
     {
-        $creator = User::factory()->create();
+        $creator = $this->userWithProfile();
 
         $batch = Batch::query()->create([
             'user_id' => $creator->id,
@@ -358,8 +285,8 @@ class BatchStoreTest extends TestCase
 
     public function test_non_creators_cannot_update_batch_data(): void
     {
-        $creator = User::factory()->create();
-        $otherUser = User::factory()->create();
+        $creator = $this->userWithProfile();
+        $otherUser = $this->userWithProfile();
 
         $batch = Batch::query()->create([
             'user_id' => $creator->id,
@@ -395,4 +322,12 @@ class BatchStoreTest extends TestCase
         ]);
     }
 
+    /** @param array<string, mixed> $attributes */
+    private function userWithProfile(array $attributes = []): User
+    {
+        $user = User::factory()->create($attributes);
+        UserProfile::query()->create(['user_id' => $user->id]);
+
+        return $user;
+    }
 }

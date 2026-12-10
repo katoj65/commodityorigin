@@ -6,6 +6,8 @@ use App\Models\Batch;
 use App\Models\BatchFarmCollection;
 use App\Models\FarmCollection;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -85,33 +87,78 @@ class BatchService
     }
 
     /**
+     * Pending, unassigned collections that can be added to a new batch or
+     * to the supplied batch. Inventory-backed batches are scoped to that
+     * inventory. New legacy batches remain scoped to the creator, while a
+     * legacy batch preserves the existing authorized attach-by-code scope.
+     *
+     * @return EloquentCollection<int, FarmCollection>
+     */
+    public function availableFarmCollections(int $userId, ?int $inventoryId = null, ?Batch $batch = null): EloquentCollection
+    {
+        $query = FarmCollection::query()
+            ->where('status', 'pending')
+            ->whereDoesntHave('batchFarmCollections')
+            ->with('farm')
+            ->orderBy('collection_code');
+
+        if ($batch) {
+            if ($batch->inventory_id !== null) {
+                $query->where('inventory_id', $batch->inventory_id);
+            }
+        } elseif ($inventoryId !== null) {
+            $query->where('inventory_id', $inventoryId);
+        } else {
+            $query->whereNull('inventory_id')->where('user_id', $userId);
+        }
+
+        return $query->get();
+    }
+
+    /**
      * Create a batch from validated payload data.
      *
      * @param  array<string, mixed>  $validated
      */
-    public function create(array $validated, int $userId): Batch
+    public function create(array $validated, int $userId, ?int $inventoryId = null): Batch
     {
-        return Batch::query()->create([
-            'user_id' => $userId,
-            'batch_number' => $this->generateBatchNumber(),
-            'variety' => $validated['variety'] ?? null,
-            'warehouse_location' => $validated['warehouse_location'],
-            'quantity' => $validated['quantity_bags'],
-            'weight' => $validated['net_weight_kg'],
-            'price' => $validated['price'] ?? null,
-            'currency' => $validated['currency'] ?? 'USD',
-            'moisture_content' => $validated['moisture_content'] ?? null,
-            'processing_date' => $validated['processing_date'] ?? null,
-            'processing_method' => $validated['processing_method'] ?? null,
-            'drying_method' => $validated['drying_method'] ?? null,
-            'drying_duration' => $validated['drying_duration'] ?? null,
-            'milling_status' => $validated['milling_status'] ?? null,
-            'screen_size' => $validated['screen_size'] ?? null,
-            'defect_count' => $validated['defect_count'] ?? null,
-            'cup_score' => $validated['cup_score'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-            'status' => 'received',
-        ]);
+        return DB::transaction(function () use ($validated, $userId, $inventoryId): Batch {
+            $collectionIds = $this->normalizeCollectionIds($validated['farm_collection_ids'] ?? []);
+            if ($collectionIds === []) {
+                throw ValidationException::withMessages([
+                    'farm_collection_ids' => 'Select at least one pending farm collection before creating a batch.',
+                ]);
+            }
+
+            $collections = $this->lockAndValidateCollections($collectionIds, $userId, $inventoryId);
+
+            $batch = Batch::query()->create([
+                'user_id' => $userId,
+                'inventory_id' => $inventoryId,
+                'batch_number' => $this->generateBatchNumber(),
+                'variety' => $validated['variety'] ?? null,
+                'warehouse_location' => $validated['warehouse_location'],
+                'quantity' => $validated['quantity_bags'],
+                'weight' => $validated['net_weight_kg'],
+                'price' => $validated['price'] ?? null,
+                'currency' => $validated['currency'] ?? 'USD',
+                'moisture_content' => $validated['moisture_content'] ?? null,
+                'processing_date' => $validated['processing_date'] ?? null,
+                'processing_method' => $validated['processing_method'] ?? null,
+                'drying_method' => $validated['drying_method'] ?? null,
+                'drying_duration' => $validated['drying_duration'] ?? null,
+                'milling_status' => $validated['milling_status'] ?? null,
+                'screen_size' => $validated['screen_size'] ?? null,
+                'defect_count' => $validated['defect_count'] ?? null,
+                'cup_score' => $validated['cup_score'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+                'status' => 'received',
+            ]);
+
+            $this->attachLockedCollections($batch, $collections, $userId);
+
+            return $batch;
+        });
     }
 
     /**
@@ -190,26 +237,130 @@ class BatchService
             ]);
         }
 
-        // A collection can only ever be used once, anywhere — once linked
-        // to a batch its status flips to "batched" and every later attempt
-        // (to this batch or any other) is rejected here, regardless of
-        // which batch already claimed it.
-        if ($collection->status !== 'pending') {
+        $links = $this->attachFarmCollections($batch, [$collection->id], $userId);
+
+        return $links->first();
+    }
+
+    /**
+     * Attach multiple pending collections as one atomic operation.
+     *
+     * @param  array<int, int|string>  $collectionIds
+     * @return EloquentCollection<int, BatchFarmCollection>
+     */
+    public function attachFarmCollections(Batch $batch, array $collectionIds, int $userId): EloquentCollection
+    {
+        return DB::transaction(function () use ($batch, $collectionIds, $userId): EloquentCollection {
+            if ($batch->lotBatches()->exists()) {
+                throw ValidationException::withMessages([
+                    'farm_collection_ids' => 'Collections cannot be added after this batch has been allocated to a lot.',
+                ]);
+            }
+
+            $ids = $this->normalizeCollectionIds($collectionIds);
+            if ($ids === []) {
+                throw ValidationException::withMessages([
+                    'farm_collection_ids' => 'Select at least one pending farm collection.',
+                ]);
+            }
+
+            $collections = $this->lockAndValidateCollections($ids, $batch->user_id, $batch->inventory_id, $batch);
+
+            return $this->attachLockedCollections($batch, $collections, $userId);
+        });
+    }
+
+    /**
+     * Lock source collection rows before checking status and existing links.
+     * Every application attachment path uses this method, serializing
+     * concurrent attempts to claim the same collection.
+     *
+     * @param  array<int, int>  $ids
+     * @return EloquentCollection<int, FarmCollection>
+     */
+    private function lockAndValidateCollections(array $ids, int $ownerUserId, ?int $inventoryId, ?Batch $batch = null): EloquentCollection
+    {
+        if ($ids === []) {
+            return new EloquentCollection();
+        }
+
+        $collections = FarmCollection::query()
+            ->whereIn('id', $ids)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($collections->count() !== count($ids)) {
             throw ValidationException::withMessages([
-                'collection_code' => "This farm collection has already been {$collection->status} and can't be used again.",
+                'farm_collection_ids' => 'One or more selected farm collections could not be found.',
             ]);
         }
 
-        $link = BatchFarmCollection::query()->create([
-            'batch_id' => $batch->id,
-            'farm_collection_id' => $collection->id,
-            'farm_collection_code' => $collection->collection_code,
-            'user_id' => $userId,
-            'status' => 'pending',
-        ]);
+        foreach ($collections as $collection) {
+            if ($collection->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'farm_collection_ids' => "Collection {$collection->collection_code} is no longer pending.",
+                ]);
+            }
 
-        $collection->update(['status' => 'batched']);
+            if ($collection->batchFarmCollections()->exists()) {
+                throw ValidationException::withMessages([
+                    'farm_collection_ids' => "Collection {$collection->collection_code} is already assigned to a batch.",
+                ]);
+            }
 
-        return $link;
+            $belongsToInventory = $inventoryId !== null
+                ? (int) $collection->inventory_id === $inventoryId
+                : ($batch !== null || ($collection->inventory_id === null && (int) $collection->user_id === $ownerUserId));
+
+            if (! $belongsToInventory) {
+                throw ValidationException::withMessages([
+                    'farm_collection_ids' => "Collection {$collection->collection_code} is outside this inventory.",
+                ]);
+            }
+
+            if ($batch !== null && $batch->inventory_id !== $inventoryId) {
+                throw ValidationException::withMessages([
+                    'farm_collection_ids' => 'A collection must belong to the same inventory as its batch.',
+                ]);
+            }
+        }
+
+        return $collections;
+    }
+
+    /**
+     * @param  EloquentCollection<int, FarmCollection>  $collections
+     * @return EloquentCollection<int, BatchFarmCollection>
+     */
+    private function attachLockedCollections(Batch $batch, EloquentCollection $collections, int $userId): EloquentCollection
+    {
+        $links = new EloquentCollection();
+
+        foreach ($collections as $collection) {
+            $links->push(BatchFarmCollection::query()->create([
+                'batch_id' => $batch->id,
+                'farm_collection_id' => $collection->id,
+                'farm_collection_code' => $collection->collection_code,
+                'user_id' => $userId,
+                'status' => 'processing',
+            ]));
+
+            $collection->update(['status' => 'processing']);
+        }
+
+        return $links;
+    }
+
+    /** @param array<int, int|string> $ids @return array<int, int> */
+    private function normalizeCollectionIds(array $ids): array
+    {
+        return collect($ids)
+            ->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT))
+            ->filter(fn ($id) => $id !== false && $id > 0)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 }

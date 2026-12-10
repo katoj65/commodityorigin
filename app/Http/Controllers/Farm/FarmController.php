@@ -545,15 +545,22 @@ class FarmController extends Controller
     {
         Gate::authorize('create', [FarmCollection::class, $farm]);
 
+        $inventory = $request->user()->inventory;
+        $isInventoryEntry = $request->routeIs('inventory.collections.store');
+        abort_if($isInventoryEntry && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a collection.');
+
         $validated = $request->validate($this->collectionValidationRules());
 
         $this->collections->create([
             ...$validated,
             'farm_id' => $farm->id,
             'user_id' => $request->user()->id,
+            'inventory_id' => $inventory?->isActive() ? $inventory->id : null,
         ]);
 
-        return back()->with('success', 'Collection recorded successfully.');
+        return $isInventoryEntry
+            ? redirect()->route('inventory.index')->with('success', 'Collection added to your inventory.')
+            : back()->with('success', 'Collection recorded successfully.');
     }
 
     /**
@@ -573,7 +580,13 @@ class FarmController extends Controller
             return back()->with('error', 'The file has no data rows to import.');
         }
 
-        $result = $this->collections->importRows($farm, $rows, $request->user()->id);
+        $inventory = $request->user()->inventory;
+        $result = $this->collections->importRows(
+            $farm,
+            $rows,
+            $request->user()->id,
+            $inventory?->isActive() ? $inventory->id : null,
+        );
 
         session()->flash('collection_import_result', $result);
 

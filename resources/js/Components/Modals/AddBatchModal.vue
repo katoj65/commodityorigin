@@ -6,11 +6,13 @@ import { Box, Close } from '@element-plus/icons-vue';
 
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
+    inventoryContext: { type: Boolean, default: false },
     processOptions: { type: Array, default: () => [] },
     varietyOptions: { type: Array, default: () => [] },
     dryingMethodOptions: { type: Array, default: () => [] },
     currencyOptions: { type: Array, default: () => [] },
     millingOptions: { type: Array, default: () => [] },
+    availableFarmCollections: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -23,6 +25,7 @@ const dialogVisible = computed({
 function emptyForm() {
     return {
         variety: '',
+        farm_collection_ids: [],
         warehouse_location: '',
         quantity_bags: '',
         net_weight_kg: '',
@@ -42,6 +45,11 @@ function emptyForm() {
 }
 
 const form = useForm(emptyForm());
+const selectedFarmCollections = computed(() => props.availableFarmCollections.filter((collection) => form.farm_collection_ids.includes(collection.id)));
+
+function removeFarmCollection(id) {
+    form.farm_collection_ids = form.farm_collection_ids.filter((selectedId) => selectedId !== id);
+}
 
 /* ── Open instantly, reveal the field grid a frame later — see the
    identical comment in AddFarmCollectionModal.vue for why two nested
@@ -69,7 +77,7 @@ function closeDialog() {
 }
 
 function submit() {
-    form.post(route('batch.store'), {
+    form.post(props.inventoryContext ? route('inventory.batches.store') : route('batch.store'), {
         preserveScroll: true,
         onSuccess: () => {
             closeDialog();
@@ -110,6 +118,40 @@ function submit() {
                 <span>Preparing form…</span>
             </div>
             <div v-else class="abm-grid">
+                <div class="abm-field abm-field--span2">
+                    <label class="abm-field__label">Farm Collections <small>(required)</small></label>
+                    <el-select
+                        v-model="form.farm_collection_ids"
+                        multiple
+                        filterable
+                        clearable
+                        collapse-tags
+                        :max-collapse-tags="3"
+                        placeholder="Search by collection number or farm"
+                        class="abm-input w-100"
+                        :class="{ 'abm-input--error': form.errors.farm_collection_ids }"
+                    >
+                        <el-option
+                            v-for="collection in availableFarmCollections"
+                            :key="collection.id"
+                            :label="(collection.collection_code || 'Collection') + ' · #' + collection.id + ' · ' + (collection.farm?.name || 'Farm not recorded')"
+                            :value="collection.id"
+                        />
+                    </el-select>
+                    <span v-if="form.errors.farm_collection_ids" class="abm-field__error">{{ form.errors.farm_collection_ids }}</span>
+                    <span v-else-if="!availableFarmCollections.length" class="abm-field__hint">There are no pending, unassigned collections available.</span>
+                    <div v-if="selectedFarmCollections.length" class="abm-selected-collections">
+                        <div v-for="collection in selectedFarmCollections" :key="collection.id" class="abm-selected-collection">
+                            <div class="abm-selected-collection__identity">
+                                <strong>{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
+                                <span>{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.quantity || 0).toLocaleString() }} {{ collection.unit || '' }}</span>
+                            </div>
+                            <button type="button" :aria-label="`Remove ${collection.collection_code || 'collection'}`" @click="removeFarmCollection(collection.id)">
+                                <el-icon :size="14"><Close /></el-icon>
+                            </button>
+                        </div>
+                    </div>
+                </div>
                 <div class="abm-field abm-field--span2">
                     <label class="abm-field__label">Variety</label>
                     <el-select v-model="form.variety" placeholder="Select variety" filterable class="abm-input w-100" :class="{ 'abm-input--error': form.errors.variety }">
@@ -272,6 +314,13 @@ function submit() {
     transition: background 0.12s;
 }
 .abm-modal__close:hover { background: #E5E7EB; color: #121516; }
+.abm-selected-collections { display: grid; gap: 6px; margin-top: 8px; }
+.abm-selected-collection { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F8FAFC; }
+.abm-selected-collection__identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.abm-selected-collection__identity strong { color: #145C42; font-size: 11px; }
+.abm-selected-collection__identity span { overflow: hidden; color: #6B7280; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.abm-selected-collection > button { display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center; border: 0; border-radius: 5px; background: #EEF2F0; color: #4B5563; cursor: pointer; }
+.abm-selected-collection > button:hover { background: #E5E7EB; color: #111827; }
 
 .abm-modal__body { padding: 22px 24px 8px; max-height: 72vh; overflow-y: auto; }
 

@@ -20,7 +20,7 @@ class BatchPolicy
             return true;
         }
 
-        if ((int) $batch->user_id === (int) $user->id) {
+        if ($this->ownsBatch($user, $batch)) {
             return true;
         }
 
@@ -34,7 +34,7 @@ class BatchPolicy
      */
     public function update(User $user, Batch $batch): bool
     {
-        return $user->isAdmin() || (int) $batch->user_id === (int) $user->id;
+        return $user->isAdmin() || $this->ownsBatch($user, $batch);
     }
 
     /**
@@ -42,6 +42,12 @@ class BatchPolicy
      */
     public function delete(User $user, Batch $batch): bool
     {
-        return $user->isAdmin() || (int) $batch->user_id === (int) $user->id;
+        return $user->isAdmin() || $this->ownsBatch($user, $batch);
+    }
+
+    private function ownsBatch(User $user, Batch $batch): bool
+    {
+        return (int) $batch->user_id === (int) $user->id
+            || ($batch->inventory_id !== null && (int) $batch->inventory_id === (int) $user->inventory?->id);
     }
 }

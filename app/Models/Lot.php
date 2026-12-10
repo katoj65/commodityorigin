@@ -22,6 +22,7 @@ class Lot extends Model
      */
     protected $fillable = [
         'user_id',
+        'inventory_id',
         'lot_number',
         'lot_name',
         'description',
@@ -114,6 +115,11 @@ class Lot extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function inventory(): BelongsTo
+    {
+        return $this->belongsTo(Inventory::class);
     }
 
     public function bids(): HasMany

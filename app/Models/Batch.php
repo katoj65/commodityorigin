@@ -20,6 +20,7 @@ class Batch extends Model
      */
     protected $fillable = [
         'user_id',
+        'inventory_id',
         'batch_number',
         'variety',
         'warehouse_location',
@@ -61,6 +62,11 @@ class Batch extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function inventory(): BelongsTo
+    {
+        return $this->belongsTo(Inventory::class);
     }
 
     /**

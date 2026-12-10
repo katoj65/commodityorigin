@@ -81,6 +81,10 @@ Route::prefix('batch')->name('batch.')->group(function () {
 // Inventory landing page and inventory views.
 Route::prefix('inventory')->name('inventory.')->group(function () {
     Route::get('/', [InventoryController::class, 'index'])->name('index');
+    Route::post('/verify-code', [InventoryController::class, 'verifyActivationCode'])->middleware('throttle:6,1')->name('verify-code');
+    Route::post('/farm-collections/{farm}', [FarmController::class, 'storeCollection'])->name('collections.store');
+    Route::post('/batches', [BatchController::class, 'store'])->name('batches.store');
+    Route::post('/lots', [LotController::class, 'store'])->name('lots.store');
     Route::get('/batches', [StoreController::class, 'batches'])->name('batches');
     Route::get('/lots', [StoreController::class, 'lots'])->name('lots');
     Route::get('/tokenised', [StoreController::class, 'tokenised'])->name('tokenised');

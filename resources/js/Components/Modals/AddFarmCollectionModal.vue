@@ -7,6 +7,7 @@ import FarmCodeLookupField from '@/Components/FarmCodeLookupField.vue';
 
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
+    inventoryContext: { type: Boolean, default: false },
     coffeeTypeOptions: { type: Array, default: () => [] },
     harvestSeasonOptions: { type: Array, default: () => [] },
     currencyOptions: { type: Array, default: () => [] },
@@ -110,7 +111,10 @@ async function submit() {
     }
 
     const { farm_id, ...payload } = form.data();
-    form.transform(() => payload).post(route('farm.collections.store', farm_id), {
+    form.transform(() => payload)
+        .post(props.inventoryContext
+            ? route('inventory.collections.store', farm_id)
+            : route('farm.collections.store', farm_id), {
         preserveScroll: true,
         onSuccess: () => {
             closeDialog();

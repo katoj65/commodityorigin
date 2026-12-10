@@ -165,7 +165,7 @@ class FarmCollectionService
      * @param  array<int, array<string, mixed>>  $rows
      * @return array{imported: int, errors: array<int, array{row: int, errors: array<int, string>}>}
      */
-    public function importRows(Farm $farm, array $rows, ?int $userId): array
+    public function importRows(Farm $farm, array $rows, ?int $userId, ?int $inventoryId = null): array
     {
         $imported = 0;
         $errors = [];
@@ -187,6 +187,7 @@ class FarmCollectionService
                 ...$validator->validated(),
                 'farm_id' => $farm->id,
                 'user_id' => $userId,
+                'inventory_id' => $inventoryId,
             ]);
             $imported++;
         }

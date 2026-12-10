@@ -20,6 +20,7 @@ class FarmCollectionResource extends JsonResource
             'status' => $this->status,
             'farm_id' => $this->farm_id,
             'user_id' => $this->user_id,
+            'inventory_id' => $this->inventory_id,
             'collection_date' => optional($this->collection_date)?->toDateString(),
             'coffee_type' => $this->coffee_type,
             'variety' => $this->variety,

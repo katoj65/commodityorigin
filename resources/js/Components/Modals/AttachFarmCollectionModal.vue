@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import { Close, Link as LinkIcon } from '@element-plus/icons-vue';
@@ -7,6 +7,7 @@ import { Close, Link as LinkIcon } from '@element-plus/icons-vue';
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
     batchId: { type: [Number, String], required: true },
+    availableFarmCollections: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -16,53 +17,17 @@ const dialogVisible = computed({
     set: (value) => emit('update:modelValue', value),
 });
 
-const form = useForm({ collection_code: '' });
+const form = useForm({ farm_collection_ids: [] });
+const selectedFarmCollections = computed(() => props.availableFarmCollections.filter((collection) => form.farm_collection_ids.includes(collection.id)));
 
-/* ── Collection-by-code lookup ────────────────────────────────────────────
-   Mirrors AddFarmCollectionModal.vue's farm-by-code lookup exactly — a
-   plain text input resolved via GET farm-collection.find-by-code (open,
-   not scoped to ownership) before submit. The actual link is authorized
-   server-side by BatchPolicy::update on the batch, independent of this
-   lookup. */
-const lookupStatus = ref('idle'); // idle | loading | found | not-found
-const foundCollection = ref(null);
-
-async function findByCode() {
-    const code = form.collection_code.trim();
-    foundCollection.value = null;
-
-    if (!code) {
-        lookupStatus.value = 'idle';
-        return;
-    }
-
-    lookupStatus.value = 'loading';
-    try {
-        const { data } = await axios.get(route('farm-collection.find-by-code'), { params: { collection_code: code } });
-        foundCollection.value = data;
-        lookupStatus.value = 'found';
-        // Normalize the field to the trimmed value that was actually
-        // matched, so submit() posts the same string the lookup verified.
-        form.collection_code = code;
-    } catch (error) {
-        lookupStatus.value = 'not-found';
-    }
-}
-
-const collectionAvailable = computed(() => foundCollection.value?.status === 'pending');
-
-function formatMoney(amount, currency) {
-    if (amount === null || amount === undefined) return '—';
-    const value = Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return currency ? `${currency} ${value}` : `$${value}`;
+function removeFarmCollection(id) {
+    form.farm_collection_ids = form.farm_collection_ids.filter((selectedId) => selectedId !== id);
 }
 
 watch(() => props.modelValue, (open) => {
     if (!open) return;
     form.reset();
     form.clearErrors();
-    lookupStatus.value = 'idle';
-    foundCollection.value = null;
 });
 
 function closeDialog() {
@@ -70,7 +35,7 @@ function closeDialog() {
 }
 
 function submit() {
-    if (!foundCollection.value || !collectionAvailable.value) return;
+    if (!form.farm_collection_ids.length) return;
 
     form.post(route('batch.farm-collections.store', props.batchId), {
         preserveScroll: true,
@@ -78,9 +43,7 @@ function submit() {
             closeDialog();
             form.reset();
             form.clearErrors();
-            lookupStatus.value = 'idle';
-            foundCollection.value = null;
-            ElNotification({ title: 'Collection Linked', message: 'The farm collection was linked to this batch.', type: 'success', duration: 3200, offset: 84 });
+            ElNotification({ title: 'Collections Added', message: 'The selected farm collections were linked to this batch.', type: 'success', duration: 3200, offset: 84 });
             // The host page's derived display state (Contributing Farm
             // Collections, weight totals, etc.) is computed once from props
             // at setup — Inertia reuses the same mounted instance on
@@ -119,48 +82,46 @@ function submit() {
 
         <div class="afc-modal__body">
             <div class="afc-field">
-                <label class="afc-field__label">Collection Code</label>
-                <el-input
-                    v-model="form.collection_code"
-                    placeholder="e.g. COL-2026-AB12CD"
-                    class="afc-input"
-                    :class="{ 'afc-input--error': lookupStatus === 'not-found' || form.errors.collection_code }"
-                    @blur="findByCode"
-                    @keyup.enter="findByCode"
-                />
-                <span v-if="lookupStatus === 'loading'" class="afc-field__hint">Looking up collection…</span>
-                <span v-else-if="lookupStatus === 'not-found'" class="afc-field__error">No farm collection with that code was found.</span>
-                <span v-if="form.errors.collection_code" class="afc-field__error">{{ form.errors.collection_code }}</span>
+                <label class="afc-field__label">Pending Farm Collections</label>
+                <el-select
+                    v-model="form.farm_collection_ids"
+                    multiple
+                    filterable
+                    clearable
+                    collapse-tags
+                    :max-collapse-tags="3"
+                    placeholder="Search by collection number or farm"
+                    class="afc-input w-100"
+                    :class="{ 'afc-input--error': form.errors.farm_collection_ids }"
+                >
+                    <el-option
+                        v-for="collection in availableFarmCollections"
+                        :key="collection.id"
+                        :label="(collection.collection_code || 'Collection') + ' · #' + collection.id + ' · ' + (collection.farm?.name || 'Farm not recorded')"
+                        :value="collection.id"
+                    />
+                </el-select>
+                <span v-if="form.errors.farm_collection_ids" class="afc-field__error">{{ form.errors.farm_collection_ids }}</span>
+                <span v-else-if="!availableFarmCollections.length" class="afc-field__hint">No pending, unassigned collections are available for this batch.</span>
             </div>
 
-            <div v-if="lookupStatus === 'found' && foundCollection" class="acf-preview">
-                <div class="acf-preview__row acf-preview__row--head">
-                    <span class="acf-preview__farm">{{ foundCollection.farm?.name || `Farm #${foundCollection.farm_id}` }}</span>
-                    <span v-if="foundCollection.initial_grade" class="acf-preview__pill">Grade {{ foundCollection.initial_grade }}</span>
-                </div>
-                <div class="acf-preview__row">
-                    <span class="acf-preview__label">Coffee</span>
-                    <span class="acf-preview__value">{{ foundCollection.coffee_type || '—' }}<span v-if="foundCollection.variety"> · {{ foundCollection.variety }}</span></span>
-                </div>
-                <div class="acf-preview__row">
-                    <span class="acf-preview__label">Quantity</span>
-                    <span class="acf-preview__value">{{ Number(foundCollection.quantity || 0).toLocaleString() }} {{ foundCollection.unit || '' }}</span>
-                </div>
-                <div class="acf-preview__row">
-                    <span class="acf-preview__label">Price</span>
-                    <span class="acf-preview__value">{{ formatMoney(foundCollection.collection_price, foundCollection.currency) }}</span>
+            <div v-if="selectedFarmCollections.length" class="afc-selected-list">
+                <div v-for="collection in selectedFarmCollections" :key="collection.id" class="afc-selected-item">
+                    <div class="afc-selected-item__text">
+                        <strong>{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
+                        <span>{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.quantity || 0).toLocaleString() }} {{ collection.unit || '' }}</span>
+                    </div>
+                    <button type="button" :aria-label="`Remove ${collection.collection_code || 'collection'}`" @click="removeFarmCollection(collection.id)">
+                        <el-icon :size="14"><Close /></el-icon>
+                    </button>
                 </div>
             </div>
-
-            <p v-if="foundCollection && !collectionAvailable" class="afc-field__error acf-unavailable">
-                This collection has already been {{ foundCollection.status }} and can't be used again.
-            </p>
         </div>
 
         <template #footer>
             <div class="afc-modal__footer">
-                <button type="button" class="afc-btn-primary" :disabled="form.processing || !foundCollection || !collectionAvailable" @click="submit">
-                    {{ form.processing ? 'Linking…' : 'Link Collection' }}
+                <button type="button" class="afc-btn-primary" :disabled="form.processing || !form.farm_collection_ids.length" @click="submit">
+                    {{ form.processing ? 'Adding…' : 'Add Collections' }}
                 </button>
             </div>
         </template>
@@ -239,34 +200,13 @@ function submit() {
 .afc-input :deep(.el-input__wrapper) { border-radius: 6px; }
 .afc-input--error :deep(.el-input__wrapper) { box-shadow: 0 0 0 1.5px #F85149 inset !important; }
 
-/* ── Resolved collection preview ──────────────────────────────────────── */
-.acf-preview {
-    margin-top: 16px;
-    padding: 14px 16px;
-    border-radius: 6px;
-    background: #F5F6F7;
-    border: 1px solid #E5E7EB;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-}
-.acf-unavailable { margin-top: 10px; }
-.acf-preview__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.acf-preview__row--head { padding-bottom: 9px; border-bottom: 1px dashed #E5E7EB; }
-.acf-preview__farm { font-size: 14px; font-weight: 700; color: #121516; }
-.acf-preview__pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: #fff;
-    border: 1px solid #E5E7EB;
-    color: #4B5457;
-    font-size: 11px;
-    font-weight: 700;
-}
-.acf-preview__label { font-size: 12px; color: #6F7677; }
-.acf-preview__value { font-size: 12.5px; font-weight: 600; color: #121516; }
+.afc-selected-list { display: grid; gap: 7px; margin-top: 13px; }
+.afc-selected-item { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F9FAFB; }
+.afc-selected-item__text { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.afc-selected-item__text strong { color: #145C42; font-size: 12px; }
+.afc-selected-item__text span { overflow: hidden; color: #6F7677; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.afc-selected-item > button { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border: 0; border-radius: 5px; background: #EEF2F0; color: #4B5457; cursor: pointer; }
+.afc-selected-item > button:hover { background: #E5E7EB; color: #121516; }
 
 .afc-modal__footer {
     display: flex;

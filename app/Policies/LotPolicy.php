@@ -25,7 +25,8 @@ class LotPolicy
         }
 
         if ($batch) {
-            return (int) $batch->user_id === (int) $user->id;
+            return (int) $batch->user_id === (int) $user->id
+                || ($batch->inventory_id !== null && (int) $batch->inventory_id === (int) $user->inventory?->id);
         }
 
         return true;
@@ -72,6 +73,7 @@ class LotPolicy
             return true;
         }
 
-        return (int) $lot->user_id === (int) $user->id;
+        return (int) $lot->user_id === (int) $user->id
+            || ($lot->inventory_id !== null && (int) $lot->inventory_id === (int) $user->inventory?->id);
     }
 }

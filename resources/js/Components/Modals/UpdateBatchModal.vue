@@ -50,6 +50,8 @@ const dialogVisible = computed({
     set: (value) => emit('update:modelValue', value),
 });
 
+const attachedCollections = computed(() => props.batch.farm_collection_links ?? []);
+
 const hydrateForm = () => {
     form.defaults({
         batch_number: props.batch.batch_number ?? '',
@@ -156,6 +158,21 @@ const submit = () => {
                 <span>Preparing form…</span>
             </div>
             <template v-else>
+            <div class="afc-section">
+                <h3 class="afc-section__title"><el-icon><Files /></el-icon> Attached Farm Collections</h3>
+                <div v-if="attachedCollections.length" class="afc-linked-collections">
+                    <div v-for="link in attachedCollections" :key="link.id" class="afc-linked-collection">
+                        <div class="afc-linked-collection__identity">
+                            <strong>{{ link.farm_collection?.collection_code || link.farm_collection_code || `Collection #${link.farm_collection_id}` }}</strong>
+                            <span>{{ link.farm_collection?.farm?.name || 'Farm not recorded' }}</span>
+                        </div>
+                        <el-tag size="small" effect="plain">{{ link.farm_collection?.status || link.status || 'Unknown' }}</el-tag>
+                    </div>
+                </div>
+                <p v-else class="afc-linked-collections__empty">No farm collections are attached to this batch.</p>
+                <p class="afc-linked-collections__note">Collection links are managed from the batch profile and are preserved when batch details are edited.</p>
+            </div>
+
             <div class="afc-section">
                 <h3 class="afc-section__title"><el-icon><Files /></el-icon> Batch Details</h3>
                 <div class="afc-grid">
@@ -378,6 +395,22 @@ const submit = () => {
 @keyframes afc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 .afc-section { margin-bottom: 22px; }
+.afc-linked-collections { display: grid; gap: 8px; }
+.afc-linked-collection {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #E5E7EB;
+    border-radius: 6px;
+    background: #F8FAFC;
+}
+.afc-linked-collection__identity { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.afc-linked-collection__identity strong { color: #145C42; font-size: 0.75rem; }
+.afc-linked-collection__identity span { overflow: hidden; color: #6F7677; font-size: 0.6875rem; text-overflow: ellipsis; white-space: nowrap; }
+.afc-linked-collections__empty, .afc-linked-collections__note { color: #6F7677; font-size: 0.6875rem; }
+.afc-linked-collections__note { margin: 8px 0 0; }
 .afc-section:last-child { margin-bottom: 0; }
 .afc-section__title {
     display: flex;
