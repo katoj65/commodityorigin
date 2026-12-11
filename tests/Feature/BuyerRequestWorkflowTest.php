@@ -108,18 +108,80 @@ class BuyerRequestWorkflowTest extends TestCase
         $buyer = User::factory()->create();
         $request = LotRequest::query()->create($this->requestRecord($buyer));
         $sellers = [User::factory()->create(), User::factory()->create()];
-        foreach ($sellers as $seller) {
+        foreach ($sellers as $index => $seller) {
             $this->activateInventory($seller);
-            $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload())->assertSessionHasNoErrors();
+            $payload = $index === 0 ? $this->quotePayload([
+                'quality_specifications' => 'Screen 18, moisture max 12.5%',
+                'processing_method' => 'Natural',
+                'destination' => 'Mombasa',
+                'incoterm' => 'FOB',
+                'available_from' => today()->addDays(5)->toDateString(),
+                'expected_delivery_date' => today()->addDays(20)->toDateString(),
+                'payment_terms' => 'Letter of credit',
+                'packaging' => 'GrainPro',
+                'quality_conditions' => 'Moisture at or below 12.5%',
+                'inspection_conditions' => 'Pre-shipment inspection',
+                'additional_conditions' => 'Subject to final sample approval',
+                'notes' => 'Offer includes export documentation.',
+            ]) : $this->quotePayload();
+            $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $payload)->assertSessionHasNoErrors();
         }
 
+        $otherRequest = LotRequest::query()->create($this->requestRecord($buyer, ['request_number' => 'BRQ-OTHER-'.strtoupper(Str::random(6))]));
+        $otherRequestSeller = User::factory()->create();
+        $this->activateInventory($otherRequestSeller);
+        $this->actingAs($otherRequestSeller)->post(route('buyer-requests.quotes.store', $otherRequest), $this->quotePayload())->assertSessionHasNoErrors();
+
         $this->actingAs($buyer)->get(route('buyer-requests.show', $request))
-            ->assertInertia(fn ($page) => $page->has('quotes', 2));
+            ->assertInertia(fn ($page) => $page
+                ->where('quotes', [])
+                ->has('buyerQuotes', 2)
+                ->where('buyerQuotes.0.seller_user_id', $sellers[1]->id)
+                ->where('buyerQuotes.0.seller_name', $sellers[1]->name)
+                ->where('buyerQuotes.0.status', 'submitted')
+                ->where('buyerQuotes.0.quantity', 1000)
+                ->where('buyerQuotes.0.created_at', fn ($date) => filled($date))
+                ->where('buyerQuotes.1.seller_user_id', $sellers[0]->id)
+                ->where('buyerQuotes.1.seller_name', $sellers[0]->name)
+                ->where('buyerQuotes.1.quality_specifications', 'Screen 18, moisture max 12.5%')
+                ->where('buyerQuotes.1.processing_method', 'Natural')
+                ->where('buyerQuotes.1.destination', 'Mombasa')
+                ->where('buyerQuotes.1.incoterm', 'FOB')
+                ->where('buyerQuotes.1.payment_terms', 'Letter of credit')
+                ->where('buyerQuotes.1.packaging', 'GrainPro')
+                ->where('buyerQuotes.1.quality_conditions', 'Moisture at or below 12.5%')
+                ->where('buyerQuotes.1.inspection_conditions', 'Pre-shipment inspection')
+                ->where('buyerQuotes.1.additional_conditions', 'Subject to final sample approval')
+                ->where('buyerQuotes.1.notes', 'Offer includes export documentation.'));
         $this->actingAs($sellers[0])->get(route('buyer-requests.show', $request))
-            ->assertInertia(fn ($page) => $page->has('quotes', 1)->where('quotes.0.seller_user_id', $sellers[0]->id));
+            ->assertInertia(fn ($page) => $page
+                ->has('quotes', 1)->where('quotes.0.seller_user_id', $sellers[0]->id)
+                ->where('buyerQuotes', []));
+
+        $firstSellerQuote = $request->quotes()->where('seller_user_id', $sellers[0]->id)->firstOrFail();
+        $this->actingAs($sellers[0])->post(route('buyer-requests.quotes.withdraw', [$request, $firstSellerQuote]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('submitted', $request->quotes()->where('seller_user_id', $sellers[1]->id)->firstOrFail()->status);
+
+        $this->actingAs($buyer)->get(route('buyer-requests.show', $request))
+            ->assertInertia(fn ($page) => $page
+                ->where('quotes', [])
+                ->has('buyerQuotes', 2)
+                ->where('buyerQuotes.0.status', 'submitted')
+                ->where('buyerQuotes.0.seller_user_id', $sellers[1]->id)
+                ->where('buyerQuotes.1.status', 'withdrawn')
+                ->where('buyerQuotes.1.seller_user_id', $sellers[0]->id)
+                ->where('buyerRequest.quote_count', 1));
+
+        $this->actingAs($sellers[0])->get(route('buyer-requests.show', $request))
+            ->assertInertia(fn ($page) => $page
+                ->where('canRecordOffer', true)
+                ->has('quotes', 1)
+                ->where('quotes.0.status', 'withdrawn')
+                ->where('buyerQuotes', []));
         $other = User::factory()->create();
         $this->actingAs($other)->get(route('buyer-requests.show', $request))
-            ->assertInertia(fn ($page) => $page->has('quotes', 0));
+            ->assertInertia(fn ($page) => $page->has('quotes', 0)->where('buyerQuotes', []));
     }
 
     public function test_duplicate_quotes_and_cross_request_or_cross_seller_updates_are_denied(): void
@@ -186,11 +248,11 @@ class BuyerRequestWorkflowTest extends TestCase
 
         $this->actingAs($buyer)->get(route('buyer-requests.show', $request))
             ->assertInertia(fn ($page) => $page
-                ->has('quotes', 2)
-                ->where('quotes.0.id', $replacement->id)
-                ->where('quotes.0.status', 'submitted')
-                ->where('quotes.1.id', $firstQuote->id)
-                ->where('quotes.1.status', 'withdrawn')
+                ->has('buyerQuotes', 2)
+                ->where('buyerQuotes.0.id', $replacement->id)
+                ->where('buyerQuotes.0.status', 'submitted')
+                ->where('buyerQuotes.1.id', $firstQuote->id)
+                ->where('buyerQuotes.1.status', 'withdrawn')
                 ->where('buyerRequest.quote_count', 1));
 
         $buyerRequestCard = $this->actingAs($buyer)->get(route('buyer-requests.index'));
@@ -290,7 +352,7 @@ class BuyerRequestWorkflowTest extends TestCase
         ]);
 
         $this->actingAs($buyer)->get(route('buyer-requests.show', $request))
-            ->assertInertia(fn ($page) => $page->has('quotes', 1)->where('quotes.0.seller_user_id', $seller->id));
+            ->assertInertia(fn ($page) => $page->has('buyerQuotes', 1)->where('buyerQuotes.0.seller_user_id', $seller->id));
         $this->actingAs($seller)->get(route('buyer-requests.show', $request))
             ->assertInertia(fn ($page) => $page->has('quotes', 1)->where('quotes.0.id', $quote->id));
         $this->assertDatabaseHas('lot_request_quotes', [

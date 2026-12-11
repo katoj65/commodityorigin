@@ -109,16 +109,21 @@ class BuyerRequestsController extends Controller
         $creatorId = (int) ($lotRequest->user_id ?? $lotRequest->created_by_user_id);
         $isRequestCreator = $creatorId === (int) $user->id;
 
-        $quoteQuery = $lotRequest->quotes()->with(['seller', 'submittedBy', 'versions.submittedBy'])
+        // Keep buyer visibility tied to this request's foreign key. Sellers get
+        // only their own quotation records; the buyer receives the complete
+        // request-scoped history, including withdrawn quotations.
+        $requestQuotes = LotRequestQuote::query()
+            ->where('lot_request_id', $lotRequest->getKey())
+            ->with(['seller', 'submittedBy', 'createdBy', 'versions.submittedBy'])
             ->latest('created_at')->latest('id');
-        if (! $isRequestCreator) {
-            $quoteQuery->where(function ($query) use ($user): void {
+        $buyerQuotes = $isRequestCreator ? (clone $requestQuotes)->get() : collect();
+        $quotes = $isRequestCreator
+            ? collect()
+            : (clone $requestQuotes)->where(function ($query) use ($user): void {
                 $query->where('seller_user_id', $user->id)
                     ->orWhere('submitted_by_user_id', $user->id)
                     ->orWhere('created_by_user_id', $user->id);
-            });
-        }
-        $quotes = $quoteQuery->get();
+            })->get();
         $sellerParticipations = $lotRequest->participations()->where(function ($query) use ($user): void {
             $query->where('seller_user_id', $user->id)->orWhere('accepted_by_user_id', $user->id);
         })->whereIn('status', ['interested', 'quoted'])->get();
@@ -175,6 +180,7 @@ class BuyerRequestsController extends Controller
         return Inertia::render('BuyerRequests/Show', [
             'buyerRequest' => LotRequestResource::make($lotRequest)->resolve(),
             'quotes' => LotRequestQuoteResource::collection($quotes)->resolve(),
+            'buyerQuotes' => LotRequestQuoteResource::collection($buyerQuotes)->resolve(),
             'activity' => $activity,
             'agreement' => $agreementData,
             'currentUserName' => trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: $user->name,

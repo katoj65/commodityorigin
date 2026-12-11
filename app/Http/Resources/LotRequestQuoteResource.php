@@ -12,7 +12,7 @@ class LotRequestQuoteResource extends JsonResource
         return [
             'id' => $this->id,
             'seller_user_id' => $this->seller_user_id ?? $this->submitted_by_user_id ?? $this->created_by_user_id,
-            'seller_name' => ($this->seller ?? $this->submittedBy)?->name,
+            'seller_name' => ($this->seller ?? $this->submittedBy ?? $this->createdBy)?->name,
             'quantity' => (float) $this->quantity,
             'unit' => $this->unit,
             'unit_price' => (float) $this->unit_price,

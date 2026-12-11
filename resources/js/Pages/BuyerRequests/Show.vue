@@ -12,6 +12,7 @@ import MainLayout from '@/Layouts/MainLayout.vue';
 const props = defineProps({
     buyerRequest: { type: Object, required: true },
     quotes: { type: Array, default: () => [] },
+    buyerQuotes: { type: Array, default: () => [] },
     canRecordOffer: Boolean,
     currencies: { type: Array, default: () => [] },
     isRequestCreator: Boolean,
@@ -40,8 +41,9 @@ const ownQuotes = computed(() => props.quotes.filter((quote) => Number(quote.sel
 const ownQuote = computed(() => ownQuotes.value[0] || null);
 const hasActiveOwnQuote = computed(() => ownQuotes.value.some((quote) => quote.status !== 'withdrawn'));
 const showQuoteForm = computed(() => canRecordOffer.value && (!hasActiveOwnQuote.value || selectedQuote.value?.status === 'changes_requested'));
-const activeQuoteCount = computed(() => Number(props.buyerRequest.quote_count ?? props.quotes.filter((quote) => quote.status !== 'withdrawn').length));
-const withdrawnQuoteCount = computed(() => props.quotes.filter((quote) => quote.status === 'withdrawn').length);
+const visibleQuotes = computed(() => props.isRequestCreator ? props.buyerQuotes : props.quotes);
+const activeQuoteCount = computed(() => Number(props.buyerRequest.quote_count ?? visibleQuotes.value.filter((quote) => quote.status !== 'withdrawn').length));
+const withdrawnQuoteCount = computed(() => visibleQuotes.value.filter((quote) => quote.status === 'withdrawn').length);
 const packagingChoices = computed(() => [...new Set([...props.packagingOptions, selectedQuote.value?.packaging].filter(Boolean))]);
 function quoteDefaults() {
     return { quantity: props.buyerRequest.quantity || '', unit: props.buyerRequest.unit || 'kg', unit_price: '', currency: props.buyerRequest.currency || '', origin: props.buyerRequest.origin || '', available_from: '', delivery_terms: '', valid_until: '', notes: '', quality_specifications: props.buyerRequest.quality_specifications || [props.buyerRequest.grade, props.buyerRequest.screen_size].filter(Boolean).join(' · '), processing_method: props.buyerRequest.processing_method || '', destination: props.buyerRequest.destination || '', incoterm: props.buyerRequest.incoterm || '', expected_delivery_date: '', payment_terms: '', packaging: '', quality_conditions: '', inspection_conditions: '', additional_conditions: '' };
@@ -154,7 +156,58 @@ function statusTone(status) {
                         </div>
                     </section>
 
-                    <section id="seller-quotation-form" class="br-panel br-submit-panel">
+                    <section class="br-panel">
+                        <div class="br-panel__head">
+                            <div>
+                                <div class="br-title-row"><el-icon class="mkt-icon--primary"><Coin /></el-icon><h2 class="dp-headline-md">{{ isRequestCreator ? 'Seller Quotations' : 'Your Quotation' }}</h2></div>
+                                <p class="dp-caption mkt-muted">{{ `${activeQuoteCount} active · ${withdrawnQuoteCount} withdrawn in history · previous versions remain available` }}</p>
+                            </div>
+                        </div>
+                        <div v-if="visibleQuotes.length" class="br-quotes-list">
+                            <article v-for="quote in visibleQuotes" :key="quote.id" class="br-quote">
+                                <div class="br-quote__head">
+                                    <div><strong class="dp-body-lg mkt-strong">{{ quote.seller_name || 'Seller account' }}</strong><small class="dp-caption mkt-muted">Submitted {{ quote.created_at ? new Date(quote.created_at).toLocaleDateString() : 'date unavailable' }}</small></div>
+                                    <span class="mkt-tag-mini" :class="statusTone(quote.status)">{{ quote.status === 'withdrawn' ? 'Withdrawn' : quote.status.replaceAll('_', ' ') }}</span>
+                                </div>
+                                <p v-if="quote.status === 'withdrawn'" class="br-change-note">Withdrawn {{ quote.withdrawn_at ? new Date(quote.withdrawn_at).toLocaleString() : 'at an unrecorded time' }} · retained in quotation history.</p>
+                                <div class="br-quote__price dp-display-md dp-mono">{{ quote.currency }} {{ Number(quote.unit_price).toLocaleString() }} <small class="dp-body-md mkt-muted">/ {{ quote.unit }}</small></div>
+                                <p class="dp-body-sm mkt-muted">Total quotation value: <strong>{{ quote.currency }} {{ Number(quote.total_value).toLocaleString() }}</strong> · Version {{ quote.current_version }}</p>
+                                <div class="br-quote__facts">
+                                    <span><el-icon><ShoppingCart /></el-icon>{{ quantityText(quote.quantity, quote.unit) }}</span>
+                                    <span v-if="quote.origin"><el-icon><Location /></el-icon>{{ quote.origin }}</span>
+                                    <span v-if="quote.delivery_terms"><el-icon><ArrowRight /></el-icon>{{ quote.delivery_terms }}</span>
+                                    <span v-if="quote.available_from"><el-icon><Calendar /></el-icon>Available {{ quote.available_from }}</span>
+                                    <span v-if="quote.valid_until"><el-icon><Calendar /></el-icon>Valid until {{ quote.valid_until }}</span>
+                                </div>
+                                <div v-if="quote.quality_specifications || quote.processing_method || quote.destination || quote.incoterm || quote.expected_delivery_date || quote.payment_terms || quote.packaging || quote.quality_conditions || quote.inspection_conditions || quote.additional_conditions" class="br-quote__details">
+                                    <strong class="br-quote__details-title">Specifications and commercial terms</strong>
+                                    <div v-if="quote.quality_specifications || quote.processing_method"><span>Quality and processing</span><strong>{{ [quote.quality_specifications, quote.processing_method].filter(Boolean).join(' · ') }}</strong></div>
+                                    <div v-if="quote.destination || quote.incoterm"><span>Delivery destination and term</span><strong>{{ [quote.destination, quote.incoterm].filter(Boolean).join(' · ') }}</strong></div>
+                                    <div v-if="quote.expected_delivery_date"><span>Expected delivery</span><strong>{{ quote.expected_delivery_date }}</strong></div>
+                                    <div v-if="quote.payment_terms"><span>Payment terms</span><strong>{{ quote.payment_terms }}</strong></div>
+                                    <div v-if="quote.packaging"><span>Packaging</span><strong>{{ quote.packaging }}</strong></div>
+                                    <div v-if="quote.quality_conditions"><span>Quality conditions</span><strong>{{ quote.quality_conditions }}</strong></div>
+                                    <div v-if="quote.inspection_conditions"><span>Inspection conditions</span><strong>{{ quote.inspection_conditions }}</strong></div>
+                                    <div v-if="quote.additional_conditions"><span>Additional conditions</span><strong>{{ quote.additional_conditions }}</strong></div>
+                                </div>
+                                <p v-if="quote.notes" class="br-quote__notes dp-body-md">{{ quote.notes }}</p>
+                                <div v-if="quote.versions?.length" class="br-version-list"><strong>Quotation history</strong><div v-for="version in quote.versions" :key="version.version"><span>v{{ version.version }} · {{ version.status }}</span><small>{{ version.submitted_at ? new Date(version.submitted_at).toLocaleString() : 'Date unavailable' }} · {{ version.submitted_by || quote.seller_name || 'Seller account' }}</small></div></div>
+                                <div v-if="isRequestCreator && ['submitted','revised','expired'].includes(quote.status) && ['published','pending','negotiating'].includes(buyerRequest.status)" class="br-quote__actions">
+                                    <el-button v-if="quote.status !== 'expired'" type="success" @click="review(quote)"><el-icon><CircleCheck /></el-icon>Approve v{{ quote.current_version }}</el-button>
+                                    <el-button @click="requestChanges(quote)"><el-icon><EditPen /></el-icon>Request changes</el-button>
+
+                                </div>
+                                <div v-if="isRequestCreator && quote.status === 'approved'" class="br-change-note"><el-icon><InfoFilled /></el-icon>Accepted in principle. The seller must confirm these terms before the agreement is activated for signing.</div>
+                                <div v-if="canConfirmTerms && Number(quote.seller_user_id) === Number(currentUserId) && quote.status === 'approved'" class="br-quote__actions"><el-button type="primary" @click="confirmQuoteTerms(quote)"><el-icon><CircleCheck /></el-icon>Confirm terms and activate agreement</el-button></div>
+                                <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && quote.status === 'changes_requested'" class="br-quote__actions"><el-button type="primary" @click="openQuote(quote)"><el-icon><EditPen /></el-icon>Revise quotation</el-button></div>
+                                <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && ['submitted','revised','changes_requested','expired'].includes(quote.status) && ['published','pending','negotiating'].includes(buyerRequest.status)" class="br-quote__actions"><el-button plain type="danger" @click="router.post(route('buyer-requests.quotes.withdraw', [buyerRequest.id, quote.id]), {}, { preserveScroll: true })"><el-icon><CircleClose /></el-icon>Withdraw Quotation</el-button></div>
+                                <div v-if="quote.status === 'changes_requested'" class="br-change-note"><el-icon><ChatLineRound /></el-icon> Buyer requested changes. Review the negotiation history and submit a revised version.</div>
+                            </article>
+                        </div>
+                        <div v-else class="br-empty"><el-icon><Tickets /></el-icon><p class="dp-body-md">No seller offers have been recorded for this request yet.</p></div>
+                    </section>
+
+                    <section v-if="!isRequestCreator" id="seller-quotation-form" class="br-panel br-submit-panel">
                         <div class="br-panel__head">
                             <div>
                                 <div class="br-title-row"><el-icon class="mkt-icon--primary"><EditPen /></el-icon><h2 class="dp-headline-md">{{ selectedQuote ? 'Revise Quotation' : 'Submit Quotation' }}</h2></div>
@@ -205,49 +258,10 @@ function statusTone(status) {
                             </div>
                         </form>
 
-                        <div v-else-if="isRequestCreator" class="br-eligibility-note">You created this request and cannot submit a competing quotation.</div>
+                        <div v-else-if="isRequestCreator" class="br-eligibility-note">You created this request. Seller quotations for your request are shown above.</div>
                         <div v-else-if="!['published','pending','negotiating'].includes(buyerRequest.status)" class="br-eligibility-note">This request is no longer open for new quotations.</div>
                         <div v-else-if="!hasActiveInventory" class="br-eligibility-note">Activate your inventory to submit a quotation. Collections, batches, lots and available stock are not required.</div>
                                 <div v-else-if="ownQuote && ownQuote.status !== 'withdrawn'" class="br-eligibility-note">You have an active quotation. It remains visible below; you can revise it if the buyer requests changes.</div>
-                    </section>
-
-                    <section class="br-panel">
-                        <div class="br-panel__head">
-                            <div>
-                                <div class="br-title-row"><el-icon class="mkt-icon--primary"><Coin /></el-icon><h2 class="dp-headline-md">Seller quotations</h2></div>
-                                <p class="dp-caption mkt-muted">{{ `${activeQuoteCount} active · ${withdrawnQuoteCount} withdrawn in history · previous versions remain available` }}</p>
-                            </div>
-                        </div>
-                        <div v-if="quotes.length" class="br-quotes-list">
-                            <article v-for="quote in quotes" :key="quote.id" class="br-quote">
-                                <div class="br-quote__head">
-                                    <div><strong class="dp-body-lg mkt-strong">{{ quote.seller_name || 'Seller account' }}</strong><small class="dp-caption mkt-muted">Submitted {{ quote.created_at ? new Date(quote.created_at).toLocaleDateString() : 'date unavailable' }}</small></div>
-                                    <span class="mkt-tag-mini" :class="statusTone(quote.status)">{{ quote.status === 'withdrawn' ? 'Withdrawn' : quote.status.replaceAll('_', ' ') }}</span>
-                                </div>
-                                <p v-if="quote.status === 'withdrawn'" class="br-change-note">Withdrawn {{ quote.withdrawn_at ? new Date(quote.withdrawn_at).toLocaleString() : 'at an unrecorded time' }} · retained in quotation history.</p>
-                                <div class="br-quote__price dp-display-md dp-mono">{{ quote.currency }} {{ Number(quote.unit_price).toLocaleString() }} <small class="dp-body-md mkt-muted">/ {{ quote.unit }}</small></div>
-                                <p class="dp-body-sm mkt-muted">Total quotation value: <strong>{{ quote.currency }} {{ Number(quote.total_value).toLocaleString() }}</strong> · Version {{ quote.current_version }}</p>
-                                <div class="br-quote__facts">
-                                    <span><el-icon><ShoppingCart /></el-icon>{{ quantityText(quote.quantity, quote.unit) }}</span>
-                                    <span v-if="quote.origin"><el-icon><Location /></el-icon>{{ quote.origin }}</span>
-                                    <span v-if="quote.delivery_terms"><el-icon><ArrowRight /></el-icon>{{ quote.delivery_terms }}</span>
-                                    <span v-if="quote.valid_until"><el-icon><Calendar /></el-icon>Valid until {{ quote.valid_until }}</span>
-                                </div>
-                                <p v-if="quote.notes" class="br-quote__notes dp-body-md">{{ quote.notes }}</p>
-                                <div v-if="quote.versions?.length" class="br-version-list"><strong>Quotation history</strong><div v-for="version in quote.versions" :key="version.version"><span>v{{ version.version }} · {{ version.status }}</span><small>{{ version.submitted_at ? new Date(version.submitted_at).toLocaleString() : 'Date unavailable' }} · {{ version.submitted_by || quote.seller_name || 'Seller account' }}</small></div></div>
-                                <div v-if="isRequestCreator && ['submitted','revised','expired'].includes(quote.status) && ['published','pending','negotiating'].includes(buyerRequest.status)" class="br-quote__actions">
-                                    <el-button v-if="quote.status !== 'expired'" type="success" @click="review(quote)"><el-icon><CircleCheck /></el-icon>Approve v{{ quote.current_version }}</el-button>
-                                    <el-button @click="requestChanges(quote)"><el-icon><EditPen /></el-icon>Request changes</el-button>
-
-                                </div>
-                                <div v-if="isRequestCreator && quote.status === 'approved'" class="br-change-note"><el-icon><InfoFilled /></el-icon>Accepted in principle. The seller must confirm these terms before the agreement is activated for signing.</div>
-                                <div v-if="canConfirmTerms && Number(quote.seller_user_id) === Number(currentUserId) && quote.status === 'approved'" class="br-quote__actions"><el-button type="primary" @click="confirmQuoteTerms(quote)"><el-icon><CircleCheck /></el-icon>Confirm terms and activate agreement</el-button></div>
-                                <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && quote.status === 'changes_requested'" class="br-quote__actions"><el-button type="primary" @click="openQuote(quote)"><el-icon><EditPen /></el-icon>Revise quotation</el-button></div>
-                                <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && ['submitted','revised','changes_requested','expired'].includes(quote.status) && ['published','pending','negotiating'].includes(buyerRequest.status)" class="br-quote__actions"><el-button plain type="danger" @click="router.post(route('buyer-requests.quotes.withdraw', [buyerRequest.id, quote.id]), {}, { preserveScroll: true })"><el-icon><CircleClose /></el-icon>Withdraw Quotation</el-button></div>
-                                <div v-if="quote.status === 'changes_requested'" class="br-change-note"><el-icon><ChatLineRound /></el-icon> Buyer requested changes. Review the negotiation history and submit a revised version.</div>
-                            </article>
-                        </div>
-                        <div v-else class="br-empty"><el-icon><Tickets /></el-icon><p class="dp-body-md">No seller offers have been recorded for this request yet.</p></div>
                     </section>
 
                     <section v-if="agreement" class="br-panel">
@@ -440,6 +454,11 @@ function statusTone(status) {
 .br-quote__facts { display: flex; flex-wrap: wrap; gap: 7px; }
 .br-quote__facts span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 6px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface-variant); font-size: 12px; }
 .br-quote__facts .el-icon { color: var(--dp-on-surface-variant); }
+.br-quote__details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 11px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-lowest); }
+.br-quote__details-title { grid-column: 1/-1; color: var(--dp-primary); font-size: 11px; }
+.br-quote__details>div { display: grid; min-width: 0; align-content: start; gap: 3px; padding: 7px 8px; border-radius: 6px; background: var(--dp-surface-container-low); }
+.br-quote__details>div span { color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 650; }
+.br-quote__details>div strong { color: var(--dp-on-surface); font-size: 12px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
 .br-quote__notes { margin: 0; white-space: pre-wrap; }
 .br-quote__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--dp-outline-variant); }
 .br-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 18px; border: 1px dashed var(--dp-outline-variant); border-radius: 8px; color: var(--dp-on-surface-variant); text-align: center; }
@@ -476,5 +495,5 @@ function statusTone(status) {
 .br-formerror { color: var(--dp-error); font-size: 13px; }
 @media(max-width:1050px) { .br-show-grid { grid-template-columns: 1fr; } .br-sidepanel { position: static; } }
 @media(max-width:760px) { .br-show { gap: 16px; margin-top: -8px; } .br-hero__main { align-items: flex-start; flex-direction: column; } .br-actions { justify-content: flex-start; } .br-facts { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media(max-width:520px) { .br-panel { padding: 15px; } .br-facts,.br-formgrid { grid-template-columns: 1fr; } .br-formwide { grid-column: auto; } .br-status-line { gap: 8px 12px; } .br-quote__head { align-items: flex-start; } .br-status-modal__head { padding:16px; } .br-status-modal__body { padding:16px; } .br-status-modal__footer { padding:0 16px 16px; } }
+@media(max-width:520px) { .br-panel { padding: 15px; } .br-facts,.br-formgrid,.br-quote__details { grid-template-columns: 1fr; } .br-formwide { grid-column: auto; } .br-quote__details-title { grid-column: auto; } .br-status-line { gap: 8px 12px; } .br-quote__head { align-items: flex-start; } .br-status-modal__head { padding:16px; } .br-status-modal__body { padding:16px; } .br-status-modal__footer { padding:0 16px 16px; } }
 </style>

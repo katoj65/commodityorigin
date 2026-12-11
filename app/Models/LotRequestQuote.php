@@ -59,6 +59,11 @@ class LotRequestQuote extends Model
         return $this->belongsTo(User::class, 'submitted_by_user_id');
     }
 
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
     public function versions(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(LotRequestQuoteVersion::class)->orderByDesc('version');

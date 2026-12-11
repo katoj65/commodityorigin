@@ -189,7 +189,7 @@ function statusTone(status) {
                             <span v-if="request.target_price" class="dp-caption"><el-icon><Coin /></el-icon><b>Target</b>{{ request.currency || 'USD' }} {{ request.target_price }}</span>
                         </div>
                         <footer class="br-request__foot">
-                            <span class="br-responses dp-caption"><el-icon><CircleCheck /></el-icon>{{ request.quote_count || 0 }} {{ request.quote_count === 1 ? 'seller offer' : 'seller offers' }}</span>
+                            <span class="br-responses dp-caption"><el-icon><CircleCheck /></el-icon><strong>{{ Number(request.quote_count || 0) }} Quotations</strong></span>
                             <Link :href="route('buyer-requests.show', request.id)" class="br-details dp-caption">View request <el-icon><ArrowRight /></el-icon></Link>
                         </footer>
                     </article>
