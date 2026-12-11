@@ -43,30 +43,4 @@ class BuyerRequestNotificationService
         }
     }
 
-    public function retryFailedNotifications(LotRequest $request): int
-    {
-        $queued = 0;
-
-        foreach ($this->matcher->matchingBusinesses($request) as $match) {
-            $delivery = BuyerRequestNotificationDelivery::query()
-                ->where('lot_request_id', $request->id)
-                ->where('business_profile_id', $match['business']->id)
-                ->first();
-
-            if (! $delivery || ! in_array($delivery->status, ['failed', 'queued'], true)) {
-                continue;
-            }
-
-            $delivery->update([
-                'recipient' => $match['recipient'],
-                'status' => 'queued',
-                'last_error' => null,
-            ]);
-
-            SendBuyerRequestMatchEmail::dispatch($delivery->id)->afterCommit();
-            $queued++;
-        }
-
-        return $queued;
-    }
 }

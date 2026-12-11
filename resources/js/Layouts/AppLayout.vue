@@ -70,7 +70,7 @@ const truncatedUserName = computed(() => {
 const canSeeBuyerRequests = computed(() => Boolean(user.value));
 const purchaseRequestsActive = computed(() => {
     page.url;
-    return route().current('buyer-requests.*') || route().current('admin.buyer-transactions.*');
+    return route().current('buyer-requests.*');
 });
 
 const mobileNavSections = computed(() => isAdmin.value ? [

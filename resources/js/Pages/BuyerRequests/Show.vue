@@ -1,97 +1,89 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
 import {
     ArrowRight, Calendar, CircleCheck, CircleClose, Clock, Coin, Close, WarningFilled,
     ChatLineRound, CoffeeCup, CollectionTag, EditPen, Files, Grid,
-    InfoFilled, Location, Medal, Operation, ShoppingCart, Tickets, Van, Upload, Document, User,
+    InfoFilled, Location, Medal, Operation, ShoppingCart, Tickets, Van, Document, User,
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
 const props = defineProps({
     buyerRequest: { type: Object, required: true },
     quotes: { type: Array, default: () => [] },
-    isAdmin: Boolean,
     canRecordOffer: Boolean,
-    participantBusinesses: { type: Array, default: () => [] },
     currencies: { type: Array, default: () => [] },
-    failedNotifications: { type: Number, default: 0 },
     isRequestCreator: Boolean,
+    hasActiveInventory: Boolean,
     canRespond: Boolean,
-    isRequestingPartyParticipant: Boolean,
+    currentUserId: { type: Number, required: true },
     currentUserName: { type: String, default: '' },
     activity: { type: Array, default: () => [] },
     agreement: { type: Object, default: null },
-    participation: { type: Object, default: null },
-    participatingBusinessIds: { type: Array, default: () => [] },
-    canAcceptInterest: Boolean,
+    canConfirmTerms: Boolean,
     processingMethods: { type: Array, default: () => [] },
     incoterms: { type: Array, default: () => [] },
+    packagingOptions: { type: Array, default: () => [] },
 });
 
-const quoteOpen = ref(false);
 const selectedQuote = ref(null);
 const requestStatusDialogOpen = ref(false);
 const requestedRequestStatus = ref(null);
 const requestStatusProcessing = ref(false);
 const signatureOpen = ref(false);
-const selectedInterestBusinessId = ref('');
-const uploadInput = ref(null);
-const signatureForm = useForm({ party_role: '', business_profile_id: '', signer_name: props.currentUserName, signer_title: '', signature_representation: props.currentUserName, consent_to_sign: false });
+const signatureForm = useForm({ party_role: '', signer_name: props.currentUserName, signer_title: '', signature_representation: props.currentUserName, consent_to_sign: false });
 const changeForm = useForm({ message: '' });
 const agreementTerms = useForm({ buyer_responsibilities: props.agreement?.data?.terms?.buyer_responsibilities || '', seller_responsibilities: props.agreement?.data?.terms?.seller_responsibilities || '', compliance_requirements: props.agreement?.data?.terms?.compliance_requirements || '', governing_law: props.agreement?.data?.terms?.governing_law || '', dispute_resolution: props.agreement?.data?.terms?.dispute_resolution || '' });
-const documentForm = useForm({ title: '', category: 'due_diligence', description: '', file: null });
-const quoteForm = useForm({ business_profile_id: '', quantity: '', unit: props.buyerRequest.unit || 'kg', unit_price: '', currency: '', origin: '', available_from: '', delivery_terms: '', valid_until: '', notes: '', quality_specifications: '', processing_method: '', destination: '', incoterm: '', expected_delivery_date: '', payment_terms: '', packaging: '', quality_conditions: '', inspection_conditions: '', additional_conditions: '' });
 const canRecordOffer = computed(() => props.canRecordOffer && ['published', 'pending', 'negotiating'].includes(props.buyerRequest.status));
-const quoteChoices = computed(() => props.participantBusinesses.map((business) => ({ ...business, quote: props.quotes.find((quote) => Number(quote.business_profile_id) === Number(business.id)) })));
-const activeQuoteChoices = computed(() => quoteChoices.value.filter((business) => props.participatingBusinessIds.map(Number).includes(Number(business.id))));
-const businessesToAccept = computed(() => props.participantBusinesses.filter((business) => !props.participatingBusinessIds.map(Number).includes(Number(business.id)) && Number(business.id) !== Number(props.buyerRequest.buyer_business_profile_id)));
-const canSubmitQuote = computed(() => props.canRespond && props.participation && canRecordOffer.value);
-
-function openQuote(choice = null) {
-    selectedQuote.value = choice?.quote || null;
-    quoteForm.reset(); quoteForm.clearErrors();
-    if (choice?.quote) quoteForm.defaults({ ...choice.quote, business_profile_id: choice.id });
-    else quoteForm.defaults({ business_profile_id: choice?.id || '', quantity: props.buyerRequest.quantity || '', unit: props.buyerRequest.unit || 'kg', unit_price: '', currency: '', origin: '', available_from: '', delivery_terms: '', valid_until: '', notes: '', quality_specifications: '', processing_method: '', destination: props.buyerRequest.destination || '', incoterm: '', expected_delivery_date: '', payment_terms: '', packaging: '', quality_conditions: '', inspection_conditions: '', additional_conditions: '' });
-    quoteForm.reset();
-    quoteOpen.value = true;
+const ownQuote = computed(() => props.quotes.find((quote) => Number(quote.seller_user_id) === Number(props.currentUserId)) || null);
+const packagingChoices = computed(() => [...new Set([...props.packagingOptions, selectedQuote.value?.packaging].filter(Boolean))]);
+function quoteDefaults() {
+    return { quantity: props.buyerRequest.quantity || '', unit: props.buyerRequest.unit || 'kg', unit_price: '', currency: props.buyerRequest.currency || '', origin: props.buyerRequest.origin || '', available_from: '', delivery_terms: '', valid_until: '', notes: '', quality_specifications: props.buyerRequest.quality_specifications || [props.buyerRequest.grade, props.buyerRequest.screen_size].filter(Boolean).join(' · '), processing_method: props.buyerRequest.processing_method || '', destination: props.buyerRequest.destination || '', incoterm: props.buyerRequest.incoterm || '', expected_delivery_date: '', payment_terms: '', packaging: '', quality_conditions: '', inspection_conditions: '', additional_conditions: '' };
 }
+const quoteForm = useForm(quoteDefaults());
+function openQuote(quote = null) {
+    selectedQuote.value = quote?.status === 'changes_requested' ? quote : null;
+    quoteForm.clearErrors();
+    quoteForm.defaults(selectedQuote.value ? { ...quoteDefaults(), ...selectedQuote.value } : quoteDefaults());
+    quoteForm.reset();
+    document.getElementById('seller-quotation-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function scrollToQuoteForm() { document.getElementById('seller-quotation-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function submitQuote() {
-    const options = { preserveScroll: true, onSuccess: () => { quoteOpen.value = false; ElNotification({ title: selectedQuote.value ? 'Quotation revised' : 'Quotation submitted', message: 'The quotation and its version history have been saved.', type: 'success' }); } };
+    const options = { preserveScroll: true, onSuccess: () => {
+        const revised = Boolean(selectedQuote.value);
+        selectedQuote.value = null;
+        quoteForm.clearErrors();
+        ElNotification({ title: revised ? 'Quotation revised' : 'Quotation submitted', message: 'The quotation and its version history have been saved.', type: 'success' });
+        quoteForm.defaults(quoteDefaults());
+        quoteForm.reset();
+    } };
     if (selectedQuote.value) quoteForm.patch(route('buyer-requests.quotes.update', [props.buyerRequest.id, selectedQuote.value.id]), options);
     else quoteForm.post(route('buyer-requests.quotes.store', props.buyerRequest.id), options);
 }
-function review(quote, status) {
-    ElMessageBox.confirm(`Approve quotation version ${quote.current_version}? This will prepare the agreement for these terms.`, 'Approve quotation', { confirmButtonText: 'Approve version', cancelButtonText: 'Continue review', type: 'success' }).then(() => {
-        router.post(route('buyer-requests.quotes.approve', [props.buyerRequest.id, quote.id]), { version: quote.current_version }, { preserveScroll: true, onSuccess: () => ElMessage.success('Quotation approved; agreement prepared.') });
+function review(quote) {
+    ElMessageBox.confirm(`Accept quotation version ${quote.current_version} in principle? The seller must confirm the same terms before an agreement is activated for signing.`, 'Accept quotation in principle', { confirmButtonText: 'Accept in principle', cancelButtonText: 'Continue review', type: 'success' }).then(() => {
+        router.post(route('buyer-requests.quotes.approve', [props.buyerRequest.id, quote.id]), { version: quote.current_version }, { preserveScroll: true, onSuccess: () => ElMessage.success('Quotation accepted in principle; awaiting the seller’s confirmation of terms.') });
     }).catch(() => {});
 }
 function requestChanges(quote) { changeForm.reset(); ElMessageBox.prompt('Explain the changes required from the seller.', 'Request quotation changes', { inputType: 'textarea', inputValidator: (value) => value?.trim().length >= 5 || 'Enter at least 5 characters.' }).then(({ value }) => { router.post(route('buyer-requests.quotes.request-changes', [props.buyerRequest.id, quote.id]), { message: value }, { preserveScroll: true, onSuccess: () => ElMessage.success('Change request sent.') }); }).catch(() => {}); }
-function closeRequest(status) {
-    requestedRequestStatus.value = status;
-    requestStatusDialogOpen.value = true;
-}
+function closeRequest(status) { requestedRequestStatus.value = status; requestStatusDialogOpen.value = true; }
 function confirmRequestStatusChange() {
     if (!requestedRequestStatus.value || requestStatusProcessing.value) return;
-
     requestStatusProcessing.value = true;
     router.patch(route('buyer-requests.close', props.buyerRequest.id), { status: requestedRequestStatus.value }, {
         preserveScroll: true,
-        onSuccess: () => {
-            requestStatusDialogOpen.value = false;
-            ElNotification({ title: 'Request updated', message: `The purchase request is ${requestedRequestStatus.value}.`, type: 'success' });
-        },
+        onSuccess: () => { requestStatusDialogOpen.value = false; ElNotification({ title: 'Request updated', message: `The purchase request is ${requestedRequestStatus.value}.`, type: 'success' }); },
         onFinish: () => { requestStatusProcessing.value = false; },
     });
 }
 function quantityText(quantity, unit) { return `${Number(quantity).toLocaleString()} ${unit}`; }
-function acceptInterest(id = selectedInterestBusinessId.value || businessesToAccept.value[0]?.id) { if (!id) return; router.post(route('buyer-requests.participate', props.buyerRequest.id), { business_profile_id: id }, { preserveScroll: true, onSuccess: () => ElNotification({ title: 'Interest accepted', message: 'Your selected business can now submit a quotation.', type: 'success' }) }); }
-function openSignature(role) { signatureForm.reset(); signatureForm.party_role = role; signatureForm.business_profile_id = role === 'buyer' ? props.buyerRequest.buyer_business_profile_id : props.agreement?.seller_business_profile_id; signatureForm.signer_name = props.currentUserName; signatureForm.signature_representation = props.currentUserName; signatureOpen.value = true; }
+function confirmQuoteTerms(quote) { router.post(route('buyer-requests.quotes.confirm-terms', [props.buyerRequest.id, quote.id]), {}, { preserveScroll: true, onSuccess: () => ElNotification({ title: 'Terms confirmed', message: 'Both parties agreed to these terms. The agreement is now active for signatures.', type: 'success' }) }); }
+function openSignature(role) { signatureForm.reset(); signatureForm.party_role = role; signatureForm.signer_name = props.currentUserName; signatureForm.signature_representation = props.currentUserName; signatureOpen.value = true; }
 function signAgreement() { signatureForm.post(route('buyer-requests.agreements.sign', [props.buyerRequest.id, props.agreement.id]), { preserveScroll: true, onSuccess: () => { signatureOpen.value = false; ElNotification({ title: 'Signature recorded', message: 'Your signature is bound to this agreement version and its hash.', type: 'success' }); } }); }
 function requestAgreementChanges() { ElMessageBox.prompt('Explain the required agreement changes. The current version will be preserved as superseded.', 'Request agreement changes', { inputType: 'textarea', inputValidator: (value) => value?.trim().length >= 5 || 'Enter at least 5 characters.' }).then(({ value }) => router.post(route('buyer-requests.agreements.request-changes', [props.buyerRequest.id, props.agreement.id]), { message: value }, { preserveScroll: true })).catch(() => {}); }
-function updateTerms() { agreementTerms.patch(route('buyer-requests.agreements.terms', [props.buyerRequest.id, agreement.value.id]), { preserveScroll: true, onSuccess: () => ElNotification({ title: 'Agreement updated', message: 'Terms saved before signature.', type: 'success' }) }); }
-function uploadRequestedDocument() { documentForm.post(route('buyer-requests.agreements.documents.store', [props.buyerRequest.id, agreement.value.id]), { forceFormData: true, preserveScroll: true, onSuccess: () => { documentForm.reset(); if (uploadInput.value) uploadInput.value.value = ''; ElNotification({ title: 'Document uploaded', message: 'Your supporting file was added to the transaction.', type: 'success' }); } }); }
+function updateTerms() { agreementTerms.patch(route('buyer-requests.agreements.terms', [props.buyerRequest.id, props.agreement.id]), { preserveScroll: true, onSuccess: () => ElNotification({ title: 'Agreement updated', message: 'Terms saved before signature.', type: 'success' }) }); }
 function statusTone(status) {
     if (['published', 'pending', 'accepted'].includes(status)) return 'mkt-tag-mini--secondary';
     if (['cancelled', 'declined', 'rejected'].includes(status)) return 'mkt-tag-mini--error';
@@ -110,17 +102,14 @@ function statusTone(status) {
                         <p class="dp-body-md mkt-muted"><el-icon><Calendar /></el-icon> Published {{ buyerRequest.published_at ? new Date(buyerRequest.published_at).toLocaleString() : 'date unavailable' }}</p>
                     </div>
                     <div class="br-actions">
+                        <el-button v-if="canRecordOffer && (!ownQuote || ownQuote.status === 'changes_requested')" type="primary" @click="scrollToQuoteForm"><el-icon><EditPen /></el-icon>{{ ownQuote ? 'Revise Quotation' : 'Submit Quotation' }}</el-button>
                         <span class="mkt-tag-mini" :class="statusTone(buyerRequest.status)">{{ buyerRequest.status }}</span>
-                        <el-select v-if="canAcceptInterest && businessesToAccept.length > 1" v-model="selectedInterestBusinessId" placeholder="Choose seller business" class="br-interest-select"><el-option v-for="business in businessesToAccept" :key="business.id" :label="business.business_name" :value="business.id" /></el-select>
-                        <el-button v-if="canAcceptInterest && businessesToAccept.length <= 1" type="primary" @click="acceptInterest(businessesToAccept[0]?.id)"><el-icon><CircleCheck /></el-icon>Accept interest</el-button>
-                        <el-button v-if="canAcceptInterest && businessesToAccept.length > 1" type="primary" :disabled="!selectedInterestBusinessId" @click="acceptInterest()"><el-icon><CircleCheck /></el-icon>Accept interest</el-button>
                         <el-button v-if="isRequestCreator && ['published','pending','negotiating'].includes(buyerRequest.status)" @click="closeRequest('closed')"><el-icon><CircleCheck /></el-icon>Close request</el-button>
                         <el-button v-if="isRequestCreator && ['published','pending','negotiating'].includes(buyerRequest.status)" type="danger" plain @click="closeRequest('cancelled')"><el-icon><CircleClose /></el-icon>Cancel</el-button>
-                        <el-button v-if="isAdmin && failedNotifications > 0 && ['published','pending'].includes(buyerRequest.status)" @click="router.post(route('buyer-requests.notifications.retry', buyerRequest.id), {}, { preserveScroll: true })"><el-icon><Clock /></el-icon> Retry {{ failedNotifications }}</el-button>
                     </div>
                 </div>
                 <div class="br-progress" aria-label="Purchase request progress">
-                    <span v-for="step in ['published','negotiating','agreement_preparation','pending_signatures','pending_due_diligence','acknowledged']" :key="step" :class="{ 'is-current': step === buyerRequest.status, 'is-complete': ['published','negotiating','agreement_preparation','pending_signatures','pending_due_diligence','due_diligence_approved','acknowledged'].indexOf(step) < ['published','negotiating','agreement_preparation','pending_signatures','pending_due_diligence','due_diligence_approved','acknowledged'].indexOf(buyerRequest.status) }">{{ step.replaceAll('_',' ') }}</span>
+                    <span v-for="step in ['published','negotiating','agreement_preparation','pending_signatures','fully_signed']" :key="step" :class="{ 'is-current': step === buyerRequest.status, 'is-complete': ['published','negotiating','agreement_preparation','pending_signatures','fully_signed'].indexOf(step) < ['published','negotiating','agreement_preparation','pending_signatures','fully_signed'].indexOf(buyerRequest.status) }">{{ step.replaceAll('_',' ') }}</span>
                 </div>
                 <div class="br-status-line">
                     <span class="br-status-line__item"><el-icon><ShoppingCart /></el-icon> {{ quantityText(buyerRequest.quantity, buyerRequest.unit) }} required</span>
@@ -138,6 +127,7 @@ function statusTone(status) {
                             </div>
                         </div>
                         <div class="br-facts">
+                            <div v-if="buyerRequest.buyer_name"><span class="dp-label-md mkt-muted br-fact-label"><el-icon><User /></el-icon>Buyer</span><strong class="dp-body-md mkt-strong">{{ buyerRequest.buyer_name }}</strong></div>
                             <div><span class="dp-label-md mkt-muted br-fact-label"><el-icon><ShoppingCart /></el-icon>Quantity required</span><strong class="dp-body-md mkt-strong dp-mono">{{ quantityText(buyerRequest.quantity, buyerRequest.unit) }}</strong></div>
                             <div><span class="dp-label-md mkt-muted br-fact-label"><el-icon><CoffeeCup /></el-icon>Coffee type</span><strong class="dp-body-md mkt-strong">{{ buyerRequest.crop_type }}</strong></div>
                             <div v-if="buyerRequest.variety"><span class="dp-label-md mkt-muted br-fact-label"><el-icon><CollectionTag /></el-icon>Variety</span><strong class="dp-body-md mkt-strong">{{ buyerRequest.variety }}</strong></div>
@@ -159,26 +149,74 @@ function statusTone(status) {
                         </div>
                     </section>
 
+                    <section id="seller-quotation-form" class="br-panel br-submit-panel">
+                        <div class="br-panel__head">
+                            <div>
+                                <div class="br-title-row"><el-icon class="mkt-icon--primary"><EditPen /></el-icon><h2 class="dp-headline-md">{{ selectedQuote ? 'Revise Quotation' : 'Submit Quotation' }}</h2></div>
+                                <p class="dp-caption mkt-muted">Prepare a commercial offer for this purchase request.</p>
+                            </div>
+                            <span v-if="selectedQuote" class="mkt-tag-mini mkt-tag-mini--secondary">Revision requested</span>
+                        </div>
+
+                        <div class="br-request-match">
+                            <strong>Buyer’s requested coffee</strong>
+                            <span>{{ buyerRequest.crop_type }} · {{ quantityText(buyerRequest.quantity, buyerRequest.unit) }}</span>
+                            <small>{{ [buyerRequest.variety, buyerRequest.grade, buyerRequest.screen_size, buyerRequest.processing_method, buyerRequest.origin, buyerRequest.destination].filter(Boolean).join(' · ') || buyerRequest.quality_specifications || 'No additional specifications provided' }}</small>
+                            <small v-if="buyerRequest.quality_specifications">{{ buyerRequest.quality_specifications }}</small>
+                        </div>
+
+                        <form v-if="canRecordOffer && (!ownQuote || ownQuote.status === 'changes_requested')" class="br-quote-form br-quote-form--inline" @submit.prevent="submitQuote">
+                            <div class="br-form-section-title"><el-icon><Coin /></el-icon><span>Commercial offer</span></div>
+                            <div class="br-formgrid">
+                                <el-form-item label="Offered quantity" :error="quoteForm.errors.quantity"><el-input v-model="quoteForm.quantity" type="number" min="0.001" step="any" placeholder="Quantity you can supply" /></el-form-item>
+                                <el-form-item label="Quantity unit" :error="quoteForm.errors.unit"><el-select v-model="quoteForm.unit"><el-option label="kg" value="kg" /><el-option label="MT" value="mt" /></el-select></el-form-item>
+                                <el-form-item label="Unit price" :error="quoteForm.errors.unit_price"><el-input v-model="quoteForm.unit_price" type="number" min="0.0001" step="any" placeholder="Price per unit" /></el-form-item>
+                                <el-form-item label="Currency" :error="quoteForm.errors.currency"><el-select v-model="quoteForm.currency" filterable placeholder="Select currency"><el-option v-for="currency in currencies" :key="currency" :label="currency" :value="currency" /></el-select></el-form-item>
+                                <el-form-item label="Coffee specifications" :error="quoteForm.errors.quality_specifications"><el-input v-model="quoteForm.quality_specifications" placeholder="Grade, screen size, moisture or other specs" /></el-form-item>
+                                <el-form-item label="Processing method" :error="quoteForm.errors.processing_method"><el-select v-model="quoteForm.processing_method" clearable placeholder="Select processing"><el-option v-for="item in processingMethods" :key="item" :label="item" :value="item" /></el-select></el-form-item>
+                                <el-form-item label="Coffee origin" :error="quoteForm.errors.origin"><el-input v-model="quoteForm.origin" placeholder="Country or origin region" /></el-form-item>
+                                <el-form-item label="Available from" :error="quoteForm.errors.available_from"><el-date-picker v-model="quoteForm.available_from" type="date" value-format="YYYY-MM-DD" placeholder="Select date" /></el-form-item>
+                            </div>
+
+                            <div class="br-form-section-title"><el-icon><Van /></el-icon><span>Delivery and commercial terms</span></div>
+                            <div class="br-formgrid">
+                                <el-form-item label="Delivery location" :error="quoteForm.errors.destination"><el-input v-model="quoteForm.destination" placeholder="Destination or delivery point" /></el-form-item>
+                                <el-form-item label="Incoterm" :error="quoteForm.errors.incoterm"><el-select v-model="quoteForm.incoterm" clearable placeholder="Select Incoterm"><el-option v-for="item in incoterms" :key="item" :label="item" :value="item" /></el-select></el-form-item>
+                                <el-form-item label="Expected delivery date" :error="quoteForm.errors.expected_delivery_date"><el-date-picker v-model="quoteForm.expected_delivery_date" type="date" value-format="YYYY-MM-DD" placeholder="Select date" /></el-form-item>
+                                <el-form-item label="Quotation valid until" :error="quoteForm.errors.valid_until"><el-date-picker v-model="quoteForm.valid_until" type="date" value-format="YYYY-MM-DD" placeholder="Select date" /></el-form-item>
+                                <el-form-item label="Delivery terms" :error="quoteForm.errors.delivery_terms"><el-input v-model="quoteForm.delivery_terms" placeholder="Delivery location, responsibilities or timeline" /></el-form-item>
+                                <el-form-item label="Payment terms" :error="quoteForm.errors.payment_terms"><el-input v-model="quoteForm.payment_terms" placeholder="Proposed payment terms" /></el-form-item>
+                                <el-form-item label="Packaging" class="br-formwide" :error="quoteForm.errors.packaging"><el-select v-model="quoteForm.packaging" clearable filterable placeholder="Select packaging"><el-option v-for="item in packagingChoices" :key="item" :label="item" :value="item" /></el-select></el-form-item>
+                                <el-form-item label="Quality conditions" class="br-formwide" :error="quoteForm.errors.quality_conditions"><el-input v-model="quoteForm.quality_conditions" type="textarea" :rows="2" /></el-form-item>
+                                <el-form-item label="Inspection conditions" class="br-formwide" :error="quoteForm.errors.inspection_conditions"><el-input v-model="quoteForm.inspection_conditions" type="textarea" :rows="2" /></el-form-item>
+                                <el-form-item label="Additional commercial notes" class="br-formwide" :error="quoteForm.errors.notes"><el-input v-model="quoteForm.notes" type="textarea" :rows="3" placeholder="Other details the buyer should consider" /></el-form-item>
+                                <el-form-item label="Additional conditions" class="br-formwide" :error="quoteForm.errors.additional_conditions"><el-input v-model="quoteForm.additional_conditions" type="textarea" :rows="2" /></el-form-item>
+                            </div>
+                            <template v-for="(message, field) in quoteForm.errors" :key="field">
+                                <p v-if="!['quantity','unit','unit_price','currency','origin','available_from','quality_specifications','processing_method','destination','incoterm','expected_delivery_date','delivery_terms','payment_terms','packaging','quality_conditions','inspection_conditions','additional_conditions','valid_until','notes'].includes(field)" class="br-formerror">{{ message }}</p>
+                            </template>
+                            <div class="br-quote__actions">
+                                <el-button native-type="submit" type="primary" :loading="quoteForm.processing"><el-icon><CircleCheck /></el-icon>{{ quoteForm.processing ? 'Submitting…' : selectedQuote ? 'Submit revised quotation' : 'Submit Quotation' }}</el-button>
+                            </div>
+                        </form>
+
+                        <div v-else-if="isRequestCreator" class="br-eligibility-note">You created this request and cannot submit a competing quotation.</div>
+                        <div v-else-if="!['published','pending','negotiating'].includes(buyerRequest.status)" class="br-eligibility-note">This request is no longer open for new quotations.</div>
+                        <div v-else-if="!hasActiveInventory" class="br-eligibility-note">Activate your inventory to submit a quotation. Collections, batches, lots and available stock are not required.</div>
+                        <div v-else-if="ownQuote" class="br-eligibility-note">You have submitted a quotation. You can revise it after the buyer requests changes.</div>
+                    </section>
+
                     <section class="br-panel">
                         <div class="br-panel__head">
                             <div>
                                 <div class="br-title-row"><el-icon class="mkt-icon--primary"><Coin /></el-icon><h2 class="dp-headline-md">Seller quotations</h2></div>
                                 <p class="dp-caption mkt-muted">{{ `${quotes.length} quotation${quotes.length === 1 ? '' : 's'} · previous versions remain in history` }}</p>
                             </div>
-                            <el-button v-if="canRecordOffer && activeQuoteChoices.length === 1" type="primary" :disabled="!!activeQuoteChoices[0].quote && (canRespond ? activeQuoteChoices[0].quote.status !== 'changes_requested' : !['changes_requested','submitted','revised'].includes(activeQuoteChoices[0].quote.status))" @click="openQuote(activeQuoteChoices[0])">
-                                <el-icon><EditPen /></el-icon>{{ !activeQuoteChoices[0].quote ? 'Submit quotation' : activeQuoteChoices[0].quote.status === 'changes_requested' || isAdmin ? 'Revise quotation' : 'Quotation submitted' }}
-                            </el-button>
-                        </div>
-                        <div v-if="canRecordOffer && activeQuoteChoices.length > 1" class="br-business-select">
-                            <span class="dp-label-md mkt-muted">Record offer for</span>
-                            <el-select placeholder="Select seller business" @change="(id) => openQuote(activeQuoteChoices.find((item) => item.id === id))">
-                                <el-option v-for="business in activeQuoteChoices" :key="business.id" :label="business.business_name + (business.quote ? ` · ${business.quote.status}` : '')" :value="business.id" :disabled="!!business.quote && (canRespond ? business.quote.status !== 'changes_requested' : !['changes_requested','submitted','revised'].includes(business.quote.status))" />
-                            </el-select>
                         </div>
                         <div v-if="quotes.length" class="br-quotes-list">
                             <article v-for="quote in quotes" :key="quote.id" class="br-quote">
                                 <div class="br-quote__head">
-                                    <div><strong class="dp-body-lg mkt-strong">{{ quote.business_name || 'Seller business' }}</strong><small class="dp-caption mkt-muted">Submitted {{ quote.created_at ? new Date(quote.created_at).toLocaleDateString() : 'date unavailable' }}</small></div>
+                                    <div><strong class="dp-body-lg mkt-strong">{{ quote.seller_name || 'Seller account' }}</strong><small class="dp-caption mkt-muted">Submitted {{ quote.created_at ? new Date(quote.created_at).toLocaleDateString() : 'date unavailable' }}</small></div>
                                     <span class="mkt-tag-mini" :class="statusTone(quote.status)">{{ quote.status }}</span>
                                 </div>
                                 <div class="br-quote__price dp-display-md dp-mono">{{ quote.currency }} {{ Number(quote.unit_price).toLocaleString() }} <small class="dp-body-md mkt-muted">/ {{ quote.unit }}</small></div>
@@ -190,13 +228,16 @@ function statusTone(status) {
                                     <span v-if="quote.valid_until"><el-icon><Calendar /></el-icon>Valid until {{ quote.valid_until }}</span>
                                 </div>
                                 <p v-if="quote.notes" class="br-quote__notes dp-body-md">{{ quote.notes }}</p>
-                                <div v-if="quote.versions?.length" class="br-version-list"><strong>Quotation history</strong><div v-for="version in quote.versions" :key="version.version"><span>v{{ version.version }} · {{ version.status }}</span><small>{{ version.submitted_at ? new Date(version.submitted_at).toLocaleString() : 'Date unavailable' }} · {{ version.submitted_by || 'Seller representative' }}</small></div></div>
+                                <div v-if="quote.versions?.length" class="br-version-list"><strong>Quotation history</strong><div v-for="version in quote.versions" :key="version.version"><span>v{{ version.version }} · {{ version.status }}</span><small>{{ version.submitted_at ? new Date(version.submitted_at).toLocaleString() : 'Date unavailable' }} · {{ version.submitted_by || quote.seller_name || 'Seller account' }}</small></div></div>
                                 <div v-if="isRequestCreator && ['submitted','revised','expired'].includes(quote.status) && ['published','pending','negotiating'].includes(buyerRequest.status)" class="br-quote__actions">
                                     <el-button v-if="quote.status !== 'expired'" type="success" @click="review(quote)"><el-icon><CircleCheck /></el-icon>Approve v{{ quote.current_version }}</el-button>
                                     <el-button @click="requestChanges(quote)"><el-icon><EditPen /></el-icon>Request changes</el-button>
-                                    <el-button plain type="danger" @click="router.post(route('buyer-requests.quotes.withdraw', [buyerRequest.id, quote.id]), {}, { preserveScroll: true })"><el-icon><CircleClose /></el-icon>Withdraw</el-button>
+
                                 </div>
-                                <div v-else-if="canRespond && quote.status === 'changes_requested'" class="br-quote__actions"><el-button type="primary" @click="openQuote({ id: quote.business_profile_id, quote })"><el-icon><EditPen /></el-icon>Revise quotation</el-button></div>
+                                <div v-if="isRequestCreator && quote.status === 'approved'" class="br-change-note"><el-icon><InfoFilled /></el-icon>Accepted in principle. The seller must confirm these terms before the agreement is activated for signing.</div>
+                                <div v-if="canConfirmTerms && Number(quote.seller_user_id) === Number(currentUserId) && quote.status === 'approved'" class="br-quote__actions"><el-button type="primary" @click="confirmQuoteTerms(quote)"><el-icon><CircleCheck /></el-icon>Confirm terms and activate agreement</el-button></div>
+                                <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && quote.status === 'changes_requested'" class="br-quote__actions"><el-button type="primary" @click="openQuote(quote)"><el-icon><EditPen /></el-icon>Revise quotation</el-button></div>
+                                <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && ['submitted','revised','changes_requested'].includes(quote.status) && ['published','pending','negotiating'].includes(buyerRequest.status)" class="br-quote__actions"><el-button plain type="danger" @click="router.post(route('buyer-requests.quotes.withdraw', [buyerRequest.id, quote.id]), {}, { preserveScroll: true })"><el-icon><CircleClose /></el-icon>Withdraw my quotation</el-button></div>
                                 <div v-if="quote.status === 'changes_requested'" class="br-change-note"><el-icon><ChatLineRound /></el-icon> Buyer requested changes. Review the negotiation history and submit a revised version.</div>
                             </article>
                         </div>
@@ -204,16 +245,15 @@ function statusTone(status) {
                     </section>
 
                     <section v-if="agreement" class="br-panel">
-                        <div class="br-panel__head"><div><div class="br-title-row"><el-icon class="mkt-icon--primary"><Document /></el-icon><h2 class="dp-headline-md">Purchase agreement · {{ agreement.reference }} v{{ agreement.version }}</h2></div><p class="dp-caption mkt-muted">The agreement is generated from the approved quotation and locks after either party signs.</p></div><span class="mkt-tag-mini" :class="statusTone(agreement.status)">{{ agreement.status.replaceAll('_',' ') }}</span></div>
+                        <div class="br-panel__head"><div><div class="br-title-row"><el-icon class="mkt-icon--primary"><Document /></el-icon><h2 class="dp-headline-md">Purchase agreement · {{ agreement.reference }} v{{ agreement.version }}</h2></div><p class="dp-caption mkt-muted">Both parties confirmed the quotation terms. This agreement is awaiting signatures and locks after the first signature.</p></div><span class="mkt-tag-mini" :class="statusTone(agreement.status)">{{ agreement.status.replaceAll('_',' ') }}</span></div>
                         <div v-if="agreement.missing_fields?.length" class="br-missing"><strong>Complete required terms before signing</strong><span v-for="field in agreement.missing_fields" :key="field">{{ field.replaceAll('.',' · ').replaceAll('_',' ') }}</span></div>
-                        <div class="br-agreement-facts"><div><span>Buyer</span><strong>{{ agreement.data?.buyer?.business_name || 'Missing business details' }}</strong></div><div><span>Seller</span><strong>{{ agreement.data?.seller?.business_name || 'Missing business details' }}</strong></div><div><span>Quantity and value</span><strong>{{ quantityText(agreement.data?.commercial?.quantity, agreement.data?.commercial?.unit) }} · {{ agreement.data?.commercial?.currency }} {{ Number(agreement.data?.commercial?.total_value || 0).toLocaleString() }}</strong></div><div><span>Document integrity hash</span><code>{{ agreement.agreement_hash }}</code></div></div>
-                        <div v-if="agreement.signatures?.length" class="br-signatures"><div v-for="signature in agreement.signatures" :key="signature.party_role"><el-icon><CircleCheck /></el-icon><span><strong>{{ signature.business_name }} · {{ signature.signer_name }}</strong><small>{{ signature.party_role }} signed {{ new Date(signature.signed_at).toLocaleString() }}</small></span></div></div>
-                        <form v-if="isAdmin && agreement.can_edit_terms" class="br-terms-form" @submit.prevent="updateTerms"><h3>Complete agreement terms</h3><div class="br-formgrid"><el-form-item label="Buyer responsibilities"><el-input v-model="agreementTerms.buyer_responsibilities" type="textarea" /></el-form-item><el-form-item label="Seller responsibilities"><el-input v-model="agreementTerms.seller_responsibilities" type="textarea" /></el-form-item><el-form-item label="Compliance requirements"><el-input v-model="agreementTerms.compliance_requirements" type="textarea" /></el-form-item><el-form-item label="Governing law"><el-input v-model="agreementTerms.governing_law" /></el-form-item><el-form-item label="Dispute resolution"><el-input v-model="agreementTerms.dispute_resolution" type="textarea" /></el-form-item></div><div class="br-quote__actions"><el-button native-type="submit" type="primary" :loading="agreementTerms.processing">Save terms</el-button></div></form>
-                        <div v-if="agreement.review?.status === 'awaiting_information' && ((isRequestingPartyParticipant && agreement.review.requested_from_role === 'buyer') || (canRespond && agreement.review.requested_from_role === 'seller'))" class="br-upload-box"><strong>Additional information requested</strong><p>{{ agreement.review.message }}</p><form class="br-upload-form" @submit.prevent="uploadRequestedDocument"><el-input v-model="documentForm.title" placeholder="Document title"/><el-select v-model="documentForm.category"><el-option label="Business registration" value="business_registration"/><el-option label="Compliance document" value="compliance"/><el-option label="Other supporting information" value="due_diligence"/></el-select><input ref="uploadInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.csv" required @change="documentForm.file = $event.target.files[0]"/><el-button native-type="submit" type="primary" :loading="documentForm.processing"><el-icon><Upload /></el-icon>Upload requested document</el-button></form></div>
+                        <div class="br-agreement-facts"><div><span>Buyer</span><strong>{{ agreement.data?.buyer?.name || 'Buyer account unavailable' }}</strong></div><div><span>Seller</span><strong>{{ agreement.data?.seller?.name || 'Seller account unavailable' }}</strong></div><div><span>Quantity and value</span><strong>{{ quantityText(agreement.data?.commercial?.quantity, agreement.data?.commercial?.unit) }} · {{ agreement.data?.commercial?.currency }} {{ Number(agreement.data?.commercial?.total_value || 0).toLocaleString() }}</strong></div><div><span>Document integrity hash</span><code>{{ agreement.agreement_hash }}</code></div></div>
+                        <div v-if="agreement.signatures?.length" class="br-signatures"><div v-for="signature in agreement.signatures" :key="signature.party_role"><el-icon><CircleCheck /></el-icon><span><strong>{{ signature.signer_name }}</strong><small>{{ signature.party_role }} signed {{ new Date(signature.signed_at).toLocaleString() }}</small></span></div></div>
+                        <form v-if="agreement.can_edit_terms" class="br-terms-form" @submit.prevent="updateTerms"><h3>Complete agreement terms</h3><div class="br-formgrid"><el-form-item label="Buyer responsibilities"><el-input v-model="agreementTerms.buyer_responsibilities" type="textarea" /></el-form-item><el-form-item label="Seller responsibilities"><el-input v-model="agreementTerms.seller_responsibilities" type="textarea" /></el-form-item><el-form-item label="Compliance requirements"><el-input v-model="agreementTerms.compliance_requirements" type="textarea" /></el-form-item><el-form-item label="Governing law"><el-input v-model="agreementTerms.governing_law" /></el-form-item><el-form-item label="Dispute resolution"><el-input v-model="agreementTerms.dispute_resolution" type="textarea" /></el-form-item></div><div class="br-quote__actions"><el-button native-type="submit" type="primary" :loading="agreementTerms.processing">Save terms</el-button></div></form>
                         <div class="br-quote__actions"><a class="br-download" :href="route('buyer-requests.agreements.document', [buyerRequest.id, agreement.id])" target="_blank"><el-icon><Files /></el-icon>Open agreement document</a><el-button v-if="agreement.can_sign_buyer && ['awaiting_buyer_signature','awaiting_seller_signature'].includes(agreement.status) && !agreement.signatures.some(item => item.party_role === 'buyer') && !agreement.missing_fields.length" type="primary" @click="openSignature('buyer')"><el-icon><EditPen /></el-icon>Sign as buyer</el-button><el-button v-if="agreement.can_sign_seller && ['awaiting_buyer_signature','awaiting_seller_signature'].includes(agreement.status) && !agreement.signatures.some(item => item.party_role === 'seller') && !agreement.missing_fields.length" type="primary" @click="openSignature('seller')"><el-icon><EditPen /></el-icon>Sign as seller</el-button><el-button v-if="agreement.can_request_changes && ['awaiting_buyer_signature','awaiting_seller_signature'].includes(agreement.status)" type="warning" plain @click="requestAgreementChanges">Request agreement changes</el-button></div>
                     </section>
 
-                    <section class="br-panel"><div class="br-panel__head"><div><div class="br-title-row"><el-icon class="mkt-icon--primary"><Clock /></el-icon><h2 class="dp-headline-md">Negotiation and transaction history</h2></div><p class="dp-caption mkt-muted">Recorded request, quotation and agreement events.</p></div></div><div v-if="activity.length" class="br-activity"><article v-for="event in activity" :key="event.id"><span class="br-activity-dot"><el-icon><CircleCheck /></el-icon></span><div><strong>{{ event.type.replaceAll('_',' ') }}</strong><p>{{ event.message }}</p><small>{{ event.actor || event.business_name || 'System' }} · {{ new Date(event.created_at).toLocaleString() }}</small></div></article></div><div v-else class="br-empty"><el-icon><Clock /></el-icon><p class="dp-body-md">No negotiation events have been recorded yet.</p></div></section>
+                    <section class="br-panel"><div class="br-panel__head"><div><div class="br-title-row"><el-icon class="mkt-icon--primary"><Clock /></el-icon><h2 class="dp-headline-md">Negotiation and transaction history</h2></div><p class="dp-caption mkt-muted">Recorded request, quotation and agreement events.</p></div></div><div v-if="activity.length" class="br-activity"><article v-for="event in activity" :key="event.id"><span class="br-activity-dot"><el-icon><CircleCheck /></el-icon></span><div><strong>{{ event.type.replaceAll('_',' ') }}</strong><p>{{ event.message }}</p><small>{{ event.actor || 'System' }} · {{ new Date(event.created_at).toLocaleString() }}</small></div></article></div><div v-else class="br-empty"><el-icon><Clock /></el-icon><p class="dp-body-md">No negotiation events have been recorded yet.</p></div></section>
                 </main>
 
                 <aside class="br-side">
@@ -222,47 +262,19 @@ function statusTone(status) {
                         <div class="br-sidefact"><span class="br-sidefact__label dp-caption mkt-muted"><el-icon><InfoFilled /></el-icon>Status</span><span class="mkt-tag-mini" :class="statusTone(buyerRequest.status)">{{ buyerRequest.status }}</span></div>
                         <div class="br-sidefact"><span class="br-sidefact__label dp-caption mkt-muted"><el-icon><ShoppingCart /></el-icon>Quantity</span><strong class="dp-body-md mkt-strong dp-mono">{{ quantityText(buyerRequest.quantity, buyerRequest.unit) }}</strong></div>
                         <div class="br-sidefact"><span class="br-sidefact__label dp-caption mkt-muted"><el-icon><ChatLineRound /></el-icon>Seller offers</span><strong class="dp-body-md mkt-strong">{{ buyerRequest.quote_count ?? quotes.length }}</strong></div>
-                        <p class="br-privacy dp-caption mkt-muted">Only authorised business representatives can submit quotations or sign agreements. Acknowledgement does not confirm payment or delivery.</p>
+                        <p class="br-privacy dp-caption mkt-muted">Only the request creator and the user who submitted a quotation can review, negotiate, and sign this transaction.</p>
                     </section>
                 </aside>
             </div>
         </div>
 
-        <el-dialog v-model="quoteOpen" :title="selectedQuote ? 'Revise quotation' : 'Submit quotation'" width="min(600px, calc(100vw - 24px))" :close-on-click-modal="false">
-            <form class="br-quote-form" @submit.prevent="submitQuote">
-                <el-form-item label="Seller business the offer came from"><el-select v-model="quoteForm.business_profile_id" :disabled="!!selectedQuote" placeholder="Select business"><el-option v-for="business in activeQuoteChoices" :key="business.id" :label="business.business_name" :value="business.id" /></el-select></el-form-item>
-                <div class="br-formgrid">
-                    <el-form-item label="Offered quantity"><el-input v-model="quoteForm.quantity" type="number" min="0.001" step="any" /></el-form-item>
-                    <el-form-item label="Unit"><el-select v-model="quoteForm.unit"><el-option label="kg" value="kg" /><el-option label="MT" value="mt" /></el-select></el-form-item>
-                    <el-form-item label="Price per unit"><el-input v-model="quoteForm.unit_price" type="number" min="0.0001" step="any" /></el-form-item>
-                    <el-form-item label="Currency"><el-select v-model="quoteForm.currency" filterable><el-option v-for="currency in currencies" :key="currency" :label="currency" :value="currency" /></el-select></el-form-item>
-                    <el-form-item label="Origin"><el-input v-model="quoteForm.origin" /></el-form-item>
-                    <el-form-item label="Available from"><el-date-picker v-model="quoteForm.available_from" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-                    <el-form-item label="Grade and quality"><el-input v-model="quoteForm.quality_specifications" placeholder="Grade, screen, moisture or quality specs" /></el-form-item>
-                    <el-form-item label="Processing method"><el-select v-model="quoteForm.processing_method" clearable><el-option v-for="item in processingMethods" :key="item" :label="item" :value="item" /></el-select></el-form-item>
-                    <el-form-item label="Destination"><el-input v-model="quoteForm.destination" /></el-form-item>
-                    <el-form-item label="Incoterm"><el-select v-model="quoteForm.incoterm" clearable><el-option v-for="item in incoterms" :key="item" :label="item" :value="item" /></el-select></el-form-item>
-                    <el-form-item label="Expected delivery"><el-date-picker v-model="quoteForm.expected_delivery_date" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-                    <el-form-item label="Delivery terms"><el-input v-model="quoteForm.delivery_terms" placeholder="Delivery location and responsibilities" /></el-form-item>
-                    <el-form-item label="Payment terms"><el-input v-model="quoteForm.payment_terms" placeholder="Agreed payment terms" /></el-form-item>
-                    <el-form-item label="Packaging"><el-input v-model="quoteForm.packaging" placeholder="Bag type, weight or bulk" /></el-form-item>
-                    <el-form-item label="Quality conditions"><el-input v-model="quoteForm.quality_conditions" type="textarea" /></el-form-item>
-                    <el-form-item label="Inspection conditions"><el-input v-model="quoteForm.inspection_conditions" type="textarea" /></el-form-item>
-                    <el-form-item label="Additional conditions" class="br-formwide"><el-input v-model="quoteForm.additional_conditions" type="textarea" /></el-form-item>
-                    <el-form-item label="Valid until"><el-date-picker v-model="quoteForm.valid_until" type="date" value-format="YYYY-MM-DD" /></el-form-item>
-                    <el-form-item label="Additional notes" class="br-formwide"><el-input v-model="quoteForm.notes" type="textarea" :rows="3" /></el-form-item>
-                </div>
-                <p v-if="quoteForm.errors.quote" class="br-formerror">{{ quoteForm.errors.quote }}</p>
-            </form>
-            <template #footer><div class="br-dialogfoot"><el-button type="primary" :loading="quoteForm.processing" @click="submitQuote">{{ quoteForm.processing ? 'Sending…' : selectedQuote ? 'Update offer' : 'Record offer' }}</el-button></div></template>
-        </el-dialog>
         <el-dialog v-model="signatureOpen" title="Sign purchase agreement" width="min(520px, calc(100vw - 24px))" :close-on-click-modal="false">
             <form class="br-quote-form" @submit.prevent="signAgreement">
                 <el-alert title="This records a typed-name signature and explicit consent. It is not represented as a qualified electronic signature." type="warning" :closable="false" show-icon />
                 <el-form-item label="Signer name"><el-input v-model="signatureForm.signer_name" autocomplete="name" /></el-form-item>
                 <el-form-item label="Type your name again to sign"><el-input v-model="signatureForm.signature_representation" autocomplete="off" /></el-form-item>
-                <el-form-item label="Role or title"><el-input v-model="signatureForm.signer_title" placeholder="Authorised representative" /></el-form-item>
-                <el-checkbox v-model="signatureForm.consent_to_sign">I have authority to represent this business, reviewed this exact agreement version and consent to sign it.</el-checkbox>
+                <el-form-item label="Role or title"><el-input v-model="signatureForm.signer_title" placeholder="Optional title" /></el-form-item>
+                <el-checkbox v-model="signatureForm.consent_to_sign">I reviewed this exact agreement version and consent to sign it as the named transaction participant.</el-checkbox>
                 <p v-if="signatureForm.errors.signature || signatureForm.errors.agreement" class="br-formerror">{{ signatureForm.errors.signature || signatureForm.errors.agreement }}</p>
             </form>
             <template #footer><div class="br-dialogfoot"><el-button type="primary" :disabled="!signatureForm.consent_to_sign || signatureForm.signer_name.trim() !== signatureForm.signature_representation.trim()" :loading="signatureForm.processing" @click="signAgreement">Confirm signature</el-button></div></template>
@@ -399,8 +411,20 @@ function statusTone(status) {
 .br-terms-form { display:grid; gap:8px; padding:12px; border:1px solid var(--dp-outline-variant); border-radius:8px; }
 .br-terms-form h3 { margin:0; font-size:13px; }
 .br-download { display:inline-flex; align-items:center; gap:6px; color:var(--dp-primary); font-size:12px; font-weight:700; text-decoration:none; }
-.br-business-select { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.br-business-select :deep(.el-select) { width: min(340px,100%); }
+.br-eligibility-note { padding: 10px 12px; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: 12px; line-height: 1.5; }
+.br-request-match { display: grid; gap: 4px; margin-bottom: 14px; padding: 12px; border: 1px solid var(--dp-outline-variant); border-left: 3px solid var(--dp-primary); border-radius: 7px; background: var(--dp-surface-container-low); }
+.br-request-match strong { color: var(--dp-primary); font-size: 12px; }
+.br-request-match span { color: var(--dp-on-surface); font-size: 13px; font-weight: 700; }
+.br-request-match small { color: var(--dp-on-surface-variant); font-size: 11px; line-height: 1.45; }
+.br-submit-panel { display: grid; gap: 14px; }
+.br-quote-form--inline { display: grid; gap: 10px; }
+.br-quote-form--inline .el-form-item { min-width: 0; margin-bottom: 4px; }
+.br-quote-form--inline :deep(.el-form-item__error) { position: static; padding-top: 5px; line-height: 1.4; overflow-wrap: anywhere; }
+.br-formgrid :deep(.el-form-item) { display: block; min-width: 0; }
+.br-formgrid :deep(.el-form-item__label) { display: block; width: auto !important; height: auto; justify-content: flex-start; padding: 0 0 6px; line-height: 1.35; color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 650; }
+.br-formgrid :deep(.el-form-item__content) { display: block; margin-left: 0 !important; line-height: normal; }
+.br-form-section-title { display: flex; align-items: center; gap: 7px; padding-bottom: 7px; border-bottom: 1px solid var(--dp-outline-variant); color: var(--dp-primary); font-size: 13px; font-weight: 750; }
+.br-form-section-title .el-icon { font-size: 15px; }
 .br-quotes-list { display: grid; gap: 12px; }
 .br-quote { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-low); }
 .br-quote__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
@@ -422,7 +446,7 @@ function statusTone(status) {
 .br-sidefact strong { text-align: right; }
 .br-privacy { margin: 0; padding: 11px; border-radius: 8px; background: var(--dp-surface-container-low); line-height: 1.5; }
 .br-quote-form :deep(.el-select),.br-quote-form :deep(.el-date-editor) { width: 100%; }
-.br-formgrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px; }
+.br-formgrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 12px; align-items: start; }
 .br-formwide { grid-column: 1/-1; }
 .br-dialogfoot { display: flex; justify-content: flex-end; }
 .br-status-modal__head { display:flex; align-items:center; gap:12px; padding:20px 22px; border-bottom:1px solid var(--dp-outline-variant); }

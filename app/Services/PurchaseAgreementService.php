@@ -2,15 +2,11 @@
 
 namespace App\Services;
 
-use App\Models\BusinessProfile;
 use App\Models\LotRequest;
 use App\Models\LotRequestQuote;
 use App\Models\LotRequestQuoteVersion;
 use App\Models\PurchaseAgreement;
 use App\Models\PurchaseAgreementSignature;
-use App\Models\PurchaseDueDiligenceChecklistItem;
-use App\Models\PurchaseDueDiligenceReview;
-use App\Models\PurchaseDueDiligenceReviewItem;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -29,22 +25,24 @@ class PurchaseAgreementService
         $createdPath = null;
         try {
             $agreement = DB::transaction(function () use ($request, $quote, $actor, &$createdPath): PurchaseAgreement {
-                $lockedRequest = LotRequest::query()->lockForUpdate()->with('businessProfile')->findOrFail($request->id);
-                $lockedQuote = LotRequestQuote::query()->lockForUpdate()->with('businessProfile')->findOrFail($quote->id);
-                if ((int) $lockedQuote->lot_request_id !== (int) $lockedRequest->id || $lockedQuote->status !== 'approved') {
-                    throw ValidationException::withMessages(['agreement' => 'Only the buyer-approved quotation can produce an agreement.']);
+                $lockedRequest = LotRequest::query()->lockForUpdate()->with('user')->findOrFail($request->id);
+                $lockedQuote = LotRequestQuote::query()->lockForUpdate()->with(['seller', 'submittedBy'])->findOrFail($quote->id);
+                if ((int) $lockedQuote->lot_request_id !== (int) $lockedRequest->id
+                    || $lockedRequest->status !== 'agreement_preparation'
+                    || $lockedQuote->status !== 'terms_agreed') {
+                    throw ValidationException::withMessages(['agreement' => 'Both parties must agree to the quotation terms before an agreement is activated.']);
                 }
                 $requestCreatorId = $lockedRequest->user_id ?? $lockedRequest->created_by_user_id;
-                if ($requestCreatorId === null || (int) $requestCreatorId !== (int) $actor->id
-                    || (int) $lockedRequest->business_profile_id === (int) $lockedQuote->business_profile_id
-                    || ! $lockedRequest->participations()
-                        ->where('business_profile_id', $lockedQuote->business_profile_id)
-                        ->where('status', 'quoted')
-                        ->exists()) {
-                    throw ValidationException::withMessages(['agreement' => 'The approved quotation must belong to a separate, participating business and be approved by the request creator.']);
+                $sellerId = $lockedQuote->seller_user_id ?? $lockedQuote->submitted_by_user_id ?? $lockedQuote->created_by_user_id;
+                if ($requestCreatorId === null || $sellerId === null
+                    || (int) $requestCreatorId === (int) $sellerId
+                    || (int) $sellerId !== (int) $actor->id) {
+                    throw ValidationException::withMessages(['agreement' => 'Only the responding user can activate an agreement after the buyer approves the quotation.']);
                 }
-                if (! $lockedRequest->businessProfile || ! $lockedQuote->businessProfile) {
-                    throw ValidationException::withMessages(['agreement' => 'Buyer and seller business records are required before preparing an agreement.']);
+
+                if ($lockedRequest->purchaseAgreements()->where('lot_request_quote_id', $lockedQuote->id)
+                    ->whereNotIn('status', ['superseded', 'cancelled'])->exists()) {
+                    throw ValidationException::withMessages(['agreement' => 'An active agreement already exists for this quotation.']);
                 }
 
                 $version = (int) $lockedRequest->purchaseAgreements()->max('version') + 1;
@@ -61,6 +59,9 @@ class PurchaseAgreementService
                     ->where('lot_request_quote_id', $lockedQuote->id)
                     ->where('version', $lockedQuote->current_version)
                     ->firstOrFail();
+                if ($quoteVersion->status !== 'terms_agreed') {
+                    throw ValidationException::withMessages(['agreement' => 'The currently agreed quotation version is no longer active.']);
+                }
                 $data = $this->snapshot($lockedRequest, $lockedQuote);
                 $agreement = PurchaseAgreement::query()->create([
                     'lot_request_id' => $lockedRequest->id,
@@ -69,7 +70,7 @@ class PurchaseAgreementService
                     'previous_agreement_id' => $previous?->id,
                     'agreement_reference' => $this->newReference(),
                     'version' => $version,
-                    'status' => 'draft',
+                    'status' => 'awaiting_buyer_signature',
                     'agreement_data' => $data,
                     'generated_by_user_id' => $actor->id,
                     'generated_at' => now(),
@@ -84,7 +85,6 @@ class PurchaseAgreementService
                 $agreement->update([
                     'agreement_document_path' => $path,
                     'agreement_hash' => hash('sha256', $html),
-                    'status' => 'awaiting_buyer_signature',
                 ]);
                 $lockedRequest->update(['status' => 'pending_signatures']);
                 return $agreement->refresh();
@@ -94,7 +94,7 @@ class PurchaseAgreementService
             throw $exception;
         }
 
-        $this->activity->record($request, $actor, 'agreement_generated', 'Purchase agreement '.$agreement->agreement_reference.' version '.$agreement->version.' generated.', 'agreement_preparation', 'pending_signatures', $quote->businessProfile, $quote, ['agreement_id' => $agreement->id, 'version' => $agreement->version]);
+        $this->activity->record($request, $actor, 'agreement_generated', 'Purchase agreement '.$agreement->agreement_reference.' version '.$agreement->version.' generated for the buyer and seller to sign.', 'agreement_preparation', 'pending_signatures', $quote, ['agreement_id' => $agreement->id, 'version' => $agreement->version]);
         return $agreement;
     }
 
@@ -102,26 +102,17 @@ class PurchaseAgreementService
     public function missingRequiredFields(PurchaseAgreement $agreement): array
     {
         $data = $agreement->agreement_data ?? [];
+        $agreement->loadMissing(['lotRequest.user', 'lotRequest.createdBy', 'quote.seller', 'quote.submittedBy']);
+        $buyer = $agreement->lotRequest?->user ?? $agreement->lotRequest?->createdBy;
+        $seller = $agreement->quote?->seller ?? $agreement->quote?->submittedBy;
         $required = [
-            'buyer.business_name' => data_get($data, 'buyer.business_name'),
-            'buyer.registration_number' => data_get($data, 'buyer.registration_number'),
-            'buyer.country' => data_get($data, 'buyer.country'),
-            'seller.business_name' => data_get($data, 'seller.business_name'),
-            'seller.registration_number' => data_get($data, 'seller.registration_number'),
-            'seller.country' => data_get($data, 'seller.country'),
+            'buyer.name' => data_get($data, 'buyer.name') ?: $buyer?->name,
+            'seller.name' => data_get($data, 'seller.name') ?: $seller?->name,
             'coffee.crop_type' => data_get($data, 'coffee.crop_type'),
             'commercial.quantity' => data_get($data, 'commercial.quantity'),
+            'commercial.unit' => data_get($data, 'commercial.unit'),
             'commercial.unit_price' => data_get($data, 'commercial.unit_price'),
             'commercial.currency' => data_get($data, 'commercial.currency'),
-            'commercial.origin' => data_get($data, 'commercial.origin'),
-            'commercial.destination' => data_get($data, 'commercial.destination'),
-            'commercial.delivery_terms' => data_get($data, 'commercial.delivery_terms'),
-            'commercial.incoterm' => data_get($data, 'commercial.incoterm'),
-            'commercial.expected_delivery_date' => data_get($data, 'commercial.expected_delivery_date'),
-            'commercial.payment_terms' => data_get($data, 'commercial.payment_terms'),
-            'commercial.packaging' => data_get($data, 'commercial.packaging'),
-            'commercial.quality_conditions' => data_get($data, 'commercial.quality_conditions'),
-            'commercial.inspection_conditions' => data_get($data, 'commercial.inspection_conditions'),
             'terms.buyer_responsibilities' => data_get($data, 'terms.buyer_responsibilities'),
             'terms.seller_responsibilities' => data_get($data, 'terms.seller_responsibilities'),
             'terms.compliance_requirements' => data_get($data, 'terms.compliance_requirements'),
@@ -143,7 +134,7 @@ class PurchaseAgreementService
                     throw ValidationException::withMessages(['agreement' => 'Terms are locked after a party signs. Create a new agreement version to change signed terms.']);
                 }
 
-                $locked->loadMissing(['lotRequest.businessProfile', 'quote.businessProfile']);
+                $locked->loadMissing(['lotRequest.user', 'lotRequest.createdBy', 'quote.seller', 'quote.submittedBy']);
                 $existingData = $locked->agreement_data ?? [];
                 $data = $this->snapshot($locked->lotRequest, $locked->quote);
                 $data['agreement_date'] = $existingData['agreement_date'] ?? $data['agreement_date'];
@@ -164,17 +155,17 @@ class PurchaseAgreementService
 
         if ($oldPath && $oldPath !== $path) Storage::disk('local')->delete($oldPath);
 
-        $this->activity->record($updated->lotRequest, $actor, 'agreement_terms_updated', 'Agreement terms were completed before signature.', null, null, null, $updated->quote, ['agreement_id' => $updated->id]);
+        $this->activity->record($updated->lotRequest, $actor, 'agreement_terms_updated', 'Agreement terms were completed before signature.', null, null, $updated->quote, ['agreement_id' => $updated->id]);
         return $updated;
     }
 
     /** @param array<string, mixed> $signature */
-    public function sign(PurchaseAgreement $agreement, User $actor, BusinessProfile $business, string $partyRole, array $signature): PurchaseAgreement
+    public function sign(PurchaseAgreement $agreement, User $actor, string $partyRole, array $signature): PurchaseAgreement
     {
         $signedPath = null;
         try {
-            $agreement = DB::transaction(function () use ($agreement, $actor, $business, $partyRole, $signature, &$signedPath): PurchaseAgreement {
-            $locked = PurchaseAgreement::query()->lockForUpdate()->with(['lotRequest', 'quote.businessProfile'])->findOrFail($agreement->id);
+            $agreement = DB::transaction(function () use ($agreement, $actor, $partyRole, $signature, &$signedPath): PurchaseAgreement {
+            $locked = PurchaseAgreement::query()->lockForUpdate()->with(['lotRequest', 'quote'])->findOrFail($agreement->id);
             if ($locked->status === 'fully_signed' || $locked->signatures()->where('party_role', $partyRole)->exists()) {
                 throw ValidationException::withMessages(['signature' => 'This party has already signed this agreement version.']);
             }
@@ -184,6 +175,12 @@ class PurchaseAgreementService
             $requiredParty = $locked->status === 'awaiting_buyer_signature' ? 'buyer' : 'seller';
             if ($partyRole !== $requiredParty) {
                 throw ValidationException::withMessages(['agreement' => 'The other party must sign this agreement version first.']);
+            }
+            $buyerId = (int) ($locked->lotRequest?->user_id ?? $locked->lotRequest?->created_by_user_id);
+            $sellerId = (int) ($locked->quote?->seller_user_id ?? $locked->quote?->submitted_by_user_id ?? $locked->quote?->created_by_user_id);
+            $expectedSignerId = $partyRole === 'buyer' ? $buyerId : $sellerId;
+            if ($expectedSignerId !== (int) $actor->id || $buyerId === $sellerId) {
+                throw ValidationException::withMessages(['signature' => 'Only the relevant buyer or seller account can sign this agreement.']);
             }
             if ($locked->signatures()->where('signer_user_id', $actor->id)->exists()) {
                 throw ValidationException::withMessages(['signature' => 'The same user cannot sign on behalf of both transaction parties.']);
@@ -205,7 +202,6 @@ class PurchaseAgreementService
 
             PurchaseAgreementSignature::query()->create([
                 'purchase_agreement_id' => $locked->id,
-                'business_profile_id' => $business->id,
                 'signer_user_id' => $actor->id,
                 'party_role' => $partyRole,
                 'signer_name' => $signature['signer_name'],
@@ -222,7 +218,7 @@ class PurchaseAgreementService
             if ($signatureCount === 1) {
                 $locked->update(['first_signed_at' => now(), 'status' => $partyRole === 'buyer' ? 'awaiting_seller_signature' : 'awaiting_buyer_signature']);
             } elseif ($signatureCount === 2) {
-                $signatures = $locked->signatures()->with('businessProfile')->orderBy('signed_at')->get();
+                $signatures = $locked->signatures()->orderBy('signed_at')->get();
                 $html = $this->renderDocument($locked, $signatures->all());
                 $signedPath = 'purchase-agreements/'.$locked->lot_request_id.'/'.$locked->agreement_reference.'-v'.$locked->version.'-signed.html';
                 if (! Storage::disk('local')->put($signedPath, $html)) {
@@ -232,20 +228,9 @@ class PurchaseAgreementService
                     'signed_document_path' => $signedPath,
                     'signed_document_hash' => hash('sha256', $html),
                     'fully_signed_at' => now(),
-                    'status' => 'pending_due_diligence',
+                    'status' => 'fully_signed',
                 ]);
-                $locked->lotRequest()->update(['status' => 'pending_due_diligence']);
-                $review = PurchaseDueDiligenceReview::query()->firstOrCreate(
-                    ['purchase_agreement_id' => $locked->id],
-                    ['status' => 'not_started'],
-                );
-                $checklist = PurchaseDueDiligenceChecklistItem::query()->where('is_active', true)->orderBy('sort_order')->get();
-                foreach ($checklist as $item) {
-                    PurchaseDueDiligenceReviewItem::query()->firstOrCreate(
-                        ['purchase_due_diligence_review_id' => $review->id, 'checklist_name' => $item->name],
-                        ['checklist_item_id' => $item->id, 'status' => 'pending'],
-                    );
-                }
+                $locked->lotRequest()->update(['status' => 'fully_signed']);
             }
 
                 return $locked->refresh();
@@ -255,7 +240,7 @@ class PurchaseAgreementService
             throw $exception;
         }
 
-        $this->activity->record($agreement->lotRequest, $actor, $agreement->status === 'pending_due_diligence' ? 'agreement_fully_signed' : 'agreement_party_signed', ucfirst($partyRole).' party signed agreement version '.$agreement->version.'.', null, $agreement->status, $business, $agreement->quote, ['agreement_id' => $agreement->id, 'version' => $agreement->version]);
+        $this->activity->record($agreement->lotRequest, $actor, $agreement->status === 'fully_signed' ? 'agreement_fully_signed' : 'agreement_party_signed', $actor->name.' signed as '.$partyRole.' on agreement version '.$agreement->version.'.', null, $agreement->status, $agreement->quote, ['agreement_id' => $agreement->id, 'version' => $agreement->version]);
         return $agreement;
     }
 
@@ -272,23 +257,23 @@ class PurchaseAgreementService
             return $locked->refresh();
         });
 
-        $this->activity->record($updated->lotRequest, $actor, 'agreement_changes_requested', $message, $agreement->status, 'superseded', $updated->quote?->businessProfile, $updated->quote, ['agreement_id' => $updated->id, 'version' => $updated->version]);
+        $this->activity->record($updated->lotRequest, $actor, 'agreement_changes_requested', $message, $agreement->status, 'superseded', $updated->quote, ['agreement_id' => $updated->id, 'version' => $updated->version]);
         return $updated;
     }
 
     /** @return array<string, mixed> */
     private function snapshot(LotRequest $request, LotRequestQuote $quote): array
     {
-        $business = static fn (BusinessProfile $profile): array => $profile->only([
-            'id', 'business_name', 'registration_number', 'tax_id', 'business_type', 'contact_email', 'contact_phone',
-            'address_line_1', 'address_line_2', 'city', 'state', 'country', 'postal_code',
-        ]);
+        $request->loadMissing(['user', 'createdBy']);
+        $quote->loadMissing(['seller', 'submittedBy']);
+        $buyer = $request->user ?? $request->createdBy;
+        $seller = $quote->seller ?? $quote->submittedBy;
 
         return [
             'agreement_date' => now()->toDateString(),
             'request_reference' => $request->request_number,
-            'buyer' => $business($request->businessProfile),
-            'seller' => $business($quote->businessProfile),
+            'buyer' => ['user_id' => $buyer?->id, 'name' => $buyer?->name, 'email' => $buyer?->email],
+            'seller' => ['user_id' => $seller?->id, 'name' => $seller?->name, 'email' => $seller?->email],
             'coffee' => [
                 'crop_type' => $request->crop_type,
                 'variety' => $request->variety,

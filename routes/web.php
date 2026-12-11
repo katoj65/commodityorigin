@@ -12,7 +12,6 @@ use App\Http\Controllers\Business\BusinessController;
 use App\Http\Controllers\Buy\BuyController;
 use App\Http\Controllers\BuyerRequests\BuyerRequestsController;
 use App\Http\Controllers\BuyerRequests\PurchaseAgreementController;
-use App\Http\Controllers\BuyerRequests\PurchaseDueDiligenceController;
 use App\Http\Controllers\Calendar\CalendarController;
 use App\Http\Controllers\Checkout\CheckoutController;
 use App\Http\Controllers\Contact\ContactController;
@@ -144,35 +143,18 @@ Route::middleware([
         Route::post('/', [BuyerRequestsController::class, 'store'])->name('store');
         Route::get('/{lotRequest}', [BuyerRequestsController::class, 'show'])->name('show');
         Route::patch('/{lotRequest}/close', [BuyerRequestsController::class, 'close'])->name('close');
-        Route::post('/{lotRequest}/notifications/retry', [BuyerRequestsController::class, 'retryNotifications'])->name('notifications.retry');
         Route::post('/{lotRequest}/quotes', [BuyerRequestsController::class, 'quote'])->name('quotes.store');
         Route::patch('/{lotRequest}/quotes/{quote}', [BuyerRequestsController::class, 'updateQuote'])->name('quotes.update');
         Route::patch('/{lotRequest}/quotes/{quote}/review', [BuyerRequestsController::class, 'reviewQuote'])->name('quotes.review');
-        Route::post('/{lotRequest}/participate', [BuyerRequestsController::class, 'acceptInterest'])->name('participate');
         Route::post('/{lotRequest}/quotes/{quote}/request-changes', [BuyerRequestsController::class, 'requestQuoteChanges'])->name('quotes.request-changes');
         Route::post('/{lotRequest}/quotes/{quote}/approve', [BuyerRequestsController::class, 'approveQuote'])->name('quotes.approve');
+        Route::post('/{lotRequest}/quotes/{quote}/confirm-terms', [BuyerRequestsController::class, 'confirmQuoteTerms'])->name('quotes.confirm-terms');
         Route::post('/{lotRequest}/quotes/{quote}/withdraw', [BuyerRequestsController::class, 'withdrawQuote'])->name('quotes.withdraw');
         Route::patch('/{lotRequest}/agreements/{agreement}/terms', [PurchaseAgreementController::class, 'updateTerms'])->name('agreements.terms');
         Route::post('/{lotRequest}/agreements/{agreement}/sign', [PurchaseAgreementController::class, 'sign'])->name('agreements.sign');
         Route::post('/{lotRequest}/agreements/{agreement}/request-changes', [PurchaseAgreementController::class, 'requestChanges'])->name('agreements.request-changes');
         Route::get('/{lotRequest}/agreements/{agreement}/document', [PurchaseAgreementController::class, 'download'])->name('agreements.document');
-        Route::post('/{lotRequest}/agreements/{agreement}/documents', [PurchaseAgreementController::class, 'storeRequestedDocument'])->name('agreements.documents.store');
         Route::get('/{lotRequest}/agreements/{agreement}/documents/{document}', [PurchaseAgreementController::class, 'downloadPartyDocument'])->name('agreements.documents.download');
-    });
-
-    Route::prefix('admin/buyer-transactions')->name('admin.buyer-transactions.')->middleware('role:admin')->group(function () {
-        Route::get('/', [PurchaseDueDiligenceController::class, 'index'])->name('index');
-        Route::get('/{agreement}', [PurchaseDueDiligenceController::class, 'show'])->name('show');
-        Route::post('/{agreement}/review/start', [PurchaseDueDiligenceController::class, 'start'])->name('review.start');
-        Route::post('/{agreement}/review/resume', [PurchaseDueDiligenceController::class, 'resume'])->name('review.resume');
-        Route::patch('/{agreement}/review/items/{item}', [PurchaseDueDiligenceController::class, 'updateItem'])->name('review.items.update');
-        Route::post('/{agreement}/review/request-information', [PurchaseDueDiligenceController::class, 'requestInformation'])->name('review.request-information');
-        Route::post('/{agreement}/review/approve', [PurchaseDueDiligenceController::class, 'approve'])->name('review.approve');
-        Route::post('/{agreement}/review/reject', [PurchaseDueDiligenceController::class, 'reject'])->name('review.reject');
-        Route::post('/{agreement}/acknowledge', [PurchaseDueDiligenceController::class, 'acknowledge'])->name('acknowledge');
-        Route::post('/{agreement}/documents', [PurchaseDueDiligenceController::class, 'storeDocument'])->name('documents.store');
-        Route::get('/{agreement}/documents/{document}', [PurchaseDueDiligenceController::class, 'downloadDocument'])->name('documents.download');
-        Route::post('/checklist', [PurchaseDueDiligenceController::class, 'createChecklistItem'])->name('checklist.store');
     });
 
     Route::prefix('admin/lot-batch-reconciliation')->name('admin.lot-batch-reconciliation.')->middleware('role:admin')->group(function () {

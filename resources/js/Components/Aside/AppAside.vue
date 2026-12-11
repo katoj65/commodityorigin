@@ -38,7 +38,7 @@ const isAdmin = computed(() => user.value?.role === 'admin');
 const purchaseRequestsActive = computed(() => {
     // Track the Inertia URL so the nav state updates on client-side visits.
     page.url;
-    return route().current('buyer-requests.*') || route().current('admin.buyer-transactions.*');
+    return route().current('buyer-requests.*');
 });
 watch(() => page.url, () => {
     if (props.embedded && props.mobileOpen) emit('close');

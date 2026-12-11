@@ -12,8 +12,6 @@ import BuyerRequestDialog from '@/Components/Modals/BuyerRequestDialog.vue';
 const props = defineProps({
     requests: { type: Object, default: () => ({ data: [], links: [], meta: {} }) },
     filters: { type: Object, default: () => ({}) },
-    isAdmin: Boolean,
-    hasAuthorizedBusiness: Boolean,
     coffeeTypes: { type: Array, default: () => [] },
     grades: { type: Array, default: () => [] },
     processingMethods: { type: Array, default: () => [] },
@@ -93,14 +91,14 @@ function statusTone(status) {
                 <div class="br-hero__top">
                     <div>
                         <h1 class="dp-display-md">Buyer Requests</h1>
-                        <p class="dp-body-md mkt-muted">Publish coffee requirements, respond through an authorised business, and track each transaction.</p>
+                        <p class="dp-body-md mkt-muted">Publish coffee requirements, review seller quotations and track each transaction.</p>
                     </div>
-                    <button v-if="hasAuthorizedBusiness" type="button" class="br-button br-button--primary" @click="showCreate = true">
+                    <button type="button" class="br-button br-button--primary" @click="showCreate = true">
                         <el-icon><ShoppingCart /></el-icon> Buy Coffee
                     </button>
                 </div>
                 <div class="br-hero__status">
-                    <span class="br-live dp-caption"><i></i> {{ isAdmin ? 'Administrator trade desk' : 'Purchase request workspace' }}</span>
+                    <span class="br-live dp-caption"><i></i> Purchase request workspace</span>
                     <span class="dp-caption">Published requirements</span>
                     <span class="dp-caption">Live request data</span>
                 </div>
@@ -168,22 +166,22 @@ function statusTone(status) {
 
                 <div v-if="rows.length" class="br-request-list">
                     <article v-for="request in rows" :key="request.id" class="br-request">
-                        <div class="br-request__top">
-                            <div class="br-reference">
-                                <span class="dp-mono">{{ request.request_number || `RFQ-${request.id}` }}</span>
-                                <button type="button" class="br-copy" title="Copy reference" :aria-label="`Copy ${request.request_number || `RFQ-${request.id}`}`" @click="copyReference(request.request_number || `RFQ-${request.id}`)">⧉</button>
-                                <span class="br-published dp-caption"><el-icon><Calendar /></el-icon> Published {{ formatDate(request.published_at) }}</span>
+                        <div class="br-request__identity">
+                            <div class="br-request__top">
+                                <div class="br-reference">
+                                    <span class="dp-mono">{{ request.request_number || `RFQ-${request.id}` }}</span>
+                                    <button type="button" class="br-copy" title="Copy reference" :aria-label="`Copy ${request.request_number || `RFQ-${request.id}`}`" @click="copyReference(request.request_number || `RFQ-${request.id}`)">⧉</button>
+                                    <span class="br-published dp-caption"><el-icon><Calendar /></el-icon> Published {{ formatDate(request.published_at) }}</span>
+                                </div>
+                                <span class="br-status mkt-tag-mini" :class="statusTone(request.status)">{{ request.status }}</span>
                             </div>
-                            <span class="br-status mkt-tag-mini" :class="statusTone(request.status)">{{ request.status }}</span>
-                        </div>
-                        <div class="br-request__main">
                             <div class="br-coffee">
                                 <span class="mkt-tag-mini" :class="request.crop_type?.toLowerCase() === 'arabica' ? 'mkt-tag-mini--secondary' : 'mkt-tag-mini--primary'">{{ request.crop_type }}</span>
                                 <h3 class="dp-body-lg mkt-strong">{{ request.variety || request.grade || 'Coffee requirement' }}</h3>
                                 <p class="dp-caption mkt-muted">{{ request.grade || 'Grade not specified' }}<template v-if="request.processing_method"> <span>·</span> {{ request.processing_method }}</template><template v-if="request.screen_size"> <span>·</span> Screen {{ request.screen_size }}</template></p>
                             </div>
-                            <div class="br-quantity"><strong class="dp-display-md dp-mono">{{ formatQuantity(request.quantity, request.unit) }}</strong><span class="dp-caption mkt-muted">required volume</span></div>
                         </div>
+                        <div class="br-quantity"><strong class="dp-display-md dp-mono">{{ formatQuantity(request.quantity, request.unit) }}</strong><span class="dp-caption mkt-muted">required volume</span></div>
                         <div class="br-specs">
                             <span v-if="request.origin" class="dp-caption"><el-icon><Location /></el-icon><b>Origin</b>{{ request.origin }}</span>
                             <span v-if="request.destination" class="dp-caption"><el-icon><Location /></el-icon><b>Destination</b>{{ request.destination }}</span>
@@ -200,7 +198,7 @@ function statusTone(status) {
                     <el-icon><Search /></el-icon>
                     <h3>No buyer requests found</h3>
                     <p>Adjust your filters or create a coffee request to begin sourcing.</p>
-                    <button v-if="hasAuthorizedBusiness" type="button" class="br-button br-button--primary" @click="showCreate = true"><el-icon><ShoppingCart /></el-icon> Buy Coffee</button>
+                    <button type="button" class="br-button br-button--primary" @click="showCreate = true"><el-icon><ShoppingCart /></el-icon> Buy Coffee</button>
                 </div>
 
                 <nav v-if="requests?.links?.length > 3" class="br-pagination" aria-label="Buyer request pages">
@@ -257,11 +255,12 @@ function statusTone(status) {
 .br-advanced { grid-column: 1/-1; padding-top: 9px; border-top: 1px solid var(--dp-outline-variant); }
 .br-advanced summary { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 650; cursor: pointer; }
 .br-advanced__fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
-.br-request-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
-.br-request { display: flex; min-width: 0; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-lowest); transition: border-color .15s ease,background .15s ease; }
-.br-request:hover { border-color: var(--dp-outline); background: var(--dp-surface-container-lowest); }
+.br-request-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 14px; }
+.br-request { display: flex; min-width: 0; height: 100%; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--dp-outline-variant); border-radius: 10px; background: var(--dp-surface-container-lowest); box-shadow: 0 2px 8px rgb(20 39 31 / 4%); transition: border-color .15s ease,box-shadow .15s ease,transform .15s ease; }
+.br-request:hover { transform: translateY(-1px); border-color: var(--dp-outline); box-shadow: 0 5px 14px rgb(20 39 31 / 7%); }
 .br-request__top,.br-reference,.br-published,.br-request__foot,.br-responses,.br-details { display: flex; align-items: center; }
-.br-request__top,.br-request__foot { justify-content: space-between; gap: 10px; }
+.br-request__identity { display: grid; min-width: 0; gap: 12px; }
+.br-request__top { justify-content: space-between; gap: 8px; }
 .br-reference { min-width: 0; flex-wrap: wrap; gap: 7px; color: var(--dp-on-surface-variant); }
 .br-published { gap: 4px; color: var(--dp-on-surface-variant); font-weight: 500; }
 .br-copy { padding: 0 3px; border: 0; background: transparent; color: var(--dp-on-surface-variant); cursor: pointer; }
@@ -271,18 +270,17 @@ function statusTone(status) {
 .mkt-tag-mini--secondary { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
 .mkt-tag-mini--neutral { background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); }
 .mkt-tag-mini--error { background: var(--dp-error-container); color: var(--dp-on-error-container); }
-.br-request__main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .br-coffee { min-width: 0; }
 .br-coffee h3 { margin: 6px 0 2px; }
 .br-coffee p { margin: 0; }
-.br-quantity { flex: 0 0 auto; color: var(--dp-primary); text-align: right; }
-.br-quantity strong { display: block; white-space: nowrap; }
+.br-quantity { display: grid; min-width: 0; gap: 2px; padding: 10px 12px; border-radius: 8px; background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.br-quantity strong { display: block; overflow-wrap: anywhere; font-size: clamp(20px,1.7vw,25px); line-height: 1.2; }
 .br-quantity span { display: block; }
-.br-specs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.br-specs { display: grid; min-height: 52px; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start; gap: 9px 10px; }
 .br-specs span { display: flex; min-width: 0; align-items: center; gap: 5px; overflow-wrap: anywhere; color: var(--dp-on-surface); }
 .br-specs .el-icon { flex: 0 0 auto; color: var(--dp-on-surface-variant); }
 .br-specs b { color: var(--dp-on-surface-variant); font-weight: 600; }
-.br-request__foot { margin-top: auto; padding-top: 11px; border-top: 1px solid var(--dp-outline-variant); }
+.br-request__foot { min-width: 0; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 11px; border-top: 1px solid var(--dp-outline-variant); }
 .br-responses { gap: 5px; color: var(--dp-on-surface-variant); }
 .br-responses .el-icon { color: var(--dp-primary); }
 .br-details { gap: 5px; color: var(--dp-primary); font-weight: 700; text-decoration: none; white-space: nowrap; }
@@ -298,7 +296,8 @@ function statusTone(status) {
 .br-pagination button { padding: 7px 10px; border: 1px solid var(--dp-outline-variant); border-radius: 6px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); cursor: pointer; font-family: var(--dp-font-sans); font-size: 12px; }
 .br-pagination button.active { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
 .br-pagination button:disabled { opacity: .45; cursor: default; }
+@media(max-width:1100px) { .br-request-list { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media(max-width:820px) { .br-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .br-filters>*:first-child { grid-column: 1/-1; } .br-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media(max-width:760px) { .br-page { gap: 16px; margin-top: -8px; } .br-hero__top { align-items: flex-start; flex-direction: column; } .br-request-list { grid-template-columns: 1fr; } .br-panel { padding: 15px; } }
-@media(max-width:520px) { .br-panel__head { flex-wrap: wrap; } .br-panel__tools { width: 100%; justify-content: space-between; } .br-filters { grid-template-columns: 1fr; } .br-filters>*:first-child,.br-advanced { grid-column: auto; } .br-advanced__fields { grid-template-columns: 1fr; } .br-metrics { gap: 8px; } .br-metric { padding: 11px; } .br-request { padding: 13px; } .br-request__main { align-items: flex-start; } .br-specs { grid-template-columns: 1fr; } }
+@media(max-width:760px) { .br-page { gap: 16px; margin-top: -8px; } .br-hero__top { align-items: flex-start; flex-direction: column; } .br-panel { padding: 15px; } .br-request-list { grid-template-columns: minmax(0,1fr); } }
+@media(max-width:520px) { .br-panel__head { flex-wrap: wrap; } .br-panel__tools { width: 100%; justify-content: space-between; } .br-filters { grid-template-columns: 1fr; } .br-filters>*:first-child,.br-advanced { grid-column: auto; } .br-advanced__fields { grid-template-columns: 1fr; } .br-metrics { gap: 8px; } .br-metric { padding: 11px; } .br-request { gap: 12px; padding: 13px; } .br-request__top { align-items: flex-start; flex-direction: column; } .br-specs { grid-template-columns: 1fr; } }
 </style>

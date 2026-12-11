@@ -41,7 +41,7 @@ function submit() {
     form.post(route('buyer-requests.store'), {
         preserveScroll: true,
         onSuccess: () => {
-            ElNotification({ title: 'Request published', message: 'Matching seller businesses will be notified by email.', type: 'success' });
+            ElNotification({ title: 'Request published', message: 'Potential sellers with matching inventory may be notified.', type: 'success' });
             close();
         },
         onError: () => ElNotification({ title: 'Check your request', message: 'Correct the highlighted fields and try again.', type: 'error' }),
@@ -51,7 +51,7 @@ function submit() {
 
 <template>
     <el-dialog :model-value="modelValue" title="Buy Coffee" width="min(560px, calc(100vw - 24px))" :close-on-click-modal="false" destroy-on-close @close="close">
-        <p class="br-intro">Choose the coffee type and quantity required. Matching seller businesses will be notified by email.</p>
+        <p class="br-intro">Choose the coffee type and quantity required. Potential sellers with matching inventory may be notified.</p>
         <div v-if="Object.keys(form.errors).length" class="br-errors" role="alert">{{ Object.values(form.errors)[0] }}</div>
         <form class="br-form" @submit.prevent="submit">
             <el-form-item label="Coffee type" required>

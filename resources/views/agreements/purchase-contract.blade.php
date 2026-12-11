@@ -23,14 +23,14 @@
 
     <h2>Buyer</h2>
     <div class="party grid">
-        @foreach(['business_name' => 'Business name', 'registration_number' => 'Registration number', 'tax_id' => 'Tax ID', 'address_line_1' => 'Address', 'city' => 'City', 'state' => 'Region', 'country' => 'Country', 'contact_email' => 'Email', 'contact_phone' => 'Telephone'] as $key => $label)
+        @foreach(['name' => 'Name', 'email' => 'Email'] as $key => $label)
             <div><div class="label">{{ $label }}</div><div class="value">{{ data_get($agreement, 'buyer.'.$key) ?: 'Not provided' }}</div></div>
         @endforeach
     </div>
 
     <h2>Seller</h2>
     <div class="party grid">
-        @foreach(['business_name' => 'Business name', 'registration_number' => 'Registration number', 'tax_id' => 'Tax ID', 'address_line_1' => 'Address', 'city' => 'City', 'state' => 'Region', 'country' => 'Country', 'contact_email' => 'Email', 'contact_phone' => 'Telephone'] as $key => $label)
+        @foreach(['name' => 'Name', 'email' => 'Email'] as $key => $label)
             <div><div class="label">{{ $label }}</div><div class="value">{{ data_get($agreement, 'seller.'.$key) ?: 'Not provided' }}</div></div>
         @endforeach
     </div>
@@ -61,7 +61,7 @@
         <div class="terms grid">
             @foreach($signatures as $signature)
                 <div class="signature">
-                    <div class="label">{{ ucfirst($signature->party_role) }} · {{ $signature->businessProfile?->business_name }}</div>
+                    <div class="label">{{ ucfirst($signature->party_role) }}</div>
                     <div class="value">{{ $signature->signature_representation }}</div>
                     <div class="value">{{ $signature->signer_name }}{{ $signature->signer_title ? ' · '.$signature->signer_title : '' }}</div>
                     <div class="value">Signed {{ $signature->signed_at?->toIso8601String() }} · Agreement hash {{ $signature->agreement_hash }}</div>

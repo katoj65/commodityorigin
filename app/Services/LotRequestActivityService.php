@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Jobs\SendPurchaseWorkflowNotification;
-use App\Models\BusinessProfile;
 use App\Models\LotRequest;
 use App\Models\LotRequestActivity;
 use App\Models\LotRequestEventDelivery;
@@ -20,7 +19,6 @@ class LotRequestActivityService
         ?string $message = null,
         ?string $fromStatus = null,
         ?string $toStatus = null,
-        ?BusinessProfile $business = null,
         ?LotRequestQuote $quote = null,
         array $data = [],
         ?string $eventKey = null,
@@ -28,7 +26,6 @@ class LotRequestActivityService
         $attributes = [
             'lot_request_id' => $request->id,
             'lot_request_quote_id' => $quote?->id,
-            'business_profile_id' => $business?->id,
             'actor_user_id' => $actor?->id,
             'event_type' => $type,
             'event_key' => $eventKey,
@@ -45,7 +42,7 @@ class LotRequestActivityService
         });
 
         if ($activity->wasRecentlyCreated) {
-            $this->queueNotifications($activity, $request, $actor, $business);
+            $this->queueNotifications($activity, $request, $actor);
         }
 
         return $activity;
@@ -55,28 +52,24 @@ class LotRequestActivityService
         LotRequestActivity $activity,
         LotRequest $request,
         ?User $actor,
-        ?BusinessProfile $business,
     ): void {
-        $recipientsForBusiness = static fn (?BusinessProfile $profile): array => $profile
-            ? [$profile->user_id, ...$profile->members()->where('status', 'active')->pluck('user_id')->all()]
-            : [];
         $isTargetedReviewRequest = $activity->event_type === 'due_diligence_information_requested';
+        $isBuyerQuotationNotice = in_array($activity->event_type, ['quotation_submitted', 'quotation_revised'], true);
         if ($isTargetedReviewRequest && data_get($activity->event_data, 'party_role') === 'buyer') {
-            $recipientIds = collect([$request->user_id])->merge($recipientsForBusiness($request->businessProfile));
+            $recipientIds = collect([$request->user_id ?? $request->created_by_user_id]);
         } elseif ($isTargetedReviewRequest) {
-            $recipientIds = collect($recipientsForBusiness($business));
+            $recipientIds = collect([$activity->quote?->seller_user_id ?? $activity->quote?->submitted_by_user_id ?? $activity->quote?->created_by_user_id]);
+        } elseif ($isBuyerQuotationNotice) {
+            $recipientIds = collect([$request->user_id ?? $request->created_by_user_id]);
         } elseif ($activity->lot_request_quote_id) {
-            $targetBusiness = $business ?: $activity->quote?->businessProfile;
-            $recipientIds = collect([$request->user_id])->merge($recipientsForBusiness($targetBusiness));
-        } elseif ($business && $actor && ! $actor->isAdmin()) {
-            $recipientIds = collect([$request->user_id])->merge($recipientsForBusiness($business));
+            $recipientIds = collect([$request->user_id ?? $request->created_by_user_id,
+                $activity->quote?->seller_user_id ?? $activity->quote?->submitted_by_user_id ?? $activity->quote?->created_by_user_id,
+            ]);
         } else {
-            $recipientIds = collect([$request->user_id])
-            ->merge($recipientsForBusiness($business))
-            ->merge($request->participations()->with('businessProfile:id,user_id')->get()
-                ->flatMap(fn ($participation) => $recipientsForBusiness($participation->businessProfile)))
-            ->merge($request->quotes()->with('businessProfile:id,user_id')->get()
-                ->flatMap(fn (LotRequestQuote $quote) => $recipientsForBusiness($quote->businessProfile)));
+            $recipientIds = collect([$request->user_id ?? $request->created_by_user_id])
+                ->merge($request->participations()->whereIn('status', ['interested', 'quoted'])->pluck('seller_user_id'))
+                ->merge($request->quotes()->get(['seller_user_id', 'submitted_by_user_id', 'created_by_user_id'])
+                    ->map(fn (LotRequestQuote $quote) => $quote->seller_user_id ?? $quote->submitted_by_user_id ?? $quote->created_by_user_id));
         }
         $recipientIds = $recipientIds
             ->filter()
@@ -84,10 +77,6 @@ class LotRequestActivityService
             ->unique();
 
         $recipientIds = $recipientIds->reject(fn (int $id): bool => $id === (int) $actor?->id);
-
-        if (! $actor?->isAdmin()) {
-            $recipientIds = $recipientIds->merge(User::query()->where('role', 'admin')->pluck('id'));
-        }
 
         $users = User::query()->whereIn('id', $recipientIds->unique())->get(['id', 'email']);
         foreach ($users as $user) {

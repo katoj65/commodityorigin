@@ -119,13 +119,12 @@ class RfqController extends Controller
     }
 
     /**
-     * Remove a request for quote. Only its owner (or an admin) may delete
-     * it — mirrors LotRequestPolicy::delete(), the same rule the
-     * lot.request.destroy route already enforces for this model.
+     * Remove a request for quote only by its original request creator.
      */
     public function destroy(Request $request, LotRequest $lotRequest): RedirectResponse
     {
-        abort_unless($request->user()->isAdmin() || $lotRequest->user_id === $request->user()->id, 403);
+        $creatorId = $lotRequest->user_id ?? $lotRequest->created_by_user_id;
+        abort_unless($creatorId !== null && (int) $creatorId === (int) $request->user()->id, 403);
 
         if ($lotRequest->quotes()->exists() || $lotRequest->notificationDeliveries()->exists()) {
             throw \Illuminate\Validation\ValidationException::withMessages([

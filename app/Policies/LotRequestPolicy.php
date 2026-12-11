@@ -2,85 +2,74 @@
 
 namespace App\Policies;
 
-use App\Models\BusinessProfile;
 use App\Models\LotRequest;
 use App\Models\LotRequestQuote;
 use App\Models\User;
-use App\Services\BusinessAccessService;
 
 class LotRequestPolicy
 {
-    public function __construct(private readonly BusinessAccessService $businessAccess)
-    {
-    }
+    public function viewAny(User $user): bool { return true; }
 
-    public function viewAny(User $user): bool
-    {
-        return true;
-    }
-
-    public function create(User $user): bool
-    {
-        return true;
-    }
+    public function create(User $user): bool { return true; }
 
     public function view(User $user, LotRequest $lotRequest): bool
     {
-        if ($user->isAdmin() || $this->requestCreatorId($lotRequest) === (int) $user->id) {
-            return true;
-        }
+        if ($this->requestCreatorId($lotRequest) === (int) $user->id) return true;
+        if (in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true)) return true;
 
-        if (! $user->isAdmin() && $lotRequest->businessProfile
-            && $this->businessAccess->canManage($user, $lotRequest->businessProfile)) {
-            return true;
-        }
-
-        $businessIds = $this->businessAccess->profilesFor($user)->modelKeys();
-        if (in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true)) {
-            return true;
-        }
-
-        return $businessIds !== []
-            && ($lotRequest->participations()->whereIn('business_profile_id', $businessIds)->exists()
-                || $lotRequest->quotes()->whereIn('business_profile_id', $businessIds)->exists());
+        return $lotRequest->quotes()->where(function ($query) use ($user): void {
+            $query->where('seller_user_id', $user->id)
+                ->orWhere('submitted_by_user_id', $user->id)
+                ->orWhere('created_by_user_id', $user->id);
+        })->exists() || $lotRequest->participations()->where(function ($query) use ($user): void {
+            $query->where('seller_user_id', $user->id)
+                ->orWhere('accepted_by_user_id', $user->id);
+        })->exists();
     }
 
     public function close(User $user, LotRequest $lotRequest): bool
     {
-        return $user->isAdmin()
-            || ($this->requestCreatorId($lotRequest) === (int) $user->id
-                && in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true));
+        return $this->requestCreatorId($lotRequest) === (int) $user->id
+            && in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true);
     }
 
-    public function createQuote(User $user, LotRequest $lotRequest, BusinessProfile $business): bool
+    public function createQuote(User $user, LotRequest $lotRequest): bool
     {
-        return ! $user->isAdmin()
+        return $user->hasActiveInventory()
             && $this->requestCreatorId($lotRequest) !== (int) $user->id
-            && (int) $lotRequest->business_profile_id !== (int) $business->id
-            && in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true)
-            && $business->exists
-            && $this->businessAccess->canManage($user, $business)
-            && $lotRequest->participations()->where('business_profile_id', $business->id)->where('status', 'interested')->exists();
+            && in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true);
     }
 
-    public function participate(User $user, LotRequest $lotRequest, BusinessProfile $business): bool
+    public function participate(User $user, LotRequest $lotRequest): bool
     {
-        return ! $user->isAdmin()
-            && $this->requestCreatorId($lotRequest) !== (int) $user->id
-            && (int) $lotRequest->business_profile_id !== (int) $business->id
-            && in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true)
-            && $this->businessAccess->canManage($user, $business);
+        return $this->createQuote($user, $lotRequest);
     }
 
     public function updateQuote(User $user, LotRequest $lotRequest, LotRequestQuote $quote): bool
     {
-        return ! $user->isAdmin()
-            && (int) $quote->lot_request_id === (int) $lotRequest->id
+        return (int) $quote->lot_request_id === (int) $lotRequest->id
+            && $this->sellerId($quote) === (int) $user->id
             && $this->requestCreatorId($lotRequest) !== (int) $user->id
-            && (int) $quote->business_profile_id !== (int) $lotRequest->business_profile_id
             && in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true)
-            && $quote->status === 'changes_requested'
-            && $this->businessAccess->canManage($user, $quote->businessProfile);
+            && $quote->status === 'changes_requested';
+    }
+
+    public function withdrawQuote(User $user, LotRequest $lotRequest, LotRequestQuote $quote): bool
+    {
+        return (int) $quote->lot_request_id === (int) $lotRequest->id
+            && $this->sellerId($quote) === (int) $user->id
+            && $this->requestCreatorId($lotRequest) !== (int) $user->id
+            && in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true)
+            && in_array($quote->status, ['submitted', 'revised', 'changes_requested'], true);
+    }
+
+    public function confirmQuoteTerms(User $user, LotRequest $lotRequest, LotRequestQuote $quote): bool
+    {
+        return (int) $quote->lot_request_id === (int) $lotRequest->id
+            && $this->sellerId($quote) === (int) $user->id
+            && $this->requestCreatorId($lotRequest) !== (int) $user->id
+            && in_array($quote->status, ['approved', 'terms_agreed'], true)
+            && $lotRequest->status === 'agreement_preparation';
     }
 
     public function reviewQuote(User $user, LotRequest $lotRequest): bool
@@ -90,18 +79,23 @@ class LotRequestPolicy
 
     public function update(User $user, LotRequest $lotRequest): bool
     {
-        return $user->isAdmin();
+        return $this->requestCreatorId($lotRequest) === (int) $user->id;
     }
 
     public function delete(User $user, LotRequest $lotRequest): bool
     {
-        return $user->isAdmin();
+        return $this->requestCreatorId($lotRequest) === (int) $user->id;
     }
 
     private function requestCreatorId(LotRequest $lotRequest): ?int
     {
         $id = $lotRequest->user_id ?? $lotRequest->created_by_user_id;
+        return $id === null ? null : (int) $id;
+    }
 
+    private function sellerId(LotRequestQuote $quote): ?int
+    {
+        $id = $quote->seller_user_id ?? $quote->submitted_by_user_id ?? $quote->created_by_user_id;
         return $id === null ? null : (int) $id;
     }
 }

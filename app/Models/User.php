@@ -141,6 +141,14 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(Inventory::class);
     }
 
+    public function hasActiveInventory(): bool
+    {
+        return $this->inventory()
+            ->where('status', Inventory::STATUS_ACTIVE)
+            ->whereNotNull('activated_at')
+            ->exists();
+    }
+
     public function userRole(): HasOne
     {
         return $this->hasOne(UserRole::class);
