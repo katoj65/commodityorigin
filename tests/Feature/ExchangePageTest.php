@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Market;
+use App\Models\Lot;
+use App\Models\User;
+use App\Http\Middleware\EnsureProfileIsComplete;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -11,26 +14,129 @@ class ExchangePageTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_page_is_public_and_shows_real_market_data(): void
+    protected function setUp(): void
     {
-        Market::query()->create([
-            'title' => 'Kapchorwa AA',
-            'status' => 'live',
-            'type' => 'Arabica',
-            'origin' => 'Uganda',
+        parent::setUp();
+        $this->withoutMiddleware(EnsureProfileIsComplete::class);
+    }
+
+    public function test_the_exchange_uses_unique_available_public_market_listings_linked_to_physical_lots(): void
+    {
+        $buyer = User::factory()->create();
+        $lot = $this->createLot(['lot_number' => 'LOT-KAP-01']);
+        $listing = $this->createListing($lot, [
+            'title' => 'Kapchorwa AA Washed',
+            'metadata' => ['type' => 'Arabica', 'origin' => 'Uganda', 'process' => 'Washed', 'quality_score' => 88],
             'quantity' => 500,
+            'available_quantity' => 120,
+            'unit' => 'mt',
+            'currency' => 'UGX',
             'price_per_unit' => 12.5,
-            'demand' => 'high',
-            'quality_score' => 88,
+            'created_at' => '2026-01-01 10:00:00',
         ]);
 
-        $response = $this->get(route('exchange.index'));
+        // A second live listing for this same physical lot must not duplicate
+        // it in the exchange; the newest eligible market record is canonical.
+        $newestListing = $this->createListing($lot, [
+            'title' => 'Kapchorwa AA Washed · Updated',
+            'quantity' => 500,
+            'available_quantity' => 90,
+            'unit' => 'mt',
+            'currency' => 'UGX',
+            'price_per_unit' => 13.0,
+            'metadata' => ['type' => 'Arabica', 'origin' => 'Uganda', 'process' => 'Washed', 'quality_score' => 88],
+            'created_at' => '2026-01-02 10:00:00',
+        ]);
+
+        // A separate eligible physical lot must also be displayed. The
+        // Exchange must not collapse valid listings across different lots.
+        $secondLot = $this->createLot(['lot_number' => 'LOT-KASESE-02']);
+        $secondListing = $this->createListing($secondLot, [
+            'title' => 'Kasese AA Natural',
+            'metadata' => ['type' => 'Arabica', 'origin' => 'Uganda', 'process' => 'Natural'],
+            'quantity' => 240,
+            'available_quantity' => 180,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 5.75,
+            'created_at' => '2026-01-03 10:00:00',
+        ]);
+
+        $privateLot = $this->createLot(['lot_number' => 'LOT-PRIVATE']);
+        $this->createListing($privateLot, ['is_public' => false]);
+        $noStockLot = $this->createLot(['lot_number' => 'LOT-EMPTY']);
+        $this->createListing($noStockLot, ['available_quantity' => 0, 'quantity' => 500]);
+        $reservedLot = $this->createLot(['lot_number' => 'LOT-RESERVED']);
+        $this->createListing($reservedLot, ['available_quantity' => null, 'quantity' => 20, 'reserved_quantity' => 20]);
+        $this->createListing(null, ['title' => 'Generic listing without a physical lot']);
+        $this->createListing($this->createLot(['lot_number' => 'LOT-INACTIVE']), ['status' => 'withdrawn']);
+
+        $response = $this->actingAs($buyer)->get(route('exchange.index'));
 
         $response->assertOk();
         $response->assertInertia(fn (Assert $page) => $page
             ->component('Exchange/Index')
-            ->where('analysis.total_listings', 1)
-            ->has('demand.tiers')
+            ->has('lots.data', 2)
+            ->where('lots.data.0.id', $secondListing->id)
+            ->where('lots.data.0.lot_code', $secondLot->lot_number)
+            ->where('lots.data.0.name', 'Kasese AA Natural')
+            ->where('lots.data.0.type', 'Arabica')
+            ->where('lots.data.0.origin', 'Uganda')
+            ->where('lots.data.0.grade', $secondLot->grade)
+            ->where('lots.data.0.process', 'Natural')
+            ->where('lots.data.0.quantity', 180)
+            ->where('lots.data.0.unit', 'kg')
+            ->where('lots.data.0.price_per_unit', 5.75)
+            ->where('lots.data.0.currency', 'USD')
+            ->where('lots.data.0.status', 'live')
+            ->where('lots.data.1.id', $newestListing->id)
+            ->where('lots.data.1.lot_code', $lot->lot_number)
+            ->where('lots.data.1.name', 'Kapchorwa AA Washed · Updated')
+            ->where('lots.data.1.quantity', 90)
         );
+
+        $this->assertNotSame((int) $listing->id, (int) $newestListing->id);
+        $this->assertNotSame((int) $newestListing->lot_id, (int) $secondListing->lot_id);
+        $this->actingAs($buyer)->get(route('market.show', $newestListing->id))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Market/ProductProfile')
+                ->where('item.id', $newestListing->id)
+                ->where('item.lot_id', $lot->id));
+    }
+
+    private function createLot(array $overrides = []): Lot
+    {
+        return Lot::query()->create(array_merge([
+            'lot_number' => 'LOT-'.strtoupper(\Illuminate\Support\Str::random(8)),
+            'process' => 'Natural',
+            'grade' => 'AA',
+            'quantity_bags' => 20,
+            'bag_weight_kg' => 60,
+            'status' => 'ready',
+            'net_weight_kg' => 1200,
+            'origin' => 'Uganda',
+            'region' => 'Kapchorwa',
+        ], $overrides));
+    }
+
+    private function createListing(?Lot $lot, array $overrides = []): Market
+    {
+        return Market::query()->create(array_merge([
+            'lot_id' => $lot?->id,
+            'user_id' => null,
+            'title' => 'Coffee listing',
+            'description' => null,
+            'quantity' => 100,
+            'available_quantity' => 100,
+            'reserved_quantity' => null,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 4.5,
+            'pricing_type' => 'fixed',
+            'status' => 'live',
+            'is_public' => true,
+            'metadata' => ['type' => 'Robusta', 'origin' => 'Uganda', 'process' => 'Natural'],
+        ], $overrides));
     }
 }

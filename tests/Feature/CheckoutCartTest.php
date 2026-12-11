@@ -149,6 +149,7 @@ class CheckoutCartTest extends TestCase
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
+        $buyer->profile()->create(['country' => 'Uganda']);
 
         $market = Market::query()->create([
             'user_id' => $seller->id,

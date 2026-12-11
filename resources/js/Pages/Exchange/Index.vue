@@ -221,8 +221,8 @@ function placeholderAction(label) {
                                 </tr>
                                 <tr v-for="lot in lots.data" :key="lot.id">
                                     <td>
-                                        <div class="ex-strong">{{ lot.name }}</div>
-                                        <div class="ex-flex-icon"><span class="dp-mono ex-icon--primary ex-caption-sm">{{ lot.lot_code || `#${lot.id}` }}</span><span class="ex-tag-mini" :class="`ex-tag-mini--${pricingTone(lot.pricing_type)}`">{{ pricingLabel(lot.pricing_type) }}</span></div>
+                                        <div class="ex-strong">{{ lot.name }} <span class="ex-caption-sm ex-muted">{{ lot.type || 'Coffee' }}</span></div>
+                                        <div class="ex-flex-icon"><span class="dp-mono ex-icon--primary ex-caption-sm">{{ lot.lot_code }}</span><span class="ex-tag-mini ex-tag-mini--primary">{{ lot.status }}</span><span class="ex-tag-mini" :class="`ex-tag-mini--${pricingTone(lot.pricing_type)}`">{{ pricingLabel(lot.pricing_type) }}</span></div>
                                     </td>
                                     <td>
                                         <div class="ex-strong">{{ lot.origin || 'Origin unverified' }}</div>
@@ -234,9 +234,9 @@ function placeholderAction(label) {
                                         </div>
                                     </td>
                                     <td>
-                                        <div class="ex-strong dp-mono">{{ formatQty(lot.quantity, lot.unit) }}</div>
+                                        <div class="ex-strong dp-mono">{{ formatQty(lot.quantity, lot.unit) }} available</div>
                                         <div v-if="lot.quantity_bags" class="dp-caption ex-muted dp-mono">{{ lot.quantity_bags }} bags</div>
-                                        <div class="dp-caption ex-strong dp-mono">{{ formatMoney(lot.price_per_kg, lot.currency) }}/kg <span class="ex-muted">&middot; {{ formatMoney(lot.total_price, lot.currency) }}</span></div>
+                                        <div class="dp-caption ex-strong dp-mono">{{ formatMoney(lot.price_per_unit, lot.currency) }}/{{ lot.unit }} <span class="ex-muted">&middot; {{ formatMoney(lot.total_price, lot.currency) }} total</span></div>
                                     </td>
                                     <td>
                                         <div class="ex-flex-icon"><el-icon :size="13" class="ex-icon--primary"><component :is="lot.is_traceable ? CircleCheck : Cherry" /></el-icon><span class="ex-strong">{{ lot.seller_name || 'Verified Seller' }}</span></div>

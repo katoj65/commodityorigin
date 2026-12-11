@@ -220,10 +220,39 @@ class MarketService
      */
     public function exchangeListing(int $perPage = 10): LengthAwarePaginator
     {
+        $availableQuantitySql = '(CASE
+            WHEN markets.available_quantity IS NOT NULL THEN markets.available_quantity
+            WHEN markets.quantity > COALESCE(markets.reserved_quantity, 0) THEN markets.quantity - COALESCE(markets.reserved_quantity, 0)
+            ELSE 0
+        END)';
+
         $paginator = Market::query()
             ->where('status', 'live')
+            ->where('is_public', true)
+            ->whereNotNull('lot_id')
+            ->whereRaw($availableQuantitySql.' > 0')
+            // The normal lot publication flow permits one market listing per
+            // lot. If legacy data contains duplicates, show only the newest
+            // eligible listing for that physical lot.
+            ->whereNotExists(function ($query) use ($availableQuantitySql): void {
+                $query->selectRaw('1')
+                    ->from('markets as newer_market')
+                    ->whereColumn('newer_market.lot_id', 'markets.lot_id')
+                    ->where('newer_market.status', 'live')
+                    ->where('newer_market.is_public', true)
+                    ->whereNotNull('newer_market.lot_id')
+                    ->whereRaw(str_replace('markets.', 'newer_market.', $availableQuantitySql).' > 0')
+                    ->where(function ($newer): void {
+                        $newer->whereColumn('newer_market.created_at', '>', 'markets.created_at')
+                            ->orWhere(function ($sameTime): void {
+                                $sameTime->whereColumn('newer_market.created_at', 'markets.created_at')
+                                    ->whereColumn('newer_market.id', '>', 'markets.id');
+                            });
+                    });
+            })
             ->with(['lot', 'user'])
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
 
         $lotIds = collect($paginator->items())->pluck('lot_id')->filter()->unique();
@@ -247,7 +276,9 @@ class MarketService
     private function shapeExchangeListing(Market $market, mixed $highestBid = null): array
     {
         $lot = $market->lot;
-        $quantity = (float) ($market->available_quantity ?: $market->quantity ?? 0);
+        $quantity = $market->available_quantity !== null
+            ? max((float) $market->available_quantity, 0)
+            : max((float) ($market->quantity ?? 0) - (float) ($market->reserved_quantity ?? 0), 0);
         $price = (float) ($market->price_per_unit ?? 0);
 
         return [
@@ -255,18 +286,19 @@ class MarketService
             'name' => $market->title,
             'lot_code' => $market->lot_code,
             'pricing_type' => $market->pricing_type ?? 'fixed',
-            'origin' => $market->origin,
+            'status' => $market->status,
+            'origin' => $market->origin ?: $lot?->origin,
             'region' => $lot?->region,
             'type' => $market->type,
             'grade' => $lot?->grade,
             'screen' => $lot?->screen,
-            'process' => $market->process,
+            'process' => $market->process ?: $lot?->process,
             'quality_score' => $this->toFloatOrNull($market->quality_score),
             'quantity' => $quantity,
             'unit' => $market->unit ?? 'kg',
             'quantity_bags' => $lot?->quantity_bags,
             'currency' => $market->currency ?? 'USD',
-            'price_per_kg' => $price,
+            'price_per_unit' => $price,
             'total_price' => round($price * $quantity, 2),
             'highest_bid' => $highestBid !== null ? (float) $highestBid : null,
             'seller_name' => $market->user?->name,

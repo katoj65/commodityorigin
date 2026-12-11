@@ -8,10 +8,12 @@ use App\Models\BatchFarmCollection;
 use App\Models\Farm;
 use App\Models\Farmer;
 use App\Models\FarmCollection;
+use App\Models\IncotermMetadata;
 use App\Models\Lot;
 use App\Models\LotBatch;
 use App\Models\Market;
 use App\Models\User;
+use App\Models\UserFarmOwnership;
 use App\Services\CartService;
 use App\Services\MarketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -145,6 +147,12 @@ class MarketRestructureTest extends TestCase
     public function test_publishing_a_lot_creates_a_market_with_the_new_schema(): void
     {
         $creator = User::factory()->create();
+        $creator->profile()->create(['country' => 'Uganda']);
+        IncotermMetadata::query()->create([
+            'slug' => 'fob',
+            'name' => 'FOB',
+            'is_active' => true,
+        ]);
         $lot = Lot::query()->create([
             'user_id' => $creator->id,
             'lot_number' => 'LOT-TEST-'.strtoupper(Str::random(6)),
@@ -161,6 +169,7 @@ class MarketRestructureTest extends TestCase
             'title' => $lot->lot_name,
             'quantity' => $lot->net_weight_kg,
             'price_per_unit' => $lot->price,
+            'incoterm' => 'fob',
         ])->assertSessionHasNoErrors();
 
         $market = Market::where('lot_id', $lot->id)->firstOrFail();
@@ -180,6 +189,7 @@ class MarketRestructureTest extends TestCase
     public function test_updating_a_listing_merges_into_metadata_without_clobbering_other_keys(): void
     {
         $owner = User::factory()->create();
+        $owner->profile()->create(['country' => 'Uganda']);
         $market = Market::query()->create([
             'user_id' => $owner->id,
             'title' => 'Original Title',
@@ -238,15 +248,6 @@ class MarketRestructureTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $farm = Farm::query()->create([
-            'user_id' => $user->id,
-            'name' => 'Sipi Falls Farm',
-            'district' => 'Kapchorwa',
-            'region' => 'Eastern',
-            'country' => 'Uganda',
-            'latitude' => 1.4021,
-            'longitude' => 34.4694,
-        ]);
         $farmer = Farmer::query()->create([
             'user_id' => $user->id,
             'farmer_number' => 'FRM-TEST-01',
@@ -255,7 +256,22 @@ class MarketRestructureTest extends TestCase
             'tel' => '+256700000000',
             'district' => 'Kapchorwa',
         ]);
-        $farm->farmers()->attach($farmer->id, ['farm_code' => $farm->farm_code, 'status' => 'active']);
+        $farm = Farm::query()->create([
+            'farmer_id' => $farmer->id,
+            'user_id' => $user->id,
+            'name' => 'Sipi Falls Farm',
+            'district' => 'Kapchorwa',
+            'region' => 'Eastern',
+            'country' => 'Uganda',
+            'latitude' => 1.4021,
+            'longitude' => 34.4694,
+        ]);
+        UserFarmOwnership::query()->create([
+            'farm_id' => $farm->id,
+            'user_id' => $user->id,
+            'ownership_percentage' => 100,
+            'is_primary' => true,
+        ]);
 
         $collection = FarmCollection::query()->create([
             'user_id' => $user->id,
@@ -340,6 +356,7 @@ class MarketRestructureTest extends TestCase
     public function test_adding_a_listing_to_the_cart_from_its_product_page_is_reflected_back(): void
     {
         $buyer = User::factory()->create();
+        $buyer->profile()->create(['country' => 'Uganda']);
         $market = Market::query()->create([
             'title' => 'Cart Test Listing',
             'quantity' => 200,
