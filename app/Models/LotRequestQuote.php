@@ -17,6 +17,7 @@ class LotRequestQuote extends Model
         'total_value', 'quality_specifications', 'processing_method', 'destination', 'incoterm',
         'expected_delivery_date', 'payment_terms', 'packaging', 'quality_conditions',
         'inspection_conditions', 'additional_conditions',
+        'withdrawn_at',
     ];
 
     protected function casts(): array
@@ -29,6 +30,7 @@ class LotRequestQuote extends Model
             'available_from' => 'date',
             'expected_delivery_date' => 'date',
             'valid_until' => 'date',
+            'withdrawn_at' => 'datetime',
         ];
     }
 

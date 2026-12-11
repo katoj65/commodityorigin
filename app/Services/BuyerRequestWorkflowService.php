@@ -102,7 +102,8 @@ class BuyerRequestWorkflowService
                     ->orWhere('submitted_by_user_id', $participant->id)
                     ->orWhere('created_by_user_id', $participant->id));
         })
-            ->withCount('quotes')->with(['user', 'createdBy'])->latest('published_at')->paginate(20)->withQueryString();
+            ->withCount(['quotes as active_quotes_count' => fn (Builder $quotes): Builder => $quotes->where('status', '<>', 'withdrawn')])
+            ->with(['user', 'createdBy'])->latest('published_at')->paginate(20)->withQueryString();
     }
 
     /** @param array<string, mixed> $data */
@@ -120,6 +121,7 @@ class BuyerRequestWorkflowService
             }
 
             $existingQuote = LotRequestQuote::query()->where('lot_request_id', $request->id)
+                ->where('status', '<>', 'withdrawn')
                 ->where(fn ($query) => $query->where('seller_user_id', $actor->id)
                     ->orWhere('submitted_by_user_id', $actor->id)
                     ->orWhere('created_by_user_id', $actor->id))
@@ -133,10 +135,6 @@ class BuyerRequestWorkflowService
                 ->where('seller_user_id', $actor->id)
                 ->lockForUpdate()
                 ->first();
-            if ($participation && $participation->status !== 'interested') {
-                throw ValidationException::withMessages(['participation' => 'You are no longer participating in the request.']);
-            }
-
             $values = $this->quoteValues($data);
             $values['lot_request_id'] = $request->id;
             $values['seller_user_id'] = $actor->id;
@@ -157,7 +155,6 @@ class BuyerRequestWorkflowService
                 'accepted_by_user_id' => $actor->id,
                 'status' => 'quoted',
                 'accepted_at' => $participation->accepted_at ?? now(),
-                'withdrawn_at' => null,
             ])->save();
 
             $this->snapshotQuote($quote, $actor, 1, 'submitted');
@@ -290,7 +287,7 @@ class BuyerRequestWorkflowService
 
     public function withdrawQuote(LotRequest $request, LotRequestQuote $quote, User $seller): void
     {
-        DB::transaction(function () use ($request, $quote, $seller): void {
+        [$previousStatus, $withdrawnQuote] = DB::transaction(function () use ($request, $quote, $seller): array {
             $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($request->id);
             $lockedQuote = LotRequestQuote::query()->lockForUpdate()->findOrFail($quote->id);
             if ($this->quoteSellerId($lockedQuote) !== (int) $seller->id
@@ -303,10 +300,23 @@ class BuyerRequestWorkflowService
                 || ! in_array($lockedQuote->status, ['submitted', 'revised', 'changes_requested'], true)) {
                 throw ValidationException::withMessages(['quote' => 'This quotation can no longer be withdrawn.']);
             }
-            $lockedQuote->update(['status' => 'withdrawn']);
+            $previousStatus = $lockedQuote->status;
+            $lockedQuote->update(['status' => 'withdrawn', 'withdrawn_at' => now()]);
+
+            return [$previousStatus, $lockedQuote->refresh()];
         });
 
-        $this->activity->record($request, $seller, 'quotation_withdrawn', $seller->name.' withdrew the quotation.', $quote->status, 'withdrawn', $quote);
+        $this->activity->record(
+            $request,
+            $seller,
+            'quotation_withdrawn',
+            $seller->name.' withdrew a quotation from purchase request '.$request->request_number.'.',
+            $previousStatus,
+            'withdrawn',
+            $withdrawnQuote,
+            ['withdrawn_at' => $withdrawnQuote->withdrawn_at?->toIso8601String()],
+            'quote-withdrawn-'.$withdrawnQuote->id,
+        );
     }
 
     public function approveQuote(LotRequest $request, LotRequestQuote $quote, User $buyer, int $version): LotRequestQuote

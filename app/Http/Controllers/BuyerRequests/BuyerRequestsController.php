@@ -103,11 +103,14 @@ class BuyerRequestsController extends Controller
         Gate::authorize('view', $lotRequest);
         $user = $request->user();
         $hasActiveInventory = $user->hasActiveInventory();
-        $lotRequest->load(['user', 'createdBy'])->loadCount('quotes');
+        $lotRequest->load(['user', 'createdBy'])->loadCount([
+            'quotes as active_quotes_count' => fn ($query) => $query->where('status', '<>', 'withdrawn'),
+        ]);
         $creatorId = (int) ($lotRequest->user_id ?? $lotRequest->created_by_user_id);
         $isRequestCreator = $creatorId === (int) $user->id;
 
-        $quoteQuery = $lotRequest->quotes()->with(['seller', 'submittedBy', 'versions.submittedBy']);
+        $quoteQuery = $lotRequest->quotes()->with(['seller', 'submittedBy', 'versions.submittedBy'])
+            ->latest('created_at')->latest('id');
         if (! $isRequestCreator) {
             $quoteQuery->where(function ($query) use ($user): void {
                 $query->where('seller_user_id', $user->id)

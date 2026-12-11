@@ -36,6 +36,7 @@ class LotRequestQuoteResource extends JsonResource
             'status' => $this->valid_until && $this->valid_until->lt(today()) && in_array($this->status, ['submitted', 'revised'], true)
                 ? 'expired'
                 : $this->status,
+            'withdrawn_at' => $this->withdrawn_at?->toIso8601String(),
             'current_version' => (int) $this->current_version,
             'created_at' => $this->created_at?->toIso8601String(),
             'versions' => $this->whenLoaded('versions', fn () => $this->versions->map(fn ($version): array => [

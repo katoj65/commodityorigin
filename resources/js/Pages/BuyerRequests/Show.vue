@@ -36,7 +36,12 @@ const signatureForm = useForm({ party_role: '', signer_name: props.currentUserNa
 const changeForm = useForm({ message: '' });
 const agreementTerms = useForm({ buyer_responsibilities: props.agreement?.data?.terms?.buyer_responsibilities || '', seller_responsibilities: props.agreement?.data?.terms?.seller_responsibilities || '', compliance_requirements: props.agreement?.data?.terms?.compliance_requirements || '', governing_law: props.agreement?.data?.terms?.governing_law || '', dispute_resolution: props.agreement?.data?.terms?.dispute_resolution || '' });
 const canRecordOffer = computed(() => props.canRecordOffer && ['published', 'pending', 'negotiating'].includes(props.buyerRequest.status));
-const ownQuote = computed(() => props.quotes.find((quote) => Number(quote.seller_user_id) === Number(props.currentUserId)) || null);
+const ownQuotes = computed(() => props.quotes.filter((quote) => Number(quote.seller_user_id) === Number(props.currentUserId)));
+const ownQuote = computed(() => ownQuotes.value[0] || null);
+const hasActiveOwnQuote = computed(() => ownQuotes.value.some((quote) => quote.status !== 'withdrawn'));
+const showQuoteForm = computed(() => canRecordOffer.value && (!hasActiveOwnQuote.value || selectedQuote.value?.status === 'changes_requested'));
+const activeQuoteCount = computed(() => Number(props.buyerRequest.quote_count ?? props.quotes.filter((quote) => quote.status !== 'withdrawn').length));
+const withdrawnQuoteCount = computed(() => props.quotes.filter((quote) => quote.status === 'withdrawn').length);
 const packagingChoices = computed(() => [...new Set([...props.packagingOptions, selectedQuote.value?.packaging].filter(Boolean))]);
 function quoteDefaults() {
     return { quantity: props.buyerRequest.quantity || '', unit: props.buyerRequest.unit || 'kg', unit_price: '', currency: props.buyerRequest.currency || '', origin: props.buyerRequest.origin || '', available_from: '', delivery_terms: '', valid_until: '', notes: '', quality_specifications: props.buyerRequest.quality_specifications || [props.buyerRequest.grade, props.buyerRequest.screen_size].filter(Boolean).join(' · '), processing_method: props.buyerRequest.processing_method || '', destination: props.buyerRequest.destination || '', incoterm: props.buyerRequest.incoterm || '', expected_delivery_date: '', payment_terms: '', packaging: '', quality_conditions: '', inspection_conditions: '', additional_conditions: '' };
@@ -102,7 +107,7 @@ function statusTone(status) {
                         <p class="dp-body-md mkt-muted"><el-icon><Calendar /></el-icon> Published {{ buyerRequest.published_at ? new Date(buyerRequest.published_at).toLocaleString() : 'date unavailable' }}</p>
                     </div>
                     <div class="br-actions">
-                        <el-button v-if="canRecordOffer && (!ownQuote || ownQuote.status === 'changes_requested')" type="primary" @click="scrollToQuoteForm"><el-icon><EditPen /></el-icon>{{ ownQuote ? 'Revise Quotation' : 'Submit Quotation' }}</el-button>
+                        <el-button v-if="canRecordOffer && (!hasActiveOwnQuote || ownQuote?.status === 'changes_requested')" type="primary" @click="ownQuote?.status === 'changes_requested' ? openQuote(ownQuote) : scrollToQuoteForm()"><el-icon><EditPen /></el-icon>{{ ownQuote?.status === 'changes_requested' ? 'Revise Quotation' : ownQuote?.status === 'withdrawn' ? 'Submit replacement quotation' : 'Submit Quotation' }}</el-button>
                         <span class="mkt-tag-mini" :class="statusTone(buyerRequest.status)">{{ buyerRequest.status }}</span>
                         <el-button v-if="isRequestCreator && ['published','pending','negotiating'].includes(buyerRequest.status)" @click="closeRequest('closed')"><el-icon><CircleCheck /></el-icon>Close request</el-button>
                         <el-button v-if="isRequestCreator && ['published','pending','negotiating'].includes(buyerRequest.status)" type="danger" plain @click="closeRequest('cancelled')"><el-icon><CircleClose /></el-icon>Cancel</el-button>
@@ -113,7 +118,7 @@ function statusTone(status) {
                 </div>
                 <div class="br-status-line">
                     <span class="br-status-line__item"><el-icon><ShoppingCart /></el-icon> {{ quantityText(buyerRequest.quantity, buyerRequest.unit) }} required</span>
-                    <span class="br-status-line__item"><el-icon><CircleCheck /></el-icon> {{ buyerRequest.quote_count ?? quotes.length }} seller offers</span>
+                    <span class="br-status-line__item"><el-icon><CircleCheck /></el-icon> {{ activeQuoteCount }} active seller offers</span>
                 </div>
             </header>
 
@@ -165,7 +170,7 @@ function statusTone(status) {
                             <small v-if="buyerRequest.quality_specifications">{{ buyerRequest.quality_specifications }}</small>
                         </div>
 
-                        <form v-if="canRecordOffer && (!ownQuote || ownQuote.status === 'changes_requested')" class="br-quote-form br-quote-form--inline" @submit.prevent="submitQuote">
+                        <form v-if="showQuoteForm" class="br-quote-form br-quote-form--inline" @submit.prevent="submitQuote">
                             <div class="br-form-section-title"><el-icon><Coin /></el-icon><span>Commercial offer</span></div>
                             <div class="br-formgrid">
                                 <el-form-item label="Offered quantity" :error="quoteForm.errors.quantity"><el-input v-model="quoteForm.quantity" type="number" min="0.001" step="any" placeholder="Quantity you can supply" /></el-form-item>
@@ -203,22 +208,23 @@ function statusTone(status) {
                         <div v-else-if="isRequestCreator" class="br-eligibility-note">You created this request and cannot submit a competing quotation.</div>
                         <div v-else-if="!['published','pending','negotiating'].includes(buyerRequest.status)" class="br-eligibility-note">This request is no longer open for new quotations.</div>
                         <div v-else-if="!hasActiveInventory" class="br-eligibility-note">Activate your inventory to submit a quotation. Collections, batches, lots and available stock are not required.</div>
-                        <div v-else-if="ownQuote" class="br-eligibility-note">You have submitted a quotation. You can revise it after the buyer requests changes.</div>
+                                <div v-else-if="ownQuote && ownQuote.status !== 'withdrawn'" class="br-eligibility-note">You have an active quotation. It remains visible below; you can revise it if the buyer requests changes.</div>
                     </section>
 
                     <section class="br-panel">
                         <div class="br-panel__head">
                             <div>
                                 <div class="br-title-row"><el-icon class="mkt-icon--primary"><Coin /></el-icon><h2 class="dp-headline-md">Seller quotations</h2></div>
-                                <p class="dp-caption mkt-muted">{{ `${quotes.length} quotation${quotes.length === 1 ? '' : 's'} · previous versions remain in history` }}</p>
+                                <p class="dp-caption mkt-muted">{{ `${activeQuoteCount} active · ${withdrawnQuoteCount} withdrawn in history · previous versions remain available` }}</p>
                             </div>
                         </div>
                         <div v-if="quotes.length" class="br-quotes-list">
                             <article v-for="quote in quotes" :key="quote.id" class="br-quote">
                                 <div class="br-quote__head">
                                     <div><strong class="dp-body-lg mkt-strong">{{ quote.seller_name || 'Seller account' }}</strong><small class="dp-caption mkt-muted">Submitted {{ quote.created_at ? new Date(quote.created_at).toLocaleDateString() : 'date unavailable' }}</small></div>
-                                    <span class="mkt-tag-mini" :class="statusTone(quote.status)">{{ quote.status }}</span>
+                                    <span class="mkt-tag-mini" :class="statusTone(quote.status)">{{ quote.status === 'withdrawn' ? 'Withdrawn' : quote.status.replaceAll('_', ' ') }}</span>
                                 </div>
+                                <p v-if="quote.status === 'withdrawn'" class="br-change-note">Withdrawn {{ quote.withdrawn_at ? new Date(quote.withdrawn_at).toLocaleString() : 'at an unrecorded time' }} · retained in quotation history.</p>
                                 <div class="br-quote__price dp-display-md dp-mono">{{ quote.currency }} {{ Number(quote.unit_price).toLocaleString() }} <small class="dp-body-md mkt-muted">/ {{ quote.unit }}</small></div>
                                 <p class="dp-body-sm mkt-muted">Total quotation value: <strong>{{ quote.currency }} {{ Number(quote.total_value).toLocaleString() }}</strong> · Version {{ quote.current_version }}</p>
                                 <div class="br-quote__facts">
@@ -237,7 +243,7 @@ function statusTone(status) {
                                 <div v-if="isRequestCreator && quote.status === 'approved'" class="br-change-note"><el-icon><InfoFilled /></el-icon>Accepted in principle. The seller must confirm these terms before the agreement is activated for signing.</div>
                                 <div v-if="canConfirmTerms && Number(quote.seller_user_id) === Number(currentUserId) && quote.status === 'approved'" class="br-quote__actions"><el-button type="primary" @click="confirmQuoteTerms(quote)"><el-icon><CircleCheck /></el-icon>Confirm terms and activate agreement</el-button></div>
                                 <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && quote.status === 'changes_requested'" class="br-quote__actions"><el-button type="primary" @click="openQuote(quote)"><el-icon><EditPen /></el-icon>Revise quotation</el-button></div>
-                                <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && ['submitted','revised','changes_requested'].includes(quote.status) && ['published','pending','negotiating'].includes(buyerRequest.status)" class="br-quote__actions"><el-button plain type="danger" @click="router.post(route('buyer-requests.quotes.withdraw', [buyerRequest.id, quote.id]), {}, { preserveScroll: true })"><el-icon><CircleClose /></el-icon>Withdraw my quotation</el-button></div>
+                                <div v-if="canRespond && Number(quote.seller_user_id) === Number(currentUserId) && ['submitted','revised','changes_requested','expired'].includes(quote.status) && ['published','pending','negotiating'].includes(buyerRequest.status)" class="br-quote__actions"><el-button plain type="danger" @click="router.post(route('buyer-requests.quotes.withdraw', [buyerRequest.id, quote.id]), {}, { preserveScroll: true })"><el-icon><CircleClose /></el-icon>Withdraw Quotation</el-button></div>
                                 <div v-if="quote.status === 'changes_requested'" class="br-change-note"><el-icon><ChatLineRound /></el-icon> Buyer requested changes. Review the negotiation history and submit a revised version.</div>
                             </article>
                         </div>

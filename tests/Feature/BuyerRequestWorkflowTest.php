@@ -140,6 +140,130 @@ class BuyerRequestWorkflowTest extends TestCase
         $this->assertDatabaseCount('lot_request_quotes', 1);
     }
 
+    public function test_seller_can_withdraw_and_submit_a_replacement_while_buyer_keeps_both_records_and_is_notified(): void
+    {
+        Queue::fake();
+        $buyer = User::factory()->create();
+        $seller = User::factory()->create();
+        $this->activateInventory($seller);
+        $request = LotRequest::query()->create($this->requestRecord($buyer));
+
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload())
+            ->assertSessionHasNoErrors();
+        $firstQuote = LotRequestQuote::query()->firstOrFail();
+
+        $this->actingAs($seller)->get(route('buyer-requests.show', $request))
+            ->assertInertia(fn ($page) => $page
+                ->where('canRecordOffer', true)
+                ->has('quotes', 1)
+                ->where('quotes.0.status', 'submitted')
+                ->where('buyerRequest.quote_count', 1));
+
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.withdraw', [$request, $firstQuote]))
+            ->assertSessionHasNoErrors();
+        $firstQuote->refresh();
+        $this->assertSame('withdrawn', $firstQuote->status);
+        $this->assertNotNull($firstQuote->withdrawn_at);
+        $this->assertDatabaseHas('lot_request_activities', [
+            'lot_request_quote_id' => $firstQuote->id,
+            'event_type' => 'quotation_withdrawn',
+            'event_key' => 'quote-withdrawn-'.$firstQuote->id,
+        ]);
+
+        $this->actingAs($seller)->get(route('buyer-requests.show', $request))
+            ->assertInertia(fn ($page) => $page
+                ->has('quotes', 1)
+                ->where('quotes.0.status', 'withdrawn')
+                ->where('quotes.0.withdrawn_at', $firstQuote->withdrawn_at->toIso8601String())
+                ->where('buyerRequest.quote_count', 0));
+
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload(['unit_price' => 4.5]))
+            ->assertSessionHasNoErrors();
+        $replacement = LotRequestQuote::query()->latest('id')->firstOrFail();
+        $this->assertNotSame((int) $firstQuote->id, (int) $replacement->id);
+        $this->assertSame('submitted', $replacement->status);
+        $this->assertSame(2, LotRequestQuote::query()->where('lot_request_id', $request->id)->count());
+
+        $this->actingAs($buyer)->get(route('buyer-requests.show', $request))
+            ->assertInertia(fn ($page) => $page
+                ->has('quotes', 2)
+                ->where('quotes.0.id', $replacement->id)
+                ->where('quotes.0.status', 'submitted')
+                ->where('quotes.1.id', $firstQuote->id)
+                ->where('quotes.1.status', 'withdrawn')
+                ->where('buyerRequest.quote_count', 1));
+
+        $buyerRequestCard = $this->actingAs($buyer)->get(route('buyer-requests.index'));
+        $buyerRequestCard->assertInertia(fn ($page) => $page->where('requests.data.0.quote_count', 1));
+
+        $withdrawalActivity = $request->activity()->where('event_type', 'quotation_withdrawn')->firstOrFail();
+        $withdrawalDelivery = $withdrawalActivity->deliveries()->where('user_id', $buyer->id)->firstOrFail();
+        Queue::assertPushed(SendPurchaseWorkflowNotification::class, fn (SendPurchaseWorkflowNotification $job): bool => $job->deliveryId === $withdrawalDelivery->id);
+        $this->assertDatabaseHas('lot_request_event_deliveries', [
+            'lot_request_activity_id' => $withdrawalActivity->id,
+            'user_id' => $buyer->id,
+            'status' => 'queued',
+        ]);
+    }
+
+    public function test_another_sellers_quote_does_not_hide_the_current_sellers_submission_form(): void
+    {
+        Queue::fake();
+        $buyer = User::factory()->create();
+        $request = LotRequest::query()->create($this->requestRecord($buyer));
+        $firstSeller = User::factory()->create();
+        $secondSeller = User::factory()->create();
+        $this->activateInventory($firstSeller);
+        $this->activateInventory($secondSeller);
+
+        $this->actingAs($firstSeller)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload())->assertSessionHasNoErrors();
+
+        $this->actingAs($secondSeller)->get(route('buyer-requests.show', $request))
+            ->assertInertia(fn ($page) => $page
+                ->where('canRecordOffer', true)
+                ->has('quotes', 0));
+    }
+
+    public function test_seller_cannot_withdraw_another_sellers_quotation(): void
+    {
+        Queue::fake();
+        $buyer = User::factory()->create();
+        $request = LotRequest::query()->create($this->requestRecord($buyer));
+        $owner = User::factory()->create();
+        $otherSeller = User::factory()->create();
+        $this->activateInventory($owner);
+        $this->activateInventory($otherSeller);
+
+        $this->actingAs($owner)->post(route('buyer-requests.quotes.store', $request), $this->quotePayload())->assertSessionHasNoErrors();
+        $quote = LotRequestQuote::query()->firstOrFail();
+
+        $this->actingAs($otherSeller)->post(route('buyer-requests.quotes.withdraw', [$request, $quote]))->assertForbidden();
+        $this->assertSame('submitted', $quote->fresh()->status);
+        $this->assertNull($quote->fresh()->withdrawn_at);
+        $this->assertDatabaseMissing('lot_request_activities', ['lot_request_quote_id' => $quote->id, 'event_type' => 'quotation_withdrawn']);
+    }
+
+    public function test_active_quotation_count_is_scoped_per_purchase_request(): void
+    {
+        Queue::fake();
+        $buyer = User::factory()->create();
+        $requestOne = LotRequest::query()->create($this->requestRecord($buyer));
+        $requestTwo = LotRequest::query()->create($this->requestRecord($buyer));
+        $seller = User::factory()->create();
+        $this->activateInventory($seller);
+
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $requestOne), $this->quotePayload())->assertSessionHasNoErrors();
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.store', $requestTwo), $this->quotePayload())->assertSessionHasNoErrors();
+        $this->actingAs($seller)->post(route('buyer-requests.quotes.withdraw', [$requestOne, $requestOne->quotes()->first()]))->assertSessionHasNoErrors();
+
+        $this->actingAs($buyer)->get(route('buyer-requests.index'))
+            ->assertInertia(fn ($page) => $page->where('requests.data', function ($cards) use ($requestOne, $requestTwo): bool {
+                $countsByRequest = collect($cards)->keyBy('id')->map(fn (array $card): int => (int) $card['quote_count']);
+
+                return $countsByRequest[$requestOne->id] === 0 && $countsByRequest[$requestTwo->id] === 1;
+            }));
+    }
+
     public function test_historic_business_linked_quotation_remains_accessible_through_its_recorded_user_parties(): void
     {
         $buyer = User::factory()->create();
@@ -232,7 +356,7 @@ class BuyerRequestWorkflowTest extends TestCase
         $this->assertDatabaseCount('purchase_agreement_signatures', 2);
         $this->assertDatabaseHas('purchase_agreement_signatures', ['purchase_agreement_id' => $agreement->id, 'business_profile_id' => null]);
         $this->assertDatabaseMissing('purchase_due_diligence_reviews', ['purchase_agreement_id' => $agreement->id]);
-        $this->actingAs($seller)->post(route('buyer-requests.agreements.sign', [$request, $agreement]), $signature('seller', $seller))->assertSessionHasErrors('signature');
+        $this->actingAs($seller)->post(route('buyer-requests.agreements.sign', [$request, $agreement]), $signature('seller', $seller))->assertForbidden();
     }
 
     public function test_closed_requests_and_removed_administrator_review_routes_do_not_allow_extra_transaction_access(): void

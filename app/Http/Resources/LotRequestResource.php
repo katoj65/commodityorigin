@@ -32,7 +32,7 @@ class LotRequestResource extends JsonResource
             'status' => $this->status,
             'published_at' => ($this->published_at ?? $this->created_at)?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
-            'quote_count' => $this->whenCounted('quotes'),
+            'quote_count' => $this->active_quotes_count ?? $this->quotes_count ?? $this->whenCounted('quotes'),
             'quotes' => LotRequestQuoteResource::collection($this->whenLoaded('quotes')),
         ];
     }
