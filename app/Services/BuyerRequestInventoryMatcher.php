@@ -16,7 +16,7 @@ class BuyerRequestInventoryMatcher
      * seller and physical lot, so duplicate listings of the same lot do not
      * inflate availability.
      *
-     * @return Collection<int, array{business: BusinessProfile, recipient: string, available_kg: float}>
+     * @return Collection<int, array{business: BusinessProfile, recipient: ?string, available_kg: float, seller_user_ids: list<int>}>
      */
     public function matchingBusinesses(LotRequest $request): Collection
     {
@@ -113,8 +113,9 @@ class BuyerRequestInventoryMatcher
                 continue;
             }
 
-            $stockByBusiness[$business->id] ??= ['business' => $business, 'available_kg' => 0.0];
+            $stockByBusiness[$business->id] ??= ['business' => $business, 'available_kg' => 0.0, 'seller_user_ids' => []];
             $stockByBusiness[$business->id]['available_kg'] += $availableKg;
+            $stockByBusiness[$business->id]['seller_user_ids'][] = (int) $sellerId;
         }
 
         $requestedKg = (float) $request->quantity * (strtolower($request->unit) === 'mt' ? 1000 : 1);
@@ -126,11 +127,9 @@ class BuyerRequestInventoryMatcher
                     ? $business->contact_email
                     : $business->user?->email;
 
-                if (! $recipient || ! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
-                    return null;
-                }
+                $match['seller_user_ids'] = array_values(array_unique($match['seller_user_ids']));
 
-                return [...$match, 'recipient' => $recipient];
+                return [...$match, 'recipient' => filter_var($recipient, FILTER_VALIDATE_EMAIL) ? $recipient : null];
             })
             ->filter(fn (?array $match): bool => $match !== null && $match['available_kg'] >= $requestedKg)
             ->values();

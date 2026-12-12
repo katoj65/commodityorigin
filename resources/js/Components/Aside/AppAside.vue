@@ -62,21 +62,26 @@ const sideSections = computed(() => [
             { label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value, icon: Tickets },
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*'), icon: Histogram },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*'), icon: Trophy },
-            { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*'), icon: Shop },
             { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*'), icon: Tickets },
+        ],
+    },
+    {
+        title: 'Origin Management',
+        items: [
+            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.*'), icon: User },
+            { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*'), icon: School },
+            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.index') || route().current('farm.show'), icon: House },
+            { label: 'Farm Collections', href: route('farm-collection.index'), active: route().current('farm-collection.*'), icon: Box },
+            { label: 'Agricultural Inputs', href: route('farm.inputs.index'), active: route().current('farm.inputs.*'), icon: FirstAidKit },
+            { label: 'Weather Forecast', href: route('farm.weather'), active: route().current('farm.weather'), icon: Sunny },
         ],
     },
     {
         title: 'Operations',
         items: [
+            { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*'), icon: Shop },
             { label: 'Calendar', href: route('calendar.index'), active: route().current('calendar.*'), icon: Calendar },
             { label: 'Contacts', href: route('contact.index'), active: route().current('contact.*'), icon: Postcard },
-            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.*'), icon: User },
-            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.index') || route().current('farm.show'), icon: House },
-            { label: 'Farm Collections', href: route('farm-collection.index'), active: route().current('farm-collection.*'), icon: Box },
-            { label: 'Agricultural Inputs', href: route('farm.inputs.index'), active: route().current('farm.inputs.*'), icon: FirstAidKit },
-            { label: 'Weather Forecast', href: route('farm.weather'), active: route().current('farm.weather'), icon: Sunny },
-            { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*'), icon: School },
             { label: 'Season', href: route('season.index'), active: route().current('season.*'), icon: Calendar },
             { label: 'All Lots', href: route('lot.index'), active: route().current('lot.index'), icon: CoffeeCup },
             { label: 'Batches', href: route('batch.index'), active: route().current('batch.*'), icon: Box },
@@ -191,22 +196,24 @@ function go(item) {
                     <el-icon :size="18"><Shop /></el-icon>
                     <span class="app-nav-item__label">Inventory</span>
                 </div>
+                <div class="app-aside__label">Origin Management</div>
                 <div
                     class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('farmer') }"
-                    @click="router.visit('/farmer')"
+                    :class="{ 'app-nav-item--active': route().current('farmer.*') }"
+                    @click="router.visit(route('farmer.index'))"
                 >
                     <el-icon :size="18"><User /></el-icon>
                     <span class="app-nav-item__label">Farmers</span>
                 </div>
                 <div
                     class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('cooperatives') }"
-                    @click="router.visit('/cooperatives')"
+                    :class="{ 'app-nav-item--active': route().current('cooperative.*') }"
+                    @click="router.visit(route('cooperative.index'))"
                 >
                     <el-icon :size="18"><School /></el-icon>
                     <span class="app-nav-item__label">Cooperatives</span>
                 </div>
+                <div class="app-aside__label">Operations</div>
                 <div
                     class="app-nav-item"
                     :class="{ 'app-nav-item--active': route().current('calendar.*') }"

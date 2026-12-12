@@ -4,7 +4,7 @@ import { Link, router } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import {
-    Check, Setting, ArrowRight, CircleCheck, CircleCheckFilled, Bell, Box, Wallet,
+    Check, Setting, ArrowRight, CircleCheck, CircleCheckFilled, Bell, Box, Wallet, ShoppingCart,
 } from '@element-plus/icons-vue';
 
 const props = defineProps({
@@ -17,6 +17,7 @@ const props = defineProps({
 const CATEGORY_META = {
     orders: { label: 'Orders', icon: Box, bg: 'var(--dp-primary-container)', fg: 'var(--dp-on-primary-container)' },
     wallet: { label: 'Wallet', icon: Wallet, bg: 'var(--dp-secondary-container)', fg: 'var(--dp-on-secondary-container)' },
+    purchase_requests: { label: 'Purchase Requests', icon: ShoppingCart, bg: 'var(--dp-tertiary-container, var(--dp-primary-container))', fg: 'var(--dp-on-tertiary-container, var(--dp-on-primary-container))' },
 };
 
 function categoryMeta(category) {
@@ -102,7 +103,7 @@ function openAction(notification) {
             <div class="np-header">
                 <div class="np-header__text">
                     <h1 class="np-title">Notifications</h1>
-                    <p class="np-subtitle">Every update on your orders, wallet, and account activity, in one place.</p>
+                    <p class="np-subtitle">Updates on purchase requests, quotations, agreements, orders, and account activity.</p>
                 </div>
                 <div class="np-header__actions">
                     <button type="button" class="np-btn" :disabled="unreadCount === 0" @click="markAllRead">
@@ -144,7 +145,7 @@ function openAction(notification) {
                                         <span v-if="!notification.is_read && notification.priority === 'high'" class="np-badge np-badge--urgent">Action Required</span>
                                         <span class="np-badge np-badge--category">{{ categoryMeta(notification.category).label }}</span>
                                     </div>
-                                    <time class="np-item__time" :title="notification.created_at">{{ timeAgo(notification.created_at) }}</time>
+                                    <time class="np-item__time" :datetime="notification.created_at" :title="notification.created_at ? new Date(notification.created_at.replace(' ', 'T')).toLocaleString() : ''">{{ timeAgo(notification.created_at) }}</time>
                                 </div>
                                 <p v-if="notification.body" class="np-item__text">{{ notification.body }}</p>
                                 <div class="np-item__actions">
@@ -169,7 +170,7 @@ function openAction(notification) {
                 <div v-if="groupedNotifications.length === 0" class="np-empty">
                     <div class="np-empty__icon"><el-icon :size="30"><CircleCheck /></el-icon></div>
                     <h3 class="np-empty__title">You're all caught up!</h3>
-                    <p class="np-empty__text">You don't have any notifications yet. New activity on your orders and wallet will show up here.</p>
+                    <p class="np-empty__text">You don't have any notifications yet. Updates about purchase requests, quotations, agreements, orders and wallet activity will appear here.</p>
                 </div>
             </div>
         </div>
@@ -203,7 +204,7 @@ function openAction(notification) {
 }
 .np-subtitle {
     margin: 4px 0 0;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--dp-on-surface-variant);
     max-width: 40rem;
 }
@@ -219,7 +220,7 @@ function openAction(notification) {
     background: var(--dp-surface-container-low);
     border: 1px solid transparent;
     color: var(--dp-on-surface);
-    font-size: 12.5px;
+    font-size: 13.5px;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
@@ -234,9 +235,9 @@ function openAction(notification) {
 /* Feed */
 .np-feed { display: flex; flex-direction: column; gap: 32px; }
 .np-group__head { display: flex; align-items: center; gap: 8px; padding: 0 4px 10px; }
-.np-group__label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dp-on-surface-variant); }
-.np-group__badge { font-size: 10px; font-weight: 700; color: var(--dp-on-surface); background: var(--dp-surface-container-high); border-radius: 4px; padding: 1px 7px; }
-.np-group__meta { margin-left: auto; font-size: 11px; color: var(--dp-outline); }
+.np-group__label { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--dp-on-surface-variant); }
+.np-group__badge { font-size: 11.5px; font-weight: 700; color: var(--dp-on-surface); background: var(--dp-surface-container-high); border-radius: 4px; padding: 2px 7px; }
+.np-group__meta { margin-left: auto; font-size: 12.5px; color: var(--dp-on-surface-variant); }
 
 .np-list { display: flex; flex-direction: column; gap: 10px; }
 .np-item {
@@ -255,13 +256,13 @@ function openAction(notification) {
 .np-item__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .np-item__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .np-item__titlewrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.np-item__title { margin: 0; font-size: 13.5px; font-weight: 500; color: var(--dp-on-surface); }
+.np-item__title { margin: 0; font-size: 15px; font-weight: 500; color: var(--dp-on-surface); }
 .np-item__title--unread { font-weight: 700; }
-.np-item__time { font-size: 12px; color: var(--dp-on-surface-variant); white-space: nowrap; flex-shrink: 0; }
-.np-badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+.np-item__time { font-size: 13px; color: var(--dp-on-surface-variant); white-space: nowrap; flex-shrink: 0; }
+.np-badge { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 4px; }
 .np-badge--urgent { background: var(--dp-error-container); color: var(--dp-on-error-container); }
 .np-badge--category { background: var(--dp-surface-container); color: var(--dp-on-surface-variant); font-weight: 600; }
-.np-item__text { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--dp-on-surface-variant); }
+.np-item__text { margin: 0; font-size: 14px; line-height: 1.65; color: var(--dp-on-surface-variant); }
 .np-item__actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; flex-wrap: wrap; }
 .np-cta {
     display: inline-flex;
@@ -273,7 +274,7 @@ function openAction(notification) {
     border: none;
     background: var(--dp-surface-container-high);
     color: var(--dp-on-surface);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
 }
@@ -317,7 +318,7 @@ function openAction(notification) {
     margin-bottom: 6px;
 }
 .np-empty__title { margin: 0; font-size: 15px; font-weight: 700; color: var(--dp-on-surface); }
-.np-empty__text { margin: 0 0 10px; font-size: 12.5px; color: var(--dp-on-surface-variant); max-width: 26rem; }
+.np-empty__text { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: var(--dp-on-surface-variant); max-width: 26rem; }
 
 @media (max-width: 640px) {
     .np-item { flex-wrap: wrap; }

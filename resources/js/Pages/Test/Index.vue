@@ -1,556 +1,703 @@
 <script setup>
-import { computed, ref } from 'vue';
-import MainLayout from '@/Layouts/MainLayout.vue';
+import { computed, reactive, ref } from 'vue';
+import { Head } from '@inertiajs/vue3';
 
-const activeTab = ref('collections');
-const searchQuery = ref('');
-const statusFilter = ref('all');
+const activeStatusFilter = ref('all');
+const memberSearch = ref('');
+const regionFilter = ref('all');
+const isAddModalOpen = ref(false);
 
-const collections = [
-  {
-    id: 'COL-2026-0124',
-    farmer: 'Kato Family Farm',
-    origin: 'Masaka District · Central',
-    coffeeType: 'Robusta',
-    form: 'Red Cherry (Natural)',
-    weight: '4,200 kg',
-    moisture: '12.4%',
-    moistureHighlight: false,
-    date: 'Oct 03, 2026',
-    statusKey: 'verified',
-    statusLabel: 'Verified',
-    badgeClass: 'bg-primary-fixed text-on-primary-fixed',
-  },
-  {
-    id: 'COL-2026-0123',
-    farmer: 'Rwenzori Highland Coop',
-    origin: 'Kasese District · Western',
-    coffeeType: 'Arabica SL14 / SL28',
-    form: 'Wet Parchment',
-    weight: '6,850 kg',
-    moisture: '11.8%',
-    moistureHighlight: false,
-    date: 'Oct 02, 2026',
-    statusKey: 'verified',
-    statusLabel: 'Verified',
-    badgeClass: 'bg-primary-fixed text-on-primary-fixed',
-  },
-  {
-    id: 'COL-2026-0122',
-    farmer: 'Mt. Elgon Bukwo Growers',
-    origin: 'Bukwo District · Eastern',
-    coffeeType: 'Bugisu Arabica AA',
-    form: 'Dry Parchment',
-    weight: '3,400 kg',
-    moisture: '13.2%',
-    moistureHighlight: true,
-    date: 'Oct 01, 2026',
-    statusKey: 'pending',
-    statusLabel: 'Pending QC',
-    badgeClass: 'bg-secondary-fixed text-on-secondary-fixed',
-  },
-  {
-    id: 'COL-2026-0121',
-    farmer: 'Mubende Kalangala Estate',
-    origin: 'Mubende District · Central',
-    coffeeType: 'Robusta Clonal',
-    form: 'Kiboko Dry Cherry',
-    weight: '8,950 kg',
-    moisture: '12.6%',
-    moistureHighlight: false,
-    date: 'Sep 29, 2026',
-    statusKey: 'active',
-    statusLabel: 'In Drying',
-    badgeClass: 'bg-tertiary-fixed text-on-tertiary-fixed',
-  },
-  {
-    id: 'COL-2026-0120',
-    farmer: 'Bushenyi West Producers',
-    origin: 'Bushenyi District · Western',
-    coffeeType: 'Robusta',
-    form: 'Kiboko Dry Cherry',
-    weight: '9,600 kg',
-    moisture: '12.0%',
-    moistureHighlight: false,
-    date: 'Sep 28, 2026',
-    statusKey: 'verified',
-    statusLabel: 'Verified',
-    badgeClass: 'bg-primary-fixed text-on-primary-fixed',
-  },
-  {
-    id: 'COL-2026-0119',
-    farmer: 'Kapchorwa Arabica Union',
-    origin: 'Kapchorwa District · Eastern',
-    coffeeType: 'Arabica Bourbon',
-    form: 'Washed Parchment',
-    weight: '5,400 kg',
-    moisture: '11.5%',
-    moistureHighlight: false,
-    date: 'Sep 26, 2026',
-    statusKey: 'verified',
-    statusLabel: 'Verified',
-    badgeClass: 'bg-primary-fixed text-on-primary-fixed',
-  },
-];
+const membersData = ref([
+  { id: 'MEM-0412', name: 'Grace Biira', phone: '+256 772 318 904', region: 'Kyarumba', farms: 3, variety: 'SL14 / SL28', delivery: '1,420 kg', status: 'Active' },
+  { id: 'MEM-0411', name: 'Samuel Muhindo', phone: '+256 782 119 440', region: 'Bugoye', farms: 2, variety: 'SL28', delivery: '980 kg', status: 'Active' },
+  { id: 'MEM-0410', name: 'Beatrice Mbambu', phone: '+256 751 884 210', region: 'Kitswamba', farms: 4, variety: 'Nyasaland', delivery: '1,850 kg', status: 'Active' },
+  { id: 'MEM-0409', name: 'Josephat Bwambale', phone: '+256 774 602 115', region: 'Mahango', farms: 1, variety: 'SL14', delivery: '410 kg', status: 'Pending KYC' },
+  { id: 'MEM-0408', name: 'Esther Masika', phone: '+256 701 945 332', region: 'Kyarumba', farms: 2, variety: 'SL14 / SL28', delivery: '1,120 kg', status: 'Active' },
+  { id: 'MEM-0407', name: 'Daniel Thembo', phone: '+256 789 220 718', region: 'Bugoye', farms: 1, variety: 'Bugisu Local', delivery: '340 kg', status: 'Pending KYC' },
+]);
 
-const batches = [
-  {
-    id: 'BTH-2026-0048',
-    mill: 'Masaka Wet Mill #02',
-    sources: '3 source collections',
-    grade: 'Fine Robusta Screen 18',
-    process: 'Natural / Sun-Dried',
-    weight: '12,400 kg',
-    outturnMoisture: '78.4% · 11.9%',
-    cuppingScore: '83.25 CQI',
-    statusKey: 'verified',
-    stageLabel: 'Milling Complete',
-    badgeClass: 'bg-primary-fixed text-on-primary-fixed',
-  },
-  {
-    id: 'BTH-2026-0047',
-    mill: 'Kampala Central Hullery',
-    sources: '4 source collections',
-    grade: 'Robusta Screen 15',
-    process: 'Washed / Mechanical',
-    weight: '14,850 kg',
-    outturnMoisture: '76.1% · 12.1%',
-    cuppingScore: '81.50 CQI',
-    statusKey: 'active',
-    stageLabel: 'Grading',
-    badgeClass: 'bg-tertiary-fixed text-on-tertiary-fixed',
-  },
-  {
-    id: 'BTH-2026-0046',
-    mill: 'Mbale Dry Mill',
-    sources: '2 source collections',
-    grade: 'Bugisu Arabica AA',
-    process: 'Fully Washed',
-    weight: '9,200 kg',
-    outturnMoisture: '80.2% · 11.4%',
-    cuppingScore: '85.75 CQI',
-    statusKey: 'pending',
-    stageLabel: 'QC Lab',
-    badgeClass: 'bg-secondary-fixed text-on-secondary-fixed',
-  },
-  {
-    id: 'BTH-2026-0045',
-    mill: 'Kasese Mountain Station',
-    sources: '5 source collections',
-    grade: 'Rwenzori Arabica AB',
-    process: 'Honey / Raised Beds',
-    weight: '9,800 kg',
-    outturnMoisture: '79.0% · 11.6%',
-    cuppingScore: '86.25 CQI',
-    statusKey: 'verified',
-    stageLabel: 'Milling Complete',
-    badgeClass: 'bg-primary-fixed text-on-primary-fixed',
-  },
-];
+const newMember = reactive({
+  name: '',
+  phone: '',
+  region: 'Kyarumba',
+  farms: 2,
+  variety: 'SL14 / SL28',
+});
 
-const lots = [
-  {
-    id: 'LOT-UG-RB-00482',
-    spec: 'Ugandan Robusta Screen 18 — High Altitude Natural',
-    subSpec: 'Masaka & Mubende · 83.25 CQI',
-    weight: '20,000 kg',
-    bags: '333 × 60kg Bags',
-    fob: '$4.350 / kg',
-    compliance: 'EUDR Verified',
-    availability: 'Listed on Exchange',
-    availabilityColor: 'text-primary',
-    dotColor: 'bg-primary-fixed-dim',
-    actionLabel: 'Pricing Sheet',
-    statusKey: 'verified',
-  },
-  {
-    id: 'LOT-UG-AR-00479',
-    spec: 'Mt. Elgon Washed Arabica AA — Export Grade',
-    subSpec: 'Bukwo & Kapchorwa · 85.75 CQI',
-    weight: '19,200 kg',
-    bags: '320 × 60kg Bags',
-    fob: '$6.120 / kg',
-    compliance: 'UCDA Certified',
-    availability: 'Ready to Ship',
-    availabilityColor: 'text-primary',
-    dotColor: 'bg-primary-fixed-dim',
-    actionLabel: 'View Lot',
-    statusKey: 'verified',
-  },
-  {
-    id: 'LOT-UG-RB-00475',
-    spec: 'Bushenyi Fine Robusta Screen 15 — FAQ',
-    subSpec: 'Bushenyi West · 81.50 CQI',
-    weight: '19,000 kg',
-    bags: '316 × 60kg Bags',
-    fob: '$4.180 / kg',
-    compliance: 'EUDR Verified',
-    availability: 'Reserved (RFQ)',
-    availabilityColor: 'text-secondary',
-    dotColor: 'bg-secondary-fixed-dim',
-    actionLabel: 'View Lot',
-    statusKey: 'active',
-  },
-];
+const totalMembers = computed(() => 406 + membersData.value.length);
+const pendingKycCount = computed(() => 26 + membersData.value.filter((m) => m.status === 'Pending KYC').length);
+const activeMembersCount = computed(() => totalMembers.value - pendingKycCount.value);
 
-function matchesRow(row) {
-  const q = searchQuery.value.trim().toLowerCase();
-  const statusMatch = statusFilter.value === 'all' || row.statusKey === statusFilter.value;
-  if (!statusMatch) return false;
-  if (!q) return true;
-  return Object.values(row).some((val) => String(val).toLowerCase().includes(q));
+const filteredMembers = computed(() => {
+  const search = memberSearch.value.trim().toLowerCase();
+  const region = regionFilter.value;
+
+  return membersData.value.filter((m) => {
+    const matchesStatus = activeStatusFilter.value === 'all' || m.status === activeStatusFilter.value;
+    const matchesRegion = region === 'all' || m.region === region;
+    const matchesSearch = !search || m.name.toLowerCase().includes(search) || m.id.toLowerCase().includes(search);
+    return matchesStatus && matchesRegion && matchesSearch;
+  });
+});
+
+function openModal() {
+  isAddModalOpen.value = true;
 }
 
-const filteredCollections = computed(() => collections.filter(matchesRow));
-const filteredBatches = computed(() => batches.filter(matchesRow));
-const filteredLots = computed(() => lots.filter(matchesRow));
+function closeModal() {
+  isAddModalOpen.value = false;
+}
 
-const summaryText = computed(() => {
-  const q = searchQuery.value.trim();
-  const isFiltered = Boolean(q) || statusFilter.value !== 'all';
+function handleAddMember() {
+  const name = newMember.name.trim();
+  const phone = newMember.phone.trim();
+  if (!name || !phone) return;
 
-  if (activeTab.value === 'collections') {
-    return isFiltered
-      ? `Showing ${filteredCollections.value.length} matching records`
-      : 'Showing 6 of 24 farm collections';
-  }
-  if (activeTab.value === 'batches') {
-    return isFiltered
-      ? `Showing ${filteredBatches.value.length} matching records`
-      : 'Showing 4 of 14 processing batches';
-  }
-  return isFiltered
-    ? `Showing ${filteredLots.value.length} matching records`
-    : 'Showing 3 of 9 export-ready lots';
-});
+  const nextNum = 407 + membersData.value.length;
+  membersData.value.unshift({
+    id: `MEM-0${nextNum}`,
+    name,
+    phone,
+    region: newMember.region,
+    farms: Number(newMember.farms) || 1,
+    variety: newMember.variety,
+    delivery: '0 kg',
+    status: 'Pending KYC',
+  });
+
+  newMember.name = '';
+  newMember.phone = '';
+  newMember.region = 'Kyarumba';
+  newMember.farms = 2;
+  newMember.variety = 'SL14 / SL28';
+
+  closeModal();
+}
 </script>
 
 <template>
-  <MainLayout title="Inventory">
-    <div class="test-inventory-page">
-      <header class="ti-page-header">
-        <div class="ti-page-heading">
-          <div class="ti-title-row">
-            <h1 class="ti-title">Inventory</h1>
+  <Head>
+    <title>Cooperative Profile - Rwenzori Highland Cooperative | Bean Origin</title>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+  </Head>
+
+  <div class="bo-profile-shell bg-surface text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed min-h-screen">
+    <!-- Left Navigation Sidebar -->
+    <aside
+      class="fixed left-0 top-0 h-[1024px] w-64 bg-surface-container-low border-r border-outline-variant/40 flex flex-col justify-between py-6 z-40"
+      data-stitch-vh="h-[1024px]===h-screen"
+    >
+      <div>
+        <!-- Brand -->
+        <div class="px-6 mb-7 flex items-center gap-3">
+          <div class="w-8 h-8 rounded bg-primary flex items-center justify-center text-on-primary">
+            <span class="material-symbols-outlined text-[20px]">eco</span>
           </div>
-          <p class="ti-description">Track coffee across farm collections, processing batches, and export-ready lots.</p>
-          <span class="ti-sync"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Last synced October 4, 2026 · 09:42 EAT</span>
-        </div>
-        <div class="ti-actions">
-          <el-button class="ti-secondary-action"><i class="bi bi-download" aria-hidden="true"></i><span>Export CSV</span></el-button>
-          <el-button type="primary" class="ti-primary-action"><i class="bi bi-plus-lg" aria-hidden="true"></i><span>Record Collection</span></el-button>
-        </div>
-      </header>
-
-      <section class="ti-stats" aria-label="Inventory summary">
-        <article class="ti-stat">
-          <div class="ti-stat-top"><span class="ti-stat-label">Total stock on hand</span><span class="ti-stat-icon"><i class="bi bi-boxes" aria-hidden="true"></i></span></div>
-          <strong class="ti-stat-value">142,850 <small>kg</small></strong>
-          <div class="ti-stat-meta"><span>3 lifecycle stages</span><strong>142.85 MT</strong></div>
-        </article>
-        <article class="ti-stat">
-          <div class="ti-stat-top"><span class="ti-stat-label">Farm collections</span><span class="ti-stat-icon"><i class="bi bi-basket3" aria-hidden="true"></i></span></div>
-          <strong class="ti-stat-value">38,400 <small>kg</small></strong>
-          <div class="ti-stat-meta"><span>Cherry &amp; parchment</span><strong>24 deliveries</strong></div>
-        </article>
-        <article class="ti-stat">
-          <div class="ti-stat-top"><span class="ti-stat-label">Processing batches</span><span class="ti-stat-icon"><i class="bi bi-layers" aria-hidden="true"></i></span></div>
-          <strong class="ti-stat-value">46,250 <small>kg</small></strong>
-          <div class="ti-stat-meta"><span>Hull &amp; grade</span><strong>14 batches</strong></div>
-        </article>
-        <article class="ti-stat ti-stat--highlight">
-          <div class="ti-stat-top"><span class="ti-stat-label">Export-ready lots</span><span class="ti-stat-icon"><i class="bi bi-patch-check" aria-hidden="true"></i></span></div>
-          <strong class="ti-stat-value">58,200 <small>kg</small></strong>
-          <div class="ti-stat-meta"><span>EUDR &amp; UCDA</span><strong>9 lots</strong></div>
-        </article>
-      </section>
-
-      <section class="ti-records" aria-label="Inventory records">
-        <div class="ti-toolbar">
-          <el-tabs v-model="activeTab" class="ti-tabs">
-            <el-tab-pane name="collections">
-              <template #label><span class="ti-tab-label"><i class="bi bi-truck" aria-hidden="true"></i><span>Farm Collection</span><span class="ti-tab-count">24</span></span></template>
-            </el-tab-pane>
-            <el-tab-pane name="batches">
-              <template #label><span class="ti-tab-label"><i class="bi bi-layers" aria-hidden="true"></i><span>Batches</span><span class="ti-tab-count">14</span></span></template>
-            </el-tab-pane>
-            <el-tab-pane name="lots">
-              <template #label><span class="ti-tab-label"><i class="bi bi-archive" aria-hidden="true"></i><span>Lots</span><span class="ti-tab-count">9</span></span></template>
-            </el-tab-pane>
-          </el-tabs>
-          <div class="ti-filters">
-            <el-input v-model="searchQuery" clearable class="ti-search" placeholder="Filter by ID, origin, grade..." aria-label="Filter inventory records">
-              <template #prefix><i class="bi bi-search" aria-hidden="true"></i></template>
-            </el-input>
-            <el-select v-model="statusFilter" class="ti-status-filter" aria-label="Filter by status">
-              <el-option label="All statuses" value="all" />
-              <el-option label="Verified / cleared" value="verified" />
-              <el-option label="In progress" value="active" />
-              <el-option label="Pending QC" value="pending" />
-            </el-select>
+          <div>
+            <span class="block text-base font-extrabold tracking-tight text-primary leading-none">Bean Origin</span>
+            <span class="block text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant mt-1">Coffee Pulse OS</span>
           </div>
         </div>
 
-        <div v-show="activeTab === 'collections'" class="ti-table-wrap">
-          <el-table :data="filteredCollections" stripe class="ti-table" row-key="id">
-            <el-table-column prop="id" label="Collection ID" min-width="115">
-              <template #default="{ row }"><strong class="ti-record-id">{{ row.id }}</strong></template>
-            </el-table-column>
-            <el-table-column label="Farmer / Cooperative" min-width="140">
-              <template #default="{ row }"><strong>{{ row.farmer }}</strong><small class="ti-cell-note">{{ row.origin }}</small></template>
-            </el-table-column>
-            <el-table-column label="Coffee type &amp; form" min-width="135">
-              <template #default="{ row }"><strong>{{ row.coffeeType }}</strong><small class="ti-cell-note">{{ row.form }}</small></template>
-            </el-table-column>
-            <el-table-column prop="weight" label="Intake weight" min-width="90" align="right" />
-            <el-table-column prop="moisture" label="Moisture" min-width="78" align="right">
-              <template #default="{ row }"><span :class="{ 'ti-value-warning': row.moistureHighlight }">{{ row.moisture }}</span></template>
-            </el-table-column>
-            <el-table-column prop="date" label="Collection date" min-width="105" />
-            <el-table-column label="Status" min-width="100">
-              <template #default="{ row }"><el-tag :type="row.statusKey === 'verified' ? 'success' : row.statusKey === 'pending' ? 'warning' : 'info'" effect="light" round>{{ row.statusLabel }}</el-tag></template>
-            </el-table-column>
-            <el-table-column label="Action" width="90" align="right">
-              <template #default><el-button class="ti-row-action" text type="primary">Inspect <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button></template>
-            </el-table-column>
-            <template #empty><el-empty description="No farm collections match these filters." :image-size="56" /></template>
-          </el-table>
+        <!-- Nav Links -->
+        <nav class="px-3 space-y-1 text-sm">
+          <a href="#" class="flex items-center gap-3 px-3 py-2 rounded font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[19px]">dashboard</span>
+            <span>Command Center</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2 rounded font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[19px]">candlestick_chart</span>
+            <span>Coffee Market</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2 rounded font-semibold bg-primary/10 text-primary border-l-2 border-primary">
+            <span class="material-symbols-outlined text-[19px] icon-filled">groups</span>
+            <span>Cooperatives</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2 rounded font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[19px]">inventory_2</span>
+            <span>Inventory &amp; Lots</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2 rounded font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[19px]">verified_user</span>
+            <span>EUDR Traceability</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2 rounded font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[19px]">payments</span>
+            <span>Pricing &amp; Trade</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Bottom Status -->
+      <div class="px-4">
+        <div class="p-3 rounded bg-surface-container-lowest border border-outline-variant/50">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Origin Sync</span>
+            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-primary">
+              <span class="w-1.5 h-1.5 rounded-full bg-primary"></span> Live
+            </span>
+          </div>
+          <p class="text-[11px] text-on-surface-variant leading-snug">Kasese Hub synced 2m ago · 356 farm polygons verified</p>
         </div>
-        <div v-show="activeTab === 'collections'" class="ti-mobile-list">
-          <article v-for="row in filteredCollections" :key="row.id" class="ti-mobile-card">
-            <div class="ti-mobile-card__head">
-              <div><strong class="ti-record-id">{{ row.id }}</strong><small class="ti-cell-note">{{ row.farmer }} · {{ row.origin }}</small></div>
-              <el-tag :type="row.statusKey === 'verified' ? 'success' : row.statusKey === 'pending' ? 'warning' : 'info'" effect="light" round>{{ row.statusLabel }}</el-tag>
-            </div>
-            <div class="ti-mobile-grid">
-              <div><small>Coffee type &amp; form</small><strong>{{ row.coffeeType }}</strong><span>{{ row.form }}</span></div>
-              <div><small>Intake weight</small><strong>{{ row.weight }}</strong></div>
-              <div><small>Moisture</small><strong :class="{ 'ti-value-warning': row.moistureHighlight }">{{ row.moisture }}</strong></div>
-              <div><small>Collection date</small><strong>{{ row.date }}</strong></div>
-            </div>
-            <el-button class="ti-row-action" text type="primary">Inspect <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
-          </article>
-          <el-empty v-if="filteredCollections.length === 0" description="No farm collections match these filters." :image-size="48" />
+      </div>
+    </aside>
+
+    <!-- Top Utility Bar -->
+    <header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/95 backdrop-blur border-b border-outline-variant/40 px-8 flex items-center justify-between z-30">
+      <div class="flex items-center gap-6">
+        <!-- Search -->
+        <div class="relative w-64">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">search</span>
+          <input
+            type="text"
+            placeholder="Search co-ops, lots, farmers..."
+            class="w-full pl-9 pr-3 py-1.5 text-xs bg-surface-container-low border border-outline-variant/50 rounded text-on-surface placeholder:text-on-surface-variant/70 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          />
         </div>
 
-        <div v-show="activeTab === 'batches'" class="ti-table-wrap">
-          <el-table :data="filteredBatches" stripe class="ti-table" row-key="id">
-            <el-table-column prop="id" label="Batch ID" min-width="115">
-              <template #default="{ row }"><strong class="ti-record-id">{{ row.id }}</strong></template>
-            </el-table-column>
-            <el-table-column label="Origin &amp; mill" min-width="125">
-              <template #default="{ row }"><strong>{{ row.mill }}</strong><small class="ti-cell-note">{{ row.sources }}</small></template>
-            </el-table-column>
-            <el-table-column label="Grade &amp; process" min-width="135">
-              <template #default="{ row }"><strong>{{ row.grade }}</strong><small class="ti-cell-note">{{ row.process }}</small></template>
-            </el-table-column>
-            <el-table-column prop="weight" label="Net weight" min-width="95" align="right" />
-            <el-table-column prop="outturnMoisture" label="Outturn / moisture" min-width="110" align="right" />
-            <el-table-column prop="cuppingScore" label="Cupping score" min-width="100" align="right">
-              <template #default="{ row }"><strong class="ti-score">{{ row.cuppingScore }}</strong></template>
-            </el-table-column>
-            <el-table-column label="Stage" min-width="105">
-              <template #default="{ row }"><el-tag :type="row.statusKey === 'verified' ? 'success' : row.statusKey === 'pending' ? 'warning' : 'info'" effect="light">{{ row.stageLabel }}</el-tag></template>
-            </el-table-column>
-            <el-table-column label="Action" width="100" align="right">
-              <template #default><el-button class="ti-row-action" text type="primary">View Batch <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button></template>
-            </el-table-column>
-            <template #empty><el-empty description="No batches match these filters." :image-size="56" /></template>
-          </el-table>
+        <!-- Market Ticker -->
+        <div class="hidden xl:flex items-center gap-4 text-xs border-l border-outline-variant/40 pl-5">
+          <div class="flex items-center gap-1.5 tabular-nums">
+            <span class="font-bold text-on-surface-variant">KC ARABICA</span>
+            <span class="font-bold text-on-surface">284.50¢</span>
+            <span class="text-primary font-semibold">+1.8%</span>
+          </div>
+          <div class="flex items-center gap-1.5 tabular-nums">
+            <span class="font-bold text-on-surface-variant">RC ROBUSTA</span>
+            <span class="font-bold text-on-surface">$4,620</span>
+            <span class="text-secondary font-semibold">-0.4%</span>
+          </div>
         </div>
-        <div v-show="activeTab === 'batches'" class="ti-mobile-list">
-          <article v-for="row in filteredBatches" :key="row.id" class="ti-mobile-card">
-            <div class="ti-mobile-card__head">
-              <div><strong class="ti-record-id">{{ row.id }}</strong><small class="ti-cell-note">{{ row.mill }} · {{ row.sources }}</small></div>
-              <el-tag :type="row.statusKey === 'verified' ? 'success' : row.statusKey === 'pending' ? 'warning' : 'info'" effect="light">{{ row.stageLabel }}</el-tag>
-            </div>
-            <div class="ti-mobile-grid">
-              <div><small>Grade &amp; process</small><strong>{{ row.grade }}</strong><span>{{ row.process }}</span></div>
-              <div><small>Net weight</small><strong>{{ row.weight }}</strong></div>
-              <div><small>Outturn / moisture</small><strong>{{ row.outturnMoisture }}</strong></div>
-              <div><small>Cupping score</small><strong class="ti-score">{{ row.cuppingScore }}</strong></div>
-            </div>
-            <el-button class="ti-row-action" text type="primary">View Batch <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
-          </article>
-          <el-empty v-if="filteredBatches.length === 0" description="No batches match these filters." :image-size="48" />
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-surface-container-low text-on-surface hover:bg-surface-container border border-outline-variant/40 transition-colors"
+        >
+          <span class="material-symbols-outlined text-[16px] text-primary">auto_awesome</span>
+          <span>Copilot</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Notifications"
+          class="relative p-1.5 rounded text-on-surface-variant hover:bg-surface-container-low transition-colors"
+        >
+          <span class="material-symbols-outlined text-[20px]">notifications</span>
+          <span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-secondary"></span>
+        </button>
+        <div class="flex items-center gap-2.5 pl-3 border-l border-outline-variant/40">
+          <div class="w-8 h-8 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center text-xs font-bold">KM</div>
+          <div class="hidden sm:block text-left">
+            <p class="text-xs font-bold text-on-surface leading-none">Kato Moses</p>
+            <p class="text-[10px] text-on-surface-variant mt-0.5">Origin Operations</p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="pl-64 pt-16 min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="px-8 py-6 max-w-[1440px] mx-auto space-y-5">
+
+        <!-- Breadcrumb -->
+        <div class="flex items-center gap-2 text-xs text-on-surface-variant">
+          <a href="#" class="hover:text-primary font-medium">Cooperatives</a>
+          <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+          <span class="text-on-surface font-semibold">Rwenzori Highland Cooperative</span>
         </div>
 
-        <div v-show="activeTab === 'lots'" class="ti-table-wrap">
-          <el-table :data="filteredLots" stripe class="ti-table" row-key="id">
-            <el-table-column prop="id" label="Lot ID" min-width="130">
-              <template #default="{ row }"><strong class="ti-record-id">{{ row.id }}</strong></template>
-            </el-table-column>
-            <el-table-column label="Specification" min-width="190">
-              <template #default="{ row }"><strong>{{ row.spec }}</strong><small class="ti-cell-note">{{ row.subSpec }}</small></template>
-            </el-table-column>
-            <el-table-column label="Quantity &amp; bags" min-width="120" align="right">
-              <template #default="{ row }"><strong>{{ row.weight }}</strong><small class="ti-cell-note">{{ row.bags }}</small></template>
-            </el-table-column>
-            <el-table-column prop="fob" label="FOB reference" min-width="105" align="right">
-              <template #default="{ row }"><strong class="ti-score">{{ row.fob }}</strong></template>
-            </el-table-column>
-            <el-table-column prop="compliance" label="Compliance" min-width="100">
-              <template #default="{ row }"><el-tag type="success" effect="light" round>{{ row.compliance }}</el-tag></template>
-            </el-table-column>
-            <el-table-column label="Availability" min-width="120">
-              <template #default="{ row }"><span class="ti-availability"><i :class="row.dotColor" aria-hidden="true"></i>{{ row.availability }}</span></template>
-            </el-table-column>
-            <el-table-column label="Action" width="115" align="right">
-              <template #default="{ row }"><el-button class="ti-row-action" text type="primary">{{ row.actionLabel }} <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button></template>
-            </el-table-column>
-            <template #empty><el-empty description="No lots match these filters." :image-size="56" /></template>
-          </el-table>
-        </div>
-        <div v-show="activeTab === 'lots'" class="ti-mobile-list">
-          <article v-for="row in filteredLots" :key="row.id" class="ti-mobile-card">
-            <div class="ti-mobile-card__head">
-              <div><strong class="ti-record-id">{{ row.id }}</strong><small class="ti-cell-note">{{ row.subSpec }}</small></div>
-              <el-tag type="success" effect="light" round>{{ row.compliance }}</el-tag>
+        <!-- Cooperative Identity Header -->
+        <section class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-start gap-4">
+            <div class="w-12 h-12 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+              <span class="material-symbols-outlined text-[26px]">agriculture</span>
             </div>
-            <div class="ti-mobile-grid">
-              <div class="ti-mobile-grid__wide"><small>Specification</small><strong>{{ row.spec }}</strong></div>
-              <div><small>Quantity &amp; bags</small><strong>{{ row.weight }}</strong><span>{{ row.bags }}</span></div>
-              <div><small>FOB reference</small><strong class="ti-score">{{ row.fob }}</strong></div>
-              <div><small>Availability</small><strong>{{ row.availability }}</strong></div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h1 class="text-xl font-extrabold tracking-tight text-on-surface">Rwenzori Highland Cooperative</h1>
+                <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-primary-fixed text-on-primary-fixed">Active</span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-primary/10 text-primary">
+                  <span class="material-symbols-outlined text-[13px]">verified</span> EUDR Verified
+                </span>
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-on-surface-variant">
+                <span class="font-semibold text-on-surface tabular-nums">COOP-UG-0084</span>
+                <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">location_on</span> Kasese District, Western Uganda</span>
+                <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">terrain</span> 1,650 – 2,100m ASL</span>
+                <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">calendar_today</span> Est. 2014</span>
+              </div>
             </div>
-            <el-button class="ti-row-action" text type="primary">{{ row.actionLabel }} <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
-          </article>
-          <el-empty v-if="filteredLots.length === 0" description="No lots match these filters." :image-size="48" />
-        </div>
+          </div>
 
-        <footer class="ti-table-footer">
-          <span class="ti-summary">{{ summaryText }}</span>
-          <nav class="ti-pagination" aria-label="Inventory table pages">
-            <el-button>Previous</el-button><el-button type="primary">1</el-button><el-button>2</el-button><el-button>3</el-button><el-button>Next</el-button>
-          </nav>
-        </footer>
-      </section>
+          <div class="flex items-center gap-2.5">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded text-xs font-semibold border border-outline-variant/70 bg-surface-container-lowest text-on-surface hover:bg-surface-container-low transition-colors"
+            >
+              <span class="material-symbols-outlined text-[16px]">edit</span>
+              <span>Edit Profile</span>
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded text-xs font-semibold border border-outline-variant/70 bg-surface-container-lowest text-on-surface hover:bg-surface-container-low transition-colors"
+            >
+              <span class="material-symbols-outlined text-[16px]">download</span>
+              <span>Export Dossier</span>
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded text-xs font-bold bg-primary text-on-primary hover:bg-primary-container transition-colors"
+              @click="openModal"
+            >
+              <span class="material-symbols-outlined text-[16px]">person_add</span>
+              <span>Add Member</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 4 KPI Cards -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-on-surface-variant">Total Members</span>
+              <span class="material-symbols-outlined text-[18px] text-primary">groups</span>
+            </div>
+            <p class="text-2xl font-extrabold text-on-surface tabular-nums">{{ totalMembers }}</p>
+            <p class="text-[11px] text-primary font-semibold mt-1">+18 this harvest season</p>
+          </div>
+
+          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-on-surface-variant">Registered Farms</span>
+              <span class="material-symbols-outlined text-[18px] text-primary">map</span>
+            </div>
+            <p class="text-2xl font-extrabold text-on-surface tabular-nums">356</p>
+            <p class="text-[11px] text-on-surface-variant mt-1">86.4% GPS polygon mapped</p>
+          </div>
+
+          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-on-surface-variant">Season Output</span>
+              <span class="material-symbols-outlined text-[18px] text-secondary">scale</span>
+            </div>
+            <p class="text-2xl font-extrabold text-on-surface tabular-nums">118.4 <span class="text-sm font-bold text-on-surface-variant">MT</span></p>
+            <p class="text-[11px] text-primary font-semibold mt-1">94% Grade AA / AB</p>
+          </div>
+
+          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-on-surface-variant">Available Coffee</span>
+              <span class="material-symbols-outlined text-[18px] text-secondary">inventory_2</span>
+            </div>
+            <p class="text-2xl font-extrabold text-on-surface tabular-nums">42.5 <span class="text-sm font-bold text-on-surface-variant">MT</span></p>
+            <p class="text-[11px] text-on-surface-variant mt-1">6 export-ready lots</p>
+          </div>
+        </section>
+
+        <!-- Cooperative Components Strip (3 Visible Panels) -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <!-- 1. Governance & Leadership -->
+          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between pb-3 border-b border-outline-variant/40">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[18px] text-primary">account_balance</span>
+                  <h2 class="text-sm font-bold text-on-surface">Governance &amp; Leadership</h2>
+                </div>
+                <span class="text-[11px] font-semibold text-on-surface-variant">Board</span>
+              </div>
+              <dl class="mt-3 space-y-2.5 text-xs">
+                <div class="flex items-center justify-between">
+                  <dt class="text-on-surface-variant">Chairperson</dt>
+                  <dd class="font-bold text-on-surface">Grace Biira</dd>
+                </div>
+                <div class="flex items-center justify-between">
+                  <dt class="text-on-surface-variant">General Secretary</dt>
+                  <dd class="font-semibold text-on-surface">Samuel Muhindo</dd>
+                </div>
+                <div class="flex items-center justify-between">
+                  <dt class="text-on-surface-variant">Quality &amp; Cupping Lead</dt>
+                  <dd class="font-semibold text-on-surface">Peter Baluku</dd>
+                </div>
+                <div class="flex items-center justify-between">
+                  <dt class="text-on-surface-variant">UCDA License</dt>
+                  <dd class="font-semibold text-on-surface tabular-nums">UCDA-EXP-4491</dd>
+                </div>
+                <div class="flex items-center justify-between">
+                  <dt class="text-on-surface-variant">Washing Stations</dt>
+                  <dd class="font-semibold text-on-surface">3 Active (Kyarumba, Bugoye, Kitswamba)</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="mt-4 pt-3 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
+              <span class="text-on-surface-variant">Next AGM: 18 Jan 2027</span>
+              <a href="#" class="font-bold text-primary hover:underline">View Bylaws</a>
+            </div>
+          </div>
+
+          <!-- 2. Compliance & Certifications -->
+          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between pb-3 border-b border-outline-variant/40">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[18px] text-primary">verified_user</span>
+                  <h2 class="text-sm font-bold text-on-surface">Compliance &amp; Certifications</h2>
+                </div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary">Audit Ready</span>
+              </div>
+              <ul class="mt-3 space-y-2.5 text-xs">
+                <li class="flex items-center justify-between">
+                  <div>
+                    <p class="font-bold text-on-surface">EUDR Geo-Polygons</p>
+                    <p class="text-[11px] text-on-surface-variant">356 / 356 active farms cleared</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed">100%</span>
+                </li>
+                <li class="flex items-center justify-between">
+                  <div>
+                    <p class="font-bold text-on-surface">Fairtrade Certified</p>
+                    <p class="text-[11px] text-on-surface-variant">FLO ID 38291 · Valid thru Nov 2027</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary">Active</span>
+                </li>
+                <li class="flex items-center justify-between">
+                  <div>
+                    <p class="font-bold text-on-surface">Deforestation Screen</p>
+                    <p class="text-[11px] text-on-surface-variant">Sentinel-2 baseline 2020–2026</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary">Zero Risk</span>
+                </li>
+              </ul>
+            </div>
+            <div class="mt-4 pt-3 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
+              <span class="text-on-surface-variant">Last Audit: 04 Dec 2026</span>
+              <a href="#" class="font-bold text-primary hover:underline">Download Certs</a>
+            </div>
+          </div>
+
+          <!-- 3. Inventory & Recent Lots -->
+          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between pb-3 border-b border-outline-variant/40">
+                <div class="flex items-center gap-2">
+                  <span class="material-symbols-outlined text-[18px] text-secondary">warehouse</span>
+                  <h2 class="text-sm font-bold text-on-surface">Inventory &amp; Recent Lots</h2>
+                </div>
+                <span class="text-[11px] font-semibold text-on-surface-variant tabular-nums">42.5 MT</span>
+              </div>
+              <div class="mt-3 space-y-2.5 text-xs">
+                <div class="p-2.5 rounded bg-surface-container-low flex items-center justify-between">
+                  <div>
+                    <p class="font-bold text-on-surface tabular-nums">LOT-RWZ-2611 <span class="font-normal text-on-surface-variant">· Washed AA</span></p>
+                    <p class="text-[11px] text-on-surface-variant">Score 86.5 · Kyarumba Station</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="font-bold text-on-surface tabular-nums">18.0 MT</p>
+                    <span class="text-[10px] font-bold text-primary">Available</span>
+                  </div>
+                </div>
+                <div class="p-2.5 rounded bg-surface-container-low flex items-center justify-between">
+                  <div>
+                    <p class="font-bold text-on-surface tabular-nums">LOT-RWZ-2609 <span class="font-normal text-on-surface-variant">· Natural SL28</span></p>
+                    <p class="text-[11px] text-on-surface-variant">Score 87.2 · Bugoye Station</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="font-bold text-on-surface tabular-nums">12.5 MT</p>
+                    <span class="text-[10px] font-bold text-secondary">Reserved</span>
+                  </div>
+                </div>
+                <div class="p-2.5 rounded bg-surface-container-low flex items-center justify-between">
+                  <div>
+                    <p class="font-bold text-on-surface tabular-nums">LOT-RWZ-2604 <span class="font-normal text-on-surface-variant">· Washed AB</span></p>
+                    <p class="text-[11px] text-on-surface-variant">Score 84.8 · Kitswamba Station</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="font-bold text-on-surface tabular-nums">12.0 MT</p>
+                    <span class="text-[10px] font-bold text-primary">Available</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
+              <span class="text-on-surface-variant">Moisture avg: 10.8%</span>
+              <a href="#" class="font-bold text-primary hover:underline">Open Inventory</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Cooperative Members Table Section -->
+        <section class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg overflow-hidden">
+          <!-- Table Header & Controls -->
+          <div class="p-4 border-b border-outline-variant/40 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-on-surface">Cooperative Members</h2>
+              <p class="text-xs text-on-surface-variant">Manage registered farmer profiles, farm counts, seasonal deliveries, and KYC verification.</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Status Filter Tabs -->
+              <div class="inline-flex rounded bg-surface-container-low p-0.5 border border-outline-variant/40 text-xs" role="tablist">
+                <button
+                  type="button"
+                  :class="activeStatusFilter === 'all'
+                    ? 'px-2.5 py-1 rounded font-bold bg-surface-container-lowest text-primary shadow-sm'
+                    : 'px-2.5 py-1 rounded font-semibold text-on-surface-variant hover:text-on-surface'"
+                  @click="activeStatusFilter = 'all'"
+                >All ({{ totalMembers }})</button>
+                <button
+                  type="button"
+                  :class="activeStatusFilter === 'Active'
+                    ? 'px-2.5 py-1 rounded font-bold bg-surface-container-lowest text-primary shadow-sm'
+                    : 'px-2.5 py-1 rounded font-semibold text-on-surface-variant hover:text-on-surface'"
+                  @click="activeStatusFilter = 'Active'"
+                >Active ({{ activeMembersCount }})</button>
+                <button
+                  type="button"
+                  :class="activeStatusFilter === 'Pending KYC'
+                    ? 'px-2.5 py-1 rounded font-bold bg-surface-container-lowest text-primary shadow-sm'
+                    : 'px-2.5 py-1 rounded font-semibold text-on-surface-variant hover:text-on-surface'"
+                  @click="activeStatusFilter = 'Pending KYC'"
+                >Pending KYC ({{ pendingKycCount }})</button>
+              </div>
+
+              <!-- Search Input -->
+              <div class="relative">
+                <span class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2">search</span>
+                <input
+                  v-model="memberSearch"
+                  type="text"
+                  placeholder="Search name or ID..."
+                  class="w-44 pl-8 pr-2.5 py-1.5 text-xs bg-surface-container-low border border-outline-variant/50 rounded text-on-surface placeholder:text-on-surface-variant/70 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                />
+              </div>
+
+              <!-- Sub-County Select -->
+              <select
+                v-model="regionFilter"
+                class="px-2.5 py-1.5 text-xs bg-surface-container-low border border-outline-variant/50 rounded text-on-surface outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <option value="all">All Sub-Counties</option>
+                <option value="Kyarumba">Kyarumba</option>
+                <option value="Bugoye">Bugoye</option>
+                <option value="Kitswamba">Kitswamba</option>
+                <option value="Mahango">Mahango</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Data Table -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-surface-container-low text-on-surface-variant border-b border-outline-variant/40 text-[11px] uppercase tracking-wider font-bold">
+                  <th class="py-2.5 pl-4 pr-2.5 whitespace-nowrap">Member ID</th>
+                  <th class="py-2.5 px-2.5 whitespace-nowrap">Farmer Name &amp; Contact</th>
+                  <th class="py-2.5 px-2.5 whitespace-nowrap">Sub-County</th>
+                  <th class="py-2.5 px-2.5 text-right whitespace-nowrap">Farms</th>
+                  <th class="py-2.5 px-2.5 whitespace-nowrap">Coffee Variety</th>
+                  <th class="py-2.5 px-2.5 text-right whitespace-nowrap">Season Delivery</th>
+                  <th class="py-2.5 px-2.5 whitespace-nowrap">Status</th>
+                  <th class="py-2.5 pl-2.5 pr-4 text-right whitespace-nowrap">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outline-variant/30">
+                <tr
+                  v-for="member in filteredMembers"
+                  :key="member.id"
+                  class="hover:bg-surface-container-low/60 transition-colors"
+                >
+                  <td class="py-2.5 pl-4 pr-2.5 font-bold text-on-surface tabular-nums whitespace-nowrap">{{ member.id }}</td>
+                  <td class="py-2.5 px-2.5 whitespace-nowrap">
+                    <p class="font-bold text-on-surface">{{ member.name }}</p>
+                    <p class="text-[11px] text-on-surface-variant tabular-nums">{{ member.phone }}</p>
+                  </td>
+                  <td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">{{ member.region }}</td>
+                  <td class="py-2.5 px-2.5 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">{{ member.farms }}</td>
+                  <td class="py-2.5 px-2.5 text-on-surface-variant whitespace-nowrap">{{ member.variety }}</td>
+                  <td class="py-2.5 px-2.5 text-right font-bold text-on-surface tabular-nums whitespace-nowrap">{{ member.delivery }}</td>
+                  <td class="py-2.5 px-2.5 whitespace-nowrap">
+                    <span
+                      v-if="member.status === 'Active'"
+                      class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed whitespace-nowrap"
+                    >Active</span>
+                    <span
+                      v-else
+                      class="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary-fixed text-on-secondary-fixed whitespace-nowrap"
+                    >Pending KYC</span>
+                  </td>
+                  <td class="py-2.5 pl-2.5 pr-4 text-right whitespace-nowrap">
+                    <button type="button" class="text-xs font-bold text-primary hover:underline">Manage</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagination Footer -->
+          <div class="px-4 py-3 bg-surface-container-low/50 border-t border-outline-variant/40 flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant">
+            <span>Showing {{ filteredMembers.length }} of {{ totalMembers }} members</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" class="px-2.5 py-1 rounded border border-outline-variant/60 bg-surface-container-lowest text-on-surface-variant hover:text-on-surface">Previous</button>
+              <button type="button" class="px-2.5 py-1 rounded bg-primary text-on-primary font-bold">1</button>
+              <button type="button" class="px-2.5 py-1 rounded border border-outline-variant/60 bg-surface-container-lowest text-on-surface hover:bg-surface-container-low">2</button>
+              <button type="button" class="px-2.5 py-1 rounded border border-outline-variant/60 bg-surface-container-lowest text-on-surface hover:bg-surface-container-low">3</button>
+              <button type="button" class="px-2.5 py-1 rounded border border-outline-variant/60 bg-surface-container-lowest text-on-surface hover:bg-surface-container-low">Next</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- Add Member Modal -->
+    <div
+      v-if="isAddModalOpen"
+      class="fixed inset-0 bg-on-surface/40 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+    >
+      <div class="bg-surface-container-lowest border border-outline-variant/60 rounded-lg w-full max-w-md shadow-xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-outline-variant/40 flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-on-surface">Register Cooperative Member</h3>
+          <button type="button" class="text-on-surface-variant hover:text-on-surface" @click="closeModal">
+            <span class="material-symbols-outlined text-[20px]">close</span>
+          </button>
+        </div>
+        <form class="p-5 space-y-3.5 text-xs" @submit.prevent="handleAddMember">
+          <div>
+            <label class="block font-semibold text-on-surface-variant mb-1">Full Name</label>
+            <input
+              v-model="newMember.name"
+              type="text"
+              required
+              placeholder="e.g. Sarah Kabugho"
+              class="w-full px-3 py-2 bg-surface-container-low border border-outline-variant/60 rounded text-on-surface outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-on-surface-variant mb-1">Phone Contact</label>
+              <input
+                v-model="newMember.phone"
+                type="text"
+                required
+                placeholder="+256 772 401 882"
+                class="w-full px-3 py-2 bg-surface-container-low border border-outline-variant/60 rounded text-on-surface outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              />
+            </div>
+            <div>
+              <label class="block font-semibold text-on-surface-variant mb-1">Sub-County</label>
+              <select
+                v-model="newMember.region"
+                class="w-full px-3 py-2 bg-surface-container-low border border-outline-variant/60 rounded text-on-surface outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <option value="Kyarumba">Kyarumba</option>
+                <option value="Bugoye">Bugoye</option>
+                <option value="Kitswamba">Kitswamba</option>
+                <option value="Mahango">Mahango</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-on-surface-variant mb-1">Registered Farms</label>
+              <input
+                v-model.number="newMember.farms"
+                type="number"
+                min="1"
+                class="w-full px-3 py-2 bg-surface-container-low border border-outline-variant/60 rounded text-on-surface outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              />
+            </div>
+            <div>
+              <label class="block font-semibold text-on-surface-variant mb-1">Coffee Variety</label>
+              <select
+                v-model="newMember.variety"
+                class="w-full px-3 py-2 bg-surface-container-low border border-outline-variant/60 rounded text-on-surface outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <option value="SL14 / SL28">SL14 / SL28</option>
+                <option value="Nyasaland">Nyasaland</option>
+                <option value="Bugisu Local">Bugisu Local</option>
+              </select>
+            </div>
+          </div>
+          <div class="pt-2 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              class="px-3.5 py-2 rounded font-semibold border border-outline-variant/60 text-on-surface hover:bg-surface-container-low"
+              @click="closeModal"
+            >Cancel</button>
+            <button
+              type="submit"
+              class="px-4 py-2 rounded font-bold bg-primary text-on-primary hover:bg-primary-container"
+            >Save Member</button>
+          </div>
+        </form>
+      </div>
     </div>
-  </MainLayout>
+  </div>
 </template>
 
-<style scoped>
-.test-inventory-page {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  color: var(--dp-on-surface);
-  font-family: var(--dp-font-sans);
+<style>
+.bo-profile-shell {
+  font-family: 'Manrope', sans-serif;
+  background-color: #f7f9fb;
+  color: #191c1e;
 }
-.ti-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
-.ti-page-heading { min-width: 0; }
-.ti-breadcrumb { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.ti-breadcrumb i { color: var(--dp-outline); font-size: 9px; }
-.ti-breadcrumb strong { color: var(--dp-primary); }
-.ti-title-row { display: flex; align-items: center; gap: 12px; }
-.ti-title { margin: 0; color: var(--dp-on-surface); font-size: 28px; font-weight: 800; letter-spacing: -.03em; line-height: 1.2; }
-.ti-description { margin: 7px 0 0; color: var(--dp-on-surface-variant); font-size: 13px; line-height: 1.5; }
-.ti-sync { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; color: var(--dp-on-surface-variant); font-size: 10px; }
-.ti-sync i { color: var(--dp-primary); }
-.ti-actions { display: flex; flex: 0 0 auto; gap: 9px; }
-.ti-actions .el-button { height: 36px; margin: 0; border-radius: 7px; font-family: var(--dp-font-sans); font-size: 12px; font-weight: 700; }
-.ti-actions .el-button i { margin-right: 6px; }
-.ti-secondary-action { border-color: var(--dp-outline-variant); background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
-.ti-primary-action { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
-.ti-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.ti-stat { min-width: 0; padding: 17px 18px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface-container-lowest); box-shadow: 0 2px 8px rgb(18 21 22 / 3%); }
-.ti-stat--highlight { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
-.ti-stat-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ti-stat-label { color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-.ti-stat--highlight .ti-stat-label { color: var(--dp-on-primary); opacity: .82; }
-.ti-stat-icon { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border-radius: 8px; background: var(--dp-secondary-container); color: var(--dp-primary); font-size: 15px; }
-.ti-stat--highlight .ti-stat-icon { background: color-mix(in srgb, var(--dp-on-primary) 14%, transparent); color: var(--dp-on-primary); }
-.ti-stat-value { display: block; margin-top: 13px; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: clamp(22px, 2vw, 28px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; white-space: nowrap; }
-.ti-stat-value small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-sans); font-size: 11px; font-weight: 600; letter-spacing: 0; }
-.ti-stat--highlight .ti-stat-value, .ti-stat--highlight .ti-stat-value small { color: var(--dp-on-primary); }
-.ti-stat-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 11px; color: var(--dp-on-surface-variant); font-size: 10px; }
-.ti-stat-meta strong { color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 10px; white-space: nowrap; }
-.ti-stat--highlight .ti-stat-meta, .ti-stat--highlight .ti-stat-meta strong { color: var(--dp-on-primary); }
-.ti-records { overflow: hidden; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface-container-lowest); box-shadow: 0 3px 12px rgb(18 21 22 / 4%); }
-.ti-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 17px 20px; border-bottom: 1px solid var(--dp-outline-variant); }
-.ti-tabs { min-width: 0; }
-.ti-tabs :deep(.el-tabs__header) { margin: 0; padding: 4px; border-radius: 8px; background: var(--dp-surface-container-low); }
-.ti-tabs :deep(.el-tabs__nav-wrap::after), .ti-tabs :deep(.el-tabs__active-bar) { display: none; }
-.ti-tabs :deep(.el-tabs__nav) { display: flex; gap: 4px; border: 0; }
-.ti-tabs :deep(.el-tabs__item) { display: flex; height: 42px; align-items: center; padding: 0 13px; border: 0 !important; border-radius: 6px; color: var(--dp-on-surface-variant); font: 650 11px/1 var(--dp-font-sans); transition: background .15s ease, color .15s ease; }
-.ti-tabs :deep(.el-tabs__item:hover) { color: var(--dp-on-surface); background: var(--dp-surface-container-high); }
-.ti-tabs :deep(.el-tabs__item.is-active) { color: var(--dp-on-primary); background: var(--dp-primary); box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
-.ti-tab-label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.ti-tab-label > i { font-size: 14px; }
-.ti-tab-count { display: inline-grid; min-width: 20px; height: 20px; place-items: center; padding: 0 5px; border-radius: 4px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font: 700 10px/1 var(--dp-font-mono); }
-.ti-tabs :deep(.el-tabs__item.is-active .ti-tab-count) { background: color-mix(in srgb, var(--dp-on-primary) 15%, transparent); color: var(--dp-on-primary); }
-.ti-tabs :deep(.el-tabs__content) { display: none; }
-.ti-filters { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
-.ti-search { width: clamp(210px, 25vw, 330px); }
-.ti-status-filter { width: 175px; }
-.ti-filters :deep(.el-input__wrapper), .ti-filters :deep(.el-select__wrapper) { min-height: 42px; padding: 0 12px; border-radius: 7px; background: var(--dp-surface-container-low); box-shadow: none; }
-.ti-filters :deep(.el-input__wrapper.is-focus), .ti-filters :deep(.el-select__wrapper.is-focused) { box-shadow: 0 0 0 1px var(--dp-primary) inset; }
-.ti-filters :deep(.el-input__inner), .ti-filters :deep(.el-select__placeholder), .ti-filters :deep(.el-select__selected-item) { color: var(--dp-on-surface); font: 500 11px/1.4 var(--dp-font-sans); }
-.ti-table-wrap { width: 100%; overflow: hidden; }
-.ti-table { width: 100%; --el-table-border-color: var(--dp-outline-variant); --el-table-header-bg-color: var(--dp-surface-container-low); --el-table-row-hover-bg-color: var(--dp-surface-container-low); --el-table-current-row-bg-color: var(--dp-surface-container-low); color: var(--dp-on-surface); font-family: var(--dp-font-sans); }
-.ti-table :deep(.el-table__inner-wrapper) { min-width: 0; }
-.ti-table :deep(.cell) { padding-right: 7px; padding-left: 7px; line-height: 1.35; overflow-wrap: anywhere; white-space: normal; }
-.ti-table :deep(.el-table__header-wrapper th.el-table__cell) { height: 56px; background: var(--dp-surface-container-low); }
-.ti-table :deep(th.el-table__cell .cell) { color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 800; letter-spacing: .045em; text-align: center; text-transform: uppercase; }
-.ti-table :deep(td.el-table__cell) { height: 76px; color: var(--dp-on-surface); font-size: 12px; }
-.ti-table :deep(.el-table__row--striped td.el-table__cell) { background: var(--dp-surface-container-lowest); }
-.ti-table :deep(.el-table__inner-wrapper::before) { background: var(--dp-outline-variant); }
-.ti-table :deep(.el-tag) { font-size: 10px; font-weight: 700; }
-.ti-table :deep(.el-button.is-text) { font-family: var(--dp-font-sans); font-size: 11px; font-weight: 700; }
-.ti-record-id { color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 12px; font-weight: 800; }
-.ti-cell-note { display: block; margin-top: 4px; color: var(--dp-on-surface-variant); font-size: 11px; line-height: 1.4; }
-.ti-value-warning { color: var(--dp-secondary); font-weight: 700; }
-.ti-score { color: var(--dp-primary); font-family: var(--dp-font-mono); font-weight: 800; white-space: nowrap; }
-.ti-row-action { gap: 5px; padding: 8px 10px; border-radius: 5px; background: var(--dp-surface-container-low); }
-.ti-row-action:hover { background: var(--dp-surface-container-high); }
-.ti-row-action .bi { margin-left: 4px; font-size: 11px; }
-.ti-availability { display: inline-flex; align-items: center; gap: 7px; color: var(--dp-on-surface); font-weight: 650; }
-.ti-availability i { width: 7px; height: 7px; border-radius: 50%; background: var(--dp-primary); }
-.ti-availability i.bg-secondary-fixed-dim { background: var(--dp-secondary); }
-.ti-mobile-list { display: none; }
-.ti-mobile-card { display: flex; flex-direction: column; gap: 13px; padding: 14px; border: 1px solid var(--dp-outline-variant); border-radius: 9px; background: var(--dp-surface-container-lowest); }
-.ti-mobile-card__head { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.ti-mobile-card__head > div { min-width: 0; }
-.ti-mobile-card__head .el-tag { flex: 0 0 auto; max-width: 45%; white-space: normal; }
-.ti-mobile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.ti-mobile-grid > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; padding: 9px; border-radius: 6px; background: var(--dp-surface-container-low); }
-.ti-mobile-grid small { color: var(--dp-on-surface-variant); font-size: 9px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
-.ti-mobile-grid strong, .ti-mobile-grid span { overflow-wrap: anywhere; font-size: 11px; line-height: 1.4; }
-.ti-mobile-grid__wide { grid-column: 1 / -1; }
-.ti-mobile-card > .el-button { align-self: flex-end; }
-.ti-table-footer { display: flex; min-height: 60px; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 20px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); }
-.ti-summary { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 550; }
-.ti-pagination { display: flex; align-items: center; gap: 6px; }
-.ti-pagination .el-button { min-height: 34px; margin: 0; border-color: var(--dp-outline-variant); background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-weight: 650; }
-.ti-pagination .el-button--primary { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
-@media (max-width: 1100px) {
-  .ti-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ti-toolbar { align-items: stretch; flex-direction: column; gap: 12px; }
-  .ti-filters { justify-content: flex-start; }
+
+.bo-profile-shell .material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
-@media (max-width: 1350px) {
-  .ti-table-wrap { display: none; }
-  .ti-mobile-list { display: grid; gap: 10px; padding: 12px; background: var(--dp-surface-container-low); }
+
+.bo-profile-shell .material-symbols-outlined.icon-filled {
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
-@media (max-width: 640px) {
-  .test-inventory-page { gap: 16px; }
-  .ti-page-header { align-items: stretch; flex-direction: column; gap: 14px; }
-  .ti-title { font-size: 24px; }
-  .ti-description { font-size: 12px; }
-  .ti-actions { width: 100%; }
-  .ti-actions .el-button { flex: 1; }
-  .ti-toolbar { padding: 12px; }
-  .ti-tabs :deep(.el-tabs__item) { height: 38px; padding: 0 8px; font-size: 10px; }
-  .ti-tab-label { gap: 5px; }
-  .ti-tab-label > i { font-size: 12px; }
-  .ti-tab-count { min-width: 18px; height: 18px; font-size: 9px; }
-  .ti-filters { width: 100%; gap: 7px; }
-  .ti-search { min-width: 0; width: auto; flex: 1; }
-  .ti-status-filter { width: 130px; }
-  .ti-table-footer { align-items: flex-start; flex-direction: column; padding: 12px; }
-  .ti-mobile-list { gap: 8px; padding: 9px; }
-  .ti-mobile-card { gap: 10px; padding: 11px; }
-  .ti-pagination { width: 100%; justify-content: flex-end; gap: 4px; }
-  .ti-pagination .el-button { padding: 8px 9px; }
+
+.bo-profile-shell .tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
+
+/* Custom Theme Color & Radius Mappings */
+.bo-profile-shell .bg-surface { background-color: #f7f9fb; }
+.bo-profile-shell .bg-surface-container-lowest { background-color: #ffffff; }
+.bo-profile-shell .bg-surface-container-lowest\/95 { background-color: rgb(255 255 255 / 0.95); }
+.bo-profile-shell .bg-surface-container-low { background-color: #f2f4f6; }
+.bo-profile-shell .bg-surface-container-low\/50 { background-color: rgb(242 244 246 / 0.5); }
+.bo-profile-shell .bg-surface-container { background-color: #eceef0; }
+.bo-profile-shell .bg-primary { background-color: #004532; }
+.bo-profile-shell .bg-primary\/10 { background-color: rgb(0 69 50 / 0.1); }
+.bo-profile-shell .bg-primary-fixed { background-color: #a6f2d1; }
+.bo-profile-shell .bg-secondary { background-color: #725a42; }
+.bo-profile-shell .bg-secondary-fixed { background-color: #fedcbe; }
+.bo-profile-shell .bg-on-surface\/40 { background-color: rgb(25 28 30 / 0.4); }
+
+.bo-profile-shell .hover\:bg-surface-container:hover { background-color: #eceef0; }
+.bo-profile-shell .hover\:bg-surface-container-low:hover { background-color: #f2f4f6; }
+.bo-profile-shell .hover\:bg-surface-container-low\/60:hover { background-color: rgb(242 244 246 / 0.6); }
+.bo-profile-shell .hover\:bg-primary-container:hover { background-color: #065f46; }
+
+.bo-profile-shell .text-on-surface { color: #191c1e; }
+.bo-profile-shell .text-on-surface-variant { color: #3f4944; }
+.bo-profile-shell .text-primary { color: #004532; }
+.bo-profile-shell .text-on-primary { color: #ffffff; }
+.bo-profile-shell .text-on-primary-fixed { color: #002116; }
+.bo-profile-shell .text-secondary { color: #725a42; }
+.bo-profile-shell .text-on-secondary-fixed { color: #291806; }
+
+.bo-profile-shell .hover\:text-on-surface:hover { color: #191c1e; }
+.bo-profile-shell .hover\:text-primary:hover { color: #004532; }
+.bo-profile-shell .placeholder\:text-on-surface-variant\/70::placeholder { color: rgb(63 73 68 / 0.7); }
+
+.bo-profile-shell .border-primary { border-color: #004532; }
+.bo-profile-shell .border-primary\/20 { border-color: rgb(0 69 50 / 0.2); }
+.bo-profile-shell .border-outline-variant\/40 { border-color: rgb(190 201 194 / 0.4); }
+.bo-profile-shell .border-outline-variant\/50 { border-color: rgb(190 201 194 / 0.5); }
+.bo-profile-shell .border-outline-variant\/60 { border-color: rgb(190 201 194 / 0.6); }
+.bo-profile-shell .border-outline-variant\/70 { border-color: rgb(190 201 194 / 0.7); }
+.bo-profile-shell .divide-outline-variant\/30 > :not([hidden]) ~ :not([hidden]) { border-color: rgb(190 201 194 / 0.3); }
+.bo-profile-shell .focus-visible\:ring-primary:focus-visible { --tw-ring-color: #004532; }
+
+.bo-profile-shell .rounded { border-radius: 0.125rem; }
+.bo-profile-shell .rounded-lg { border-radius: 0.25rem; }
+.bo-profile-shell .rounded-xl { border-radius: 0.5rem; }
+.bo-profile-shell .rounded-full { border-radius: 0.75rem; }
 </style>

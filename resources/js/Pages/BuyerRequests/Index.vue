@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
 import {
     ArrowDown, ArrowRight, Calendar, CircleCheck, Coin, DataAnalysis, Files, Filter,
     Location, Search, ShoppingCart, Tickets,
@@ -59,13 +58,6 @@ function visitPage(url) {
     if (url) router.visit(url, { preserveScroll: true });
 }
 
-function copyReference(reference) {
-    if (!reference || !navigator.clipboard) return;
-    navigator.clipboard.writeText(reference)
-        .then(() => ElMessage.success('Request reference copied.'))
-        .catch(() => ElMessage.error('Could not copy the request reference.'));
-}
-
 function formatQuantity(quantity, unit) {
     const value = Number(quantity || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
     return `${value} ${unit || 'kg'}`;
@@ -76,10 +68,29 @@ function formatDate(date) {
     return new Date(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+function displayVariety(request) {
+    const variety = String(request.variety || '').trim();
+    const grade = String(request.grade || '').trim();
+    return variety && variety.toLocaleLowerCase() !== grade.toLocaleLowerCase() ? variety : 'Coffee requirement';
+}
+
 function statusTone(status) {
     if (['published', 'pending', 'accepted'].includes(status)) return 'mkt-tag-mini--secondary';
     if (['cancelled', 'rejected', 'declined'].includes(status)) return 'mkt-tag-mini--error';
     return 'mkt-tag-mini--neutral';
+}
+
+function statusLabel(status) {
+    const labels = {
+        agreement_preparation: 'Agreement prep',
+        pending_signatures: 'Signatures pending',
+        pending_due_diligence: 'Due diligence',
+        awaiting_information: 'Awaiting info',
+        due_diligence_approved: 'Review approved',
+        fully_signed: 'Fully signed',
+    };
+
+    return labels[status] || String(status || 'Unknown').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 </script>
 
@@ -157,7 +168,7 @@ function statusTone(status) {
                             <el-input v-model="filters.date_from" type="date" aria-label="Request date from" />
                             <el-input v-model="filters.date_to" type="date" aria-label="Request date to" />
                             <el-select v-model="filters.status" clearable placeholder="Status">
-                                <el-option v-for="status in ['published','pending','negotiating','agreement_preparation','pending_signatures','pending_due_diligence','awaiting_information','due_diligence_approved','acknowledged','rejected','closed','cancelled']" :key="status" :label="status.replaceAll('_',' ')" :value="status" />
+                                <el-option v-for="status in ['published','pending','negotiating','agreement_preparation','pending_signatures','pending_due_diligence','awaiting_information','due_diligence_approved','acknowledged','rejected','closed','cancelled']" :key="status" :label="statusLabel(status)" :value="status" />
                             </el-select>
                         </div>
                     </details>
@@ -168,23 +179,28 @@ function statusTone(status) {
                     <article v-for="request in rows" :key="request.id" class="br-request">
                         <div class="br-request__identity">
                             <div class="br-request__top">
-                                <div class="br-reference">
-                                    <span class="dp-mono">{{ request.request_number || `RFQ-${request.id}` }}</span>
-                                    <button type="button" class="br-copy" title="Copy reference" :aria-label="`Copy ${request.request_number || `RFQ-${request.id}`}`" @click="copyReference(request.request_number || `RFQ-${request.id}`)">⧉</button>
-                                    <span class="br-published dp-caption"><el-icon><Calendar /></el-icon> Published {{ formatDate(request.published_at) }}</span>
-                                </div>
-                                <span class="br-status mkt-tag-mini" :class="statusTone(request.status)">{{ request.status }}</span>
+                                <span class="br-published dp-caption"><el-icon><Calendar /></el-icon> Published {{ formatDate(request.published_at) }}</span>
+                                <span class="br-status mkt-tag-mini" :class="statusTone(request.status)">{{ statusLabel(request.status) }}</span>
                             </div>
                             <div class="br-coffee">
                                 <span class="mkt-tag-mini" :class="request.crop_type?.toLowerCase() === 'arabica' ? 'mkt-tag-mini--secondary' : 'mkt-tag-mini--primary'">{{ request.crop_type }}</span>
-                                <h3 class="dp-body-lg mkt-strong">{{ request.variety || request.grade || 'Coffee requirement' }}</h3>
+                                <h3 class="dp-body-lg mkt-strong">{{ displayVariety(request) }}</h3>
                                 <p class="dp-caption mkt-muted">{{ request.grade || 'Grade not specified' }}<template v-if="request.processing_method"> <span>·</span> {{ request.processing_method }}</template><template v-if="request.screen_size"> <span>·</span> Screen {{ request.screen_size }}</template></p>
                             </div>
                         </div>
                         <div class="br-quantity"><strong class="dp-display-md dp-mono">{{ formatQuantity(request.quantity, request.unit) }}</strong><span class="dp-caption mkt-muted">required volume</span></div>
+                        <div v-if="request.origin || request.destination" class="br-route">
+                            <span v-if="request.origin" class="br-route__point">
+                                <el-icon><Location /></el-icon>
+                                <span class="br-route__copy"><b>Origin</b><strong>{{ request.origin }}</strong></span>
+                            </span>
+                            <el-icon v-if="request.origin && request.destination" class="br-route__arrow"><ArrowRight /></el-icon>
+                            <span v-if="request.destination" class="br-route__point">
+                                <el-icon><Location /></el-icon>
+                                <span class="br-route__copy"><b>Destination</b><strong>{{ request.destination }}</strong></span>
+                            </span>
+                        </div>
                         <div class="br-specs">
-                            <span v-if="request.origin" class="dp-caption"><el-icon><Location /></el-icon><b>Origin</b>{{ request.origin }}</span>
-                            <span v-if="request.destination" class="dp-caption"><el-icon><Location /></el-icon><b>Destination</b>{{ request.destination }}</span>
                             <span v-if="request.preferred_delivery_date" class="dp-caption"><el-icon><Calendar /></el-icon><b>Delivery</b>{{ formatDate(request.preferred_delivery_date) }}</span>
                             <span v-if="request.target_price" class="dp-caption"><el-icon><Coin /></el-icon><b>Target</b>{{ request.currency || 'USD' }} {{ request.target_price }}</span>
                         </div>
@@ -255,32 +271,36 @@ function statusTone(status) {
 .br-advanced { grid-column: 1/-1; padding-top: 9px; border-top: 1px solid var(--dp-outline-variant); }
 .br-advanced summary { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 650; cursor: pointer; }
 .br-advanced__fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
-.br-request-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 14px; }
-.br-request { display: flex; min-width: 0; height: 100%; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--dp-outline-variant); border-radius: 10px; background: var(--dp-surface-container-lowest); box-shadow: 0 2px 8px rgb(20 39 31 / 4%); transition: border-color .15s ease,box-shadow .15s ease,transform .15s ease; }
+.br-request-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: start; gap: 12px; }
+.br-request { display: flex; min-width: 0; align-self: start; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--dp-outline-variant); border-radius: 10px; background: var(--dp-surface-container-lowest); box-shadow: 0 2px 8px rgb(20 39 31 / 4%); transition: border-color .15s ease,box-shadow .15s ease,transform .15s ease; }
 .br-request:hover { transform: translateY(-1px); border-color: var(--dp-outline); box-shadow: 0 5px 14px rgb(20 39 31 / 7%); }
-.br-request__top,.br-reference,.br-published,.br-request__foot,.br-responses,.br-details { display: flex; align-items: center; }
-.br-request__identity { display: grid; min-width: 0; gap: 12px; }
+.br-request__top,.br-published,.br-request__foot,.br-responses,.br-details { display: flex; align-items: center; }
+.br-request__identity { display: grid; min-width: 0; gap: 9px; }
 .br-request__top { justify-content: space-between; gap: 8px; }
-.br-reference { min-width: 0; flex-wrap: wrap; gap: 7px; color: var(--dp-on-surface-variant); }
 .br-published { gap: 4px; color: var(--dp-on-surface-variant); font-weight: 500; }
-.br-copy { padding: 0 3px; border: 0; background: transparent; color: var(--dp-on-surface-variant); cursor: pointer; }
-.br-copy:hover { color: var(--dp-primary); }
 .mkt-tag-mini { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border: 0; border-radius: 6px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
 .mkt-tag-mini--primary { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
 .mkt-tag-mini--secondary { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
 .mkt-tag-mini--neutral { background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); }
 .mkt-tag-mini--error { background: var(--dp-error-container); color: var(--dp-on-error-container); }
 .br-coffee { min-width: 0; }
-.br-coffee h3 { margin: 6px 0 2px; }
+.br-coffee h3 { margin: 4px 0 1px; }
 .br-coffee p { margin: 0; }
-.br-quantity { display: grid; min-width: 0; gap: 2px; padding: 10px 12px; border-radius: 8px; background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.br-quantity { display: grid; min-width: 0; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--dp-surface-container-low); color: var(--dp-primary); }
 .br-quantity strong { display: block; overflow-wrap: anywhere; font-size: clamp(20px,1.7vw,25px); line-height: 1.2; }
 .br-quantity span { display: block; }
-.br-specs { display: grid; min-height: 52px; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start; gap: 9px 10px; }
+.br-route { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--dp-surface-container-low); }
+.br-route__point { display: grid; min-width: 0; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: 6px; color: var(--dp-on-surface); }
+.br-route__point > .el-icon { margin-top: 2px; color: var(--dp-on-surface-variant); }
+.br-route__copy { display: grid; min-width: 0; gap: 1px; }
+.br-route__copy b { color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.br-route__copy strong { overflow-wrap: anywhere; color: var(--dp-on-surface); font-size: 12px; font-weight: 600; line-height: 1.35; }
+.br-route__arrow { color: var(--dp-primary); }
+.br-specs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start; gap: 7px 9px; }
 .br-specs span { display: flex; min-width: 0; align-items: center; gap: 5px; overflow-wrap: anywhere; color: var(--dp-on-surface); }
 .br-specs .el-icon { flex: 0 0 auto; color: var(--dp-on-surface-variant); }
 .br-specs b { color: var(--dp-on-surface-variant); font-weight: 600; }
-.br-request__foot { min-width: 0; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 11px; border-top: 1px solid var(--dp-outline-variant); }
+.br-request__foot { min-width: 0; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--dp-outline-variant); }
 .br-responses { gap: 5px; color: var(--dp-on-surface-variant); }
 .br-responses .el-icon { color: var(--dp-primary); }
 .br-details { gap: 5px; color: var(--dp-primary); font-weight: 700; text-decoration: none; white-space: nowrap; }

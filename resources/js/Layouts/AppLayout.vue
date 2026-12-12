@@ -87,21 +87,26 @@ const mobileNavSections = computed(() => isAdmin.value ? [
             ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
-            { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') },
             { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*') },
+        ],
+    },
+    {
+        title: 'Origin Management',
+        items: [
+            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.*') },
+            { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*') },
+            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.index') || route().current('farm.show') },
+            { label: 'Farm Collections', href: route('farm-collection.index'), active: route().current('farm-collection.*') },
+            { label: 'Agricultural Inputs', href: route('farm.inputs.index'), active: route().current('farm.inputs.*') },
+            { label: 'Weather Forecast', href: route('farm.weather'), active: route().current('farm.weather') },
         ],
     },
     {
         title: 'Operations',
         items: [
+            { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') },
             { label: 'Calendar', href: route('calendar.index'), active: route().current('calendar.*') },
             { label: 'Contacts', href: route('contact.index'), active: route().current('contact.*') },
-            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.*') },
-            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.index') || route().current('farm.show') },
-            { label: 'Farm Collections', href: route('farm-collection.index'), active: route().current('farm-collection.*') },
-            { label: 'Agricultural Inputs', href: route('farm.inputs.index'), active: route().current('farm.inputs.*') },
-            { label: 'Weather Forecast', href: route('farm.weather'), active: route().current('farm.weather') },
-            { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*') },
             { label: 'Season', href: route('season.index'), active: route().current('season.*') },
             { label: 'All Lots', href: route('lot.index'), active: route().current('lot.index') },
             { label: 'Batches', href: route('batch.index'), active: route().current('batch.*') },
@@ -137,11 +142,16 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         ],
     },
     {
-        title: 'Operations',
+        title: 'Origin Management',
         items: [
             { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.index') },
-            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.*') },
             { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*') },
+            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.*') },
+        ],
+    },
+    {
+        title: 'Operations',
+        items: [
             { label: 'Season', href: route('season.index'), active: route().current('season.*') },
             { label: 'Batches', href: route('batch.index'), active: route().current('batch.*') },
         ],

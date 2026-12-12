@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureProfileIsComplete;
+use App\Jobs\CreatePurchaseWorkflowNotification;
 use App\Jobs\SendPurchaseWorkflowNotification;
 use App\Models\CoffeeGrade;
 use App\Models\BusinessProfile;
@@ -10,13 +11,19 @@ use App\Models\CropVarietyMetadata;
 use App\Models\Currency;
 use App\Models\Inventory;
 use App\Models\LotRequest;
+use App\Models\LotRequestActivity;
 use App\Models\LotRequestQuote;
+use App\Models\Notification;
 use App\Models\PurchaseAgreement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use App\Services\NotificationService;
+use App\Services\PurchaseWorkflowNotificationContent;
+use App\Services\BuyerRequestInventoryMatcher;
+use App\Services\BuyerRequestNotificationService;
 use Tests\TestCase;
 
 class BuyerRequestWorkflowTest extends TestCase
@@ -37,6 +44,49 @@ class BuyerRequestWorkflowTest extends TestCase
     {
         $this->get(route('buyer-requests.index'))->assertRedirect(route('login'));
         $this->post(route('buyer-requests.store'), [])->assertRedirect(route('login'));
+    }
+
+    public function test_matching_seller_receives_an_in_app_request_publication_notification_without_email(): void
+    {
+        Queue::fake();
+        $buyer = User::factory()->create();
+        $seller = User::factory()->create();
+        $request = LotRequest::query()->create($this->requestRecord($buyer));
+        $activity = LotRequestActivity::query()->create([
+            'lot_request_id' => $request->id,
+            'actor_user_id' => $buyer->id,
+            'event_type' => 'request_published',
+            'event_key' => 'request-published-'.$request->id,
+        ]);
+        $business = BusinessProfile::query()->create([
+            'user_id' => $seller->id,
+            'business_name' => 'Matched seller',
+            'business_type' => 'exporter',
+            'contact_email' => null,
+        ]);
+        $matcher = \Mockery::mock(BuyerRequestInventoryMatcher::class);
+        $matcher->shouldReceive('matchingBusinesses')->once()->with($request)->andReturn(collect([[
+            'business' => $business,
+            'recipient' => null,
+            'available_kg' => 1500.0,
+            'seller_user_ids' => [$seller->id],
+        ]]));
+        app()->instance(BuyerRequestInventoryMatcher::class, $matcher);
+
+        app(BuyerRequestNotificationService::class)->queueMatchingSellerNotifications($request);
+
+        $delivery = $activity->deliveries()->where('user_id', $seller->id)->where('channel', 'in_app')->firstOrFail();
+        Queue::assertPushed(CreatePurchaseWorkflowNotification::class, fn (CreatePurchaseWorkflowNotification $job): bool => $job->deliveryId === $delivery->id);
+        Queue::assertNotPushed(\App\Jobs\SendBuyerRequestMatchEmail::class);
+
+        (new CreatePurchaseWorkflowNotification($delivery->id))->handle(app(NotificationService::class), app(PurchaseWorkflowNotificationContent::class));
+        $notification = Notification::query()->where('user_id', $seller->id)->firstOrFail();
+        $this->assertSame('New purchase request', $notification->title);
+        $this->assertStringContainsString($buyer->name, $notification->body);
+        $this->assertStringContainsString($request->request_number, $notification->body);
+        $this->assertSame('request_published', $notification->data['event_type']);
+        $this->assertSame(route('buyer-requests.show', $request), $notification->action_url);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $buyer->id]);
     }
 
     public function test_any_authenticated_user_can_create_a_request_without_a_business_record(): void
@@ -80,12 +130,37 @@ class BuyerRequestWorkflowTest extends TestCase
         ]);
 
         $activity = $request->activity()->where('event_type', 'quotation_submitted')->firstOrFail();
-        $delivery = $activity->deliveries()->where('user_id', $buyer->id)->firstOrFail();
-        Queue::assertPushed(SendPurchaseWorkflowNotification::class, fn (SendPurchaseWorkflowNotification $job): bool => $job->deliveryId === $delivery->id);
+        $delivery = $activity->deliveries()->where('user_id', $buyer->id)->where('channel', 'in_app')->firstOrFail();
+        $emailDelivery = $activity->deliveries()->where('user_id', $buyer->id)->where('channel', 'email')->firstOrFail();
+        Queue::assertPushed(SendPurchaseWorkflowNotification::class, fn (SendPurchaseWorkflowNotification $job): bool => $job->deliveryId === $emailDelivery->id);
+        Queue::assertPushed(CreatePurchaseWorkflowNotification::class, fn (CreatePurchaseWorkflowNotification $job): bool => $job->deliveryId === $delivery->id);
         $this->assertDatabaseMissing('lot_request_event_deliveries', [
             'lot_request_activity_id' => $activity->id,
             'user_id' => $seller->id,
         ]);
+
+        $inAppJob = new CreatePurchaseWorkflowNotification($delivery->id);
+        $inAppJob->handle(app(NotificationService::class), app(PurchaseWorkflowNotificationContent::class));
+        $inAppJob->handle(app(NotificationService::class), app(PurchaseWorkflowNotificationContent::class));
+
+        $notification = Notification::query()->where('user_id', $buyer->id)->firstOrFail();
+        $this->assertSame('New quotation received', $notification->title);
+        $this->assertStringContainsString($seller->name, $notification->body);
+        $this->assertStringContainsString($request->request_number, $notification->body);
+        $this->assertStringContainsString('Quotation #'.$quote->id, $notification->body);
+        $this->assertSame(route('buyer-requests.show', $request).'#seller-quotations', $notification->action_url);
+        $this->assertSame('quotation_submitted', $notification->data['event_type']);
+        $this->assertNotEmpty($notification->data['event_at']);
+        $this->assertSame(1, Notification::query()->where('user_id', $buyer->id)->count(), 'Retrying a delivery must not duplicate its notification.');
+        $this->assertDatabaseHas('lot_request_event_deliveries', ['id' => $delivery->id, 'status' => 'sent', 'channel' => 'in_app']);
+        $this->actingAs($buyer)->get(route('notifications.index'))->assertInertia(fn ($page) => $page
+            ->component('Notification/NotificationPage')
+            ->has('notifications', 1)
+            ->where('notifications.0.title', 'New quotation received')
+            ->where('notifications.0.category', 'purchase_requests')
+            ->where('notifications.0.body', $notification->body)
+            ->where('notifications.0.action_url', $notification->action_url)
+            ->where('notifications.0.is_read', false));
     }
 
     public function test_active_inventory_is_the_only_submission_eligibility_and_self_quotes_are_denied(): void
@@ -259,8 +334,18 @@ class BuyerRequestWorkflowTest extends TestCase
         $buyerRequestCard->assertInertia(fn ($page) => $page->where('requests.data.0.quote_count', 1));
 
         $withdrawalActivity = $request->activity()->where('event_type', 'quotation_withdrawn')->firstOrFail();
-        $withdrawalDelivery = $withdrawalActivity->deliveries()->where('user_id', $buyer->id)->firstOrFail();
-        Queue::assertPushed(SendPurchaseWorkflowNotification::class, fn (SendPurchaseWorkflowNotification $job): bool => $job->deliveryId === $withdrawalDelivery->id);
+        $withdrawalDelivery = $withdrawalActivity->deliveries()->where('user_id', $buyer->id)->where('channel', 'in_app')->firstOrFail();
+        $withdrawalEmailDelivery = $withdrawalActivity->deliveries()->where('user_id', $buyer->id)->where('channel', 'email')->firstOrFail();
+        Queue::assertPushed(SendPurchaseWorkflowNotification::class, fn (SendPurchaseWorkflowNotification $job): bool => $job->deliveryId === $withdrawalEmailDelivery->id);
+        Queue::assertPushed(CreatePurchaseWorkflowNotification::class, fn (CreatePurchaseWorkflowNotification $job): bool => $job->deliveryId === $withdrawalDelivery->id);
+        (new CreatePurchaseWorkflowNotification($withdrawalDelivery->id))->handle(app(NotificationService::class), app(PurchaseWorkflowNotificationContent::class));
+        $withdrawalNotification = Notification::query()->where('user_id', $buyer->id)->where('data->event_type', 'quotation_withdrawn')->firstOrFail();
+        $this->assertSame('Quotation withdrawn', $withdrawalNotification->title);
+        $this->assertStringContainsString($seller->name, $withdrawalNotification->body);
+        $this->assertStringContainsString($request->request_number, $withdrawalNotification->body);
+        $this->assertNotEmpty($withdrawalNotification->data['event_at']);
+        $this->assertSame(route('buyer-requests.show', $request).'#seller-quotations', $withdrawalNotification->action_url);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $seller->id, 'data->event_type' => 'quotation_withdrawn']);
         $this->assertDatabaseHas('lot_request_event_deliveries', [
             'lot_request_activity_id' => $withdrawalActivity->id,
             'user_id' => $buyer->id,
@@ -419,6 +504,45 @@ class BuyerRequestWorkflowTest extends TestCase
         $this->assertDatabaseHas('purchase_agreement_signatures', ['purchase_agreement_id' => $agreement->id, 'business_profile_id' => null]);
         $this->assertDatabaseMissing('purchase_due_diligence_reviews', ['purchase_agreement_id' => $agreement->id]);
         $this->actingAs($seller)->post(route('buyer-requests.agreements.sign', [$request, $agreement]), $signature('seller', $seller))->assertForbidden();
+
+        $expectedRecipients = [
+            'quotation_submitted' => [$buyer->id],
+            'quotation_changes_requested' => [$seller->id],
+            'quotation_revised' => [$buyer->id],
+            'quotation_approved' => [$seller->id],
+            'quotation_terms_agreed' => [$buyer->id],
+            'agreement_generated' => [$buyer->id],
+            'agreement_terms_updated' => [$seller->id],
+            'agreement_party_signed' => [$seller->id],
+            'agreement_fully_signed' => [$buyer->id, $seller->id],
+        ];
+        foreach ($expectedRecipients as $eventType => $userIds) {
+            $activity = $request->activity()
+                ->where('lot_request_quote_id', $quote->id)
+                ->where('event_type', $eventType)
+                ->latest('id')
+                ->firstOrFail();
+            $actualRecipients = $activity->deliveries()->where('channel', 'in_app')->pluck('user_id')->map(fn ($id): int => (int) $id)->all();
+            sort($actualRecipients);
+            $expected = array_map('intval', $userIds);
+            sort($expected);
+            $this->assertSame($expected, $actualRecipients, "Unexpected in-app recipients for {$eventType}.");
+
+            foreach ($activity->deliveries()->where('channel', 'in_app')->get() as $delivery) {
+                (new CreatePurchaseWorkflowNotification($delivery->id))->handle(app(NotificationService::class), app(PurchaseWorkflowNotificationContent::class));
+                $notification = Notification::query()->where('user_id', $delivery->user_id)
+                    ->where('data->activity_id', $activity->id)
+                    ->firstOrFail();
+                $this->assertStringContainsString($request->request_number, $notification->body);
+                $this->assertSame($activity->actor_user_id, $notification->data['actor_user_id']);
+                $this->assertNotEmpty($notification->data['event_at']);
+                $this->assertSame(route('buyer-requests.show', $request).(str_starts_with($eventType, 'agreement_') ? '#purchase-agreement' : '#seller-quotations'), $notification->action_url);
+            }
+
+            if ($eventType !== 'agreement_fully_signed') {
+                $this->assertNotContains((int) $activity->actor_user_id, $actualRecipients, "Actor received a self-notification for {$eventType}.");
+            }
+        }
     }
 
     public function test_closed_requests_and_removed_administrator_review_routes_do_not_allow_extra_transaction_access(): void

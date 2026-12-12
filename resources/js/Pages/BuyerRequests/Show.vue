@@ -156,7 +156,7 @@ function statusTone(status) {
                         </div>
                     </section>
 
-                    <section class="br-panel">
+                    <section id="seller-quotations" class="br-panel">
                         <div class="br-panel__head">
                             <div>
                                 <div class="br-title-row"><el-icon class="mkt-icon--primary"><Coin /></el-icon><h2 class="dp-headline-md">{{ isRequestCreator ? 'Seller Quotations' : 'Your Quotation' }}</h2></div>
@@ -264,7 +264,7 @@ function statusTone(status) {
                                 <div v-else-if="ownQuote && ownQuote.status !== 'withdrawn'" class="br-eligibility-note">You have an active quotation. It remains visible below; you can revise it if the buyer requests changes.</div>
                     </section>
 
-                    <section v-if="agreement" class="br-panel">
+                    <section v-if="agreement" id="purchase-agreement" class="br-panel">
                         <div class="br-panel__head"><div><div class="br-title-row"><el-icon class="mkt-icon--primary"><Document /></el-icon><h2 class="dp-headline-md">Purchase agreement · {{ agreement.reference }} v{{ agreement.version }}</h2></div><p class="dp-caption mkt-muted">Both parties confirmed the quotation terms. This agreement is awaiting signatures and locks after the first signature.</p></div><span class="mkt-tag-mini" :class="statusTone(agreement.status)">{{ agreement.status.replaceAll('_',' ') }}</span></div>
                         <div v-if="agreement.missing_fields?.length" class="br-missing"><strong>Complete required terms before signing</strong><span v-for="field in agreement.missing_fields" :key="field">{{ field.replaceAll('.',' · ').replaceAll('_',' ') }}</span></div>
                         <div class="br-agreement-facts"><div><span>Buyer</span><strong>{{ agreement.data?.buyer?.name || 'Buyer account unavailable' }}</strong></div><div><span>Seller</span><strong>{{ agreement.data?.seller?.name || 'Seller account unavailable' }}</strong></div><div><span>Quantity and value</span><strong>{{ quantityText(agreement.data?.commercial?.quantity, agreement.data?.commercial?.unit) }} · {{ agreement.data?.commercial?.currency }} {{ Number(agreement.data?.commercial?.total_value || 0).toLocaleString() }}</strong></div><div><span>Document integrity hash</span><code>{{ agreement.agreement_hash }}</code></div></div>

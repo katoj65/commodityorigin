@@ -135,7 +135,7 @@ function markAllNotificationsRead() {
                                 <span class="dp-notif-menu__body">
                                     <span class="dp-notif-menu__title">{{ notification.title }}</span>
                                     <span v-if="notification.body" class="dp-notif-menu__text">{{ notification.body }}</span>
-                                    <span class="dp-notif-menu__time">{{ notificationTimeAgo(notification.created_at) }}</span>
+                                    <span class="dp-notif-menu__time" :title="notification.created_at ? new Date(notification.created_at.replace(' ', 'T')).toLocaleString() : ''">{{ notificationTimeAgo(notification.created_at) }}</span>
                                 </span>
                             </button>
 
@@ -414,9 +414,9 @@ function markAllNotificationsRead() {
 }
 .dp-notif-menu__dot--on { background: #121611; }
 .dp-notif-menu__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dp-notif-menu__title { font-size: 13px; font-weight: 600; color: #1a1c1c; line-height: 1.4; }
+.dp-notif-menu__title { font-size: 14px; font-weight: 600; color: #1a1c1c; line-height: 1.4; }
 .dp-notif-menu__text {
-    font-size: 12px;
+    font-size: 13px;
     color: #504442;
     line-height: 1.5;
     display: -webkit-box;
@@ -425,13 +425,13 @@ function markAllNotificationsRead() {
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-.dp-notif-menu__time { font-size: 11px; color: #827472; margin-top: 1px; }
+.dp-notif-menu__time { font-size: 12px; color: #625b59; margin-top: 1px; }
 .dp-notif-menu__footer {
     display: block;
     margin-top: 4px;
     padding-top: 10px;
     border-top: 1px solid #eeeeee;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     color: #121611;
     text-align: center;

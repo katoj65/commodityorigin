@@ -3,12 +3,15 @@
 namespace App\Services;
 
 use App\Jobs\SendPurchaseWorkflowNotification;
+use App\Jobs\CreatePurchaseWorkflowNotification;
 use App\Models\LotRequest;
 use App\Models\LotRequestActivity;
 use App\Models\LotRequestEventDelivery;
 use App\Models\LotRequestQuote;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class LotRequestActivityService
 {
@@ -42,7 +45,17 @@ class LotRequestActivityService
         });
 
         if ($activity->wasRecentlyCreated) {
-            $this->queueNotifications($activity, $request, $actor);
+            try {
+                $this->queueNotifications($activity, $request, $actor);
+            } catch (Throwable $exception) {
+                // The business action and activity record have committed.
+                // Notification delivery must never make either appear rolled back.
+                Log::error('Failed to queue purchase workflow notifications.', [
+                    'lot_request_activity_id' => $activity->id,
+                    'lot_request_id' => $request->id,
+                    'exception' => $exception->getMessage(),
+                ]);
+            }
         }
 
         return $activity;
@@ -61,6 +74,12 @@ class LotRequestActivityService
             $recipientIds = collect([$activity->quote?->seller_user_id ?? $activity->quote?->submitted_by_user_id ?? $activity->quote?->created_by_user_id]);
         } elseif ($isBuyerQuotationNotice) {
             $recipientIds = collect([$request->user_id ?? $request->created_by_user_id]);
+        } elseif ($activity->event_type === 'agreement_fully_signed') {
+            // Both participants are explicitly notified after the second signature.
+            $recipientIds = collect([
+                $request->user_id ?? $request->created_by_user_id,
+                $activity->quote?->seller_user_id ?? $activity->quote?->submitted_by_user_id ?? $activity->quote?->created_by_user_id,
+            ]);
         } elseif ($activity->lot_request_quote_id) {
             $recipientIds = collect([$request->user_id ?? $request->created_by_user_id,
                 $activity->quote?->seller_user_id ?? $activity->quote?->submitted_by_user_id ?? $activity->quote?->created_by_user_id,
@@ -76,28 +95,41 @@ class LotRequestActivityService
             ->map(fn ($id): int => (int) $id)
             ->unique();
 
-        $recipientIds = $recipientIds->reject(fn (int $id): bool => $id === (int) $actor?->id);
+        if ($activity->event_type !== 'agreement_fully_signed') {
+            $recipientIds = $recipientIds->reject(fn (int $id): bool => $id === (int) $actor?->id);
+        }
 
         $users = User::query()->whereIn('id', $recipientIds->unique())->get(['id', 'email']);
         foreach ($users as $user) {
-            if (! filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
-                continue;
-            }
-
-            $delivery = LotRequestEventDelivery::query()->firstOrCreate(
-                ['delivery_key' => hash('sha256', $activity->id.'|'.$user->id.'|email')],
+            $inAppDelivery = LotRequestEventDelivery::query()->firstOrCreate(
+                ['delivery_key' => hash('sha256', $activity->id.'|'.$user->id.'|in_app')],
                 [
                     'lot_request_activity_id' => $activity->id,
                     'user_id' => $user->id,
-                    'delivery_key' => hash('sha256', $activity->id.'|'.$user->id.'|email'),
-                    'channel' => 'email',
-                    'recipient' => $user->email,
+                    'channel' => 'in_app',
                     'status' => 'queued',
                 ],
             );
 
-            if ($delivery->wasRecentlyCreated) {
-                SendPurchaseWorkflowNotification::dispatch($delivery->id)->afterCommit();
+            if ($inAppDelivery->wasRecentlyCreated || ($inAppDelivery->status === 'queued' && $inAppDelivery->attempts === 0)) {
+                CreatePurchaseWorkflowNotification::dispatch($inAppDelivery->id)->afterCommit();
+            }
+
+            if (filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
+                $emailDelivery = LotRequestEventDelivery::query()->firstOrCreate(
+                    ['delivery_key' => hash('sha256', $activity->id.'|'.$user->id.'|email')],
+                    [
+                        'lot_request_activity_id' => $activity->id,
+                        'user_id' => $user->id,
+                        'channel' => 'email',
+                        'recipient' => $user->email,
+                        'status' => 'queued',
+                    ],
+                );
+
+                if ($emailDelivery->wasRecentlyCreated || ($emailDelivery->status === 'queued' && $emailDelivery->attempts === 0)) {
+                    SendPurchaseWorkflowNotification::dispatch($emailDelivery->id)->afterCommit();
+                }
             }
         }
     }

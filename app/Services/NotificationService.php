@@ -93,6 +93,49 @@ class NotificationService
     }
 
     /**
+     * Idempotently create an in-app notification tied to a persisted source.
+     * Event delivery records provide the database-backed delivery key; this
+     * source check also makes retrying a completed delivery harmless.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function notifyOnce(
+        int $userId,
+        string $type,
+        string $category,
+        string $title,
+        ?string $body,
+        string $priority,
+        string $actionUrl,
+        ?string $icon,
+        array $data,
+        Model $source,
+    ): Notification {
+        $sourceType = $source->getMorphClass();
+        $sourceId = $source->getKey();
+
+        $existing = Notification::query()
+            ->where('user_id', $userId)
+            ->where('type', $type)
+            ->where('source_type', $sourceType)
+            ->where('source_id', $sourceId)
+            ->first();
+
+        return $existing ?? $this->notify(
+            userId: $userId,
+            type: $type,
+            category: $category,
+            title: $title,
+            body: $body,
+            priority: $priority,
+            actionUrl: $actionUrl,
+            icon: $icon,
+            data: $data,
+            source: $source,
+        );
+    }
+
+    /**
      * Mark a single notification as read.
      */
     public function markAsRead(Notification $notification): void
