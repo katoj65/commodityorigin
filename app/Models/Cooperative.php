@@ -25,6 +25,7 @@ class Cooperative extends Model
         'district',
         'sub_county',
         'address',
+        'logo',
         'status',
         'notes',
     ];
