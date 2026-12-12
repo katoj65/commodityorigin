@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\CooperativeResource;
 use App\Models\Cooperative;
 use App\Models\CooperativeMember;
+use App\Models\FarmCertification;
 use App\Models\FarmCollection;
 use App\Models\Farmer;
+use App\Models\Lot;
 use App\Http\Resources\CooperativeMemberResource;
 use App\Services\CooperativeMemberService;
 use Illuminate\Http\Request;
@@ -70,6 +72,26 @@ class CooperativeController extends Controller
                 'records_count' => (int) $collection->records_count,
                 'total_quantity' => (float) $collection->total_quantity,
             ]);
+        $certificationQuery = FarmCertification::query()
+            ->whereHas('farm', fn ($query) => $query->whereIn('farmer_id', $linkedFarmerIds));
+        $certificationStatusCounts = (clone $certificationQuery)
+            ->selectRaw("CASE WHEN status = 'active' AND expiry_date < ? THEN 'expired' ELSE status END as effective_status, COUNT(*) as records_count", [today()->toDateString()])
+            ->groupBy('effective_status')
+            ->pluck('records_count', 'effective_status');
+        $recentCertifications = (clone $certificationQuery)
+            ->with(['metadata:id,name', 'farm:id,name,farmer_id'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(3)
+            ->get();
+        $cooperativeLotsQuery = Lot::query()
+            ->whereHas('lotBatchFarmCollections.farmCollection.farm', fn ($query) => $query->whereIn('farmer_id', $linkedFarmerIds));
+        $recentLots = (clone $cooperativeLotsQuery)
+            ->with('lotBatchFarmCollections.batch:id,batch_number')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(3)
+            ->get();
         $memberTypes = $members->countBy('member_type');
 
         return Inertia::render('Cooperative/CooperativeProfile', [
@@ -85,6 +107,41 @@ class CooperativeController extends Controller
                 'farms_count' => (int) $members->sum(fn (CooperativeMember $member) => (int) ($member->farmer?->farms_count ?? 0)),
                 'collections_count' => (int) $collectionVolumes->sum('records_count'),
                 'collection_volumes' => $collectionVolumes->values()->all(),
+            ],
+            'certificationSummary' => [
+                'total' => (int) $certificationStatusCounts->sum(),
+                'active' => (int) $certificationStatusCounts->get('active', 0),
+                'pending' => (int) $certificationStatusCounts->get('pending', 0),
+                'attention' => (int) ($certificationStatusCounts->get('expired', 0)
+                    + $certificationStatusCounts->get('suspended', 0)
+                    + $certificationStatusCounts->get('revoked', 0)),
+                'recent' => $recentCertifications->map(fn (FarmCertification $certification) => [
+                    'id' => $certification->id,
+                    'name' => $certification->certification_name ?: $certification->metadata?->name ?: 'Certification',
+                    'farm_name' => $certification->farm?->name,
+                    'status' => $certification->effectiveStatus(),
+                    'expiry_date' => optional($certification->expiry_date)?->toDateString(),
+                ])->values()->all(),
+            ],
+            'inventorySummary' => [
+                'lots_count' => (int) (clone $cooperativeLotsQuery)->count(),
+                'total_weight_kg' => (float) ((clone $cooperativeLotsQuery)->sum('net_weight_kg') ?? 0),
+                'recent_lots' => $recentLots->map(fn (Lot $lot) => [
+                    'id' => $lot->id,
+                    'lot_number' => $lot->lot_number ?: $lot->lot_name ?: 'Lot '.$lot->id,
+                    'coffee' => trim(collect([$lot->variety, $lot->grade])->filter()->implode(' · ')) ?: 'Coffee specifications not recorded',
+                    'origin' => collect([$lot->origin, $lot->region])->filter()->implode(', ') ?: null,
+                    'process' => $lot->process,
+                    'weight_kg' => $lot->net_weight_kg !== null ? (float) $lot->net_weight_kg : null,
+                    'quality_score' => $lot->quality_score !== null ? (float) $lot->quality_score : null,
+                    'status' => $lot->status,
+                    'batch_numbers' => $lot->lotBatchFarmCollections
+                        ->pluck('batch.batch_number')
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all(),
+                ])->values()->all(),
             ],
             'canManageMembers' => Gate::allows('create', Farmer::class),
         ]);

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
+import { ElNotification } from 'element-plus';
 import { Close, UserFilled } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
@@ -8,6 +9,8 @@ const props = defineProps({
   cooperative: { type: Object, required: true },
   members: { type: Array, default: () => [] },
   profileStats: { type: Object, default: () => ({ members_count: 0, farms_count: 0, collections_count: 0, collection_volumes: [], member_types: { farmer: 0, trader: 0, other: 0 } }) },
+  certificationSummary: { type: Object, default: () => ({ total: 0, active: 0, pending: 0, attention: 0, recent: [] }) },
+  inventorySummary: { type: Object, default: () => ({ lots_count: 0, total_weight_kg: 0, recent_lots: [] }) },
   canManageMembers: { type: Boolean, default: false },
 });
 
@@ -17,12 +20,10 @@ const cooperativeRegistration = computed(() => props.cooperative?.registration_n
 const cooperativeLocation = computed(() => [props.cooperative?.sub_county, props.cooperative?.district, props.cooperative?.address].filter(Boolean).join(', ') || 'Location pending');
 const cooperativeStatus = computed(() => String(props.cooperative?.status || 'active').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()));
 const cooperativeStatusIsPending = computed(() => ['pending', 'pending review'].includes(cooperativeStatus.value.toLowerCase()));
+const cooperativeStatusIsActive = computed(() => ['active', 'verified'].includes(cooperativeStatus.value.toLowerCase()));
 const establishedYear = computed(() => props.cooperative?.created_at ? new Date(props.cooperative.created_at).getFullYear() : null);
+const cooperativeCreatedDate = computed(() => props.cooperative?.created_at ? new Date(props.cooperative.created_at).toLocaleDateString() : 'Not recorded');
 
-const activeStatusFilter = ref('all');
-const memberSearch = ref('');
-const regionFilter = ref('all');
-const memberTypeFilter = ref('all');
 const isAddModalOpen = ref(false);
 const isEditCooperativeOpen = ref(false);
 const isMemberProfileOpen = ref(false);
@@ -86,9 +87,6 @@ const editCooperative = useForm({
 const cooperativeActivities = computed(() => [...new Set(membersData.value.flatMap((member) => member.variety === '—' ? [] : member.variety.split('/').map((variety) => variety.trim())).filter(Boolean))]);
 
 const totalMembers = computed(() => Number(props.profileStats?.members_count ?? props.cooperative?.members_count ?? props.members.length));
-const pendingKycCount = computed(() => membersData.value.filter((member) => member.status === 'Pending KYC').length);
-const activeMembersCount = computed(() => membersData.value.filter((member) => member.status === 'Active').length);
-const memberRegions = computed(() => [...new Set(membersData.value.map((member) => member.region).filter((region) => region && region !== '—'))].sort((a, b) => a.localeCompare(b)));
 const memberTypeCounts = computed(() => membersData.value.reduce((counts, member) => {
   counts[member.member_type || 'farmer'] = (counts[member.member_type || 'farmer'] || 0) + 1;
   return counts;
@@ -97,19 +95,6 @@ const memberTypeCounts = computed(() => membersData.value.reduce((counts, member
 function formatStatQuantity(quantity) {
   return Number(quantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
-
-const filteredMembers = computed(() => {
-  const search = memberSearch.value.trim().toLowerCase();
-  const region = regionFilter.value;
-
-  return membersData.value.filter((m) => {
-    const matchesStatus = activeStatusFilter.value === 'all' || m.status === activeStatusFilter.value;
-    const matchesRegion = region === 'all' || m.region === region;
-    const matchesType = memberTypeFilter.value === 'all' || m.member_type === memberTypeFilter.value;
-    const matchesSearch = !search || m.name.toLowerCase().includes(search) || m.id.toLowerCase().includes(search);
-    return matchesStatus && matchesRegion && matchesType && matchesSearch;
-  });
-});
 
 watch(() => newMember.member_type, (memberType) => {
   if (memberType !== 'trader') {
@@ -142,14 +127,32 @@ function openEditCooperative() {
 function updateCooperative() {
   editCooperative.patch(route('cooperative.update', props.cooperative.id), {
     preserveScroll: true,
-    onSuccess: () => { isEditCooperativeOpen.value = false; },
+    onSuccess: () => {
+      isEditCooperativeOpen.value = false;
+      ElNotification({
+        title: 'Cooperative Updated',
+        message: 'Cooperative profile information was saved successfully.',
+        type: 'success',
+        duration: 3200,
+        offset: 84,
+      });
+    },
   });
 }
 
 function handleAddMember() {
   newMember.post(route('cooperative.members.store', props.cooperative.id), {
     preserveScroll: true,
-    onSuccess: () => closeModal(),
+    onSuccess: () => {
+      closeModal();
+      ElNotification({
+        title: 'Member Added',
+        message: 'The member was added to this cooperative successfully.',
+        type: 'success',
+        duration: 3200,
+        offset: 84,
+      });
+    },
   });
 }
 
@@ -248,7 +251,7 @@ function openMemberProfile(member) {
               <span class="material-symbols-outlined text-[18px] text-primary">groups</span>
             </div>
             <p class="text-2xl font-extrabold text-on-surface tabular-nums">{{ totalMembers }}</p>
-            <p class="text-[11px] text-on-surface-variant mt-1">{{ memberTypeCounts.farmer }} farmers · {{ memberTypeCounts.trader }} traders · {{ memberTypeCounts.other }} other</p>
+            <p class="text-xs text-on-surface-variant mt-1">{{ memberTypeCounts.farmer }} farmers · {{ memberTypeCounts.trader }} traders · {{ memberTypeCounts.other }} other</p>
           </div>
 
           <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4">
@@ -257,7 +260,7 @@ function openMemberProfile(member) {
               <span class="material-symbols-outlined text-[18px] text-primary">map</span>
             </div>
             <p class="text-2xl font-extrabold text-on-surface tabular-nums">{{ Number(profileStats.farms_count || 0).toLocaleString() }}</p>
-            <p class="text-[11px] text-on-surface-variant mt-1">Linked to cooperative members</p>
+            <p class="text-xs text-on-surface-variant mt-1">Linked to cooperative members</p>
           </div>
 
           <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4">
@@ -266,7 +269,7 @@ function openMemberProfile(member) {
               <span class="material-symbols-outlined text-[18px] text-secondary">scale</span>
             </div>
             <p class="text-2xl font-extrabold text-on-surface tabular-nums">{{ Number(profileStats.collections_count || 0).toLocaleString() }}</p>
-            <p class="text-[11px] text-on-surface-variant mt-1">Recorded against linked farms</p>
+            <p class="text-xs text-on-surface-variant mt-1">Recorded against linked farms</p>
           </div>
 
           <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4">
@@ -280,149 +283,149 @@ function openMemberProfile(member) {
               </span>
             </div>
             <p v-else class="cooperative-stat-empty">No collections recorded</p>
-            <p class="text-[11px] text-on-surface-variant mt-1">Grouped by recorded unit</p>
+            <p class="text-xs text-on-surface-variant mt-1">Grouped by recorded unit</p>
           </div>
         </section>
 
       <!-- Cooperative Components Strip (3 Visible Panels) -->
       <section class="cooperative-profile-panels grid grid-cols-1 lg:grid-cols-3 gap-3">
           <!-- 1. Governance & Leadership -->
-          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between pb-3 border-b border-outline-variant/40">
-                <div class="flex items-center gap-2">
-                  <span class="material-symbols-outlined text-[18px] text-primary">account_balance</span>
+          <div class="governance-panel bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col">
+            <div class="flex items-center justify-between pb-2 border-b border-outline-variant/40">
+              <div class="flex items-start gap-2">
+                <span class="material-symbols-outlined mt-0.5 shrink-0 text-[18px] text-primary">account_balance</span>
+                <div>
                   <h2 class="text-sm font-bold text-on-surface">Governance &amp; Leadership</h2>
+                  <p class="text-xs text-on-surface-variant">Contact and registration details</p>
                 </div>
-                <span class="text-[11px] font-semibold text-on-surface-variant">Board</span>
               </div>
-              <dl class="mt-3 space-y-2.5 text-xs">
-                <div class="flex items-center justify-between gap-3">
-                  <dt class="text-on-surface-variant">Cooperative Contact</dt>
-                  <dd class="text-right font-bold text-on-surface">{{ props.cooperative.contact_person || 'Not recorded' }}</dd>
-                </div>
-                <div class="flex items-center justify-between gap-3">
-                  <dt class="text-on-surface-variant">Contact Telephone</dt>
-                  <dd class="text-right font-semibold text-on-surface">{{ props.cooperative.telephone || 'Not recorded' }}</dd>
-                </div>
-                <div class="flex items-center justify-between gap-3">
-                  <dt class="text-on-surface-variant">Contact Email</dt>
-                  <dd class="text-right font-semibold text-on-surface">{{ props.cooperative.email || 'Not recorded' }}</dd>
-                </div>
-                <div class="flex items-center justify-between">
-                  <dt class="text-on-surface-variant">Chairperson</dt>
-                  <dd class="font-bold text-on-surface">Grace Biira</dd>
-                </div>
-                <div class="flex items-center justify-between">
-                  <dt class="text-on-surface-variant">General Secretary</dt>
-                  <dd class="font-semibold text-on-surface">Samuel Muhindo</dd>
-                </div>
-                <div class="flex items-center justify-between">
-                  <dt class="text-on-surface-variant">Quality &amp; Cupping Lead</dt>
-                  <dd class="font-semibold text-on-surface">Peter Baluku</dd>
-                </div>
-                <div class="flex items-center justify-between">
-                  <dt class="text-on-surface-variant">UCDA License</dt>
-                  <dd class="font-semibold text-on-surface tabular-nums">UCDA-EXP-4491</dd>
-                </div>
-                <div class="flex items-center justify-between">
-                  <dt class="text-on-surface-variant">Washing Stations</dt>
-                  <dd class="font-semibold text-on-surface">3 Active (Kyarumba, Bugoye, Kitswamba)</dd>
-                </div>
-              </dl>
+              <span class="governance-status-badge" :class="cooperativeStatusIsPending ? 'is-pending' : cooperativeStatusIsActive ? 'is-active' : 'is-neutral'">{{ cooperativeStatus }}</span>
             </div>
-            <div class="mt-4 pt-3 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
-              <span class="text-on-surface-variant">Next AGM: 18 Jan 2027</span>
-              <a href="#" class="font-bold text-primary hover:underline">View Bylaws</a>
+
+            <div class="governance-contact-card">
+              <div class="governance-contact-avatar"><span class="material-symbols-outlined" aria-hidden="true">person</span></div>
+              <div class="min-w-0 flex-1">
+                <span class="governance-overline">Primary contact person</span>
+                <strong>{{ props.cooperative.contact_person || 'Contact not recorded' }}</strong>
+                <div class="governance-contact-links">
+                  <a v-if="props.cooperative.telephone" :href="`tel:${props.cooperative.telephone}`"><span class="material-symbols-outlined" aria-hidden="true">call</span>{{ props.cooperative.telephone }}</a>
+                  <a v-if="props.cooperative.email" :href="`mailto:${props.cooperative.email}`"><span class="material-symbols-outlined" aria-hidden="true">mail</span>{{ props.cooperative.email }}</a>
+                  <span v-if="!props.cooperative.telephone && !props.cooperative.email" class="text-on-surface-variant">No contact details recorded</span>
+                </div>
+              </div>
+            </div>
+
+            <p class="governance-leadership-note"><span class="material-symbols-outlined" aria-hidden="true">info</span>Board roles are not recorded in this cooperative profile.</p>
+            <div class="governance-summary-grid">
+              <div class="governance-summary-item">
+                <span class="material-symbols-outlined" aria-hidden="true">badge</span>
+                <div><small>Registration</small><strong>{{ cooperativeRegistration || cooperativeReference }}</strong></div>
+              </div>
+              <div class="governance-summary-item">
+                <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+                <div><small>Location</small><strong>{{ cooperativeLocation }}</strong></div>
+              </div>
+              <div class="governance-summary-item">
+                <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+                <div><small>Registered members</small><strong>{{ totalMembers.toLocaleString() }}</strong></div>
+              </div>
+              <div class="governance-summary-item">
+                <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+                <div><small>Registered</small><strong>{{ cooperativeCreatedDate }}</strong></div>
+              </div>
+            </div>
+
+            <div class="governance-panel-footer">
+              <span><span class="material-symbols-outlined" aria-hidden="true">database</span>Details from cooperative records</span>
+              <button v-if="props.canManageMembers" type="button" @click="openEditCooperative"><span class="material-symbols-outlined" aria-hidden="true">edit</span>Edit details</button>
             </div>
           </div>
 
           <!-- 2. Compliance & Certifications -->
-          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between pb-3 border-b border-outline-variant/40">
-                <div class="flex items-center gap-2">
-                  <span class="material-symbols-outlined text-[18px] text-primary">verified_user</span>
+          <div class="compliance-panel bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col">
+            <div class="compliance-panel-header">
+              <div class="flex items-start gap-2 min-w-0">
+                <span class="material-symbols-outlined mt-0.5 shrink-0 text-[18px] text-primary">verified_user</span>
+                <div class="min-w-0">
                   <h2 class="text-sm font-bold text-on-surface">Compliance &amp; Certifications</h2>
+                  <p>Recorded on cooperative member farms</p>
                 </div>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary">Audit Ready</span>
               </div>
-              <ul class="mt-3 space-y-2.5 text-xs">
-                <li class="flex items-center justify-between">
-                  <div>
-                    <p class="font-bold text-on-surface">EUDR Geo-Polygons</p>
-                    <p class="text-[11px] text-on-surface-variant">356 / 356 active farms cleared</p>
-                  </div>
-                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed">100%</span>
-                </li>
-                <li class="flex items-center justify-between">
-                  <div>
-                    <p class="font-bold text-on-surface">Fairtrade Certified</p>
-                    <p class="text-[11px] text-on-surface-variant">FLO ID 38291 · Valid thru Nov 2027</p>
-                  </div>
-                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary">Active</span>
-                </li>
-                <li class="flex items-center justify-between">
-                  <div>
-                    <p class="font-bold text-on-surface">Deforestation Screen</p>
-                    <p class="text-[11px] text-on-surface-variant">Sentinel-2 baseline 2020–2026</p>
-                  </div>
-                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary">Zero Risk</span>
-                </li>
-              </ul>
+              <span class="compliance-total">{{ certificationSummary.total }} total</span>
             </div>
-            <div class="mt-4 pt-3 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
-              <span class="text-on-surface-variant">Last Audit: 04 Dec 2026</span>
-              <a href="#" class="font-bold text-primary hover:underline">Download Certs</a>
+
+            <div class="compliance-counts" aria-label="Certification status summary">
+              <div><small>Active</small><strong>{{ certificationSummary.active }}</strong></div>
+              <div><small>Pending</small><strong>{{ certificationSummary.pending }}</strong></div>
+              <div><small>Attention</small><strong>{{ certificationSummary.attention }}</strong></div>
+            </div>
+
+            <div v-if="certificationSummary.recent?.length" class="compliance-records">
+              <div v-for="certification in certificationSummary.recent" :key="certification.id" class="compliance-record">
+                <span class="material-symbols-outlined" aria-hidden="true">workspace_premium</span>
+                <div class="compliance-record-copy">
+                  <strong>{{ certification.name }}</strong>
+                  <small>{{ certification.farm_name || 'Farm name not recorded' }}<template v-if="certification.expiry_date"> · Expires {{ certification.expiry_date }}</template></small>
+                </div>
+                <span class="compliance-status" :class="certification.status === 'active' ? 'is-active' : certification.status === 'pending' ? 'is-pending' : 'is-attention'">{{ certification.status.replaceAll('_', ' ') }}</span>
+              </div>
+            </div>
+            <div v-else class="compliance-empty">
+              <span class="material-symbols-outlined" aria-hidden="true">workspace_premium</span>
+              <span>No certifications recorded for linked member farms.</span>
+            </div>
+
+            <div class="compliance-panel-footer">
+              <span><span class="material-symbols-outlined" aria-hidden="true">database</span>Farm certification records</span>
             </div>
           </div>
 
           <!-- 3. Inventory & Recent Lots -->
-          <div class="bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between pb-3 border-b border-outline-variant/40">
-                <div class="flex items-center gap-2">
-                  <span class="material-symbols-outlined text-[18px] text-secondary">warehouse</span>
+          <div class="inventory-panel bg-surface-container-lowest border border-outline-variant/50 rounded-lg p-4 flex flex-col">
+            <div class="inventory-panel-header">
+              <div class="flex items-start gap-2 min-w-0">
+                <span class="material-symbols-outlined mt-0.5 shrink-0 text-[18px] text-primary" aria-hidden="true">warehouse</span>
+                <div class="min-w-0">
                   <h2 class="text-sm font-bold text-on-surface">Inventory &amp; Recent Lots</h2>
+                  <p>Lots traced to member farms</p>
                 </div>
-                <span class="text-[11px] font-semibold text-on-surface-variant tabular-nums">42.5 MT</span>
               </div>
-              <div class="mt-3 space-y-2.5 text-xs">
-                <div class="p-2.5 rounded bg-surface-container-low flex items-center justify-between">
-                  <div>
-                    <p class="font-bold text-on-surface tabular-nums">LOT-RWZ-2611 <span class="font-normal text-on-surface-variant">· Washed AA</span></p>
-                    <p class="text-[11px] text-on-surface-variant">Score 86.5 · Kyarumba Station</p>
-                  </div>
-                  <div class="text-right">
-                    <p class="font-bold text-on-surface tabular-nums">18.0 MT</p>
-                    <span class="text-[10px] font-bold text-primary">Available</span>
-                  </div>
-                </div>
-                <div class="p-2.5 rounded bg-surface-container-low flex items-center justify-between">
-                  <div>
-                    <p class="font-bold text-on-surface tabular-nums">LOT-RWZ-2609 <span class="font-normal text-on-surface-variant">· Natural SL28</span></p>
-                    <p class="text-[11px] text-on-surface-variant">Score 87.2 · Bugoye Station</p>
-                  </div>
-                  <div class="text-right">
-                    <p class="font-bold text-on-surface tabular-nums">12.5 MT</p>
-                    <span class="text-[10px] font-bold text-secondary">Reserved</span>
-                  </div>
-                </div>
-                <div class="p-2.5 rounded bg-surface-container-low flex items-center justify-between">
-                  <div>
-                    <p class="font-bold text-on-surface tabular-nums">LOT-RWZ-2604 <span class="font-normal text-on-surface-variant">· Washed AB</span></p>
-                    <p class="text-[11px] text-on-surface-variant">Score 84.8 · Kitswamba Station</p>
-                  </div>
-                  <div class="text-right">
-                    <p class="font-bold text-on-surface tabular-nums">12.0 MT</p>
-                    <span class="text-[10px] font-bold text-primary">Available</span>
-                  </div>
-                </div>
+              <div class="inventory-total">
+                <strong>{{ Number(inventorySummary.lots_count || 0).toLocaleString() }}</strong>
+                <span>lots</span>
               </div>
             </div>
-            <div class="mt-4 pt-3 border-t border-outline-variant/40 flex items-center justify-between text-[11px]">
-              <span class="text-on-surface-variant">Moisture avg: 10.8%</span>
-              <a href="#" class="font-bold text-primary hover:underline">Open Inventory</a>
+
+            <div class="inventory-weight">
+              <span class="material-symbols-outlined" aria-hidden="true">scale</span>
+              <span>Total recorded lot weight</span>
+              <strong>{{ Number(inventorySummary.total_weight_kg || 0).toLocaleString(undefined, { maximumFractionDigits: 2 }) }} kg</strong>
+            </div>
+
+            <div v-if="inventorySummary.recent_lots?.length" class="inventory-lot-list">
+              <article v-for="lot in inventorySummary.recent_lots" :key="lot.id" class="inventory-lot-row">
+                <div class="inventory-lot-main">
+                  <strong class="inventory-lot-number">{{ lot.lot_number }}</strong>
+                  <span class="inventory-lot-coffee">{{ lot.coffee }}</span>
+                  <span v-if="lot.origin || lot.process" class="inventory-lot-meta">
+                    {{ [lot.origin, lot.process].filter(Boolean).join(' · ') }}
+                  </span>
+                  <span v-if="lot.batch_numbers?.length" class="inventory-lot-meta">{{ lot.batch_numbers.length }} linked {{ lot.batch_numbers.length === 1 ? 'batch' : 'batches' }}</span>
+                </div>
+                <div class="inventory-lot-side">
+                  <strong>{{ lot.weight_kg !== null ? `${Number(lot.weight_kg).toLocaleString(undefined, { maximumFractionDigits: 2 })} kg` : 'Weight not recorded' }}</strong>
+                  <span v-if="lot.quality_score !== null">Score {{ Number(lot.quality_score).toFixed(2) }}</span>
+                  <span v-if="lot.status" class="inventory-lot-status">{{ lot.status.replaceAll('_', ' ') }}</span>
+                </div>
+              </article>
+            </div>
+            <div v-else class="inventory-empty">
+              <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+              <span>No lots are linked to this cooperative’s member farms yet.</span>
+            </div>
+
+            <div class="inventory-panel-footer">
+              <span><span class="material-symbols-outlined" aria-hidden="true">database</span>Recorded lot and batch relationships</span>
             </div>
           </div>
         </section>
@@ -430,76 +433,19 @@ function openMemberProfile(member) {
       <!-- Cooperative Members Table Section -->
       <section class="cooperative-members-section bg-surface-container-lowest border border-outline-variant/50 rounded-lg overflow-hidden">
           <!-- Table Header & Controls -->
-          <div class="p-4 border-b border-outline-variant/40 flex flex-wrap items-center justify-between gap-3">
-            <div>
+          <div class="cooperative-members-header">
+            <div class="cooperative-members-heading">
               <h2 class="text-base font-extrabold text-on-surface">Cooperative Members</h2>
-            <p class="text-xs text-on-surface-variant">Directory of farmer, trader and other cooperative members.</p>
+              <p class="text-xs text-on-surface-variant">Directory of farmer, trader and other cooperative members.</p>
             </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <!-- Status Filter Tabs -->
-              <div class="inline-flex rounded bg-surface-container-low p-0.5 border border-outline-variant/40 text-xs" role="tablist">
-                <button
-                  type="button"
-                  :class="activeStatusFilter === 'all'
-                    ? 'cooperative-filter-active px-2.5 py-1 rounded font-bold bg-surface-container-lowest text-primary shadow-sm'
-                    : 'px-2.5 py-1 rounded font-semibold text-on-surface-variant hover:text-on-surface'"
-                  @click="activeStatusFilter = 'all'"
-                >All ({{ totalMembers }})</button>
-                <button
-                  type="button"
-                  :class="activeStatusFilter === 'Active'
-                    ? 'cooperative-filter-active px-2.5 py-1 rounded font-bold bg-surface-container-lowest text-primary shadow-sm'
-                    : 'px-2.5 py-1 rounded font-semibold text-on-surface-variant hover:text-on-surface'"
-                  @click="activeStatusFilter = 'Active'"
-                >Active ({{ activeMembersCount }})</button>
-                <button
-                  type="button"
-                  :class="activeStatusFilter === 'Pending KYC'
-                    ? 'cooperative-filter-active px-2.5 py-1 rounded font-bold bg-surface-container-lowest text-primary shadow-sm'
-                    : 'px-2.5 py-1 rounded font-semibold text-on-surface-variant hover:text-on-surface'"
-                  @click="activeStatusFilter = 'Pending KYC'"
-                >Pending KYC ({{ pendingKycCount }})</button>
-              </div>
-
-              <!-- Search Input -->
-              <div class="relative">
-                <span class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2">search</span>
-                <input
-                  v-model="memberSearch"
-                  type="text"
-                  placeholder="Search name or ID..."
-                  class="w-44 pl-8 pr-2.5 py-1.5 text-xs bg-surface-container-low border border-outline-variant/50 rounded text-on-surface placeholder:text-on-surface-variant/70 outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                />
-              </div>
-
-              <!-- Sub-County Select -->
-              <select
-                v-model="regionFilter"
-                class="px-2.5 py-1.5 text-xs bg-surface-container-low border border-outline-variant/50 rounded text-on-surface outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <option value="all">All Sub-Counties</option>
-                <option v-for="region in memberRegions" :key="region" :value="region">{{ region }}</option>
-              </select>
-
-              <select
-                v-model="memberTypeFilter"
-                class="px-2.5 py-1.5 text-xs bg-surface-container-low border border-outline-variant/50 rounded text-on-surface outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                aria-label="Filter by member type"
-              >
-                <option value="all">All Member Types</option>
-                <option value="farmer">Farmers ({{ memberTypeCounts.farmer }})</option>
-                <option value="trader">Traders ({{ memberTypeCounts.trader }})</option>
-                <option value="other">Other ({{ memberTypeCounts.other }})</option>
-              </select>
-            </div>
+            <span class="cooperative-members-total">{{ totalMembers.toLocaleString() }} {{ totalMembers === 1 ? 'member' : 'members' }}</span>
           </div>
 
           <!-- Data Table -->
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
-                <tr class="bg-surface-container-low text-on-surface-variant border-b border-outline-variant/40 text-[11px] uppercase tracking-wider font-bold">
+                <tr class="bg-surface-container-low text-on-surface-variant border-b border-outline-variant/40 text-xs uppercase tracking-wider font-bold">
                   <th class="py-2.5 pl-4 pr-2.5 whitespace-nowrap">Member ID</th>
                   <th class="py-2.5 px-2.5 whitespace-nowrap">Member Name &amp; Contact</th>
                   <th class="py-2.5 px-2.5 whitespace-nowrap">Member Type</th>
@@ -512,23 +458,23 @@ function openMemberProfile(member) {
                 </tr>
               </thead>
               <tbody class="divide-y divide-outline-variant/30">
-                <tr v-if="filteredMembers.length === 0">
+                <tr v-if="membersData.length === 0">
                   <td colspan="9" class="px-4 py-10 text-center text-sm text-on-surface-variant">
-                    {{ membersData.length ? 'No cooperative members match these filters.' : 'No members are registered with this cooperative yet.' }}
+                    No members are registered with this cooperative yet.
                   </td>
                 </tr>
                 <tr
-                  v-for="member in filteredMembers"
+                  v-for="member in membersData"
                   :key="member.id"
                   class="hover:bg-surface-container-low/60 transition-colors"
                 >
                   <td class="py-2.5 pl-4 pr-2.5 font-bold text-on-surface tabular-nums whitespace-nowrap">{{ member.id }}</td>
                   <td class="py-2.5 px-2.5 whitespace-nowrap">
                     <p class="font-bold text-on-surface">{{ member.name }}</p>
-                    <p class="text-[11px] text-on-surface-variant tabular-nums">{{ member.phone }}</p>
+                    <p class="text-xs text-on-surface-variant tabular-nums">{{ member.phone }}</p>
                   </td>
                   <td class="py-2.5 px-2.5 whitespace-nowrap">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-container text-on-surface-variant">{{ member.memberTypeLabel }}</span>
+                    <span class="member-type-badge px-2 py-0.5 rounded text-[11px] font-bold bg-surface-container text-on-surface-variant">{{ member.memberTypeLabel }}</span>
                   </td>
                   <td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">{{ member.region }}</td>
                   <td class="py-2.5 px-2.5 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">{{ member.farms }}</td>
@@ -537,13 +483,13 @@ function openMemberProfile(member) {
                   <td class="py-2.5 px-2.5 whitespace-nowrap">
                     <span
                       v-if="member.status === 'Active'"
-                      class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed whitespace-nowrap"
+                      class="member-status-badge px-2 py-0.5 rounded text-[11px] font-bold bg-primary-fixed text-on-primary-fixed whitespace-nowrap"
                     >Active</span>
                     <span
                       v-else-if="member.status === 'Pending KYC'"
-                      class="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary-fixed text-on-secondary-fixed whitespace-nowrap"
+                      class="member-status-badge px-2 py-0.5 rounded text-[11px] font-bold bg-secondary-fixed text-on-secondary-fixed whitespace-nowrap"
                     >Pending KYC</span>
-                    <span v-else class="px-2 py-0.5 rounded text-[10px] font-bold bg-surface-container text-on-surface-variant whitespace-nowrap">Inactive</span>
+                    <span v-else class="member-status-badge px-2 py-0.5 rounded text-[11px] font-bold bg-surface-container text-on-surface-variant whitespace-nowrap">Inactive</span>
                   </td>
                   <td class="py-2.5 pl-2.5 pr-4 text-right whitespace-nowrap">
                     <button type="button" class="text-xs font-bold text-primary hover:underline" @click="openMemberProfile(member)">View details</button>
@@ -555,7 +501,7 @@ function openMemberProfile(member) {
 
           <!-- Member count footer -->
           <div class="px-4 py-3 bg-surface-container-low/50 border-t border-outline-variant/40 flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant">
-            <span>Showing {{ filteredMembers.length }} of {{ totalMembers }} members</span>
+            <span>Showing {{ membersData.length }} of {{ totalMembers }} members</span>
           </div>
         </section>
     </div>
@@ -940,6 +886,100 @@ function openMemberProfile(member) {
   line-height: 1.5rem;
 }
 
+.governance-panel { gap: 0.55rem; min-width: 0; }
+.governance-status-badge { padding: 0.2rem 0.5rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 999px; color: var(--dp-on-surface-variant, #59615e); background: var(--dp-surface-container-low, #f5f6f5); font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.governance-status-badge.is-active { color: #245c3b; background: #edf5ef; border-color: #d7e7dc; }
+.governance-status-badge.is-pending { color: #77590d; background: #fbf4df; border-color: #efe1af; }
+.governance-status-badge.is-neutral { color: var(--dp-on-surface-variant, #59615e); background: var(--dp-surface-container-low, #f5f6f5); }
+.governance-contact-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--dp-outline-variant, #e2e5e4);
+  border-radius: 0.65rem;
+  background: var(--dp-surface-container-low, #f6f7f6);
+}
+.governance-contact-avatar {
+  display: grid;
+  width: 1.85rem;
+  height: 1.85rem;
+  flex: 0 0 1.85rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--dp-primary, #222);
+  background: var(--dp-surface-container-lowest, #fff);
+}
+.governance-contact-avatar .material-symbols-outlined { font-size: 17px; }
+.governance-contact-card > div:last-child { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 0.15rem; }
+.governance-overline,
+.governance-summary-item small { color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; line-height: 1.35; }
+.governance-contact-card strong,
+.governance-summary-item strong { color: var(--dp-on-surface, #171b19); font-size: 0.8125rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.governance-contact-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; margin-top: 0.25rem; }
+.governance-contact-links a,
+.governance-contact-links > span { display: inline-flex; min-width: 0; align-items: center; gap: 0.25rem; color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; overflow-wrap: anywhere; }
+.governance-contact-links .material-symbols-outlined { flex: 0 0 auto; font-size: 14px; }
+.governance-leadership-note { display: flex; align-items: center; gap: 0.3rem; margin: 0; color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; line-height: 1.4; }
+.governance-leadership-note .material-symbols-outlined { flex: 0 0 auto; font-size: 14px; }
+.governance-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
+.governance-summary-item { display: flex; min-width: 0; align-items: flex-start; gap: 0.4rem; padding: 0.45rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.5rem; background: var(--dp-surface-container-lowest, #fff); }
+.governance-summary-item > .material-symbols-outlined { flex: 0 0 auto; color: var(--dp-primary, #222); font-size: 15px; }
+.governance-summary-item > div { display: flex; min-width: 0; flex-direction: column; gap: 0.1rem; }
+.governance-panel-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; margin-top: auto; padding-top: 0.5rem; border-top: 1px solid var(--dp-outline-variant, #e2e5e4); font-size: 0.75rem; }
+.governance-panel-footer > span,
+.governance-panel-footer > button { display: inline-flex; align-items: center; gap: 0.3rem; }
+.governance-panel-footer > span { color: var(--dp-on-surface-variant, #59615e); }
+.governance-panel-footer > button { color: var(--dp-primary, #222); font-weight: 700; }
+.governance-panel-footer .material-symbols-outlined { font-size: 14px; }
+.compliance-panel { gap: 0.55rem; min-width: 0; }
+.compliance-panel-header { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 0.5rem; padding-bottom: 0.55rem; border-bottom: 1px solid var(--dp-outline-variant, #e2e5e4); }
+.compliance-panel-header p { margin: 0.1rem 0 0; color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; }
+.compliance-total { flex: 0 0 auto; padding: 0.2rem 0.45rem; border-radius: 999px; color: var(--dp-on-surface-variant, #59615e); background: var(--dp-surface-container-low, #f5f6f5); font-size: 0.7rem; font-weight: 700; }
+.compliance-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
+.compliance-counts > div { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; padding: 0.4rem 0.5rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.5rem; background: var(--dp-surface-container-low, #f6f7f6); }
+.compliance-counts small { color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; }
+.compliance-counts strong { color: var(--dp-on-surface, #171b19); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.compliance-records { display: flex; min-width: 0; flex-direction: column; gap: 0.35rem; }
+.compliance-record { display: grid; min-width: 0; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 0.4rem; padding: 0.4rem 0; border-bottom: 1px solid var(--dp-outline-variant, #eceeed); }
+.compliance-record > .material-symbols-outlined { color: var(--dp-primary, #222); font-size: 16px; }
+.compliance-record-copy { display: flex; min-width: 0; flex-direction: column; gap: 0.08rem; }
+.compliance-record-copy strong { overflow: hidden; color: var(--dp-on-surface, #171b19); font-size: 0.8125rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.compliance-record-copy small { overflow: hidden; color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
+.compliance-status { padding: 0.16rem 0.38rem; border-radius: 999px; color: var(--dp-on-surface-variant, #59615e); background: var(--dp-surface-container-low, #f5f6f5); font-size: 0.7rem; font-weight: 700; text-transform: capitalize; white-space: nowrap; }
+.compliance-status.is-active { color: #245c3b; background: #edf5ef; }
+.compliance-status.is-pending { color: #77590d; background: #fbf4df; }
+.compliance-status.is-attention { color: #8a3029; background: #fbefee; }
+.compliance-empty { display: flex; min-height: 3.1rem; align-items: center; gap: 0.45rem; padding: 0.6rem; border: 1px dashed var(--dp-outline-variant, #d9ddda); border-radius: 0.5rem; color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; line-height: 1.4; }
+.compliance-empty .material-symbols-outlined { flex: 0 0 auto; font-size: 17px; }
+.compliance-panel-footer { display: flex; align-items: center; gap: 0.3rem; margin-top: auto; padding-top: 0.45rem; border-top: 1px solid var(--dp-outline-variant, #e2e5e4); color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; }
+.compliance-panel-footer > span { display: inline-flex; align-items: center; gap: 0.25rem; }
+.compliance-panel-footer .material-symbols-outlined { font-size: 13px; }
+
+.inventory-panel { gap: 0.65rem; min-width: 0; }
+.inventory-panel-header { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 0.5rem; padding-bottom: 0.55rem; border-bottom: 1px solid var(--dp-outline-variant, #e2e5e4); }
+.inventory-panel-header p { margin: 0.12rem 0 0; color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; line-height: 1.35; }
+.inventory-total { display: flex; flex: 0 0 auto; align-items: baseline; gap: 0.25rem; color: var(--dp-on-surface-variant, #59615e); }
+.inventory-total strong { color: var(--dp-on-surface, #171b19); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.inventory-total span { font-size: 0.75rem; }
+.inventory-weight { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 0.4rem; padding: 0.45rem 0.55rem; border-radius: 0.5rem; color: var(--dp-on-surface-variant, #59615e); background: var(--dp-surface-container-low, #f6f7f6); font-size: 0.75rem; }
+.inventory-weight > .material-symbols-outlined { color: var(--dp-primary, #222); font-size: 16px; }
+.inventory-weight strong { color: var(--dp-on-surface, #171b19); font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.inventory-lot-list { display: flex; min-width: 0; flex-direction: column; }
+.inventory-lot-row { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.55rem; padding: 0.52rem 0; border-bottom: 1px solid var(--dp-outline-variant, #eceeed); }
+.inventory-lot-row:last-child { border-bottom: 0; }
+.inventory-lot-main, .inventory-lot-side { display: flex; min-width: 0; flex-direction: column; gap: 0.13rem; }
+.inventory-lot-number { overflow: hidden; color: var(--dp-on-surface, #171b19); font-size: 0.8125rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-lot-coffee, .inventory-lot-meta, .inventory-lot-side > span { overflow: hidden; color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-lot-side { align-items: flex-end; text-align: right; }
+.inventory-lot-side > strong { color: var(--dp-on-surface, #171b19); font-size: 0.8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inventory-lot-side .inventory-lot-status { max-width: 9rem; padding: 0.15rem 0.38rem; border-radius: 999px; color: var(--dp-on-surface-variant, #59615e); background: var(--dp-surface-container-low, #f5f6f5); font-size: 0.7rem; font-weight: 700; text-transform: capitalize; }
+.inventory-empty { display: flex; min-height: 3rem; align-items: center; gap: 0.45rem; padding: 0.6rem; border: 1px dashed var(--dp-outline-variant, #d9ddda); border-radius: 0.5rem; color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; line-height: 1.4; }
+.inventory-empty .material-symbols-outlined { flex: 0 0 auto; color: var(--dp-primary, #222); font-size: 17px; }
+.inventory-panel-footer { display: flex; align-items: center; gap: 0.3rem; margin-top: auto; padding-top: 0.45rem; border-top: 1px solid var(--dp-outline-variant, #e2e5e4); color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; }
+.inventory-panel-footer > span { display: inline-flex; align-items: center; gap: 0.25rem; }
+.inventory-panel-footer .material-symbols-outlined { font-size: 14px; }
+
 .cooperative-profile-page .cooperative-summary-grid > div {
   padding: 0.55rem 0.7rem;
 }
@@ -1028,7 +1068,41 @@ a.cooperative-hero-detail:hover { background: #f5f6f5; }
 }
 
 .cooperative-profile-page .cooperative-members-section table {
-  min-width: 760px;
+  min-width: 900px;
+  table-layout: fixed;
+}
+
+.cooperative-members-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-bottom: 1px solid var(--dp-outline-variant, #e2e5e4);
+}
+.cooperative-members-heading h2 { margin: 0; line-height: 1.3; }
+.cooperative-members-heading p { margin: 0.2rem 0 0; line-height: 1.4; }
+.cooperative-members-total { flex: 0 0 auto; padding: 0.3rem 0.6rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 999px; background: var(--dp-surface-container-low, #f6f7f6); color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; font-weight: 700; }
+.cooperative-members-section th { height: 2.85rem; padding-top: 0.65rem; padding-bottom: 0.65rem; font-size: 0.75rem; line-height: 1.25; vertical-align: middle; }
+.cooperative-members-section td { height: 3.75rem; padding-top: 0.65rem; padding-bottom: 0.65rem; font-size: 0.8125rem; line-height: 1.35; vertical-align: middle; }
+.cooperative-members-section th:nth-child(1) { width: 11%; }
+.cooperative-members-section th:nth-child(2) { width: 20%; }
+.cooperative-members-section th:nth-child(3) { width: 11%; }
+.cooperative-members-section th:nth-child(4) { width: 12%; }
+.cooperative-members-section th:nth-child(5) { width: 7%; }
+.cooperative-members-section th:nth-child(6) { width: 12%; }
+.cooperative-members-section th:nth-child(7) { width: 11%; }
+.cooperative-members-section th:nth-child(8) { width: 9%; }
+.cooperative-members-section th:nth-child(9) { width: 7%; }
+.cooperative-members-section tbody tr:hover { background-color: var(--dp-surface-container-low, #f6f7f6); }
+.cooperative-members-section .member-type-badge,
+.cooperative-members-section .member-status-badge { display: inline-flex; max-width: 100%; align-items: center; justify-content: center; border-radius: 0.35rem; padding: 0.22rem 0.45rem; font-size: 0.7rem; line-height: 1.2; white-space: nowrap; }
+.cooperative-members-section .member-type-badge { background: var(--dp-surface-container, #eef0ef); color: var(--dp-on-surface-variant, #59615e); }
+.cooperative-members-section .member-status-badge { font-weight: 700; }
+
+@media (max-width: 640px) {
+  .cooperative-members-header { padding: 0.85rem; }
+  .cooperative-members-header { align-items: flex-start; flex-direction: column; }
 }
 
 @media (max-width: 767px) {
