@@ -34,4 +34,9 @@ class Cooperative extends Model
     {
         return $this->hasMany(Farmer::class);
     }
+
+    public function members(): HasMany
+    {
+        return $this->hasMany(CooperativeMember::class);
+    }
 }

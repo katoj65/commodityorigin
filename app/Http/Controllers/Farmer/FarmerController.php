@@ -385,7 +385,7 @@ class FarmerController extends Controller
 
         $validated = $this->validated($request, $farmer);
 
-        $this->farmers->update($farmer, $validated);
+        $this->farmers->update($farmer, $validated, $request->user()->id);
 
         return redirect()
             ->route('farmer.show', $farmer)

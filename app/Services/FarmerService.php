@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\Farmer;
+use App\Models\Cooperative;
+use App\Models\CooperativeMember;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +36,10 @@ class FarmerService
             $farmer = Farmer::query()->create($data);
             $farmer->registration()->create(['admin_user_id' => $administratorId]);
 
+            if ($farmer->cooperative_id) {
+                $this->ensureCooperativeMembership($farmer, $administratorId);
+            }
+
             return $farmer;
         });
     }
@@ -40,11 +47,54 @@ class FarmerService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Farmer $farmer, array $data): Farmer
+    public function update(Farmer $farmer, array $data, ?int $administratorId = null): Farmer
     {
-        $farmer->update($data);
+        return DB::transaction(function () use ($farmer, $data, $administratorId): Farmer {
+            $farmer->update($data);
 
-        return $farmer;
+            $administratorId ??= auth()->id();
+            if ($farmer->cooperative_id && $administratorId) {
+                $this->ensureCooperativeMembership($farmer, (int) $administratorId);
+            }
+
+            return $farmer;
+        });
+    }
+
+    private function ensureCooperativeMembership(Farmer $farmer, int $administratorId): void
+    {
+        if (CooperativeMember::query()
+            ->where('cooperative_id', $farmer->cooperative_id)
+            ->where('farmer_id', $farmer->id)
+            ->exists()) {
+            return;
+        }
+
+        $cooperative = Cooperative::query()->findOrFail($farmer->cooperative_id);
+        $administrator = User::query()->findOrFail($administratorId);
+
+        app(CooperativeMemberService::class)->create($cooperative, [
+            'member_type' => 'farmer',
+            'farmer_id' => $farmer->id,
+            'first_name' => $farmer->first_name,
+            'middle_name' => $farmer->middle_name,
+            'last_name' => $farmer->last_name,
+            'gender' => $farmer->gender,
+            'national_id' => $farmer->national_id,
+            'telephone' => $farmer->tel,
+            'email' => $farmer->email,
+            'country' => $farmer->country,
+            'region' => $farmer->region,
+            'district' => $farmer->district,
+            'county' => $farmer->county,
+            'subcounty' => $farmer->subcounty,
+            'parish' => $farmer->parish,
+            'village' => $farmer->village,
+            'membership_date' => $farmer->cooperative_joined_at ?? now()->toDateString(),
+            'membership_category' => $farmer->membership_category,
+            'membership_status' => $farmer->membership_status ?: 'active',
+            'notes' => $farmer->membership_notes,
+        ], $administrator);
     }
 
     public function delete(Farmer $farmer): void
@@ -151,7 +201,9 @@ class FarmerService
             return [
                 'id' => $farmer->id,
                 'farmer_number' => $farmer->farmer_number,
-                'full_name' => trim(collect([$farmer->first_name, $farmer->middle_name, $farmer->last_name])->filter()->implode(' ')),
+                'first_name' => $farmer->first_name,
+                'middle_name' => $farmer->middle_name,
+                'last_name' => $farmer->last_name,
                 'district' => $farmer->district,
                 'cooperative' => $farmer->cooperative?->name,
                 'match_reasons' => $reasons,

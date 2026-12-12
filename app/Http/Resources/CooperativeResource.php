@@ -27,7 +27,9 @@ class CooperativeResource extends JsonResource
             'address' => $this->address,
             'logo' => $this->logo,
             'status' => $this->status,
-            'farmers_count' => $this->when(isset($this->farmers_count), (int) $this->farmers_count),
+            'members_count' => $this->when(isset($this->members_count), (int) $this->members_count),
+            // Keep the former key for any older client still reading it.
+            'farmers_count' => $this->when(isset($this->members_count), (int) $this->members_count),
             'notes' => $this->notes,
             'created_at' => optional($this->created_at)?->toDateTimeString(),
             'updated_at' => optional($this->updated_at)?->toDateTimeString(),

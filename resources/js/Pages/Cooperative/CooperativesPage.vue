@@ -1,7 +1,10 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Search, UploadFilled } from '@element-plus/icons-vue';
+import {
+  Calendar, CircleCheck, Clock, Location, OfficeBuilding, Phone, Search,
+  Tickets, UploadFilled, User,
+} from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
 const activeTab = ref('all');
@@ -48,7 +51,7 @@ const cooperatives = computed(() => props.cooperatives.map((cooperative) => {
     district: cooperative.district || '—',
     subCounty: cooperative.sub_county || '',
     location: [cooperative.sub_county, cooperative.district, cooperative.address].filter(Boolean).join(', ') || '—',
-    farmersCount: Number(cooperative.farmers_count || 0),
+    membersCount: Number(cooperative.members_count ?? cooperative.farmers_count ?? 0),
     contact: cooperative.contact_person || '—',
     status,
     statusLabel,
@@ -62,7 +65,7 @@ const cooperatives = computed(() => props.cooperatives.map((cooperative) => {
 const districts = computed(() => [...new Set(cooperatives.value.map((cooperative) => cooperative.district).filter((district) => district !== '—'))].sort());
 const activeCooperativeCount = computed(() => cooperatives.value.filter((cooperative) => ['active', 'verified'].includes(cooperative.status)).length);
 const pendingCooperativeCount = computed(() => cooperatives.value.filter((cooperative) => ['pending', 'pending_review'].includes(cooperative.status)).length);
-const farmerMembershipCount = computed(() => cooperatives.value.reduce((total, cooperative) => total + cooperative.farmersCount, 0));
+const cooperativeMemberCount = computed(() => cooperatives.value.reduce((total, cooperative) => total + cooperative.membersCount, 0));
 const districtCount = computed(() => districts.value.length);
 
 const productionMetrics = computed(() => {
@@ -176,14 +179,14 @@ function handleFileSelect(file) {
 }
 
 function exportDirectoryCsv() {
-  const headers = ['ID', 'Cooperative', 'Registration Number', 'District', 'Sub-county', 'Farmers', 'Contact Person', 'Telephone', 'Email', 'Status', 'Registered'];
+  const headers = ['ID', 'Cooperative', 'Registration Number', 'District', 'Sub-county', 'Members', 'Contact Person', 'Telephone', 'Email', 'Status', 'Registered'];
   const rows = filteredCooperatives.value.map((c) => [
     c.displayId,
     `"${c.name}"`,
     c.registration_number || '',
     c.district,
     c.sub_county || '',
-    c.farmersCount,
+    c.membersCount,
     `"${c.contact}"`,
     c.telephone || '',
     c.email || '',
@@ -224,7 +227,7 @@ function exportDirectoryCsv() {
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed uppercase tracking-wider whitespace-nowrap">Season 2025/26</span>
                 </div>
                 <p class="text-sm text-on-surface-variant font-medium mt-1">
-                  Manage cooperative organizations, farmer membership, geographic presence and coffee production across origin markets.
+                  Manage cooperatives, their members, geographic presence and coffee production across origin markets.
                 </p>
               </div>
               <div class="flex items-center gap-2 shrink-0 relative">
@@ -273,10 +276,10 @@ function exportDirectoryCsv() {
               </div>
 
               <div class="coop-stat-card bg-surface-container-lowest p-2.5 rounded-xl border border-outline-variant/15 relative overflow-hidden">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Total Distinct Farmer Members</div>
-                <div class="text-2xl font-extrabold font-mono text-on-surface mt-1 tabular-nums">{{ farmerMembershipCount.toLocaleString() }}</div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Total Cooperative Members</div>
+                <div class="text-2xl font-extrabold font-mono text-on-surface mt-1 tabular-nums">{{ cooperativeMemberCount.toLocaleString() }}</div>
                 <div class="text-xs text-on-surface-variant mt-1 flex items-center justify-between gap-1.5">
-                  <span>Farmers linked to cooperatives</span>
+                  <span>People and businesses registered as members</span>
                 </div>
                 <div class="absolute right-2.5 top-2.5 text-primary/15">
                   <span class="material-symbols-outlined text-2xl">groups</span>
@@ -409,6 +412,7 @@ function exportDirectoryCsv() {
                       : 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors whitespace-nowrap'"
                     @click="activeTab = 'all'"
                   >
+                    <el-icon><OfficeBuilding /></el-icon>
                     <span>All Cooperatives</span>
                     <span
                       :class="activeTab === 'all'
@@ -426,6 +430,7 @@ function exportDirectoryCsv() {
                       : 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors whitespace-nowrap'"
                     @click="activeTab = 'active'"
                   >
+                    <el-icon><CircleCheck /></el-icon>
                     <span>Active</span>
                     <span
                       :class="activeTab === 'active'
@@ -443,6 +448,7 @@ function exportDirectoryCsv() {
                       : 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors whitespace-nowrap'"
                     @click="activeTab = 'pending'"
                   >
+                    <el-icon><Clock /></el-icon>
                     <span>Pending Review</span>
                     <span
                       :class="activeTab === 'pending'
@@ -495,13 +501,13 @@ function exportDirectoryCsv() {
               <table class="w-full text-left border-collapse">
                 <thead>
                   <tr class="bg-surface-container-low/70 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/25">
-                    <th class="py-3 px-4">Cooperative</th>
-                    <th class="py-3 px-2.5 whitespace-nowrap">Reg. ID</th>
-                    <th class="py-3 px-2.5">Location</th>
-                    <th class="py-3 px-2.5 text-right whitespace-nowrap">Members</th>
-                    <th class="py-3 px-2.5">Contact</th>
-                    <th class="py-3 px-2.5">Status</th>
-                    <th class="py-3 px-2.5 whitespace-nowrap">Registered</th>
+                    <th class="py-3 px-4"><span class="inline-flex items-center gap-1.5"><el-icon><OfficeBuilding /></el-icon>Cooperative</span></th>
+                    <th class="py-3 px-2.5 whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><el-icon><Tickets /></el-icon>Reg. ID</span></th>
+                    <th class="py-3 px-2.5"><span class="inline-flex items-center gap-1.5"><el-icon><Location /></el-icon>Location</span></th>
+                    <th class="py-3 px-2.5 text-right whitespace-nowrap"><span class="inline-flex items-center justify-end gap-1.5"><el-icon><User /></el-icon>Members</span></th>
+                    <th class="py-3 px-2.5"><span class="inline-flex items-center gap-1.5"><el-icon><Phone /></el-icon>Contact</span></th>
+                    <th class="py-3 px-2.5"><span class="inline-flex items-center gap-1.5"><el-icon><CircleCheck /></el-icon>Status</span></th>
+                    <th class="py-3 px-2.5 whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><el-icon><Calendar /></el-icon>Registered</span></th>
                     <th class="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -522,7 +528,7 @@ function exportDirectoryCsv() {
                     </td>
                     <td class="py-3 px-2.5 font-mono font-bold text-primary whitespace-nowrap">{{ coop.displayId }}</td>
                     <td class="py-3 px-2.5 text-on-surface-variant">{{ coop.location }}</td>
-                    <td class="py-3 px-2.5 text-right font-mono font-bold text-on-surface tabular-nums">{{ coop.farmersCount }}</td>
+                    <td class="py-3 px-2.5 text-right font-mono font-bold text-on-surface tabular-nums">{{ coop.membersCount }}</td>
                     <td class="py-3 px-2.5 text-on-surface-variant">{{ coop.contact }}</td>
                     <td class="py-3 px-2.5">
                       <span
@@ -572,7 +578,7 @@ function exportDirectoryCsv() {
                 <div class="grid grid-cols-2 gap-2 text-xs bg-surface-container-lowest p-2.5 rounded-lg">
                   <div>
                     <span class="text-[10px] text-on-surface-variant block">Members</span>
-                    <span class="font-mono font-bold text-on-surface">{{ coop.farmersCount }} farmers</span>
+                    <span class="font-mono font-bold text-on-surface">{{ coop.membersCount }} members</span>
                   </div>
                 </div>
                 <div class="flex items-center justify-between gap-2 pt-1 text-xs">
@@ -619,7 +625,7 @@ function exportDirectoryCsv() {
                       <span class="material-symbols-outlined text-[16px]">person_add</span>
                     </span>
                     <div>
-                      <div class="font-semibold text-on-surface">14 farmer members added to <span class="text-primary">Mt. Elgon Bukwo Union</span></div>
+                      <div class="font-semibold text-on-surface">14 members added to <span class="text-primary">Mt. Elgon Bukwo Union</span></div>
                       <div class="text-[11px] text-on-surface-variant">Batch import validated against national farmer registry</div>
                     </div>
                   </div>

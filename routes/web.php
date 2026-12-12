@@ -260,6 +260,9 @@ Route::middleware([
         Route::get('/', [CooperativeController::class, 'index'])->name('index');
         Route::get('/create', [CooperativeController::class, 'create'])->name('create');
         Route::post('/', [CooperativeController::class, 'store'])->name('store');
+        Route::patch('/{cooperative}', [CooperativeController::class, 'update'])->name('update');
+        Route::post('/{cooperative}/members', [CooperativeController::class, 'storeMember'])->name('members.store');
+        Route::post('/{cooperative}/members/{farmer}/attach', [CooperativeController::class, 'attachMember'])->name('members.attach');
         Route::get('/{cooperative}', [CooperativeController::class, 'show'])->name('show');
     });
 

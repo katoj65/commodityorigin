@@ -15,6 +15,10 @@ class Farmer extends Model
     protected $fillable = [
         'user_id',
         'cooperative_id',
+        'cooperative_joined_at',
+        'membership_category',
+        'membership_status',
+        'membership_notes',
         'farmer_number',
         'first_name',
         'middle_name',
@@ -37,6 +41,7 @@ class Farmer extends Model
 
     protected $casts = [
         'date_of_birth' => 'date',
+        'cooperative_joined_at' => 'date',
     ];
 
     public function user(): BelongsTo
