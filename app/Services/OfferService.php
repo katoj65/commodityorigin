@@ -50,21 +50,18 @@ class OfferService
     }
 
     /**
-     * KPI stats for the Offers hub header row: total value of open offers,
-     * how many are mid-negotiation or countered, and how many are open.
+     * Counts for the Offers hub summary, using statuses supported by the
+     * offers table's current lifecycle.
      *
      * @return array<string, mixed>
      */
     public function pipelineStats(): array
     {
         return [
-            'pipelineValue' => (float) ($this->query()
-                ->where('status', 'open')
-                ->selectRaw('COALESCE(SUM(quantity * unit_price), 0) as total')
-                ->value('total') ?? 0),
-            'activeNegotiating' => $this->query()->where('status', 'negotiation')->count(),
-            'offersSent' => $this->query()->where('status', 'counter_offer')->count(),
-            'offersReceived' => $this->query()->where('status', 'open')->count(),
+            'openOffers' => $this->query()->where('status', 'open')->count(),
+            'pendingOffers' => $this->query()->where('status', 'pending')->count(),
+            'confirmedOffers' => $this->query()->where('status', 'confirmed')->count(),
+            'totalOffers' => $this->query()->count(),
         ];
     }
 
