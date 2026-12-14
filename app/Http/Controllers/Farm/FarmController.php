@@ -80,9 +80,7 @@ class FarmController extends Controller
     {
         Gate::authorize('viewAny', Farm::class);
 
-        return Inertia::render('Farm/FamsPage', [
-            'farms' => FarmResource::collection($this->farms->list())->resolve(),
-        ]);
+        return Inertia::render('Farm/Index');
     }
 
     /** Display the farm directory for authorized administrators. */
