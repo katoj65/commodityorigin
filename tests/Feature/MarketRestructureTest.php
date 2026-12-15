@@ -357,11 +357,19 @@ class MarketRestructureTest extends TestCase
     {
         $buyer = User::factory()->create();
         $buyer->profile()->create(['country' => 'Uganda']);
+        $seller = User::factory()->create();
+        $lot = $this->physicalCoffeeLot($seller);
         $market = Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $seller->id,
             'title' => 'Cart Test Listing',
             'quantity' => 200,
+            'available_quantity' => 200,
+            'unit' => 'kg',
+            'currency' => 'USD',
             'price_per_unit' => 6,
             'status' => 'live',
+            'is_public' => true,
         ]);
 
         $this->actingAs($buyer)
@@ -399,13 +407,19 @@ class MarketRestructureTest extends TestCase
     public function test_adding_a_listing_to_the_cart_locks_in_its_real_price_and_name(): void
     {
         $buyer = User::factory()->create();
+        $seller = User::factory()->create();
+        $lot = $this->physicalCoffeeLot($seller);
         $market = Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $seller->id,
             'title' => 'Bugisu AA Premium',
             'quantity' => 300,
             'available_quantity' => 250,
             'unit' => 'kg',
+            'currency' => 'USD',
             'price_per_unit' => 7.25,
             'status' => 'live',
+            'is_public' => true,
         ]);
 
         $item = app(CartService::class)->addItem($buyer->id, 'market', $market->id, 2);
@@ -420,6 +434,22 @@ class MarketRestructureTest extends TestCase
         $this->assertSame(14.5, $resolved['line_total']);
         $this->assertSame('kg', $resolved['unit']);
         $this->assertSame(250.0, $resolved['available_quantity']);
+    }
+
+    private function physicalCoffeeLot(User $seller): Lot
+    {
+        return Lot::query()->create([
+            'user_id' => $seller->id,
+            'lot_number' => 'CART-'.strtoupper(Str::random(8)),
+            'lot_name' => 'Cart test coffee',
+            'process' => 'Washed',
+            'grade' => 'AA',
+            'quantity_bags' => 50,
+            'bag_weight_kg' => 60,
+            'net_weight_kg' => 3000,
+            'status' => 'ready',
+            'origin' => 'Uganda',
+        ]);
     }
 
     public function test_filtered_listing_filters_by_metadata_backed_type_and_price(): void

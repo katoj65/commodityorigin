@@ -41,6 +41,10 @@ class CheckoutService
             throw ValidationException::withMessages(['cart' => 'Your cart is empty.']);
         }
 
+        if ($items->contains(fn (CartItem $item) => $item->cartable_type === Market::class)) {
+            throw ValidationException::withMessages(['cart' => 'Coffee listings require seller quotation and a signed purchase agreement before order creation or payment.']);
+        }
+
         $items = $items->values();
 
         return DB::transaction(function () use ($buyer, $paymentMethod, $delivery, $card, $items) {

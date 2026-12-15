@@ -354,7 +354,9 @@ Route::middleware([
         Route::post('/items', [CheckoutController::class, 'store'])->name('items.store');
         Route::patch('/items/{cartItem}', [CheckoutController::class, 'update'])->name('items.update');
         Route::delete('/items/{cartItem}', [CheckoutController::class, 'destroy'])->name('items.destroy');
+        Route::delete('/items', [CheckoutController::class, 'clear'])->name('clear');
         Route::get('/confirmation', [CheckoutController::class, 'confirmation'])->name('confirmation');
+        Route::post('/purchase-requests', [CheckoutController::class, 'submitCoffeeRequests'])->name('requests.store');
         Route::post('/confirmation', [CheckoutController::class, 'placeOrder'])->name('placeOrder');
         Route::get('/order-confirmed', [CheckoutController::class, 'orderConfirmed'])->name('orderConfirmed');
     });
@@ -515,6 +517,7 @@ Route::middleware([
     Route::prefix('buy')->name('buy.')->middleware('auth')->group(function () {
         Route::get('/', [BuyController::class, 'buyer'])->name('index');
         Route::post('/', [BuyController::class, 'store'])->name('store');
+        Route::get('/{marketId}', [BuyController::class, 'show'])->whereNumber('marketId')->name('listing');
     });
     // Legacy clients submit here to respond to a request. Route them into
     // the quote workflow without allowing direct mutation of request status.
