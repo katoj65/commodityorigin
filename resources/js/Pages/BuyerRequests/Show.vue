@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
 import {
-    ArrowRight, Calendar, CircleCheck, CircleClose, Clock, Coin, Close, WarningFilled,
+    ArrowRight, Box, Calendar, CircleCheck, CircleClose, Clock, Coin, Close, WarningFilled,
     ChatLineRound, CoffeeCup, CollectionTag, EditPen, Files, Grid,
     InfoFilled, Location, Medal, Operation, ShoppingCart, Tickets, Van, Document, User,
 } from '@element-plus/icons-vue';
@@ -22,6 +22,7 @@ const props = defineProps({
     currentUserName: { type: String, default: '' },
     activity: { type: Array, default: () => [] },
     agreement: { type: Object, default: null },
+    tradeOrder: { type: Object, default: null },
     canConfirmTerms: Boolean,
     processingMethods: { type: Array, default: () => [] },
     incoterms: { type: Array, default: () => [] },
@@ -105,8 +106,13 @@ function statusTone(status) {
             <header class="br-hero">
                 <div class="br-hero__main">
                     <div class="br-hero__copy">
-                        <h1 class="dp-display-md">Coffee purchase request</h1>
-                        <p class="dp-body-md mkt-muted"><el-icon><Calendar /></el-icon> Published {{ buyerRequest.published_at ? new Date(buyerRequest.published_at).toLocaleString() : 'date unavailable' }}</p>
+                        <h1 class="dp-display-md">{{ buyerRequest.market_id ? 'Listing enquiry' : 'Coffee purchase request' }}</h1>
+                        <p class="dp-body-md mkt-muted"><el-icon><Calendar /></el-icon> {{ buyerRequest.market_id ? 'Opened' : 'Published' }} {{ buyerRequest.published_at ? new Date(buyerRequest.published_at).toLocaleString() : 'date unavailable' }}</p>
+                        <p v-if="buyerRequest.market_id" class="br-listing-context">
+                            <el-icon><CoffeeCup /></el-icon>
+                            Enquiry for <a :href="route('market.show', buyerRequest.market_id)">{{ buyerRequest.market_title || 'Market listing' }}</a>
+                            <span>· Ref {{ buyerRequest.request_number }}</span>
+                        </p>
                     </div>
                     <div class="br-actions">
                         <el-button v-if="canRecordOffer && (!hasActiveOwnQuote || ownQuote?.status === 'changes_requested')" type="primary" @click="ownQuote?.status === 'changes_requested' ? openQuote(ownQuote) : scrollToQuoteForm()"><el-icon><EditPen /></el-icon>{{ ownQuote?.status === 'changes_requested' ? 'Revise Quotation' : ownQuote?.status === 'withdrawn' ? 'Submit replacement quotation' : 'Submit Quotation' }}</el-button>
@@ -118,9 +124,14 @@ function statusTone(status) {
                 <div class="br-progress" aria-label="Purchase request progress">
                     <span v-for="step in ['published','negotiating','agreement_preparation','pending_signatures','fully_signed']" :key="step" :class="{ 'is-current': step === buyerRequest.status, 'is-complete': ['published','negotiating','agreement_preparation','pending_signatures','fully_signed'].indexOf(step) < ['published','negotiating','agreement_preparation','pending_signatures','fully_signed'].indexOf(buyerRequest.status) }">{{ step.replaceAll('_',' ') }}</span>
                 </div>
+                <div v-if="tradeOrder" class="br-trade-link">
+                    <el-icon><CircleCheck /></el-icon>
+                    <span>Signed agreement converted to trade <strong>{{ tradeOrder.order_number }}</strong>.</span>
+                    <a :href="route('exchange.trades.show', tradeOrder.id)">Open trade</a>
+                </div>
                 <div class="br-status-line">
-                    <span class="br-status-line__item"><el-icon><ShoppingCart /></el-icon> {{ quantityText(buyerRequest.quantity, buyerRequest.unit) }} required</span>
-                    <span class="br-status-line__item"><el-icon><CircleCheck /></el-icon> {{ activeQuoteCount }} active seller offers</span>
+                    <span class="br-status-line__item"><el-icon><ShoppingCart /></el-icon>{{ quantityText(buyerRequest.quantity, buyerRequest.unit) }} required</span>
+                    <span class="br-status-line__item"><el-icon><CircleCheck /></el-icon>{{ activeQuoteCount }} active seller offers</span>
                 </div>
             </header>
 
@@ -129,11 +140,39 @@ function statusTone(status) {
                     <section class="br-panel">
                         <div class="br-panel__head">
                             <div>
-                                <div class="br-title-row"><el-icon class="mkt-icon--primary"><ShoppingCart /></el-icon><h2 class="dp-headline-md">Purchase requirements</h2></div>
-                                <p class="dp-caption mkt-muted">Specifications recorded for this coffee request.</p>
+                                <div class="br-title-row"><el-icon class="mkt-icon--primary"><ShoppingCart /></el-icon><h2 class="dp-headline-md">{{ buyerRequest.market_id ? 'Enquiry details' : 'Purchase requirements' }}</h2></div>
+                                <p class="dp-caption mkt-muted">{{ buyerRequest.market_id ? 'The quantity and terms requested for this specific coffee listing.' : 'Specifications recorded for this coffee request.' }}</p>
                             </div>
                         </div>
-                        <div class="br-facts">
+                        <div v-if="buyerRequest.market_id" class="br-enquiry-groups">
+                            <section class="br-enquiry-group">
+                                <h3><el-icon><ShoppingCart /></el-icon>Volume and commercial target</h3>
+                                <div class="br-enquiry-group__facts">
+                                    <div v-if="buyerRequest.buyer_name" class="br-enquiry-fact"><span><el-icon><User /></el-icon>Buyer</span><strong>{{ buyerRequest.buyer_name }}</strong></div>
+                                    <div class="br-enquiry-fact br-enquiry-fact--key"><span><el-icon><Box /></el-icon>Requested quantity</span><strong>{{ quantityText(buyerRequest.quantity, buyerRequest.unit) }}</strong></div>
+                                    <div v-if="buyerRequest.target_price" class="br-enquiry-fact"><span><el-icon><Coin /></el-icon>Target price</span><strong>{{ buyerRequest.currency }} {{ Number(buyerRequest.target_price).toLocaleString() }}</strong></div>
+                                </div>
+                            </section>
+                            <section class="br-enquiry-group">
+                                <h3><el-icon><CoffeeCup /></el-icon>Coffee specification</h3>
+                                <div class="br-enquiry-group__facts">
+                                    <div class="br-enquiry-fact"><span><el-icon><CoffeeCup /></el-icon>Coffee type</span><strong>{{ buyerRequest.crop_type }}</strong></div>
+                                    <div v-if="buyerRequest.variety" class="br-enquiry-fact"><span><el-icon><CollectionTag /></el-icon>Variety</span><strong>{{ buyerRequest.variety }}</strong></div>
+                                    <div v-if="buyerRequest.grade" class="br-enquiry-fact"><span><el-icon><Medal /></el-icon>Grade</span><strong>{{ buyerRequest.grade }}</strong></div>
+                                    <div v-if="buyerRequest.screen_size" class="br-enquiry-fact"><span><el-icon><Grid /></el-icon>Screen size</span><strong>{{ buyerRequest.screen_size }}</strong></div>
+                                    <div v-if="buyerRequest.processing_method" class="br-enquiry-fact"><span><el-icon><Operation /></el-icon>Processing</span><strong>{{ buyerRequest.processing_method }}</strong></div>
+                                    <div v-if="buyerRequest.origin" class="br-enquiry-fact"><span><el-icon><Location /></el-icon>Origin preference</span><strong>{{ buyerRequest.origin }}</strong></div>
+                                </div>
+                            </section>
+                            <section v-if="buyerRequest.destination || buyerRequest.preferred_delivery_date" class="br-enquiry-group">
+                                <h3><el-icon><Van /></el-icon>Delivery preference</h3>
+                                <div class="br-enquiry-group__facts">
+                                    <div v-if="buyerRequest.destination" class="br-enquiry-fact"><span><el-icon><Location /></el-icon>Destination</span><strong>{{ buyerRequest.destination }}</strong></div>
+                                    <div v-if="buyerRequest.preferred_delivery_date" class="br-enquiry-fact"><span><el-icon><Calendar /></el-icon>Preferred date</span><strong>{{ buyerRequest.preferred_delivery_date }}</strong></div>
+                                </div>
+                            </section>
+                        </div>
+                        <div v-else class="br-facts">
                             <div v-if="buyerRequest.buyer_name"><span class="dp-label-md mkt-muted br-fact-label"><el-icon><User /></el-icon>Buyer</span><strong class="dp-body-md mkt-strong">{{ buyerRequest.buyer_name }}</strong></div>
                             <div><span class="dp-label-md mkt-muted br-fact-label"><el-icon><ShoppingCart /></el-icon>Quantity required</span><strong class="dp-body-md mkt-strong dp-mono">{{ quantityText(buyerRequest.quantity, buyerRequest.unit) }}</strong></div>
                             <div><span class="dp-label-md mkt-muted br-fact-label"><el-icon><CoffeeCup /></el-icon>Coffee type</span><strong class="dp-body-md mkt-strong">{{ buyerRequest.crop_type }}</strong></div>
@@ -372,7 +411,7 @@ function statusTone(status) {
 .br-hero { padding: 0 0 20px; border-bottom: 1px solid var(--dp-outline-variant); }
 .br-hero__main { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .br-hero h1 { margin: 0 0 6px; }
-.br-hero__copy>p:last-child { display: flex; align-items: center; gap: 5px; margin: 0; }
+.br-hero__copy > p.dp-body-md { display: flex; align-items: center; gap: 5px; margin: 0; }
 .br-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .br-actions :deep(.el-button),.br-panel__head :deep(.el-button),.br-quote__actions :deep(.el-button),.br-dialogfoot :deep(.el-button) { min-height: 34px; margin: 0; border-radius: 8px; font-family: var(--dp-font-sans); font-size: 12px; font-weight: 700; }
 .br-show :deep(.el-button .el-icon) { flex: 0 0 auto; margin-right: 5px; }
@@ -390,6 +429,11 @@ function statusTone(status) {
 .br-progress span { flex:1 0 auto; padding:7px 9px; border-radius:7px; background:var(--dp-surface-container-low); color:var(--dp-on-surface-variant); font-size:10px; font-weight:700; text-align:center; text-transform:capitalize; }
 .br-progress span.is-complete { background:var(--dp-secondary-fixed); color:var(--dp-on-secondary-fixed); }
 .br-progress span.is-current { outline:2px solid var(--dp-primary); outline-offset:-2px; }
+.br-listing-context { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0 0; color:var(--dp-on-surface-variant); font-size:.8125rem; }
+.br-listing-context > .el-icon { color:var(--dp-primary); }
+.br-listing-context a, .br-trade-link a { color:var(--dp-primary); font-weight:700; text-decoration:none; }
+.br-listing-context a:hover, .br-trade-link a:hover { text-decoration:underline; }
+.br-trade-link { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; padding:10px 12px; border:1px solid var(--card-border); border-radius:9px; background:var(--dp-surface-container-low); color:var(--dp-on-surface); font-size:.8125rem; }
 .br-show-grid { display: grid; grid-template-columns: minmax(0,8fr) minmax(250px,4fr); gap: 16px; align-items: start; }
 .br-maincol { display: grid; min-width: 0; gap: 16px; }
 .br-panel { display: flex; min-width: 0; flex-direction: column; gap: 16px; padding: 20px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface-container-lowest); box-shadow: var(--dp-card-shadow); }
@@ -401,6 +445,16 @@ function statusTone(status) {
 .br-fact-label { display: inline-flex; align-items: center; gap: 6px; }
 .br-fact-label .el-icon { color: var(--dp-primary); font-size: 13px; }
 .br-facts strong { overflow-wrap: anywhere; }
+.br-enquiry-groups { display:grid; gap:9px; }
+.br-enquiry-group { display:grid; gap:10px; padding:12px; border:1px solid var(--dp-outline-variant); border-radius:var(--dp-card-radius); background:var(--dp-surface-container-low); }
+.br-enquiry-group h3 { display:flex; align-items:center; gap:7px; margin:0; color:var(--dp-on-surface); font-size:12px; font-weight:700; }
+.br-enquiry-group h3 .el-icon { color:var(--dp-primary); font-size:14px; }
+.br-enquiry-group__facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); grid-auto-rows:minmax(86px,1fr); align-items:stretch; gap:7px; }
+.br-enquiry-fact { display:grid; width:100%; min-width:0; min-height:86px; box-sizing:border-box; grid-template-rows:auto 1fr; align-content:start; gap:4px; padding:9px 10px; border:1px solid var(--dp-outline-variant); border-radius:7px; background:var(--dp-surface-container-lowest); }
+.br-enquiry-fact > span { display:flex; align-items:center; gap:5px; color:var(--dp-on-surface-variant); font-size:10px; font-weight:650; }
+.br-enquiry-fact > span .el-icon { color:var(--dp-primary); font-size:12px; }
+.br-enquiry-fact strong { color:var(--dp-on-surface); font-size:12px; font-weight:650; line-height:1.4; overflow-wrap:anywhere; }
+.br-enquiry-fact--key strong { font-size:14px; font-weight:750; }
 .br-note { padding-top: 13px; border-top: 1px solid var(--dp-outline-variant); }
 .br-note h3 { margin: 0 0 5px; }
 .br-note p { margin: 0; white-space: pre-wrap; }

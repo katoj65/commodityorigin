@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Models\AcidityMetadata;
 use App\Models\AftertasteMetadata;
 use App\Models\AromaMetadata;
@@ -10,6 +11,7 @@ use App\Models\CoffeeGrade;
 use App\Models\Country;
 use App\Models\CropVarietyMetadata;
 use App\Models\FlavorMetadata;
+use App\Models\IncotermMetadata;
 use App\Models\Lot;
 use App\Models\LotImage;
 use App\Models\Market;
@@ -24,6 +26,12 @@ use Tests\TestCase;
 class LotProfileActionsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(EnsureProfileIsComplete::class);
+    }
 
     public function test_the_creator_can_update_their_lot(): void
     {
@@ -190,6 +198,7 @@ class LotProfileActionsTest extends TestCase
             'currency' => 'KES',
             'delivery_location' => 'Kampala Warehouse',
         ]);
+        $this->assertDatabaseHas('lots', ['id' => $lot->id, 'status' => 'listing_ready']);
     }
 
     public function test_available_quantity_defaults_to_quantity_when_omitted(): void
@@ -241,7 +250,8 @@ class LotProfileActionsTest extends TestCase
         $this->actingAs($creator)->delete(route('lot.unpublish', $lot))
             ->assertSessionHasNoErrors();
 
-        $this->assertDatabaseMissing('markets', ['lot_id' => $lot->id]);
+        $this->assertDatabaseHas('markets', ['lot_id' => $lot->id, 'status' => 'withdrawn']);
+        $this->assertDatabaseHas('lots', ['id' => $lot->id]);
     }
 
     public function test_a_non_creator_cannot_unpublish_the_lot(): void
@@ -315,10 +325,16 @@ class LotProfileActionsTest extends TestCase
      */
     private function validPublishPayload(array $overrides = []): array
     {
+        IncotermMetadata::query()->firstOrCreate(
+            ['slug' => 'fob'],
+            ['name' => 'FOB', 'is_active' => true],
+        );
+
         return [
             'title' => 'Bugisu AA',
             'quantity' => 600,
             'price_per_unit' => 5.5,
+            'incoterm' => 'fob',
             ...$overrides,
         ];
     }

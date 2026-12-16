@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Helpers\QrCodeHelper;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -14,6 +15,18 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 class Lot extends Model
 {
     use HasFactory;
+
+    public const MARKET_UNAVAILABLE_STATUSES = ['draft', 'sold', 'depleted', 'reserved', 'archived', 'cancelled', 'deleted'];
+
+    public function scopeMarketEligible(Builder $query): Builder
+    {
+        return $query->whereNotIn('status', self::MARKET_UNAVAILABLE_STATUSES);
+    }
+
+    public function isMarketEligible(): bool
+    {
+        return ! in_array(strtolower((string) $this->status), self::MARKET_UNAVAILABLE_STATUSES, true);
+    }
 
     /**
      * The attributes that are mass assignable.

@@ -11,6 +11,7 @@ use App\Models\CropVarietyMetadata;
 use App\Models\Currency;
 use App\Models\LotRequest;
 use App\Models\LotRequestQuote;
+use App\Models\Order;
 use App\Models\MarketMetadata;
 use App\Models\ProcessingMetadata;
 use App\Services\BuyerRequestWorkflowService;
@@ -77,9 +78,10 @@ class BuyerRequestsController extends Controller
         Gate::authorize('create', LotRequest::class);
         $validated = $request->validate([
             'submission_token' => ['required', 'uuid'],
+            'market_id' => ['nullable', 'integer', Rule::exists('markets', 'id')],
             'crop_type' => ['required', 'string', 'max:100', Rule::exists('crop_variety_metadata', 'name')->where('is_active', true)],
             'quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
-            'unit' => ['required', Rule::in(['kg', 'KG', 'MT', 'mt'])],
+            'unit' => ['required', Rule::in(['kg', 'KG', 'MT', 'mt', 'bag', 'bags', 'BAG', 'BAGS'])],
             'variety' => ['nullable', 'string', 'max:100'],
             'grade' => ['nullable', 'string', 'max:100', Rule::exists('coffee_grades', 'name')->where('is_active', true)],
             'screen_size' => ['nullable', 'string', 'max:100'],
@@ -103,7 +105,7 @@ class BuyerRequestsController extends Controller
         Gate::authorize('view', $lotRequest);
         $user = $request->user();
         $hasActiveInventory = $user->hasActiveInventory();
-        $lotRequest->load(['user', 'createdBy'])->loadCount([
+        $lotRequest->load(['user', 'createdBy', 'market'])->loadCount([
             'quotes as active_quotes_count' => fn ($query) => $query->where('status', '<>', 'withdrawn'),
         ]);
         $creatorId = (int) ($lotRequest->user_id ?? $lotRequest->created_by_user_id);
@@ -183,6 +185,7 @@ class BuyerRequestsController extends Controller
             'buyerQuotes' => LotRequestQuoteResource::collection($buyerQuotes)->resolve(),
             'activity' => $activity,
             'agreement' => $agreementData,
+            'tradeOrder' => $agreement ? Order::query()->where('purchase_agreement_id', $agreement->id)->first(['id', 'order_number', 'status']) : null,
             'currentUserName' => trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: $user->name,
             'currentUserId' => (int) $user->id,
             'isRequestCreator' => $isRequestCreator,
@@ -276,7 +279,7 @@ class BuyerRequestsController extends Controller
     {
         return $request->validate([
             'quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
-            'unit' => ['required', Rule::in(['kg', 'KG', 'MT', 'mt'])],
+            'unit' => ['required', Rule::in(['kg', 'KG', 'MT', 'mt', 'bag', 'bags', 'BAG', 'BAGS'])],
             'unit_price' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'currency' => ['required', 'string', 'size:3', Rule::exists('currencies', 'code')->where('is_active', true)],
             'origin' => ['nullable', 'string', 'max:120'],

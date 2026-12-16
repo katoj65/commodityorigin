@@ -70,6 +70,16 @@ class Market extends Model
         return $this->hasMany(MarketImage::class)->orderBy('position');
     }
 
+    public function sampleRequests(): HasMany
+    {
+        return $this->hasMany(SampleRequest::class);
+    }
+
+    public function lotRequests(): HasMany
+    {
+        return $this->hasMany(LotRequest::class);
+    }
+
     /*
     |--------------------------------------------------------------------
     | Metadata-backed virtual attributes

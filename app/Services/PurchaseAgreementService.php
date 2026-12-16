@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\LotRequest;
 use App\Models\LotRequestQuote;
 use App\Models\LotRequestQuoteVersion;
+use App\Models\Order;
 use App\Models\PurchaseAgreement;
 use App\Models\PurchaseAgreementSignature;
 use App\Models\User;
@@ -16,7 +17,10 @@ use Throwable;
 
 class PurchaseAgreementService
 {
-    public function __construct(private readonly LotRequestActivityService $activity)
+    public function __construct(
+        private readonly LotRequestActivityService $activity,
+        private readonly CoffeeExchangeTradeService $exchangeTrades,
+    )
     {
     }
 
@@ -231,6 +235,9 @@ class PurchaseAgreementService
                     'status' => 'fully_signed',
                 ]);
                 $locked->lotRequest()->update(['status' => 'fully_signed']);
+                if ($locked->lotRequest?->market_id) {
+                    $this->exchangeTrades->activateSignedAgreement($locked->refresh());
+                }
             }
 
                 return $locked->refresh();
@@ -240,7 +247,19 @@ class PurchaseAgreementService
             throw $exception;
         }
 
-        $this->activity->record($agreement->lotRequest, $actor, $agreement->status === 'fully_signed' ? 'agreement_fully_signed' : 'agreement_party_signed', $actor->name.' signed as '.$partyRole.' on agreement version '.$agreement->version.'.', null, $agreement->status, $agreement->quote, ['agreement_id' => $agreement->id, 'version' => $agreement->version]);
+        $tradeOrderId = $agreement->status === 'fully_signed' && $agreement->lotRequest?->market_id
+            ? Order::query()->where('purchase_agreement_id', $agreement->id)->value('id')
+            : null;
+        $this->activity->record(
+            $agreement->lotRequest,
+            $actor,
+            $agreement->status === 'fully_signed' ? 'agreement_fully_signed' : 'agreement_party_signed',
+            $actor->name.' signed as '.$partyRole.' on agreement version '.$agreement->version.'.',
+            null,
+            $agreement->status,
+            $agreement->quote,
+            ['agreement_id' => $agreement->id, 'version' => $agreement->version, 'order_id' => $tradeOrderId],
+        );
         return $agreement;
     }
 
@@ -264,7 +283,7 @@ class PurchaseAgreementService
     /** @return array<string, mixed> */
     private function snapshot(LotRequest $request, LotRequestQuote $quote): array
     {
-        $request->loadMissing(['user', 'createdBy']);
+        $request->loadMissing(['user', 'createdBy', 'market.lot']);
         $quote->loadMissing(['seller', 'submittedBy']);
         $buyer = $request->user ?? $request->createdBy;
         $seller = $quote->seller ?? $quote->submittedBy;
@@ -275,6 +294,8 @@ class PurchaseAgreementService
             'buyer' => ['user_id' => $buyer?->id, 'name' => $buyer?->name, 'email' => $buyer?->email],
             'seller' => ['user_id' => $seller?->id, 'name' => $seller?->name, 'email' => $seller?->email],
             'coffee' => [
+                'listing_title' => $request->market?->title,
+                'lot_reference' => $request->market?->lot?->lot_number,
                 'crop_type' => $request->crop_type,
                 'variety' => $request->variety,
                 'grade' => $request->grade,
@@ -283,10 +304,10 @@ class PurchaseAgreementService
                 'processing_method' => $quote->processing_method ?: $request->processing_method,
             ],
             'commercial' => [
-                'quantity' => (float) $quote->quantity,
+                'quantity' => (string) $quote->quantity,
                 'unit' => $quote->unit,
-                'unit_price' => (float) $quote->unit_price,
-                'total_value' => (float) ($quote->total_value ?? ((float) $quote->quantity * (float) $quote->unit_price)),
+                'unit_price' => (string) $quote->unit_price,
+                'total_value' => (string) ($quote->total_value ?? number_format((float) $quote->quantity * (float) $quote->unit_price, 4, '.', '')),
                 'currency' => $quote->currency,
                 'origin' => $quote->origin ?: $request->origin,
                 'destination' => $quote->destination ?: $request->destination,

@@ -218,7 +218,211 @@ class MarketService
      * highest real bid per lot so auction rows don't need a fabricated
      * suggested amount).
      */
-    public function exchangeListing(int $perPage = 10): LengthAwarePaginator
+    public function exchangeListing(int $perPage = 12, array $filters = []): LengthAwarePaginator
+    {
+        $paginator = $this->applyExchangeListingFilters($this->eligibleExchangeListingsQuery(), $filters)
+            ->with([
+                'lot.sensoryProfile',
+                'lot.lotBatches.batch.batchFarmCollections.farmCollection',
+                'user',
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+
+        $lotIds = collect($paginator->items())->pluck('lot_id')->filter()->unique();
+
+        $highestBids = Bid::query()
+            ->whereIn('lot_id', $lotIds)
+            ->selectRaw('lot_id, MAX(bid_amount) as highest')
+            ->groupBy('lot_id')
+            ->pluck('highest', 'lot_id');
+
+        return $paginator->through(
+            fn (Market $market): array => $this->shapeExchangeListing($market, $highestBids->get($market->lot_id)),
+        );
+    }
+
+    /**
+     * Resolve one public, live market listing for its buyer-facing
+     * inspection page. The market ID is the route identity; the linked lot
+     * is loaded only as supporting detail and may be absent on a legacy row.
+     */
+    public function inspectionListing(int $marketId): ?Market
+    {
+        return Market::query()
+            ->whereKey($marketId)
+            ->where('status', 'live')
+            ->where('is_public', true)
+            ->with([
+                'user:id,first_name,last_name',
+                'lot.sensoryProfile',
+                'lot.storageProfile',
+                'lot.warehouse',
+                'lot.activities' => fn ($query) => $query->latest('id'),
+                'lot.lotBatches.batch.batchStorage',
+                'lot.lotBatches.batch.batchFarmCollections.farmCollection',
+                'lot.lotBatchFarmCollections.farmCollection',
+                'lot.sustainabilityVerifications',
+            ])
+            ->first();
+    }
+
+    /** The reservation-aware availability used by Coffee Exchange listings. */
+    public function availableListingQuantity(Market $market): float
+    {
+        if ($market->lot_id !== null) {
+            $lot = $market->relationLoaded('lot')
+                ? $market->getRelation('lot')
+                : $market->lot()->select(['id', 'user_id', 'status'])->first();
+
+            if (! $lot || ! $lot->isMarketEligible() || (int) $lot->user_id !== (int) $market->user_id) {
+                return 0.0;
+            }
+        }
+
+        $offerExpiry = data_get($market->metadata, 'offer_expires_at');
+        if ($offerExpiry && $offerExpiry < now()->toDateString()) {
+            return 0.0;
+        }
+
+        return $market->available_quantity !== null
+            ? max((float) $market->available_quantity, 0)
+            : max((float) ($market->quantity ?? 0) - (float) ($market->reserved_quantity ?? 0), 0);
+    }
+
+    /**
+     * Reuse the same public inspection and provenance fields shown on the
+     * Coffee Exchange listing page.
+     *
+     * @return array<string, mixed>
+     */
+    public function exchangeInspectionSummary(Market $market): array
+    {
+        $market->loadMissing([
+            'user:id,first_name,last_name',
+            'lot.sensoryProfile',
+            'lot.lotBatches.batch.batchFarmCollections.farmCollection',
+        ]);
+
+        return $this->shapeExchangeListing($market);
+    }
+
+    /**
+     * Current price ranges from eligible live physical listings. These are
+     * asking-price summaries, not historical exchange OHLC data.
+     *
+     * @return array<int, array{type: string, currency: string, unit: string, average: float, low: float, high: float, listings: int}>
+     */
+    public function exchangePhysicalBenchmarks(): array
+    {
+        return $this->eligibleExchangeListingsQuery()
+            ->select(['id', 'price_per_unit', 'currency', 'unit', 'metadata'])
+            ->get()
+            ->filter(fn (Market $market): bool => is_numeric($market->price_per_unit) && (float) $market->price_per_unit > 0)
+            ->groupBy(fn (Market $market): string => implode('|', [
+                ucfirst(strtolower((string) ($market->type ?: 'Coffee'))),
+                strtoupper((string) ($market->currency ?: 'USD')),
+                (string) ($market->unit ?: 'kg'),
+            ]))
+            ->map(function ($markets, string $key): array {
+                [$type, $currency, $unit] = explode('|', $key, 3);
+                $prices = $markets->pluck('price_per_unit')->map(fn ($price): float => (float) $price);
+
+                return [
+                    'type' => $type,
+                    'currency' => $currency,
+                    'unit' => $unit,
+                    'average' => round($prices->avg(), 2),
+                    'low' => round($prices->min(), 2),
+                    'high' => round($prices->max(), 2),
+                    'listings' => $markets->count(),
+                ];
+            })
+            ->sortBy('type')
+            ->take(3)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Latest public, available physical lots listed on the Exchange.
+     * Only listing events are shown here; private offer and trade activity
+     * is intentionally excluded from this shared sidebar feed.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function exchangeActivityFeed(int $limit = 5): array
+    {
+        return $this->eligibleExchangeListingsQuery()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->map(function (Market $market): array {
+                $available = $market->available_quantity !== null
+                    ? max((float) $market->available_quantity, 0)
+                    : max((float) ($market->quantity ?? 0) - (float) ($market->reserved_quantity ?? 0), 0);
+
+                return [
+                    'id' => $market->id,
+                    'type' => $market->pricing_type === 'auction' ? 'auction' : 'listing',
+                    'name' => $market->title ?: 'Physical coffee listing',
+                    'origin' => $market->origin,
+                    'quantity' => $available,
+                    'unit' => $market->unit ?: 'kg',
+                    'occurred_at' => $market->created_at?->toIso8601String(),
+                    'time_ago' => $market->created_at?->diffForHumans(),
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /** @param array<string, mixed> $filters */
+    private function applyExchangeListingFilters(Builder $query, array $filters): Builder
+    {
+        if (! empty($filters['search'])) {
+            $search = trim((string) $filters['search']);
+            $query->where(function (Builder $query) use ($search): void {
+                $query->where('title', 'like', '%'.$search.'%')
+                    ->orWhere('lot_code', 'like', '%'.$search.'%')
+                    ->orWhere('metadata->origin', 'like', '%'.$search.'%')
+                    ->orWhere('metadata->type', 'like', '%'.$search.'%');
+            });
+        }
+
+        foreach (['origin', 'type', 'process'] as $field) {
+            if (! empty($filters[$field])) {
+                $query->where('metadata->'.$field, $filters[$field]);
+            }
+        }
+
+        return $query;
+    }
+
+    /**
+     * Counts for compact Coffee Exchange summary cards, using the same
+     * public, available, deduplicated listing set as the table.
+     *
+     * @return array{available_listings: int, auction_listings: int, quality_listings: int}
+     */
+    public function exchangeListingStats(): array
+    {
+        $query = $this->eligibleExchangeListingsQuery();
+
+        return [
+            'available_listings' => (clone $query)->count(),
+            'auction_listings' => (clone $query)->where('pricing_type', 'auction')->count(),
+            'quality_listings' => (clone $query)->whereNotNull('metadata->quality_score')->count(),
+        ];
+    }
+
+    /**
+     * Shared eligibility rules for the exchange listing table and its
+     * summary counts.
+     */
+    private function eligibleExchangeListingsQuery(): Builder
     {
         $availableQuantitySql = '(CASE
             WHEN markets.available_quantity IS NOT NULL THEN markets.available_quantity
@@ -226,10 +430,16 @@ class MarketService
             ELSE 0
         END)';
 
-        $paginator = Market::query()
+        return Market::query()
             ->where('status', 'live')
             ->where('is_public', true)
             ->whereNotNull('lot_id')
+            ->whereHas('lot', fn (Builder $lot): Builder => $lot
+                ->whereColumn('lots.user_id', 'markets.user_id')
+                ->marketEligible())
+            ->where(fn (Builder $query): Builder => $query
+                ->whereNull('metadata->offer_expires_at')
+                ->orWhereDate('metadata->offer_expires_at', '>=', now()->toDateString()))
             ->whereRaw($availableQuantitySql.' > 0')
             // The normal lot publication flow permits one market listing per
             // lot. If legacy data contains duplicates, show only the newest
@@ -249,23 +459,7 @@ class MarketService
                                     ->whereColumn('newer_market.id', '>', 'markets.id');
                             });
                     });
-            })
-            ->with(['lot', 'user'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate($perPage);
-
-        $lotIds = collect($paginator->items())->pluck('lot_id')->filter()->unique();
-
-        $highestBids = Bid::query()
-            ->whereIn('lot_id', $lotIds)
-            ->selectRaw('lot_id, MAX(bid_amount) as highest')
-            ->groupBy('lot_id')
-            ->pluck('highest', 'lot_id');
-
-        return $paginator->through(
-            fn (Market $market): array => $this->shapeExchangeListing($market, $highestBids->get($market->lot_id)),
-        );
+            });
     }
 
     /**
@@ -276,9 +470,14 @@ class MarketService
     private function shapeExchangeListing(Market $market, mixed $highestBid = null): array
     {
         $lot = $market->lot;
-        $quantity = $market->available_quantity !== null
-            ? max((float) $market->available_quantity, 0)
-            : max((float) ($market->quantity ?? 0) - (float) ($market->reserved_quantity ?? 0), 0);
+        $lotBatches = $lot?->lotBatches ?? collect();
+        $batches = $lotBatches->map(fn ($lotBatch) => $lotBatch->batch)->filter()->values();
+        $collections = $batches
+            ->flatMap(fn ($batch) => $batch->batchFarmCollections->map(fn ($link) => $link->farmCollection))
+            ->filter()
+            ->unique('id')
+            ->values();
+        $quantity = $this->availableListingQuantity($market);
         $price = (float) ($market->price_per_unit ?? 0);
 
         return [
@@ -304,6 +503,43 @@ class MarketService
             'seller_name' => $market->user?->name,
             'delivery_location' => $market->delivery_location,
             'is_traceable' => $market->lot_id !== null,
+            'inspection' => [
+                'moisture' => $this->toFloatOrNull($lot?->moisture),
+                'screen' => $lot?->screen,
+                'defects_percentage' => $this->toFloatOrNull($lot?->defects_percentage),
+                'quality_score' => $this->toFloatOrNull($market->quality_score ?? $lot?->quality_score),
+                'batch_cup_score' => $this->toFloatOrNull($batches->first()?->cup_score),
+                'sensory' => [
+                    'aroma' => $this->toFloatOrNull($lot?->sensoryProfile?->aroma_score),
+                    'acidity' => $this->toFloatOrNull($lot?->sensoryProfile?->acidity_score),
+                    'body' => $this->toFloatOrNull($lot?->sensoryProfile?->body_score),
+                    'aftertaste' => $this->toFloatOrNull($lot?->sensoryProfile?->aftertaste_score),
+                    'fragrance_notes' => $lot?->sensoryProfile?->fragrance_notes,
+                    'flavor_notes' => $lot?->sensoryProfile?->flavor_notes,
+                ],
+            ],
+            'provenance' => array_values(array_filter([
+                $collections->isNotEmpty() ? [
+                    'stage' => 'Farm collections',
+                    'value' => $collections->count().' linked collection'.($collections->count() === 1 ? '' : 's'),
+                    'detail' => $collections->pluck('collection_code')->filter()->unique()->implode(', '),
+                ] : null,
+                $batches->isNotEmpty() ? [
+                    'stage' => 'Processing batches',
+                    'value' => $batches->pluck('batch_number')->filter()->unique()->implode(', ') ?: $batches->count().' linked batch'.($batches->count() === 1 ? '' : 'es'),
+                    'detail' => $batches->pluck('processing_method')->filter()->unique()->implode(', '),
+                ] : null,
+                $lot ? [
+                    'stage' => 'Physical lot',
+                    'value' => $lot->lot_number ?: ($lot->lot_name ?: 'Lot #'.$lot->id),
+                    'detail' => implode(' · ', array_filter([$lot->grade, $lot->screen ? 'Screen '.$lot->screen : null])),
+                ] : null,
+                [
+                    'stage' => 'Exchange listing',
+                    'value' => $market->lot_code ?: 'Listing #'.$market->id,
+                    'detail' => $market->created_at?->format('d M Y'),
+                ],
+            ])),
         ];
     }
 
@@ -328,6 +564,9 @@ class MarketService
         ]);
 
         $lot = $market->lot;
+        $availableQuantity = $market->available_quantity !== null
+            ? max((float) $market->available_quantity, 0)
+            : max((float) ($market->quantity ?? 0) - (float) ($market->reserved_quantity ?? 0), 0);
         $batch = $lot?->batch;
         $storage = $lot?->storageProfile;
         $blockchain = $lot?->blockchain;
@@ -419,7 +658,7 @@ class MarketService
             'process' => $market->process ?? $batch?->processing_method,
             'quality_score' => $this->toFloatOrNull($market->quality_score),
             'quantity' => (float) ($market->quantity ?? 0),
-            'available_quantity' => (float) ($market->available_quantity ?? 0),
+            'available_quantity' => $availableQuantity,
             'unit' => $market->unit,
             'currency' => $market->currency,
             'price_per_kg' => (float) ($market->price_per_unit ?? 0),

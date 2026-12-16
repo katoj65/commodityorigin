@@ -10,6 +10,7 @@ use App\Services\InspectionService;
 use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -50,8 +51,10 @@ class InspectionController extends Controller
             throw new AccessDeniedHttpException('Only the confirmed seller can request an inspection.');
         }
 
-        if ($order->status !== 'confirmed') {
-            throw ValidationException::withMessages(['status' => 'Order must be confirmed before an inspection can be requested.']);
+        $previousInspection = $order->inspection;
+        $mayReinspect = $order->status === 'inspection' && $previousInspection?->status === 'failed';
+        if ($order->status !== 'confirmed' && ! $mayReinspect) {
+            throw ValidationException::withMessages(['status' => 'Order must be confirmed or have a failed inspection before another inspection can be requested.']);
         }
 
         $this->inspections->create($order, $request->user()->id);
@@ -127,15 +130,21 @@ class InspectionController extends Controller
             throw ValidationException::withMessages(['status' => 'The buyer must acknowledge the inspection first.']);
         }
 
-        $this->inspections->complete($inspection, $request->user()->id);
+        $result = $request->validate([
+            'result' => ['nullable', Rule::in(['passed', 'failed'])],
+            'findings' => [$order->type === 'coffee_exchange_trade' ? 'required' : 'nullable', 'string', 'max:5000'],
+        ]);
+        $inspection = $this->inspections->complete($inspection, $request->user()->id, $result);
 
         foreach ([$order->buyer_id, $order->seller_id] as $recipientId) {
             $this->notifications->notify(
                 userId: $recipientId,
                 type: 'order.inspection.completed',
                 category: 'orders',
-                title: 'Inspection complete',
-                body: "The inspection for {$order->order_number} ({$order->crop_type}) is complete. Shipping can begin.",
+                title: $inspection->result === 'failed' ? 'Inspection failed' : 'Inspection complete',
+                body: $inspection->result === 'failed'
+                    ? "The inspection for {$order->order_number} ({$order->crop_type}) did not pass. The seller can arrange corrective action and request another inspection."
+                    : "The inspection for {$order->order_number} ({$order->crop_type}) passed. Shipping can begin.",
                 priority: 'high',
                 actionUrl: route('orders.show', $order),
                 data: ['order_id' => $order->id, 'order_number' => $order->order_number],

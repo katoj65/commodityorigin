@@ -28,7 +28,7 @@ class InspectionService
     public function forUser(int $userId, bool $isAdmin = false): Collection
     {
         return OrderInspection::query()
-            ->with(['requestedBy', 'completedBy', 'order.buyer', 'order.seller'])
+            ->with(['requestedBy', 'completedBy', 'order.buyer', 'order.seller', 'order.shipmentEvents'])
             ->when(! $isAdmin, fn (Builder $query) => $query->whereHas(
                 'order',
                 fn (Builder $order) => $order->where('buyer_id', $userId)->orWhere('seller_id', $userId)
@@ -90,15 +90,20 @@ class InspectionService
      * buyer has acknowledged it — and advance the order into processing
      * so shipping can start.
      */
-    public function complete(OrderInspection $inspection, int $adminId): OrderInspection
+    public function complete(OrderInspection $inspection, int $adminId, array $result = []): OrderInspection
     {
+        $outcome = $result['result'] ?? 'passed';
         $this->update($inspection, [
-            'status' => 'completed',
+            'status' => $outcome === 'failed' ? 'failed' : 'completed',
+            'result' => $outcome,
+            'findings' => $result['findings'] ?? null,
             'completed_by' => $adminId,
             'completed_at' => now(),
         ]);
 
-        $inspection->order->update(['status' => 'processing']);
+        if ($outcome !== 'failed') {
+            $inspection->order->update(['status' => 'processing']);
+        }
 
         return $inspection;
     }

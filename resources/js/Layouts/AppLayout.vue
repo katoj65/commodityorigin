@@ -72,6 +72,10 @@ const purchaseRequestsActive = computed(() => {
     page.url;
     return route().current('buyer-requests.*');
 });
+const sampleRequestsActive = computed(() => {
+    page.url;
+    return route().current('sample-requests.*');
+});
 
 const mobileNavSections = computed(() => isAdmin.value ? [
     {
@@ -85,6 +89,7 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
             ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
+            ...(user.value ? [{ label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value }] : []),
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
             { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*') },
@@ -138,6 +143,7 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
             ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
+            ...(user.value ? [{ label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value }] : []),
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
         ],
     },

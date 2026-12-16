@@ -8,6 +8,8 @@ use App\Models\Farm;
 use App\Models\Farmer;
 use App\Models\FarmCollection;
 use App\Models\Lot;
+use App\Models\Market;
+use App\Models\Currency;
 use App\Models\ProcessingMetadata;
 use App\Models\User;
 use App\Models\UserProfile;
@@ -84,6 +86,99 @@ class BatchCreateLotTest extends TestCase
             'price' => 12.50,
             'status' => 'tokenisation_ready',
         ]);
+        $this->assertDatabaseCount('markets', 0);
+    }
+
+    public function test_new_lot_can_be_published_as_a_linked_offer_in_the_same_submission(): void
+    {
+        $context = $this->makeBatchCreationContext();
+        Currency::query()->firstOrCreate(
+            ['code' => 'USD'],
+            ['name' => 'US Dollar', 'symbol' => '$', 'is_active' => true],
+        );
+
+        $this->actingAs($context['user'])->post(route('batch.store-lot', $context['batch']), [
+            'lot_number' => 'LOT-BATCH-OFFER-01',
+            'lot_name' => 'Traceable Uganda Arabica',
+            'allocation_kg' => 400,
+            'quantity_bags' => 10,
+            'bag_weight_kg' => 60,
+            'grade' => 'A1',
+            'process' => 'Washed',
+            'packaging_type' => 'GrainPro',
+            'price' => 4.85,
+            'publish_as_offer' => true,
+            'offer_currency' => 'USD',
+            'pricing_type' => 'negotiable',
+            'offered_quantity' => 350,
+            'minimum_order_quantity' => 50,
+            'delivery_location' => 'Mombasa',
+            'commercial_notes' => 'Buyer to confirm freight preference.',
+            'submission_intent' => 'create_and_list',
+        ])->assertSessionHasNoErrors();
+
+        $lot = Lot::query()->where('lot_number', 'LOT-BATCH-OFFER-01')->firstOrFail();
+        $offer = Market::query()->where('lot_id', $lot->id)->firstOrFail();
+        $this->assertSame((int) $context['user']->id, (int) $offer->user_id);
+        $this->assertSame('350.00', (string) $offer->quantity);
+        $this->assertSame('350.00', (string) $offer->available_quantity);
+        $this->assertSame('4.85', (string) $offer->price_per_unit);
+        $this->assertSame('USD', $offer->currency);
+        $this->assertSame('Mombasa', $offer->delivery_location);
+        $this->assertSame('Buyer to confirm freight preference.', $offer->metadata['commercial_notes']);
+        $this->assertSame('Ethiopia', $offer->metadata['origin']);
+        $this->assertSame('Washed', $offer->metadata['process']);
+        $this->assertSame('Heirloom Arabica', $offer->metadata['type']);
+        $this->assertDatabaseCount('lots', 1);
+        $this->assertDatabaseCount('markets', 1);
+    }
+
+    public function test_invalid_offer_quantity_rolls_back_the_new_lot(): void
+    {
+        $context = $this->makeBatchCreationContext();
+        Currency::query()->firstOrCreate(
+            ['code' => 'USD'],
+            ['name' => 'US Dollar', 'symbol' => '$', 'is_active' => true],
+        );
+
+        $this->actingAs($context['user'])->post(route('batch.store-lot', $context['batch']), [
+            'lot_number' => 'LOT-BATCH-OFFER-INVALID',
+            'allocation_kg' => 400,
+            'quantity_bags' => 10,
+            'bag_weight_kg' => 60,
+            'grade' => 'A1',
+            'process' => 'Washed',
+            'packaging_type' => 'GrainPro',
+            'price' => 12.50,
+            'publish_as_offer' => true,
+            'offer_currency' => 'USD',
+            'pricing_type' => 'fixed',
+            'offered_quantity' => 450,
+        ])->assertSessionHasErrors('offered_quantity');
+
+        $this->assertDatabaseMissing('lots', ['lot_number' => 'LOT-BATCH-OFFER-INVALID']);
+        $this->assertDatabaseCount('markets', 0);
+    }
+
+    public function test_offer_publication_requires_complete_commercial_terms_before_creating_the_lot(): void
+    {
+        $context = $this->makeBatchCreationContext();
+
+        $this->actingAs($context['user'])->post(route('batch.store-lot', $context['batch']), [
+            'lot_number' => 'LOT-BATCH-OFFER-MISSING-TERMS',
+            'allocation_kg' => 400,
+            'quantity_bags' => 10,
+            'bag_weight_kg' => 60,
+            'grade' => 'A1',
+            'process' => 'Washed',
+            'packaging_type' => 'GrainPro',
+            'price' => 4.85,
+            'publish_as_offer' => true,
+            'submission_intent' => 'create_and_list',
+        ])->assertSessionHasErrors(['offer_currency', 'pricing_type', 'offered_quantity']);
+
+        $this->assertDatabaseCount('lots', 0);
+        $this->assertDatabaseCount('markets', 0);
     }
 
     public function test_admin_can_create_a_lot_from_another_users_batch(): void
@@ -158,6 +253,8 @@ class BatchCreateLotTest extends TestCase
             'farmer_id' => $farmer->id,
             'name' => 'Sidama Bensa',
             'location' => 'Ethiopia',
+            'country' => 'Ethiopia',
+            'region' => 'Sidama',
             'size' => '6 acres',
             'altitude' => '1,950 - 2,100',
             'variety' => 'Heirloom Arabica',

@@ -6,9 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\CropVarietyMetadata;
 use App\Models\FobMetadata;
 use App\Models\Offer;
+use App\Models\Order;
 use App\Services\CommodityOriginMetadataService;
-use App\Services\MarketService;
 use App\Services\OfferService;
+use App\Services\MarketService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -24,28 +25,50 @@ class ExchangeController extends Controller
     ) {
     }
 
-    /**
-     * Display the institutional trading floor — the authenticated
-     * exchange terminal for browsing and trading live physical lots.
-     */
-    public function index(): Response
+    /** Display available public coffee listings on the Coffee Exchange. */
+    public function index(Request $request): Response
     {
-        $paginator = $this->market->exchangeListing(10);
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'origin' => ['nullable', 'string', 'max:100'],
+            'type' => ['nullable', 'string', 'max:100'],
+            'process' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
 
         return Inertia::render('Exchange/Index', [
-            'lots' => [
-                'data' => array_values($paginator->items()),
-                'meta' => [
-                    'current_page' => $paginator->currentPage(),
-                    'last_page' => $paginator->lastPage(),
-                    'per_page' => $paginator->perPage(),
-                    'total' => $paginator->total(),
-                    'from' => $paginator->firstItem(),
-                    'to' => $paginator->lastItem(),
-                ],
-            ],
+            'lots' => $this->market->exchangeListing(12, $filters),
+            'listingStats' => $this->market->exchangeListingStats(),
+            'physicalBenchmarks' => $this->market->exchangePhysicalBenchmarks(),
+            'exchangeActivities' => $this->market->exchangeActivityFeed(),
+            'filterOptions' => $this->market->filterOptions(),
+            'filters' => $filters,
             'openOffersCount' => $this->offers->countOpen(),
         ]);
+    }
+
+    public function trades(Request $request): Response
+    {
+        $trades = Order::query()
+            ->with('market.lot')
+            ->where('type', 'coffee_exchange_trade')
+            ->where(fn ($query) => $query->where('buyer_id', $request->user()->id)->orWhere('seller_id', $request->user()->id))
+            ->latest()
+            ->get()
+            ->map(fn (Order $order): array => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'status' => $order->status,
+                'listing' => $order->market?->title,
+                'lot_code' => $order->market?->lot?->lot_number,
+                'quantity' => (float) $order->quantity,
+                'unit' => $order->unit,
+                'total_amount' => (float) $order->total_amount,
+                'currency' => $order->currency,
+                'created_at' => $order->created_at?->toIso8601String(),
+            ])->values();
+
+        return Inertia::render('Exchange/TradesPage', ['trades' => $trades]);
     }
 
     /**

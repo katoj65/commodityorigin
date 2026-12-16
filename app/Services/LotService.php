@@ -408,7 +408,7 @@ class LotService
      * requires the batch to have a resolvable source farm.
      *
      * @param  array<string, mixed>  $data
-     * @return array{lot: Lot, fully_allocated: bool}
+     * @return array{lot: Lot, fully_allocated: bool, market: bool|null}
      */
     public function createFromBatch(array $data, ?UploadedFile $image, Batch $batch, int $userId, ?int $inventoryId = null): array
     {
@@ -439,9 +439,9 @@ class LotService
                 'image' => ImageUploadHelper::store($image, 'lots'),
                 'process' => $data['process'],
                 'grade' => $data['grade'],
-                'variety' => $data['variety'] ?? null,
-                'origin' => $data['origin'] ?? null,
-                'region' => $data['region'] ?? null,
+                'variety' => $data['variety'] ?? $batch->variety,
+                'origin' => $data['origin'] ?? $metrics['source_farm']?->country,
+                'region' => $data['region'] ?? ($metrics['source_farm']?->region ?: $metrics['source_farm']?->district),
                 'year_of_harvest' => $data['year_of_harvest'] ?? null,
                 'moisture' => $data['moisture'] ?? null,
                 'defects_percentage' => $data['defects_percentage'] ?? null,
@@ -469,9 +469,31 @@ class LotService
             $this->attachBatch($lot, $batch, $userId, (float) $data['allocation_kg']);
             $this->blockchain->commitLot($lot, $userId);
 
+            $market = null;
+            if (! empty($data['publish_as_offer'])) {
+                $market = $this->publish($lot, User::query()->findOrFail($userId), [
+                    'title' => $lot->lot_name ?: $lot->lot_number,
+                    'description' => $lot->description,
+                    'quantity' => $data['offered_quantity'],
+                    'available_quantity' => $data['offered_quantity'],
+                    'unit' => 'kg',
+                    'currency' => $data['offer_currency'],
+                    'price_per_unit' => $data['price'],
+                    'pricing_type' => $data['pricing_type'],
+                    'minimum_order_quantity' => $data['minimum_order_quantity'] ?? null,
+                    'payment_terms' => $data['offer_payment_terms'] ?? null,
+                    'delivery_location' => $data['delivery_location'] ?? null,
+                    'available_from' => $data['expected_availability_date'] ?? null,
+                    'incoterm' => $data['offer_incoterm'] ?? null,
+                    'offer_expires_at' => $data['offer_expires_at'] ?? null,
+                    'commercial_notes' => $data['commercial_notes'] ?? null,
+                ]);
+            }
+
             return [
                 'lot' => $this->ensureQrCode($lot),
                 'fully_allocated' => $allocationHundredths >= $batchWeightHundredths,
+                'market' => $market,
             ];
         });
     }
@@ -697,69 +719,88 @@ class LotService
      */
     public function publish(Lot $lot, User $user, array $data): bool
     {
-        if (Market::where('lot_id', $lot->id)->exists()) {
-            return false;
-        }
+        return DB::transaction(function () use ($lot, $user, $data): bool {
+            $lot = Lot::query()->lockForUpdate()->findOrFail($lot->id);
+            $isExistingDraft = strtolower((string) $lot->status) === 'draft';
+            if ((! $lot->isMarketEligible() && ! $isExistingDraft)
+                || ((int) $lot->user_id !== (int) $user->id && ! $user->isAdmin())
+                || $lot->net_weight_kg === null
+                || WeightMath::toHundredths($lot->net_weight_kg) <= 0) {
+                throw ValidationException::withMessages(['lot' => 'Only an eligible physical lot owned by this seller can be published.']);
+            }
+            if (Market::query()->where('lot_id', $lot->id)->exists()) {
+                return false;
+            }
 
-        Market::create([
-            'lot_id' => $lot->id,
-            'user_id' => $user->id,
-            'title' => $data['title'],
-            'description' => $data['description'] ?? null,
-            'quantity' => $data['quantity'],
-            'available_quantity' => $data['available_quantity'] ?? $data['quantity'],
-            'reserved_quantity' => $data['reserved_quantity'] ?? null,
-            'unit' => $data['unit'] ?? 'kg',
-            'currency' => $data['currency'] ?? 'USD',
-            'price_per_unit' => $data['price_per_unit'],
-            'pricing_type' => $data['pricing_type'] ?? 'fixed',
-            'minimum_order_quantity' => $data['minimum_order_quantity'] ?? null,
-            'payment_terms' => $data['payment_terms'] ?? null,
-            'delivery_terms' => $data['delivery_terms'] ?? null,
-            'delivery_location' => $data['delivery_location'] ?? null,
-            'available_from' => $data['available_from'] ?? null,
-            'delivery_method' => $data['delivery_method'] ?? null,
-            'incoterm' => $data['incoterm'] ?? null,
-            'dispatch' => $data['dispatch'] ?? null,
-            'transport_arrangement' => $data['transport_arrangement'] ?? null,
-            'insurance_arrangement' => $data['insurance_arrangement'] ?? null,
-            'status' => 'live',
-            'is_featured' => $data['is_featured'] ?? false,
-            'is_public' => $data['is_public'] ?? true,
-            // origin/type/process/quality_score/image have no dedicated
-            // column on this general-purpose listing shape — kept in
-            // metadata; Market's accessors read them back out under their
-            // old names for MarketService's filtering/analytics.
-            'metadata' => array_filter([
-                'origin' => $lot->origin,
-                'type' => $lot->variety ?: 'Arabica',
-                'process' => $lot->process,
-                'quality_score' => $lot->quality_score,
-                'image' => $lot->image,
-            ], fn ($value) => $value !== null),
-        ]);
+            $quantityHundredths = WeightMath::toHundredths($data['quantity']);
+            $lotWeightHundredths = $lot->net_weight_kg === null
+                ? null
+                : WeightMath::toHundredths($lot->net_weight_kg);
+            if ($quantityHundredths <= 0 || ($lotWeightHundredths !== null && $quantityHundredths > $lotWeightHundredths)) {
+                throw ValidationException::withMessages(['offered_quantity' => "Offered quantity must be greater than zero and cannot exceed the lot's recorded weight."]);
+            }
+            if (isset($data['minimum_order_quantity'])
+                && WeightMath::toHundredths($data['minimum_order_quantity']) > $quantityHundredths) {
+                throw ValidationException::withMessages(['minimum_order_quantity' => 'The minimum order cannot exceed the offered quantity.']);
+            }
 
-        return true;
+            Market::query()->create([
+                'lot_id' => $lot->id,
+                'user_id' => $lot->user_id,
+                'title' => $data['title'],
+                'description' => $data['description'] ?? null,
+                'quantity' => $data['quantity'],
+                'available_quantity' => $data['available_quantity'] ?? $data['quantity'],
+                'reserved_quantity' => $data['reserved_quantity'] ?? null,
+                'unit' => $data['unit'] ?? 'kg',
+                'currency' => $data['currency'] ?? 'USD',
+                'price_per_unit' => $data['price_per_unit'],
+                'pricing_type' => $data['pricing_type'] ?? 'fixed',
+                'minimum_order_quantity' => $data['minimum_order_quantity'] ?? null,
+                'payment_terms' => $data['payment_terms'] ?? null,
+                'delivery_terms' => $data['delivery_terms'] ?? null,
+                'delivery_location' => $data['delivery_location'] ?? null,
+                'available_from' => $data['available_from'] ?? null,
+                'delivery_method' => $data['delivery_method'] ?? null,
+                'incoterm' => $data['incoterm'] ?? null,
+                'dispatch' => $data['dispatch'] ?? null,
+                'transport_arrangement' => $data['transport_arrangement'] ?? null,
+                'insurance_arrangement' => $data['insurance_arrangement'] ?? null,
+                'status' => 'live',
+                'is_featured' => $data['is_featured'] ?? false,
+                'is_public' => $data['is_public'] ?? true,
+                'metadata' => array_filter([
+                    ...($data['metadata'] ?? []),
+                    'origin' => $lot->origin,
+                    'type' => $lot->variety,
+                    'process' => $lot->process,
+                    'quality_score' => $lot->quality_score,
+                    'image' => $lot->image,
+                    'grade' => $lot->grade,
+                    'crop_year' => $lot->year_of_harvest,
+                    'offer_expires_at' => $data['offer_expires_at'] ?? null,
+                    'commercial_notes' => $data['commercial_notes'] ?? null,
+                ], fn ($value) => $value !== null),
+            ]);
+
+            if ($isExistingDraft) {
+                $lot->update(['status' => 'listing_ready']);
+            }
+
+            return true;
+        });
     }
 
-    /**
-     * Remove a lot's live market listing. Gallery photos are deleted first
-     * (mirroring MarketController::destroy()) so nothing orphans in
-     * storage; a lot with no listing is a no-op.
-     */
+    /** Withdraw a lot's market listing without erasing offer history. */
     public function unpublish(Lot $lot): void
     {
-        $market = Market::where('lot_id', $lot->id)->first();
+        DB::transaction(function () use ($lot): void {
+            $market = Market::query()->where('lot_id', $lot->id)->lockForUpdate()->first();
 
-        if (! $market) {
-            return;
-        }
-
-        foreach ($market->images as $image) {
-            $this->marketImages->delete($image);
-        }
-
-        $market->delete();
+            if ($market) {
+                $market->update(['status' => 'withdrawn']);
+            }
+        });
     }
 
     /**

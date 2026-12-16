@@ -51,7 +51,10 @@ class LotResource extends JsonResource
             'created_at' => optional($this->created_at)?->toDateTimeString(),
             'updated_at' => optional($this->updated_at)?->toDateTimeString(),
             'can_manage' => $request->user() ? $request->user()->can('update', $this->resource) : false,
-            'is_published' => $this->when($this->relationLoaded('market'), fn (): bool => $this->market !== null, false),
+            'is_published' => $this->when($this->relationLoaded('market'), fn (): bool => $this->market !== null
+                && $this->market->status === 'live'
+                && (! data_get($this->market->metadata, 'offer_expires_at')
+                    || data_get($this->market->metadata, 'offer_expires_at') >= now()->toDateString()), false),
             'market' => $this->whenLoaded('market', fn (): ?array => $this->market ? [
                 'id' => $this->market->id,
                 'title' => $this->market->title,

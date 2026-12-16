@@ -21,6 +21,8 @@ use App\Http\Controllers\Currency\CurrencyController;
 use App\Http\Controllers\Documentation\DocumentationController;
 use App\Http\Controllers\Escrow\EscrowController;
 use App\Http\Controllers\Exchange\ExchangeController;
+use App\Http\Controllers\Exchange\SampleRequestController;
+use App\Http\Controllers\Exchange\ExchangeTradeController;
 use App\Http\Controllers\Exchange\ExchangeSnapshotController;
 use App\Http\Controllers\ExporterController;
 use App\Http\Controllers\Farm\FarmController;
@@ -34,8 +36,10 @@ use App\Http\Controllers\Home\HomeController;
 use App\Http\Controllers\HowItWorks\HowItWorksController;
 use App\Http\Controllers\Input\AgriculturalInputController;
 use App\Http\Controllers\Inspection\InspectionController;
+use App\Http\Controllers\Inspection\MarketLotInspectionController;
 use App\Http\Controllers\Logistics\LogisticsController;
 use App\Http\Controllers\Market\MarketController;
+use App\Http\Controllers\Market\OffersController;
 use App\Http\Controllers\MarketIntelligence\MarketIntelligenceController;
 use App\Http\Controllers\Notification\NotificationController;
 use App\Http\Controllers\Order\OrderController;
@@ -113,13 +117,46 @@ Route::middleware([
     // Retain legacy URLs as redirects to the current Coffee Market.
     Route::get('/live-market', fn () => redirect()->route('market.index'))->name('market.live');
 
+    // Published physical lots are commercial offers backed by their
+    // existing market listing and linked lot record.
+    Route::get('/offers', [OffersController::class, 'index'])->name('offers.index');
+    Route::get('/offers/mine', [OffersController::class, 'mine'])->name('offers.mine');
+    Route::get('/offers/enquiries', [OffersController::class, 'enquiries'])->name('offers.enquiries');
+    Route::get('/offers/{market}', [OffersController::class, 'show'])->whereNumber('market')->name('offers.show');
+    Route::post('/offers/{market}/withdraw', [OffersController::class, 'withdraw'])->whereNumber('market')->name('offers.withdraw');
+
     // Exchange — institutional trading floor terminal, dedicated route prefix.
     Route::prefix('exchange')->name('exchange.')->group(function () {
         Route::get('/', [ExchangeController::class, 'index'])->name('index');
         Route::get('/offers', [ExchangeController::class, 'offers'])->name('offers');
         Route::get('/offers/{offer}', [ExchangeController::class, 'offerProfile'])->name('offers.show');
         Route::post('/offers/{offer}/submit', [ExchangeController::class, 'submitOffer'])->name('offers.submit');
+        Route::get('/trades', [ExchangeController::class, 'trades'])->name('trades');
+        Route::get('/trades/{order}', [ExchangeTradeController::class, 'show'])->name('trades.show');
+        Route::post('/trades/{order}/shipment-events', [ExchangeTradeController::class, 'storeShipmentEvent'])->name('trades.shipment-events.store');
+        Route::post('/trades/{order}/confirm-delivery', [ExchangeTradeController::class, 'confirmDelivery'])->name('trades.delivery.confirm');
     });
+
+    Route::prefix('sample-requests')->name('sample-requests.')->controller(SampleRequestController::class)->group(function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{sampleRequest}', 'show')->name('show');
+        Route::post('/{sampleRequest}/seller-response', 'sellerRespond')->name('seller-response');
+        Route::post('/{sampleRequest}/clarification', 'provideClarification')->name('clarification');
+        Route::post('/{sampleRequest}/prepare', 'prepare')->name('prepare');
+        Route::post('/{sampleRequest}/dispatch', 'dispatch')->name('dispatch');
+        Route::patch('/{sampleRequest}/tracking', 'updateTracking')->name('tracking');
+        Route::post('/{sampleRequest}/confirm-delivery', 'confirmDelivery')->name('delivery.confirm');
+        Route::post('/{sampleRequest}/cancel', 'cancel')->name('cancel');
+        Route::post('/{sampleRequest}/documents', 'upload')->name('documents.store');
+        Route::get('/{sampleRequest}/documents/{document}', 'download')->name('documents.download');
+    });
+
+    // Buyer inspection resolves the market listing first; its route key is
+    // never the linked physical lot ID.
+    Route::get('/inspection/{id}', [MarketLotInspectionController::class, 'show'])
+        ->whereNumber('id')
+        ->name('inspection.listing');
 
     // System settings.
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
@@ -263,6 +300,8 @@ Route::middleware([
         Route::patch('/{cooperative}', [CooperativeController::class, 'update'])->name('update');
         Route::post('/{cooperative}/members', [CooperativeController::class, 'storeMember'])->name('members.store');
         Route::post('/{cooperative}/members/{farmer}/attach', [CooperativeController::class, 'attachMember'])->name('members.attach');
+        Route::patch('/{cooperative}/members/{member}', [CooperativeController::class, 'updateMember'])->name('members.update');
+        Route::get('/{cooperative}/members/{member}', [CooperativeController::class, 'showMember'])->name('members.show');
         Route::get('/{cooperative}', [CooperativeController::class, 'show'])->name('show');
     });
 

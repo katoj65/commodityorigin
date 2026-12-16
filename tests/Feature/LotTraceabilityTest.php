@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Models\AcidityMetadata;
 use App\Models\AftertasteMetadata;
 use App\Models\AromaMetadata;
@@ -18,6 +19,12 @@ use Tests\TestCase;
 class LotTraceabilityTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(EnsureProfileIsComplete::class);
+    }
 
     public function test_the_traceability_page_exposes_the_lots_provenance_fields(): void
     {

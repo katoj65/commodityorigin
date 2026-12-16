@@ -12,6 +12,7 @@ use App\Models\LotRequest;
 use App\Models\PurchaseAgreement;
 use App\Models\PurchaseDueDiligenceReview;
 use App\Models\Season;
+use App\Models\SampleRequest;
 use App\Policies\AgriculturalInputPolicy;
 use App\Policies\BatchPolicy;
 use App\Policies\FarmCollectionPolicy;
@@ -22,6 +23,7 @@ use App\Policies\LotRequestPolicy;
 use App\Policies\PurchaseAgreementPolicy;
 use App\Policies\PurchaseDueDiligencePolicy;
 use App\Policies\SeasonPolicy;
+use App\Policies\SampleRequestPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -50,5 +52,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PurchaseAgreement::class, PurchaseAgreementPolicy::class);
         Gate::policy(PurchaseDueDiligenceReview::class, PurchaseDueDiligencePolicy::class);
         Gate::policy(Season::class, SeasonPolicy::class);
+        Gate::policy(SampleRequest::class, SampleRequestPolicy::class);
     }
 }

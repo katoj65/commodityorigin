@@ -58,6 +58,17 @@ const form = useForm({
     price: props.defaults.price ?? '',
     notes: '',
     submission_intent: 'create',
+    publish_as_offer: false,
+    offer_currency: props.options.currencies?.[0] || 'USD',
+    pricing_type: 'fixed',
+    offered_quantity: '',
+    minimum_order_quantity: '',
+    delivery_location: '',
+    offer_incoterm: '',
+    offer_payment_terms: '',
+    expected_availability_date: '',
+    offer_expires_at: '',
+    commercial_notes: '',
 });
 
 const formatNumber = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', {
@@ -119,7 +130,7 @@ const readinessItems = computed(() => [
     { label: 'Packaging specs confirmed', complete: Boolean(form.packaging_type) },
 ]);
 
-const validateForm = () => {
+const validateForm = (validateOffer = form.publish_as_offer) => {
     form.clearErrors();
 
     const errors = {};
@@ -135,6 +146,15 @@ const validateForm = () => {
     if (!requiredForSubmit.value.process) errors.process = 'Processing method is required.';
     if (!requiredForSubmit.value.packaging_type) errors.packaging_type = 'Packaging type is required.';
     if (!requiredForSubmit.value.price) errors.price = 'Price per kg is required.';
+
+    if (validateOffer) {
+        if (!(Number(form.price) > 0)) errors.price = 'Asking price must be greater than zero.';
+        if (!hasValue(form.offer_currency)) errors.offer_currency = 'Choose a currency for this offer.';
+        if (!hasValue(form.pricing_type)) errors.pricing_type = 'Choose a pricing basis.';
+        if (!(Number(form.offered_quantity) > 0)) errors.offered_quantity = 'Offered quantity must be greater than zero.';
+        if (Number(form.offered_quantity) > Number(form.allocation_kg)) errors.offered_quantity = 'Offered quantity cannot exceed the lot quantity.';
+        if (Number(form.minimum_order_quantity || 0) > Number(form.offered_quantity || 0)) errors.minimum_order_quantity = 'Minimum order cannot exceed offered quantity.';
+    }
 
     if (!props.canSubmit) {
         errors.batch = props.submissionBlockedMessage || 'Batch must be linked before creating a lot.';
@@ -153,12 +173,22 @@ const onImageChange = (event) => {
     form.image = file ?? null;
 };
 
+const onPublishAsOfferChange = (enabled) => {
+    form.clearErrors('price', 'offer_currency', 'pricing_type', 'offered_quantity', 'minimum_order_quantity');
+    if (enabled && !hasValue(form.offered_quantity) && Number(form.allocation_kg) > 0) {
+        form.offered_quantity = form.allocation_kg;
+    }
+};
+
 const submit = (intent = 'create') => {
-    if (!validateForm()) {
+    if (!validateForm(intent !== 'draft' && form.publish_as_offer)) {
         return;
     }
 
-    form.submission_intent = intent;
+    if (intent === 'draft') {
+        form.publish_as_offer = false;
+    }
+    form.submission_intent = intent === 'draft' ? 'draft' : (form.publish_as_offer ? 'create_and_list' : 'create');
     form.net_weight_kg = Number(form.allocation_kg || 0);
     form.price = Number(form.price || 0);
 
@@ -467,7 +497,87 @@ const submit = (intent = 'create') => {
                                 <span>Buyer-facing listing setup</span>
                             </div>
 
-                            <div class="lot-field-grid lot-field-grid--single">
+                            <div class="lot-offer-toggle">
+                                <el-checkbox v-model="form.publish_as_offer" @change="onPublishAsOfferChange">
+                                    Publish this lot as an offer
+                                </el-checkbox>
+                                <p>The physical lot remains the inventory source. Publishing creates a linked commercial listing.</p>
+                            </div>
+
+                            <div v-if="form.publish_as_offer" class="lot-offer-fields">
+                                <div class="lot-field-grid">
+                                    <div class="lot-field">
+                                        <label for="asking-price">Asking price per kg</label>
+                                        <el-input id="asking-price" v-model="form.price" class="lot-form-control" type="number" min="0.01" step="0.01" placeholder="Enter asking price" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.price" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-currency">Currency</label>
+                                        <el-select id="offer-currency" v-model="form.offer_currency" class="lot-form-control" placeholder="Select currency">
+                                            <el-option v-for="currency in options.currencies || []" :key="currency" :label="currency" :value="currency" />
+                                        </el-select>
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offer_currency" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="pricing-type">Pricing basis</label>
+                                        <el-select id="pricing-type" v-model="form.pricing_type" class="lot-form-control" placeholder="Select pricing basis">
+                                            <el-option label="Fixed asking price" value="fixed" />
+                                            <el-option label="Negotiable" value="negotiable" />
+                                        </el-select>
+                                        <InputError class="mt-2 text-sm" :message="form.errors.pricing_type" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offered-quantity">Offered quantity (kg)</label>
+                                        <el-input id="offered-quantity" v-model="form.offered_quantity" class="lot-form-control" type="number" min="0.01" :max="form.allocation_kg" step="0.01" placeholder="Defaults to lot quantity" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offered_quantity" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="minimum-order">Minimum order (kg) <span>Optional</span></label>
+                                        <el-input id="minimum-order" v-model="form.minimum_order_quantity" class="lot-form-control" type="number" min="0.01" :max="form.offered_quantity" step="0.01" placeholder="No minimum" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.minimum_order_quantity" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-packaging">Packaging</label>
+                                        <el-input id="offer-packaging" :model-value="form.packaging_type" class="lot-form-control" disabled />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="delivery-location">Delivery location <span>Optional</span></label>
+                                        <el-input id="delivery-location" v-model="form.delivery_location" class="lot-form-control" placeholder="Port, warehouse or destination" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.delivery_location" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-incoterm">Incoterm <span>Optional</span></label>
+                                        <el-select id="offer-incoterm" v-model="form.offer_incoterm" class="lot-form-control" clearable placeholder="Select an Incoterm">
+                                            <el-option v-for="item in options.incoterms || []" :key="item.slug" :label="item.name" :value="item.slug" />
+                                        </el-select>
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offer_incoterm" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-payment">Payment terms <span>Optional</span></label>
+                                        <el-select id="offer-payment" v-model="form.offer_payment_terms" class="lot-form-control" clearable placeholder="Select payment terms">
+                                            <el-option v-for="item in options.payment_terms || []" :key="item.slug" :label="item.name" :value="item.slug" />
+                                        </el-select>
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offer_payment_terms" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="availability-date">Expected availability <span>Optional</span></label>
+                                        <el-date-picker id="availability-date" v-model="form.expected_availability_date" class="lot-form-control" type="date" value-format="YYYY-MM-DD" placeholder="Select date" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.expected_availability_date" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-expiry">Offer valid until <span>Optional</span></label>
+                                        <el-date-picker id="offer-expiry" v-model="form.offer_expires_at" class="lot-form-control" type="date" value-format="YYYY-MM-DD" placeholder="No expiry" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offer_expires_at" />
+                                    </div>
+                                    <div class="lot-field lot-field--wide">
+                                        <label for="commercial-notes">Commercial notes <span>Optional</span></label>
+                                        <el-input id="commercial-notes" v-model="form.commercial_notes" class="lot-form-control" type="textarea" :rows="3" maxlength="2000" placeholder="Additional commercial terms for buyers" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.commercial_notes" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-if="!form.publish_as_offer" class="lot-field-grid lot-field-grid--single">
                                 <div class="lot-field">
                                     <label for="price">Price per kg <span style="color:#c0392b">*</span></label>
                                     <el-input
@@ -569,7 +679,7 @@ const submit = (intent = 'create') => {
                             class="lot-sidebar-cta lot-sidebar-cta--primary"
                             :loading="form.processing"
                         >
-                            Create Lot
+                            {{ form.publish_as_offer ? 'Create Lot & Publish Offer' : 'Create Lot' }}
                         </SubmitButton>
                     </section>
                 </aside>
@@ -1207,6 +1317,34 @@ const submit = (intent = 'create') => {
 
 .lot-bottom-card {
     padding: 18px;
+}
+
+.lot-offer-toggle {
+    margin: 0 0 14px;
+    padding: 11px 12px;
+    border: 1px solid #e1e6eb;
+    border-radius: 6px;
+    background: #f8faf9;
+}
+
+.lot-offer-toggle p {
+    margin: 5px 0 0 24px;
+    color: #65716c;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.lot-offer-fields {
+    margin-bottom: 15px;
+    padding: 12px;
+    border: 1px solid #e1e6eb;
+    border-radius: 6px;
+}
+
+.lot-offer-fields .lot-field label span {
+    color: #737d78;
+    font-size: 11px;
+    font-weight: 400;
 }
 
 .lot-sidebar {

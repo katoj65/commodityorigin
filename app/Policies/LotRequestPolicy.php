@@ -15,7 +15,10 @@ class LotRequestPolicy
     public function view(User $user, LotRequest $lotRequest): bool
     {
         if ($this->requestCreatorId($lotRequest) === (int) $user->id) return true;
-        if (in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true)) return true;
+        if (in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true)) {
+            if (! $lotRequest->market_id) return true;
+            if ((int) $lotRequest->market?->user_id === (int) $user->id) return true;
+        }
 
         return $lotRequest->quotes()->where(function ($query) use ($user): void {
             $query->where('seller_user_id', $user->id)
@@ -37,6 +40,7 @@ class LotRequestPolicy
     {
         return $user->hasActiveInventory()
             && $this->requestCreatorId($lotRequest) !== (int) $user->id
+            && (! $lotRequest->market_id || (int) $lotRequest->market?->user_id === (int) $user->id)
             && in_array($lotRequest->status, ['published', 'pending', 'negotiating'], true);
     }
 

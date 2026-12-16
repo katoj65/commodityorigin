@@ -16,6 +16,7 @@ import {
     MagicStick,
     Picture,
     Postcard,
+    PriceTag,
     School,
     Shop,
     Sunny,
@@ -40,6 +41,10 @@ const purchaseRequestsActive = computed(() => {
     page.url;
     return route().current('buyer-requests.*');
 });
+const sampleRequestsActive = computed(() => {
+    page.url;
+    return route().current('sample-requests.*');
+});
 watch(() => page.url, () => {
     if (props.embedded && props.mobileOpen) emit('close');
 });
@@ -59,7 +64,9 @@ const sideSections = computed(() => [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index'), icon: Compass },
+            { label: 'Offers', href: route('offers.index'), active: route().current('offers.*'), icon: PriceTag },
             { label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value, icon: Tickets },
+            { label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value, icon: Box },
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*'), icon: Histogram },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*'), icon: Trophy },
             { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*'), icon: Tickets },
@@ -172,6 +179,14 @@ function go(item) {
                     <span class="app-nav-item__label">Market</span>
                 </div>
                 <div
+                    class="app-nav-item"
+                    :class="{ 'app-nav-item--active': route().current('offers.*') }"
+                    @click="router.visit(route('offers.index'))"
+                >
+                    <el-icon :size="18"><PriceTag /></el-icon>
+                    <span class="app-nav-item__label">Offers</span>
+                </div>
+                <div
                     v-if="user"
                     class="app-nav-item"
                     :class="{ 'app-nav-item--active': purchaseRequestsActive }"
@@ -179,6 +194,15 @@ function go(item) {
                 >
                     <el-icon :size="18"><Tickets /></el-icon>
                     <span class="app-nav-item__label">Purchase Requests</span>
+                </div>
+                <div
+                    v-if="user"
+                    class="app-nav-item"
+                    :class="{ 'app-nav-item--active': sampleRequestsActive }"
+                    @click="router.visit(route('sample-requests.index'))"
+                >
+                    <el-icon :size="18"><Box /></el-icon>
+                    <span class="app-nav-item__label">Sample Requests</span>
                 </div>
                 <div
                     class="app-nav-item"

@@ -219,6 +219,9 @@ class LotController extends Controller
             'options' => [
                 'packaging_types' => ['GrainPro', 'Jute Only', 'Vacuum'],
                 'processing_methods' => $processingMethods,
+                'currencies' => Currency::query()->where('is_active', true)->orderBy('sort_order')->pluck('code')->all(),
+                'incoterms' => IncotermMetadata::query()->where('is_active', true)->orderBy('sort_order')->get(['slug', 'name'])->toArray(),
+                'payment_terms' => PaymentMetadata::query()->where('is_active', true)->orderBy('sort_order')->get(['slug', 'name'])->toArray(),
                 'flavors' => $this->lots->activeFlavorOptions()->map(fn (FlavorMetadata $flavor): array => [
                     'id' => $flavor->id,
                     'slug' => $flavor->slug,
@@ -284,8 +287,19 @@ class LotController extends Controller
             'aftertaste' => ['nullable', 'string', Rule::exists('aftertaste_metadata', 'slug')->where('is_active', true)],
             'flavor_ids' => ['nullable', 'array'],
             'flavor_ids.*' => ['integer', 'exists:flavor_metadata,id'],
-            'price' => ['required', 'numeric', 'min:0'],
+            'price' => ['required', 'numeric', 'min:'.($request->boolean('publish_as_offer') ? '0.01' : '0')],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'publish_as_offer' => ['nullable', 'boolean'],
+            'offer_currency' => [Rule::requiredIf(fn (): bool => $request->boolean('publish_as_offer')), 'nullable', 'string', 'size:3', Rule::exists('currencies', 'code')->where('is_active', true)],
+            'pricing_type' => [Rule::requiredIf(fn (): bool => $request->boolean('publish_as_offer')), 'nullable', 'string', Rule::in(['fixed', 'negotiable'])],
+            'offered_quantity' => [Rule::requiredIf(fn (): bool => $request->boolean('publish_as_offer')), 'nullable', 'numeric', 'gt:0', 'lte:allocation_kg', 'decimal:0,2'],
+            'minimum_order_quantity' => ['nullable', 'numeric', 'gt:0', 'lte:offered_quantity', 'decimal:0,2'],
+            'delivery_location' => ['nullable', 'string', 'max:255'],
+            'offer_incoterm' => ['nullable', 'string', Rule::exists('incoterm_metadata', 'slug')->where('is_active', true)],
+            'offer_payment_terms' => ['nullable', 'string', Rule::exists('payment_metadata', 'slug')->where('is_active', true)],
+            'expected_availability_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'offer_expires_at' => ['nullable', 'date', 'after_or_equal:today'],
+            'commercial_notes' => ['nullable', 'string', 'max:2000'],
             'submission_intent' => ['nullable', 'string', Rule::in(['draft', 'create', 'create_and_tokenise', 'create_and_list'])],
         ]);
 
@@ -294,9 +308,11 @@ class LotController extends Controller
 
         $result = $this->lots->createFromBatch($validated, $request->file('image'), $batch, $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
 
-        $message = $result['fully_allocated']
-            ? 'Lot created and the batch is now fully allocated.'
-            : 'Lot created successfully from the selected batch.';
+        $message = $result['market']
+            ? 'Lot created and published as an offer.'
+            : ($result['fully_allocated']
+                ? 'Lot created and the batch is now fully allocated.'
+                : 'Lot created successfully from the selected batch.');
 
         return redirect()
             ->route('lot.show', $result['lot'])

@@ -128,6 +128,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(BusinessMember::class);
     }
 
+    public function sampleRequests(): HasMany
+    {
+        return $this->hasMany(SampleRequest::class, 'requester_user_id');
+    }
+
+    public function receivedSampleRequests(): HasMany
+    {
+        return $this->hasMany(SampleRequest::class, 'seller_user_id');
+    }
+
     /**
      * Get the user's store, if they have one.
      */

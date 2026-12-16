@@ -22,6 +22,11 @@ class Order extends Model
         'type',
         'buyer_id',
         'seller_id',
+        'market_id',
+        'lot_request_id',
+        'purchase_agreement_id',
+        'stock_released_at',
+        'unit',
         'crop_type',
         'variety',
         'grade',
@@ -41,8 +46,9 @@ class Order extends Model
      */
     protected $casts = [
         'quantity' => 'decimal:2',
-        'unit_price' => 'decimal:2',
-        'total_amount' => 'decimal:2',
+        'unit_price' => 'decimal:4',
+        'total_amount' => 'decimal:4',
+        'stock_released_at' => 'datetime',
     ];
 
     /**
@@ -59,6 +65,26 @@ class Order extends Model
     public function seller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'seller_id');
+    }
+
+    public function market(): BelongsTo
+    {
+        return $this->belongsTo(Market::class);
+    }
+
+    public function lotRequest(): BelongsTo
+    {
+        return $this->belongsTo(LotRequest::class);
+    }
+
+    public function purchaseAgreement(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseAgreement::class);
+    }
+
+    public function shipmentEvents(): HasMany
+    {
+        return $this->hasMany(OrderShipmentEvent::class)->orderBy('event_at')->orderBy('id');
     }
 
     /**

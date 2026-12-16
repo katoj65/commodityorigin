@@ -13,6 +13,8 @@ use App\Models\LotRequest;
 use App\Models\Order;
 use App\Models\OrderIntent;
 use App\Services\EscrowService;
+use App\Services\CoffeeExchangeTradeService;
+use App\Services\LotRequestActivityService;
 use App\Services\MarketService;
 use App\Services\NotificationService;
 use App\Services\OrderService;
@@ -33,6 +35,8 @@ class OrderController extends Controller
         private readonly NotificationService $notifications,
         private readonly EscrowService $escrow,
         private readonly MarketService $market,
+        private readonly CoffeeExchangeTradeService $exchangeTrades,
+        private readonly LotRequestActivityService $requestActivity,
     ) {
     }
 
@@ -100,6 +104,10 @@ class OrderController extends Controller
      */
     public function show(Request $request, Order $order): Response
     {
+        if ($order->type === 'coffee_exchange_trade') {
+            return redirect()->route('exchange.trades.show', $order);
+        }
+
         $userId = $request->user()->id;
         $isParty = in_array($userId, [$order->buyer_id, $order->seller_id], true);
         $creatorId = $order->type === 'offer' ? $order->seller_id : $order->buyer_id;
@@ -324,6 +332,7 @@ class OrderController extends Controller
      */
     public function repost(Request $request, Order $order): RedirectResponse
     {
+        abort_unless($order->type !== 'coffee_exchange_trade', 404);
         $creatorId = $order->type === 'offer' ? $order->seller_id : $order->buyer_id;
 
         if ($creatorId !== $request->user()->id) {
@@ -393,28 +402,57 @@ class OrderController extends Controller
             throw ValidationException::withMessages(['status' => 'This order can no longer be cancelled once inspection has begun.']);
         }
 
-        if (! $isBuyer && ! $isSeller && $status === 'shipped') {
+        if ($order->type === 'coffee_exchange_trade'
+            && $status !== 'cancelled'
+            && ! (! $isBuyer && ! $isSeller && $status === 'shipped' && $order->status === 'processing')) {
+            throw ValidationException::withMessages(['status' => 'Coffee Exchange trade status can only advance through inspection, shipment, and delivery actions.']);
+        }
+
+        if ($order->type === 'coffee_exchange_trade' && $status === 'shipped' && ! $order->shipmentEvents()->where('status', 'dispatched')->exists()) {
+            throw ValidationException::withMessages(['status' => 'The seller must record dispatch and tracking details before shipping can be activated.']);
+        }
+
+        if (! $isBuyer && ! $isSeller && $status === 'shipped' && $order->type !== 'coffee_exchange_trade') {
             $this->escrow->holdAndRelease($order, $user->id);
         }
 
-        $this->orders->update($order, $validated);
+        if ($order->type === 'coffee_exchange_trade' && $status === 'cancelled') {
+            $order = $this->exchangeTrades->cancelTrade($order, $user);
+        } else {
+            $this->orders->update($order, $validated);
+        }
 
         $recipientIds = ! $isBuyer && ! $isSeller
             ? [$order->buyer_id, $order->seller_id]
             : [$isBuyer ? $order->seller_id : $order->buyer_id];
 
-        foreach ($recipientIds as $recipientId) {
-            $this->notifications->notify(
-                userId: $recipientId,
-                type: "order.{$status}",
-                category: 'orders',
-                title: $status === 'cancelled' ? 'Order cancelled' : 'Order '.$status,
-                body: "{$order->order_number} ({$order->crop_type}) is now {$status}.",
-                priority: $status === 'cancelled' ? 'high' : 'normal',
-                actionUrl: route('orders.index'),
-                data: ['order_id' => $order->id, 'order_number' => $order->order_number],
-                source: $order,
+        if ($order->type === 'coffee_exchange_trade') {
+            $this->requestActivity->record(
+                $order->lotRequest,
+                $user,
+                'trade_'.$status,
+                'Coffee Exchange trade '.$order->order_number.' moved to '.$status.'.',
+                null,
+                $status,
+                null,
+                ['order_id' => $order->id],
             );
+        }
+
+        if ($order->type !== 'coffee_exchange_trade') {
+            foreach ($recipientIds as $recipientId) {
+                $this->notifications->notify(
+                    userId: $recipientId,
+                    type: "order.{$status}",
+                    category: 'orders',
+                    title: $status === 'cancelled' ? 'Order cancelled' : 'Order '.$status,
+                    body: "{$order->order_number} ({$order->crop_type}) is now {$status}.",
+                    priority: $status === 'cancelled' ? 'high' : 'normal',
+                    actionUrl: route('orders.index'),
+                    data: ['order_id' => $order->id, 'order_number' => $order->order_number],
+                    source: $order,
+                );
+            }
         }
 
         return back()->with('success', 'Order updated successfully.');

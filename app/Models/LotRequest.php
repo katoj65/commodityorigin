@@ -16,6 +16,7 @@ class LotRequest extends Model
         'user_id',
         'created_by_user_id',
         'business_profile_id',
+        'market_id',
         'request_number',
         'submission_token',
         'crop_type',
@@ -60,6 +61,11 @@ class LotRequest extends Model
         return $this->belongsTo(BusinessProfile::class);
     }
 
+    public function market(): BelongsTo
+    {
+        return $this->belongsTo(Market::class);
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
@@ -93,6 +99,16 @@ class LotRequest extends Model
     public function currentPurchaseAgreement(): HasOne
     {
         return $this->hasOne(PurchaseAgreement::class)->latestOfMany('version');
+    }
+
+    public function latestQuote(): HasOne
+    {
+        return $this->hasOne(LotRequestQuote::class)->latestOfMany('id');
+    }
+
+    public function latestActivity(): HasOne
+    {
+        return $this->hasOne(LotRequestActivity::class)->latestOfMany('id');
     }
 
     public function transactionAcknowledgement(): HasOne

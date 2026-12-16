@@ -24,9 +24,11 @@ use App\Services\MarketImageService;
 use App\Services\MarketService;
 use App\Services\OrderService;
 use App\Services\PriceIndexService;
+use App\Support\WeightMath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -207,51 +209,108 @@ class MarketController extends Controller
      */
     public function update(Request $request, Market $market): RedirectResponse
     {
-        Gate::authorize('update', $market);
+        DB::transaction(function () use ($request, $market): void {
+            $lockedMarket = Market::query()->lockForUpdate()->findOrFail($market->id);
+            Gate::authorize('update', $lockedMarket);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'origin' => ['nullable', 'string', 'max:255'],
-            'type' => ['nullable', 'string', 'max:255'],
-            'process' => ['nullable', 'string', 'max:255'],
-            'price_per_kg' => ['required', 'numeric', 'min:0'],
-            'quantity' => ['required', 'numeric', 'min:0'],
-            'notes' => ['nullable', 'string', 'max:5000'],
-        ]);
+            $validated = $request->validate([
+                'name' => ['required', 'string', 'max:255'],
+                'origin' => ['nullable', 'string', 'max:255'],
+                'type' => ['nullable', 'string', 'max:255'],
+                'process' => ['nullable', 'string', 'max:255'],
+                'price_per_kg' => ['required', 'numeric', 'min:0'],
+                'quantity' => ['required', 'numeric', 'min:0', function (string $attribute, mixed $value, \Closure $fail) use ($lockedMarket): void {
+                    $reservedUnits = WeightMath::toHundredths($lockedMarket->reserved_quantity);
+                    $availableUnits = $lockedMarket->available_quantity !== null
+                        ? WeightMath::toHundredths($lockedMarket->available_quantity)
+                        : max(WeightMath::toHundredths($lockedMarket->quantity) - $reservedUnits, 0);
+                    $adjustedAvailableUnits = $availableUnits + WeightMath::toHundredths($value) - WeightMath::toHundredths($lockedMarket->quantity);
+                    if (WeightMath::toHundredths($value) < $reservedUnits || $adjustedAvailableUnits < 0) {
+                        $fail('Listing quantity cannot be reduced below reserved stock or below stock already sold.');
+                    }
+                    $lotWeight = $lockedMarket->lot?->net_weight_kg;
+                    if ($lotWeight !== null && WeightMath::toHundredths($value) > WeightMath::toHundredths($lotWeight)) {
+                        $fail("Listing quantity cannot exceed the linked physical lot's recorded weight ({$lotWeight} kg).");
+                    }
+                }],
+                'notes' => ['nullable', 'string', 'max:5000'],
+            ]);
 
-        // origin/type/process live in `metadata` now, not dedicated columns
-        // — merge them in rather than overwrite, so other metadata keys
-        // (demand, badges, target_market, image) survive this simple edit.
-        $market->update([
-            'title' => $validated['name'],
-            'price_per_unit' => $validated['price_per_kg'],
-            'quantity' => $validated['quantity'],
-            'description' => $validated['notes'] ?? null,
-            'metadata' => array_filter([
-                ...($market->metadata ?? []),
+            // origin/type/process live in `metadata` now, not dedicated columns
+            // — merge them in rather than overwrite, so other metadata keys
+            // (demand, badges, target_market, image) survive this simple edit.
+            $reservedUnits = WeightMath::toHundredths($lockedMarket->reserved_quantity);
+            $availableUnits = $lockedMarket->available_quantity !== null
+                ? WeightMath::toHundredths($lockedMarket->available_quantity)
+                : max(WeightMath::toHundredths($lockedMarket->quantity) - $reservedUnits, 0);
+            $adjustedAvailable = WeightMath::fromHundredths(
+                $availableUnits + WeightMath::toHundredths($validated['quantity']) - WeightMath::toHundredths($lockedMarket->quantity),
+            );
+            $previousTerms = [
+                'title' => $lockedMarket->title,
+                'description' => $lockedMarket->description,
+                'quantity' => (float) $lockedMarket->quantity,
+                'available_quantity' => (float) $lockedMarket->available_quantity,
+                'price_per_unit' => (float) $lockedMarket->price_per_unit,
+                'currency' => $lockedMarket->currency,
+                'unit' => $lockedMarket->unit,
+                'pricing_type' => $lockedMarket->pricing_type,
+                'minimum_order_quantity' => $lockedMarket->minimum_order_quantity,
+                'delivery_location' => $lockedMarket->delivery_location,
+                'incoterm' => $lockedMarket->incoterm,
+                'payment_terms' => $lockedMarket->payment_terms,
+                'origin' => $lockedMarket->origin,
+                'type' => $lockedMarket->type,
+                'process' => $lockedMarket->process,
+            ];
+            $nextTerms = [
+                ...$previousTerms,
+                'title' => $validated['name'],
+                'description' => $validated['notes'] ?? null,
+                'quantity' => (float) $validated['quantity'],
+                'available_quantity' => $adjustedAvailable,
+                'price_per_unit' => (float) $validated['price_per_kg'],
                 'origin' => $validated['origin'] ?? null,
                 'type' => $validated['type'] ?? null,
                 'process' => $validated['process'] ?? null,
-            ], fn ($value) => $value !== null),
-        ]);
+            ];
+            $metadata = [
+                ...($lockedMarket->metadata ?? []),
+                'origin' => $validated['origin'] ?? null,
+                'type' => $validated['type'] ?? null,
+                'process' => $validated['process'] ?? null,
+            ];
+            if ($previousTerms !== $nextTerms) {
+                $metadata['commercial_terms_history'] = [
+                    ...($metadata['commercial_terms_history'] ?? []),
+                    [
+                        'changed_at' => now()->toIso8601String(),
+                        'changed_by_user_id' => (int) $request->user()->id,
+                        'terms' => $previousTerms,
+                    ],
+                ];
+            }
+            $lockedMarket->update([
+                'title' => $validated['name'],
+                'price_per_unit' => $validated['price_per_kg'],
+                'quantity' => $validated['quantity'],
+                'available_quantity' => $adjustedAvailable,
+                'description' => $validated['notes'] ?? null,
+                'metadata' => array_filter($metadata, fn ($value) => $value !== null),
+            ]);
+        });
 
         return back();
     }
 
-    /**
-     * Remove the specified resource from storage — owner only. Gallery
-     * photos cascade-delete at the database level; their files are removed
-     * first so nothing orphans in storage.
-     */
+    /** Withdraw a listing while retaining its linked trade history. */
     public function destroy(Market $market): RedirectResponse
     {
-        Gate::authorize('delete', $market);
-
-        foreach ($market->images as $image) {
-            $this->marketImages->delete($image);
-        }
-
-        $market->delete();
+        DB::transaction(function () use ($market): void {
+            $lockedMarket = Market::query()->lockForUpdate()->findOrFail($market->id);
+            Gate::authorize('delete', $lockedMarket);
+            $lockedMarket->update(['status' => 'withdrawn']);
+        });
 
         return redirect()->route('market.index');
     }

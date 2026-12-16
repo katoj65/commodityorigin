@@ -8,6 +8,7 @@ use App\Models\BuyerRequestNotificationDelivery;
 use App\Models\LotRequest;
 use App\Models\LotRequestActivity;
 use App\Models\LotRequestEventDelivery;
+use App\Models\Market;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -20,6 +21,20 @@ class BuyerRequestNotificationService
 
     public function queueMatchingSellerNotifications(LotRequest $request): void
     {
+        if ($request->market_id) {
+            $activity = LotRequestActivity::query()
+                ->where('lot_request_id', $request->id)
+                ->where('event_type', 'request_published')
+                ->orderByDesc('id')
+                ->first();
+            $sellerId = (int) Market::query()->whereKey($request->market_id)->value('user_id');
+            if ($activity && $sellerId > 0 && $sellerId !== (int) ($request->user_id ?? $request->created_by_user_id)) {
+                $this->queueInAppPublicationDelivery($activity, $sellerId);
+            }
+
+            return;
+        }
+
         try {
             $matches = $this->matcher->matchingBusinesses($request);
             $sellerIds = $matches->flatMap(fn (array $match): array => $match['seller_user_ids'] ?? [])

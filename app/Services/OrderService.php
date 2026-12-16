@@ -27,6 +27,7 @@ class OrderService
     {
         return Order::query()
             ->with(['buyer', 'seller'])
+            ->where('type', '<>', 'coffee_exchange_trade')
             ->where(fn (Builder $query) => $query->where('buyer_id', $userId)->orWhere('seller_id', $userId))
             ->latest()
             ->get();
@@ -63,6 +64,7 @@ class OrderService
     {
         return Order::query()
             ->with(['buyer', 'seller'])
+            ->where('type', '<>', 'coffee_exchange_trade')
             ->where(fn (Builder $query) => $query->where('buyer_id', '!=', $userId)->orWhereNull('buyer_id'))
             ->where(fn (Builder $query) => $query->where('seller_id', '!=', $userId)->orWhereNull('seller_id'))
             ->latest()

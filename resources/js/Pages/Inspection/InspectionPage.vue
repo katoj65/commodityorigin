@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
+import { ElMessageBox } from 'element-plus';
 import { View, CircleCheck, Check, Clock } from '@element-plus/icons-vue';
 
 const props = defineProps({
@@ -85,7 +86,8 @@ function formatDate(dateTime) {
 
 /* ── Actions ─────────────────────────────────────────────────────────── */
 function openOrder(inspection) {
-    router.visit(route('orders.show', inspection.order_id));
+    if (props.isAdmin && inspection.order_type === 'coffee_exchange_trade') return;
+    router.visit(route(inspection.order_type === 'coffee_exchange_trade' ? 'exchange.trades.show' : 'orders.show', inspection.order_id));
 }
 
 function acknowledgeInspection(inspection) {
@@ -93,7 +95,41 @@ function acknowledgeInspection(inspection) {
 }
 
 function completeInspection(inspection) {
-    router.post(route('orders.inspections.complete', [inspection.order_id, inspection.id]), {}, { preserveScroll: true });
+    const submit = (result, findings = null) => router.post(
+        route('orders.inspections.complete', [inspection.order_id, inspection.id]),
+        { result, findings },
+        { preserveScroll: true },
+    );
+
+    if (inspection.order_type !== 'coffee_exchange_trade') {
+        submit('passed');
+        return;
+    }
+
+    ElMessageBox.prompt('Record the quality inspection findings before saving the result.', 'Coffee Exchange inspection', {
+        inputType: 'textarea',
+        inputValidator: (value) => value?.trim().length >= 3 || 'Enter at least 3 characters describing the findings.',
+        confirmButtonText: 'Save passed result',
+        cancelButtonText: 'Cancel',
+    }).then(({ value }) => submit('passed', value)).catch(() => {});
+}
+
+function failInspection(inspection) {
+    ElMessageBox.prompt('Describe the quality issue found during inspection.', 'Fail quality inspection', {
+        inputType: 'textarea',
+        inputValidator: (value) => value?.trim().length >= 3 || 'Enter at least 3 characters describing the findings.',
+        confirmButtonText: 'Save failed result',
+        cancelButtonText: 'Cancel',
+        type: 'warning',
+    }).then(({ value }) => router.post(
+        route('orders.inspections.complete', [inspection.order_id, inspection.id]),
+        { result: 'failed', findings: value },
+        { preserveScroll: true },
+    )).catch(() => {});
+}
+
+function activateShipment(inspection) {
+    router.patch(route('orders.update', inspection.order_id), { status: 'shipped' }, { preserveScroll: true });
 }
 </script>
 
@@ -194,14 +230,29 @@ function completeInspection(inspection) {
                                         <el-icon :size="13"><CircleCheck /></el-icon> Acknowledge
                                     </button>
                                     <button
-                                        v-else-if="row.status === 'pending' && isAdmin && row.buyer_acknowledged_at"
+                                        v-else-if="row.status === 'pending' && isAdmin && row.buyer_acknowledged_at && row.order_type !== 'coffee_exchange_trade'"
                                         type="button"
                                         class="insp-btn-primary"
                                         @click.stop="completeInspection(row)"
                                     >
                                         <el-icon :size="13"><CircleCheck /></el-icon> Complete
                                     </button>
+                                    <template v-else-if="row.status === 'pending' && isAdmin && row.buyer_acknowledged_at && row.order_type === 'coffee_exchange_trade'">
+                                        <button type="button" class="insp-btn-primary" @click.stop="completeInspection(row)">
+                                            <el-icon :size="13"><CircleCheck /></el-icon> Pass
+                                        </button>
+                                        <button type="button" class="insp-btn-primary insp-btn-danger" @click.stop="failInspection(row)">Fail</button>
+                                    </template>
                                     <button
+                                        v-else-if="isAdmin && row.order_type === 'coffee_exchange_trade' && row.order_status === 'processing' && row.has_dispatch_event"
+                                        type="button"
+                                        class="insp-btn-primary"
+                                        @click.stop="activateShipment(row)"
+                                    >
+                                        <el-icon :size="13"><CircleCheck /></el-icon> Activate shipping
+                                    </button>
+                                    <button
+                                        v-if="!(isAdmin && row.order_type === 'coffee_exchange_trade')"
                                         type="button"
                                         class="insp-icon-btn"
                                         aria-label="View order"
@@ -442,6 +493,7 @@ function completeInspection(inspection) {
 }
 
 .insp-btn-primary:hover { opacity: 0.9; }
+.insp-btn-danger { background: #9f2d24; }
 
 .insp-icon-btn {
     display: inline-flex;

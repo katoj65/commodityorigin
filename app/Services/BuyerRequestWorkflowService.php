@@ -6,7 +6,9 @@ use App\Models\LotRequest;
 use App\Models\LotRequestParticipation;
 use App\Models\LotRequestQuote;
 use App\Models\LotRequestQuoteVersion;
+use App\Models\Market;
 use App\Models\User;
+use App\Support\WeightMath;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -43,24 +45,46 @@ class BuyerRequestWorkflowService
                     return $existing;
                 }
 
+                $market = null;
+                if (! empty($data['market_id'])) {
+                    $market = Market::query()->lockForUpdate()->with('lot')->findOrFail($data['market_id']);
+                    $free = $this->availableMarketHundredths($market);
+                    $sellerId = (int) $market->user_id;
+                    $offerExpiry = data_get($market->metadata, 'offer_expires_at');
+                    if ($market->status !== 'live' || ! $market->is_public || ! $market->lot || ! $market->lot->isMarketEligible()
+                        || (int) $market->lot->user_id !== $sellerId || $sellerId === (int) $buyer->id
+                        || ($offerExpiry && $offerExpiry < now()->toDateString())
+                        || strtolower((string) $market->unit) !== strtolower((string) $data['unit'])
+                        || ! $this->hasMarketQuantityPrecision($data['quantity'])
+                        || WeightMath::toHundredths($data['quantity']) < WeightMath::toHundredths($market->minimum_order_quantity)
+                        || WeightMath::toHundredths($data['quantity']) > $free) {
+                        throw ValidationException::withMessages(['market_id' => 'This listing cannot accept an enquiry for the requested quantity.']);
+                    }
+                }
+
                 return LotRequest::query()->create([
                     'user_id' => $buyer->id,
                     'created_by_user_id' => $buyer->id,
+                    'market_id' => $market?->id,
                     'request_number' => $this->newReference(),
                     'submission_token' => $data['submission_token'],
                     'crop_type' => $data['crop_type'],
-                    'variety' => $data['variety'] ?? null,
-                    'grade' => $data['grade'] ?? null,
-                    'screen_size' => $data['screen_size'] ?? null,
+                    'variety' => $market?->lot?->variety ?? $data['variety'] ?? null,
+                    'grade' => $market?->lot?->grade ?? $data['grade'] ?? null,
+                    'screen_size' => $market?->lot?->screen ?? $data['screen_size'] ?? null,
                     'quality_specifications' => $data['quality_specifications'] ?? null,
-                    'processing_method' => $data['processing_method'] ?? null,
-                    'origin' => $data['origin'] ?? null,
-                    'incoterm' => $data['incoterm'] ?? null,
+                    'processing_method' => $market?->lot?->process ?? $data['processing_method'] ?? null,
+                    'origin' => $market?->origin ?: ($market?->lot?->origin ?? $data['origin'] ?? null),
+                    'incoterm' => $market?->incoterm ?? $data['incoterm'] ?? null,
                     'destination' => $data['destination'] ?? null,
                     'port' => $data['destination'] ?? null,
                     'preferred_delivery_date' => $data['preferred_delivery_date'] ?? null,
-                    'target_price' => $data['target_price'] ?? null,
-                    'currency' => $data['currency'] ?? null,
+                    // A buyer's explicit proposal is part of the enquiry;
+                    // otherwise retain the listing's asking terms as context.
+                    'target_price' => $data['target_price'] ?? $market?->price_per_unit,
+                    'currency' => ! empty($data['target_price'])
+                        ? ($data['currency'] ?? $market?->currency)
+                        : ($market?->currency ?? $data['currency'] ?? null),
                     'amount' => $data['amount'] ?? null,
                     'quantity' => $data['quantity'],
                     'unit' => strtolower($data['unit']),
@@ -91,9 +115,7 @@ class BuyerRequestWorkflowService
         return $this->filteredQuery($filters)->where(function (Builder $query) use ($participant): void {
             $query->where('user_id', $participant->id)
                 ->orWhere(fn (Builder $legacy): Builder => $legacy->whereNull('user_id')->where('created_by_user_id', $participant->id))
-                ->orWhere(function (Builder $open): void {
-                    $open->whereIn('status', ['published', 'pending', 'negotiating']);
-                })
+                ->orWhere(fn (Builder $open): Builder => $open->whereIn('status', ['published', 'pending', 'negotiating']))
                 ->orWhereHas('participations', fn (Builder $participation): Builder => $participation
                     ->where('seller_user_id', $participant->id)
                     ->orWhere('accepted_by_user_id', $participant->id))
@@ -103,14 +125,112 @@ class BuyerRequestWorkflowService
                     ->orWhere('created_by_user_id', $participant->id));
         })
             ->withCount(['quotes as active_quotes_count' => fn (Builder $quotes): Builder => $quotes->where('status', '<>', 'withdrawn')])
-            ->with(['user', 'createdBy'])->latest('published_at')->paginate(20)->withQueryString();
+            ->with(['user', 'createdBy', 'market'])->latest('published_at')->paginate(20)->withQueryString();
+    }
+
+    /** Listing-specific negotiations for the Offers workspace, scoped using the same participant rules as Purchase Requests. */
+    public function offerRequests(User $participant, array $filters = []): LengthAwarePaginator
+    {
+        $search = trim((string) ($filters['search'] ?? ''));
+        $requestFilters = $filters;
+        unset($requestFilters['search'], $requestFilters['market_id']);
+
+        return $this->filteredQuery($requestFilters)
+            ->whereNotNull('market_id')
+            ->when($filters['market_id'] ?? null, fn (Builder $query, int $marketId): Builder => $query->where('market_id', $marketId))
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $terms = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                $query->where(function (Builder $match) use ($terms): void {
+                    foreach ($terms as $word) {
+                        $term = '%'.$word.'%';
+                        $match->where(function (Builder $oneWord) use ($term): void {
+                            $oneWord->where('request_number', 'like', $term)
+                                ->orWhere('crop_type', 'like', $term)
+                                ->orWhere('variety', 'like', $term)
+                                ->orWhere('grade', 'like', $term)
+                                ->orWhereHas('market', fn (Builder $market): Builder => $market
+                                    ->where('title', 'like', $term)
+                                    ->orWhereHas('lot', fn (Builder $lot): Builder => $lot
+                                        ->where('lot_number', 'like', $term)
+                                        ->orWhere('lot_name', 'like', $term))
+                                    ->orWhereHas('user', fn (Builder $seller): Builder => $seller
+                                        ->where('first_name', 'like', $term)->orWhere('last_name', 'like', $term)))
+                                ->orWhereHas('user', fn (Builder $buyer): Builder => $buyer
+                                    ->where('first_name', 'like', $term)->orWhere('last_name', 'like', $term))
+                                ->orWhereHas('createdBy', fn (Builder $creator): Builder => $creator
+                                    ->where('first_name', 'like', $term)->orWhere('last_name', 'like', $term));
+                        });
+                    }
+                });
+            })
+            ->whereIn('lot_requests.id', $this->participantVisibleQuery($participant)->select('lot_requests.id'))
+            ->withCount(['quotes as active_quotes_count' => fn (Builder $quotes): Builder => $quotes->where('status', '<>', 'withdrawn')])
+            ->with([
+                'user',
+                'createdBy',
+                'market.lot',
+                'market.user',
+                'latestQuote',
+                'latestActivity.actor',
+                'currentPurchaseAgreement',
+            ])
+            ->latest('updated_at')->latest('id')->paginate(12, ['*'], 'enquiries_page')->withQueryString();
+    }
+
+    /** @return array{open_enquiries: int, awaiting_response: int} */
+    public function offerWorkspaceCounts(User $participant): array
+    {
+        $activeStatuses = ['published', 'pending', 'negotiating', 'agreement_preparation', 'pending_signatures', 'pending_due_diligence', 'awaiting_information'];
+        $base = $this->participantVisibleQuery($participant)->whereNotNull('market_id');
+
+        $openEnquiries = (clone $base)->whereIn('status', $activeStatuses)->count();
+        $awaitingResponse = (clone $base)->where(function (Builder $query) use ($participant): void {
+            $query->where(function (Builder $buyer) use ($participant): void {
+                $buyer->where(fn (Builder $creator): Builder => $creator
+                    ->where('user_id', $participant->id)
+                    ->orWhere(fn (Builder $legacy): Builder => $legacy->whereNull('user_id')->where('created_by_user_id', $participant->id)))
+                    ->where(function (Builder $response): void {
+                        $response->whereHas('latestQuote', fn (Builder $quote): Builder => $quote->whereIn('status', ['submitted', 'revised']))
+                            ->orWhereHas('currentPurchaseAgreement', fn (Builder $agreement): Builder => $agreement->where('status', 'awaiting_buyer_signature'));
+                    });
+            })->orWhere(function (Builder $seller) use ($participant): void {
+                $seller->whereHas('market', fn (Builder $market): Builder => $market->where('user_id', $participant->id))
+                    ->where(function (Builder $response): void {
+                        $response->whereDoesntHave('quotes', fn (Builder $quote): Builder => $quote->where('status', '<>', 'withdrawn'))
+                            ->orWhereHas('latestQuote', fn (Builder $quote): Builder => $quote->where('status', 'changes_requested'))
+                            ->orWhereHas('currentPurchaseAgreement', fn (Builder $agreement): Builder => $agreement->where('status', 'awaiting_seller_signature'));
+                    });
+            });
+        })->whereIn('status', $activeStatuses)->count();
+
+        return ['open_enquiries' => $openEnquiries, 'awaiting_response' => $awaitingResponse];
+    }
+
+    private function participantVisibleQuery(User $participant): Builder
+    {
+        return LotRequest::query()->where(function (Builder $query) use ($participant): void {
+            $query->where('user_id', $participant->id)
+                ->orWhere(fn (Builder $legacy): Builder => $legacy->whereNull('user_id')->where('created_by_user_id', $participant->id))
+                ->orWhere(function (Builder $open) use ($participant): void {
+                    $open->whereIn('status', ['published', 'pending', 'negotiating'])
+                        ->where(function (Builder $visibility) use ($participant): void {
+                            $visibility->whereNull('market_id')
+                                ->orWhereHas('market', fn (Builder $market): Builder => $market->where('user_id', $participant->id));
+                        });
+                })
+                ->orWhereHas('participations', fn (Builder $participation): Builder => $participation
+                    ->where('seller_user_id', $participant->id)
+                    ->orWhere('accepted_by_user_id', $participant->id))
+                ->orWhereHas('quotes', fn (Builder $quote): Builder => $quote
+                    ->where('seller_user_id', $participant->id)
+                    ->orWhere('submitted_by_user_id', $participant->id)
+                    ->orWhere('created_by_user_id', $participant->id));
+        });
     }
 
     /** @param array<string, mixed> $data */
     public function submitQuote(LotRequest $lotRequest, User $actor, array $data): LotRequestQuote
     {
-        unset($data['market_id']);
-
         $quote = DB::transaction(function () use ($lotRequest, $actor, $data): LotRequestQuote {
             $request = LotRequest::query()->lockForUpdate()->findOrFail($lotRequest->id);
             if (! $actor->hasActiveInventory() || $this->requestCreatorId($request) === (int) $actor->id) {
@@ -118,6 +238,22 @@ class BuyerRequestWorkflowService
             }
             if (! in_array($request->status, ['published', 'pending', 'negotiating'], true)) {
                 throw ValidationException::withMessages(['request' => 'This request is closed to new quotations.']);
+            }
+
+            $market = null;
+            if ($request->market_id) {
+                $market = Market::query()->lockForUpdate()->with('lot')->findOrFail($request->market_id);
+                $free = $this->availableMarketHundredths($market);
+                if ($market->status !== 'live' || ! $market->is_public || ! $market->lot || ! $market->lot->isMarketEligible()
+                    || (int) $market->user_id !== (int) $actor->id
+                    || (int) $market->lot->user_id !== (int) $actor->id
+                    || strtolower((string) $market->unit) !== strtolower((string) $data['unit'])
+                    || ! $this->hasMarketQuantityPrecision($data['quantity'])
+                    || WeightMath::toHundredths($data['quantity']) < WeightMath::toHundredths($market->minimum_order_quantity)
+                    || WeightMath::toHundredths($data['quantity']) > $free) {
+                    throw ValidationException::withMessages(['quote' => 'Only the listing owner may quote this enquiry, up to the current available quantity.']);
+                }
+                $data['market_id'] = $market->id;
             }
 
             $existingQuote = LotRequestQuote::query()->where('lot_request_id', $request->id)
@@ -137,6 +273,7 @@ class BuyerRequestWorkflowService
                 ->first();
             $values = $this->quoteValues($data);
             $values['lot_request_id'] = $request->id;
+            $values['market_id'] = $market?->id;
             $values['seller_user_id'] = $actor->id;
             $values['created_by_user_id'] = null;
             $values['submitted_by_user_id'] = $actor->id;
@@ -180,7 +317,6 @@ class BuyerRequestWorkflowService
     /** @param array<string, mixed> $data */
     public function updateQuote(LotRequestQuote $quote, array $data, User $actor): LotRequestQuote
     {
-        unset($data['market_id']);
         $result = DB::transaction(function () use ($quote, $data, $actor): array {
             $request = LotRequest::query()->lockForUpdate()->findOrFail($quote->lot_request_id);
             $lockedQuote = LotRequestQuote::query()->lockForUpdate()->findOrFail($quote->id);
@@ -191,6 +327,17 @@ class BuyerRequestWorkflowService
                 || $this->requestCreatorId($request) === (int) $actor->id
                 || ! in_array($lockedQuote->status, ['changes_requested'], true)) {
                 throw ValidationException::withMessages(['quote' => 'Only an active quotation requested for revision can be changed.']);
+            }
+            if ($request->market_id) {
+                $market = Market::query()->lockForUpdate()->findOrFail($request->market_id);
+                $free = $this->availableMarketHundredths($market);
+                if ((int) $lockedQuote->market_id !== (int) $market->id
+                    || strtolower((string) $data['unit']) !== strtolower((string) $market->unit)
+                    || ! $this->hasMarketQuantityPrecision($data['quantity'])
+                    || WeightMath::toHundredths($data['quantity']) < WeightMath::toHundredths($market->minimum_order_quantity)
+                    || WeightMath::toHundredths($data['quantity']) > $free) {
+                    throw ValidationException::withMessages(['quote' => 'The revised quotation exceeds the listing’s current available quantity.']);
+                }
             }
             if ($lockedQuote->valid_until && $lockedQuote->valid_until->lt(today()) && blank($data['valid_until'] ?? null)) {
                 throw ValidationException::withMessages(['valid_until' => 'A revised quotation must include a new validity date because the previous version has expired.']);
@@ -205,6 +352,7 @@ class BuyerRequestWorkflowService
                 'current_version' => $nextVersion,
                 'submitted_by_user_id' => $actor->id,
                 'seller_user_id' => $actor->id,
+                'market_id' => $request->market_id,
                 'status' => 'revised',
             ]);
             $this->snapshotQuote($lockedQuote->refresh(), $actor, $nextVersion, 'revised');
@@ -455,5 +603,22 @@ class BuyerRequestWorkflowService
         $id = $quote->seller_user_id ?? $quote->submitted_by_user_id ?? $quote->created_by_user_id;
 
         return $id === null ? null : (int) $id;
+    }
+
+    private function hasMarketQuantityPrecision(string|int|float $quantity): bool
+    {
+        $value = trim((string) $quantity);
+        if (! preg_match('/^\d+(?:\.(\d+))?$/', $value, $matches)) {
+            return false;
+        }
+
+        return strlen(rtrim($matches[1] ?? '', '0')) <= 2;
+    }
+
+    private function availableMarketHundredths(Market $market): int
+    {
+        return $market->available_quantity !== null
+            ? WeightMath::toHundredths($market->available_quantity)
+            : max(WeightMath::toHundredths($market->quantity) - WeightMath::toHundredths($market->reserved_quantity), 0);
     }
 }

@@ -37,7 +37,7 @@
 
     <h2>Coffee and specifications</h2>
     <div class="terms grid">
-        @foreach(['crop_type' => 'Coffee type', 'variety' => 'Variety', 'grade' => 'Grade', 'screen_size' => 'Screen size', 'quality_specifications' => 'Quality specifications', 'processing_method' => 'Processing method'] as $key => $label)
+        @foreach(['listing_title' => 'Market listing', 'lot_reference' => 'Physical lot reference', 'crop_type' => 'Coffee type', 'variety' => 'Variety', 'grade' => 'Grade', 'screen_size' => 'Screen size', 'quality_specifications' => 'Quality specifications', 'processing_method' => 'Processing method'] as $key => $label)
             <div><div class="label">{{ $label }}</div><div class="value">{{ data_get($agreement, 'coffee.'.$key) ?: 'Not provided' }}</div></div>
         @endforeach
     </div>
