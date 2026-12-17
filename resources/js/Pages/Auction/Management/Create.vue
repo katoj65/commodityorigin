@@ -1,51 +1,93 @@
 <script setup>
-import { computed, onMounted } from 'vue';
-import { Link, useForm } from '@inertiajs/vue3';
+import { computed, nextTick, onBeforeUnmount, onMounted } from 'vue';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
-import { Box, Check, Clock, Coin, Files, User } from '@element-plus/icons-vue';
+import { Box, Check, Clock, Coin, Files, Trophy, User } from '@element-plus/icons-vue';
+import { ElMessage } from 'element-plus';
 
 const props = defineProps({
     lots: { type: Array, default: () => [] },
-    sellers: { type: Array, default: () => [] },
     buyers: { type: Array, default: () => [] },
     currencies: { type: Array, default: () => [] },
     sellingBases: { type: Array, default: () => [] },
+    ownerRelationships: { type: Array, default: () => [] },
+    authorizationTypes: { type: Array, default: () => [] },
 });
 
 const form = useForm({
-    lot_id: '', seller_user_id: '', relationship: '', authorization_type: '', authorization_reference: '',
-    authorization_expires_at: '', authorization_document: null, quantity: '', starting_price: '', reserve_price: '',
+    lot_id: '', relationship: '', authorization_type: '', quantity: '', starting_price: '', reserve_price: '',
     bid_increment: '0.01', currency: 'USD', unit: 'kg', opens_at: '', closes_at: '', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     eligibility_type: 'verified_buyers', buyer_ids: [], extension_threshold_minutes: 0, extension_minutes: 0, max_extensions: 0,
     selling_basis: '', delivery_location: '', delivery_timeframe: '', logistics_conditions: '', inspection_requirements: '', payment_terms: '', notes: '',
 });
 
 const selectedLot = computed(() => props.lots.find((lot) => Number(lot.id) === Number(form.lot_id)) || null);
+const submissionErrors = computed(() => Object.entries(form.errors).map(([field, message]) => ({ field, message })));
+let removeRequestExceptionListener;
 
 onMounted(() => {
     if (!props.currencies.includes(form.currency) && props.currencies.length) form.currency = props.currencies[0];
+    removeRequestExceptionListener = router.on('exception', () => {
+        if (!form.processing) return;
+        ElMessage.error('The auction could not be saved because the server returned an error. Your entered details are still on the form.');
+        return true;
+    });
 });
+
+onBeforeUnmount(() => removeRequestExceptionListener?.());
 
 function onLotChange(value) {
     const lot = props.lots.find((item) => Number(item.id) === Number(value));
     if (!lot) return;
-    if (!form.seller_user_id && lot.seller_id) form.seller_user_id = lot.seller_id;
     if (!form.quantity && lot.available_quantity) form.quantity = Math.min(1, lot.available_quantity);
 }
 
-function onDocumentChange(event) {
-    form.authorization_document = event.target.files?.[0] || null;
-}
-
 function submit() {
-    form.post(route('auction.manage.store'), { forceFormData: true });
+    if (form.processing) return;
+
+    const requiredFields = [
+        ['lot_id', 'Select a physical coffee lot.'],
+        ['relationship', 'Select the seller’s relationship to the owner.'],
+        ['authorization_type', 'Select the authorization type.'],
+        ['quantity', 'Enter the auction quantity.'],
+        ['starting_price', 'Enter the starting price.'],
+        ['bid_increment', 'Enter the minimum bid increment.'],
+        ['opens_at', 'Choose when bidding opens.'],
+        ['closes_at', 'Choose when bidding closes.'],
+        ['currency', 'Select the auction currency.'],
+        ['selling_basis', 'Select the selling basis.'],
+        ['delivery_location', 'Enter the delivery location.'],
+        ['payment_terms', 'Enter the payment terms.'],
+    ];
+    const missing = requiredFields.find(([field]) => form[field] === '' || form[field] === null || form[field] === undefined);
+    if (missing) {
+        ElMessage.warning(missing[1]);
+        form.setError(missing[0], missing[1]);
+        nextTick(() => document.querySelector('.auction-create__error-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        return;
+    }
+    form.clearErrors();
+    form.post(route('auction.manage.store'), {
+        preserveScroll: true,
+        onSuccess: () => ElMessage.success('Auction saved and sent for ownership and seller authorization verification.'),
+        onError: (errors) => {
+            const firstError = Object.values(errors).flat().find(Boolean);
+            ElMessage.error(firstError || 'Please correct the highlighted fields and submit again.');
+            nextTick(() => document.querySelector('.auction-create__error-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        },
+    });
 }
 </script>
 
 <template>
     <MainLayout title="Create auction">
         <main class="auction-create">
-            <header class="auction-create__header"><div><h1>Set an auction</h1><p>Select an existing lot, record seller authorization and set the bidding terms.</p></div></header>
+            <header class="auction-create__header"><div><h1><el-icon class="auction-create__title-icon"><Trophy /></el-icon><span>Set an auction</span></h1><p>Select an existing lot, record seller authorization and set the bidding terms.</p></div></header>
+
+            <section v-if="submissionErrors.length" class="auction-create__error-summary" role="alert" aria-live="polite">
+                <strong>Please review the following before saving:</strong>
+                <ul><li v-for="error in submissionErrors" :key="error.field">{{ error.message }}</li></ul>
+            </section>
 
             <form class="auction-create__form" @submit.prevent="submit">
                 <section class="auction-card">
@@ -74,14 +116,10 @@ function submit() {
                 </section>
 
                 <section class="auction-card">
-                    <div class="auction-section-title"><span class="auction-icon"><el-icon><User /></el-icon></span><div><h2>2. Ownership and seller authorization</h2><p>An administrator must verify the ownership and seller relationship before publication.</p></div></div>
+                    <div class="auction-section-title"><span class="auction-icon"><el-icon><User /></el-icon></span><div><h2>2. Ownership and seller authorization</h2><p>The seller comes from the selected market listing, or the physical lot owner when no listing exists. An administrator verifies the relationship before publication.</p></div></div>
                     <div class="auction-fields-grid">
-                        <label class="auction-field">Authorized seller<el-select v-model="form.seller_user_id" filterable placeholder="Select seller"><el-option v-for="seller in sellers" :key="seller.id" :label="seller.name" :value="seller.id" /></el-select><small v-if="form.errors.seller_user_id" class="auction-error">{{ form.errors.seller_user_id }}</small></label>
-                        <label class="auction-field">Relationship to owner<el-input v-model="form.relationship" placeholder="For example: lot owner, cooperative representative"/><small v-if="form.errors.relationship" class="auction-error">{{ form.errors.relationship }}</small></label>
-                        <label class="auction-field">Authorization type<el-input v-model="form.authorization_type" placeholder="For example: owner authority, agency mandate"/><small v-if="form.errors.authorization_type" class="auction-error">{{ form.errors.authorization_type }}</small></label>
-                        <label class="auction-field">Authorization reference<el-input v-model="form.authorization_reference" placeholder="Document or mandate reference"/><small v-if="form.errors.authorization_reference" class="auction-error">{{ form.errors.authorization_reference }}</small></label>
-                        <label class="auction-field">Authorization expiry<el-date-picker v-model="form.authorization_expires_at" type="date" value-format="YYYY-MM-DD" placeholder="No expiry recorded"/><small v-if="form.errors.authorization_expires_at" class="auction-error">{{ form.errors.authorization_expires_at }}</small></label>
-                        <label class="auction-field">Supporting document<input class="auction-file" type="file" accept=".pdf,.jpg,.jpeg,.png" @change="onDocumentChange"/><small v-if="form.errors.authorization_document" class="auction-error">{{ form.errors.authorization_document }}</small></label>
+                        <label class="auction-field">Relationship to owner<el-select v-model="form.relationship" filterable placeholder="Select relationship"><el-option v-for="relationship in ownerRelationships" :key="relationship.id" :label="relationship.name" :value="relationship.name" /></el-select><small v-if="form.errors.relationship" class="auction-error">{{ form.errors.relationship }}</small></label>
+                        <label class="auction-field">Authorization type<el-select v-model="form.authorization_type" filterable placeholder="Select authorization type"><el-option v-for="authorization in authorizationTypes" :key="authorization.id" :label="authorization.name" :value="authorization.name" /></el-select><small v-if="form.errors.authorization_type" class="auction-error">{{ form.errors.authorization_type }}</small></label>
                     </div>
                 </section>
 
@@ -103,7 +141,7 @@ function submit() {
                         <label class="auction-field">Closes at<el-date-picker v-model="form.closes_at" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="Select closing time"/><small v-if="form.errors.closes_at" class="auction-error">{{ form.errors.closes_at }}</small></label>
                         <label class="auction-field">Auction timezone<el-input v-model="form.timezone" placeholder="Africa/Kampala"/><small v-if="form.errors.timezone" class="auction-error">{{ form.errors.timezone }}</small></label>
                         <label class="auction-field">Buyer eligibility<el-select v-model="form.eligibility_type"><el-option label="All verified buyer accounts" value="verified_buyers"/><el-option label="Selected buyers" value="selected_buyers"/><el-option label="Invitation only" value="invitation_only"/></el-select><small v-if="form.errors.eligibility_type" class="auction-error">{{ form.errors.eligibility_type }}</small></label>
-                        <label v-if="form.eligibility_type !== 'verified_buyers'" class="auction-field auction-field--wide">Select eligible buyers<el-select v-model="form.buyer_ids" multiple filterable placeholder="Choose verified buyer accounts"><el-option v-for="buyer in buyers" :key="buyer.id" :label="`${buyer.name} · ${buyer.email}`" :value="buyer.id"/></el-select><small v-if="form.errors.buyer_ids" class="auction-error">{{ form.errors.buyer_ids }}</small></label>
+                        <label v-if="form.eligibility_type !== 'verified_buyers'" class="auction-field auction-field--wide">Select eligible buyers<el-select v-model="form.buyer_ids" multiple filterable placeholder="Choose verified buyer accounts"><el-option v-for="buyer in buyers" :key="buyer.id" :label="`${buyer.name} · ${buyer.email}`" :value="buyer.id"/></el-select><small>Optional. Selected buyers are recorded in the auction participants list.</small><small v-if="form.errors.buyer_ids" class="auction-error">{{ form.errors.buyer_ids }}</small></label>
                     </div>
                     <div class="auction-extension"><strong>Closing extension (optional)</strong><div class="auction-fields-grid"><label class="auction-field">Extend when bid is within (minutes)<el-input v-model="form.extension_threshold_minutes" type="number" min="0" max="1440"/></label><label class="auction-field">Extension length (minutes)<el-input v-model="form.extension_minutes" type="number" min="0" max="1440"/><small v-if="form.errors.extension_minutes" class="auction-error">{{ form.errors.extension_minutes }}</small></label><label class="auction-field">Maximum extensions<el-input v-model="form.max_extensions" type="number" min="0" max="100"/></label></div></div>
                 </section>
@@ -114,15 +152,15 @@ function submit() {
                         <label class="auction-field">Selling basis<el-select v-model="form.selling_basis" placeholder="Select basis"><el-option v-for="basis in sellingBases" :key="basis" :label="basis" :value="basis"/></el-select><small v-if="form.errors.selling_basis" class="auction-error">{{ form.errors.selling_basis }}</small></label>
                         <label class="auction-field">Delivery location<el-input v-model="form.delivery_location"/><small v-if="form.errors.delivery_location" class="auction-error">{{ form.errors.delivery_location }}</small></label>
                         <label class="auction-field">Delivery timeframe<el-input v-model="form.delivery_timeframe" placeholder="As agreed"/><small v-if="form.errors.delivery_timeframe" class="auction-error">{{ form.errors.delivery_timeframe }}</small></label>
-                        <label class="auction-field auction-field--wide">Logistics conditions<el-input v-model="form.logistics_conditions" type="textarea" :rows="2"/><small v-if="form.errors.logistics_conditions" class="auction-error">{{ form.errors.logistics_conditions }}</small></label>
-                        <label class="auction-field auction-field--wide">Inspection requirements<el-input v-model="form.inspection_requirements" type="textarea" :rows="2"/><small v-if="form.errors.inspection_requirements" class="auction-error">{{ form.errors.inspection_requirements }}</small></label>
-                        <label class="auction-field auction-field--wide">Payment terms<el-input v-model="form.payment_terms" type="textarea" :rows="2"/><small v-if="form.errors.payment_terms" class="auction-error">{{ form.errors.payment_terms }}</small></label>
-                        <label class="auction-field auction-field--wide">Additional notes<el-input v-model="form.notes" type="textarea" :rows="2"/><small v-if="form.errors.notes" class="auction-error">{{ form.errors.notes }}</small></label>
+                        <label class="auction-field">Logistics conditions<el-input v-model="form.logistics_conditions" type="textarea" :rows="2"/><small v-if="form.errors.logistics_conditions" class="auction-error">{{ form.errors.logistics_conditions }}</small></label>
+                        <label class="auction-field">Inspection requirements<el-input v-model="form.inspection_requirements" type="textarea" :rows="2"/><small v-if="form.errors.inspection_requirements" class="auction-error">{{ form.errors.inspection_requirements }}</small></label>
+                        <label class="auction-field">Payment terms<el-input v-model="form.payment_terms" type="textarea" :rows="2"/><small v-if="form.errors.payment_terms" class="auction-error">{{ form.errors.payment_terms }}</small></label>
+                        <label class="auction-field">Additional notes<el-input v-model="form.notes" type="textarea" :rows="2"/><small v-if="form.errors.notes" class="auction-error">{{ form.errors.notes }}</small></label>
                     </div>
                     <div class="auction-review-note"><el-icon><Check /></el-icon><span>Saving creates a pending-verification auction. It will not be visible to buyers or reserve inventory until an administrator verifies authorization and publishes it.</span></div>
                 </section>
 
-                <footer class="auction-create__footer"><Link :href="route('auction.index')" class="auction-cancel">Cancel</Link><el-button type="primary" native-type="submit" :loading="form.processing">Save for verification</el-button></footer>
+                <footer class="auction-create__footer"><Link :href="route('auction.index')" class="auction-cancel">Cancel</Link><el-button type="primary" native-type="submit" :loading="form.processing"><el-icon><Check /></el-icon>Save for verification</el-button></footer>
             </form>
         </main>
     </MainLayout>
@@ -130,8 +168,12 @@ function submit() {
 
 <style scoped>
 .auction-create { display:flex; flex-direction:column; gap:14px; margin-top:-24px; color:var(--dp-on-surface); font-family:var(--dp-font-sans); }
-.auction-create__header h1 { margin:5px 0 0; font-size:1.45rem; font-weight:750; }
+.auction-create__header h1 { display:flex; align-items:center; gap:8px; margin:5px 0 0; font-size:1.45rem; font-weight:750; }
+.auction-create__title-icon { color:var(--dp-primary); font-size:20px; }
 .auction-create__header p { margin:4px 0 0; color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); }
+.auction-create__error-summary { padding:12px 14px; border:1px solid var(--dp-error); border-radius:var(--dp-card-radius); background:var(--dp-surface-container-lowest); color:var(--dp-error); font-size:var(--dp-content-font-size); }
+.auction-create__error-summary strong { display:block; margin-bottom:5px; }
+.auction-create__error-summary ul { margin:0; padding-left:20px; }
 .auction-back { color:var(--dp-primary); font-size:var(--dp-content-font-size); font-weight:600; text-decoration:none; }
 .auction-create__form { display:flex; flex-direction:column; gap:12px; }
 .auction-card { padding:16px; border:1px solid var(--dp-outline-variant); border-radius:var(--dp-card-radius); background:var(--dp-surface-container-lowest); }

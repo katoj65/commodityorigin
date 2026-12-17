@@ -394,7 +394,6 @@ Route::middleware([
             Route::post('/{auction}/publish', 'publish')->name('publish');
             Route::post('/{auction}/award', 'award')->name('award');
             Route::post('/{auction}/cancel', 'cancel')->name('cancel');
-            Route::get('/{auction}/authorization-document', 'downloadAuthorization')->name('authorization-document');
         });
         Route::post('/{auction}/bids', [\App\Http\Controllers\Bid\BidController::class, 'storeAuctionBid'])->name('bids.store');
         Route::get('/{view}', [AuctionController::class, 'statusView'])

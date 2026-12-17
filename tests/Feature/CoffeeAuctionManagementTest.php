@@ -27,10 +27,62 @@ class CoffeeAuctionManagementTest extends TestCase
         $this->withoutMiddleware(EnsureProfileIsComplete::class);
     }
 
+    public function test_auction_creation_validates_only_current_fields_and_derives_seller_from_lot_owner(): void
+    {
+        $this->seed([
+            \Database\Seeders\CurrencySeeder::class,
+            \Database\Seeders\RelationshipOwnerMetadataSeeder::class,
+        ]);
+        [$admin, $owner, , $lot] = $this->context();
+
+        $response = $this->actingAs($admin)->post(route('auction.manage.store'), array_replace(
+            $this->auctionData($lot),
+            [
+                'seller_user_id' => 999999,
+                'authorization_reference' => 'legacy field should be ignored',
+                'authorization_document' => 'legacy field should be ignored',
+                'authorization_expires_at' => 'not-a-date',
+            ],
+        ));
+
+        $auction = Auction::query()->where('lot_id', $lot->id)->firstOrFail();
+        $response->assertSessionHasNoErrors()->assertRedirect(route('auction.manage.show', $auction));
+        self::assertSame((int) $owner->id, (int) $auction->seller_user_id);
+        self::assertDatabaseHas('auction_authorizations', [
+            'auction_id' => $auction->id,
+            'owner_user_id' => $owner->id,
+            'relationship' => 'Owner and seller are the same party',
+            'authorization_type' => 'Proof of ownership',
+        ]);
+        self::assertFalse(Schema::hasColumn('auction_authorizations', 'seller_user_id'));
+        self::assertFalse(Schema::hasColumn('auction_authorizations', 'authorization_reference'));
+        self::assertFalse(Schema::hasColumn('auction_authorizations', 'document_path'));
+        self::assertFalse(Schema::hasColumn('auction_authorizations', 'authorization_expires_at'));
+    }
+
+    public function test_auction_creation_allows_no_selected_buyers_until_participants_are_added(): void
+    {
+        $this->seed([
+            \Database\Seeders\CurrencySeeder::class,
+            \Database\Seeders\RelationshipOwnerMetadataSeeder::class,
+        ]);
+        [$admin, , , $lot] = $this->context();
+
+        $response = $this->actingAs($admin)->post(route('auction.manage.store'), array_replace(
+            $this->auctionData($lot),
+            ['eligibility_type' => 'invitation_only', 'buyer_ids' => []],
+        ));
+
+        $auction = Auction::query()->where('lot_id', $lot->id)->firstOrFail();
+        $response->assertSessionHasNoErrors()->assertRedirect(route('auction.manage.show', $auction));
+        self::assertSame('invitation_only', $auction->eligibility_type);
+        self::assertSame(0, $auction->participants()->count());
+    }
+
     public function test_verified_auction_publication_reserves_existing_physical_lot_quantity(): void
     {
         [$admin, $owner, $buyer, $lot] = $this->context();
-        $auction = app(AuctionManagementService::class)->create($this->auctionData($lot), $admin, null);
+        $auction = app(AuctionManagementService::class)->create($this->auctionData($lot), $admin);
 
         self::assertSame('pending_verification', $auction->status);
         self::assertSame(0, Market::query()->count());
@@ -79,7 +131,7 @@ class CoffeeAuctionManagementTest extends TestCase
     {
         [$admin, $owner, , $lot] = $this->context();
         $service = app(AuctionManagementService::class);
-        $auction = $service->create($this->auctionData($lot), $admin, null);
+        $auction = $service->create($this->auctionData($lot), $admin);
 
         try {
             $service->publish($auction, $admin);
@@ -125,14 +177,14 @@ class CoffeeAuctionManagementTest extends TestCase
         $service = app(AuctionManagementService::class);
 
         try {
-            $service->create($this->auctionData($lot, ['quantity' => '7.00']), $admin, null);
+            $service->create($this->auctionData($lot, ['quantity' => '7.00']), $admin);
             self::fail('The auction must not consume already committed market quantity.');
         } catch (ValidationException) {
             self::assertSame('6.00', $market->fresh()->available_quantity);
             self::assertSame('4.00', $market->fresh()->reserved_quantity);
         }
 
-        $auction = $service->create($this->auctionData($lot, ['quantity' => '6.00']), $admin, null);
+        $auction = $service->create($this->auctionData($lot, ['quantity' => '6.00']), $admin);
         $service->verify($auction, $admin, 'verified', 'Verified.');
         $service->publish($auction->fresh(), $admin);
 
@@ -144,7 +196,7 @@ class CoffeeAuctionManagementTest extends TestCase
     {
         [$admin, $owner, $buyer, $lot] = $this->context();
         $service = app(AuctionManagementService::class);
-        $auction = $service->create($this->auctionData($lot), $admin, null);
+        $auction = $service->create($this->auctionData($lot), $admin);
         $service->verify($auction, $admin, 'verified', 'Verified.');
         $auction = $service->publish($auction->fresh(), $admin);
         $auction->forceFill(['opens_at' => now()->subSecond()])->save();
@@ -212,7 +264,7 @@ class CoffeeAuctionManagementTest extends TestCase
     {
         [$admin, , $buyer, $lot] = $this->context();
         $service = app(AuctionManagementService::class);
-        $auction = $service->create($this->auctionData($lot), $admin, null);
+        $auction = $service->create($this->auctionData($lot), $admin);
         $service->verify($auction, $admin, 'verified', 'Verified.');
         $auction = $service->publish($auction->fresh(), $admin);
         $auction->forceFill(['opens_at' => now()->subSecond()])->save();
@@ -241,7 +293,8 @@ class CoffeeAuctionManagementTest extends TestCase
         $service = app(AuctionManagementService::class);
         $auction = $service->create($this->auctionData($lot, [
             'eligibility_type' => 'invitation_only', 'buyer_ids' => [$buyer->id],
-        ]), $admin, null);
+        ]), $admin);
+        self::assertDatabaseHas('auction_participants', ['auction_id' => $auction->id, 'user_id' => $buyer->id]);
         $service->verify($auction, $admin, 'verified', 'Verified.');
         $auction = $service->publish($auction->fresh(), $admin);
 
@@ -259,7 +312,7 @@ class CoffeeAuctionManagementTest extends TestCase
             'extension_threshold_minutes' => 30,
             'extension_minutes' => 2,
             'max_extensions' => 1,
-        ]), $admin, null);
+        ]), $admin);
         $service->verify($auction, $admin, 'verified', 'Verified.');
         $auction = $service->publish($auction->fresh(), $admin);
 
@@ -304,8 +357,8 @@ class CoffeeAuctionManagementTest extends TestCase
         [$admin, $owner, , $lot] = $this->context();
         $market = $this->market($lot, $owner, '10.00');
         $service = app(AuctionManagementService::class);
-        $auctionOne = $service->create($this->auctionData($lot, ['quantity' => '7.00']), $admin, null);
-        $auctionTwo = $service->create($this->auctionData($lot, ['quantity' => '7.00']), $admin, null);
+        $auctionOne = $service->create($this->auctionData($lot, ['quantity' => '7.00']), $admin);
+        $auctionTwo = $service->create($this->auctionData($lot, ['quantity' => '7.00']), $admin);
         $service->verify($auctionOne, $admin, 'verified', 'Verified.');
         $service->verify($auctionTwo, $admin, 'verified', 'Verified.');
 
@@ -350,9 +403,9 @@ class CoffeeAuctionManagementTest extends TestCase
         $adminTwo = User::factory()->create(['role' => 'admin']);
         $market = $this->market($lot, $owner, '10.00');
         $service = app(AuctionManagementService::class);
-        $inventoryAuction = $service->create($this->auctionData($lot, ['quantity' => '9.00']), $admin, null);
+        $inventoryAuction = $service->create($this->auctionData($lot, ['quantity' => '9.00']), $admin);
         $service->verify($inventoryAuction, $admin, 'verified', 'Verified.');
-        $bidAuction = $service->create($this->auctionData($lot, ['quantity' => '4.00']), $admin, null);
+        $bidAuction = $service->create($this->auctionData($lot, ['quantity' => '4.00']), $admin);
         // The second auction is kept pending until the first reservation test is resolved.
         $service->verify($bidAuction, $admin, 'verified', 'Verified.');
 
@@ -593,10 +646,8 @@ class CoffeeAuctionManagementTest extends TestCase
         $open = now('Africa/Kampala')->addMinutes(1);
         return array_replace([
             'lot_id' => $lot->id,
-            'seller_user_id' => $lot->user_id,
-            'relationship' => 'Physical owner',
-            'authorization_type' => 'Owner authority',
-            'authorization_reference' => 'OWN-2026-001',
+            'relationship' => 'Owner and seller are the same party',
+            'authorization_type' => 'Proof of ownership',
             'quantity' => '4.00',
             'starting_price' => '2.00',
             'reserve_price' => '2.50',

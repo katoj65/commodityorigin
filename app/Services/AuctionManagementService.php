@@ -96,7 +96,7 @@ class AuctionManagementService
             ])->withQueryString();
     }
 
-    /** @return array{lots: array<int, array<string, mixed>>, sellers: array<int, array<string, mixed>>, buyers: array<int, array<string, mixed>>} */
+    /** @return array{lots: array<int, array<string, mixed>>, buyers: array<int, array<string, mixed>>} */
     public function creationOptions(): array
     {
         $lots = Lot::query()
@@ -136,7 +136,6 @@ class AuctionManagementService
                     'owner_id' => $owner?->id,
                     'owner_name' => $owner?->name,
                     'ownership_conflict' => $ownershipConflict,
-                    'seller_id' => $market?->user_id ?? $owner?->id,
                     'market_id' => $market?->id,
                     'market_count' => (int) $lot->markets_count,
                     'market_unit' => $market?->unit,
@@ -154,32 +153,18 @@ class AuctionManagementService
             })
             ->values()->all();
 
-        $ownerIds = collect($lots)->pluck('owner_id')->filter()->unique()->all();
-        $sellers = User::query()
-            ->whereNotNull('email_verified_at')
-            ->where(function (Builder $query) use ($ownerIds): void {
-                $query->whereHas('businessProfile')
-                    ->orWhereHas('businessMemberships', fn (Builder $members) => $members->where('status', 'active'))
-                    ->orWhereIn('id', $ownerIds);
-            })
-            ->with('businessProfile:id,user_id,business_name,business_type')
-            ->orderBy('first_name')->orderBy('last_name')
-            ->get(['id', 'first_name', 'last_name', 'email'])
-            ->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->businessProfile?->business_name ?: $user->name, 'email' => $user->email])
-            ->values()->all();
-
         $buyers = User::query()->where('role', 'buyer')->whereNotNull('email_verified_at')
             ->orderBy('first_name')->orderBy('last_name')->get(['id', 'first_name', 'last_name', 'email'])
             ->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email])
             ->values()->all();
 
-        return compact('lots', 'sellers', 'buyers');
+        return compact('lots', 'buyers');
     }
 
     /** @param array<string, mixed> $data */
-    public function create(array $data, User $admin, ?string $documentPath): Auction
+    public function create(array $data, User $admin): Auction
     {
-        return DB::transaction(function () use ($data, $admin, $documentPath): Auction {
+        return DB::transaction(function () use ($data, $admin): Auction {
             $currentMarket = Market::query()->where('lot_id', $data['lot_id'])->lockForUpdate()->first();
             $lot = Lot::query()->lockForUpdate()->with(['inventory.user', 'user'])->findOrFail($data['lot_id']);
             if (! $lot->isMarketEligible() || ! $lot->inventory?->isActive() || (float) $lot->net_weight_kg <= 0) {
@@ -198,10 +183,14 @@ class AuctionManagementService
             if (! $owner) {
                 throw ValidationException::withMessages(['lot_id' => 'The physical lot owner could not be established.']);
             }
-            $seller = User::query()->whereKey($data['seller_user_id'])->whereNotNull('email_verified_at')->firstOrFail();
+            $sellerId = $currentMarket?->user_id ?? $owner->id;
+            $seller = User::query()->whereKey($sellerId)->whereNotNull('email_verified_at')->first();
+            if (! $seller) {
+                throw ValidationException::withMessages(['lot_id' => 'The selected listing seller must have a verified account before this lot can be auctioned.']);
+            }
             if ((int) $seller->id !== (int) $owner->id && ! $seller->businessProfile()->exists()
                 && ! $seller->businessMemberships()->where('status', 'active')->exists()) {
-                throw ValidationException::withMessages(['seller_user_id' => 'The selected seller must be the physical owner or have an existing business profile.']);
+                throw ValidationException::withMessages(['lot_id' => 'The listing seller must be the physical owner or have an active business relationship.']);
             }
             if (Market::query()->where('lot_id', $lot->id)->count() > 1) {
                 throw ValidationException::withMessages(['lot_id' => 'This physical lot has multiple market listings. Resolve the listing relationship before auctioning it.']);
@@ -264,12 +253,8 @@ class AuctionManagementService
             AuctionAuthorization::query()->create([
                 'auction_id' => $auction->id,
                 'owner_user_id' => $owner->id,
-                'seller_user_id' => $seller->id,
                 'relationship' => $data['relationship'],
                 'authorization_type' => $data['authorization_type'],
-                'authorization_reference' => $data['authorization_reference'] ?? null,
-                'document_path' => $documentPath,
-                'authorization_expires_at' => $data['authorization_expires_at'] ?? null,
                 'verification_status' => 'pending',
             ]);
 
@@ -326,12 +311,6 @@ class AuctionManagementService
                 || $locked->authorization?->verification_status !== 'verified') {
                 throw ValidationException::withMessages(['auction' => 'Verify ownership and seller authorization before publishing this auction.']);
             }
-            if ($locked->authorization?->authorization_expires_at?->isPast()) {
-                $locked->authorization->update(['verification_status' => 'expired']);
-                $locked->update(['verification_status' => 'expired', 'status' => 'pending_verification']);
-                $this->event($locked, $admin, 'authorization_expired');
-                return $locked->refresh();
-            }
             if (! $locked->opens_at || ! $locked->closes_at || $locked->closes_at->lte($locked->opens_at)) {
                 throw ValidationException::withMessages(['schedule' => 'The auction schedule is invalid.']);
             }
@@ -342,10 +321,11 @@ class AuctionManagementService
                 throw ValidationException::withMessages(['lot' => 'The physical lot is no longer eligible for auction.']);
             }
             $currentOwner = $lot->inventory?->user ?? $lot->user;
+            $currentSellerId = $market?->user_id ?? $currentOwner?->id;
             if ((int) $currentOwner?->id !== (int) $locked->owner_user_id
                 || ($lot->inventory?->user && $lot->user && (int) $lot->inventory->user->id !== (int) $lot->user->id)
                 || (int) $locked->authorization->owner_user_id !== (int) $locked->owner_user_id
-                || (int) $locked->authorization->seller_user_id !== (int) $locked->seller_user_id) {
+                || (int) $currentSellerId !== (int) $locked->seller_user_id) {
                 throw ValidationException::withMessages(['authorization' => 'Lot ownership or seller authorization changed after verification. Verify the current relationship before publishing.']);
             }
 

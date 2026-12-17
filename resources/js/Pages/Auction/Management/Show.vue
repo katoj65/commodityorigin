@@ -86,12 +86,9 @@ function label(value) {
                             <div><dt>Authorized seller</dt><dd>{{ auction.seller?.name || 'Not selected' }}</dd></div>
                             <div><dt>Relationship</dt><dd>{{ auction.authorization?.relationship || '—' }}</dd></div>
                             <div><dt>Authorization type</dt><dd>{{ auction.authorization?.type || '—' }}</dd></div>
-                            <div><dt>Reference</dt><dd>{{ auction.authorization?.reference || '—' }}</dd></div>
-                            <div><dt>Expires</dt><dd>{{ auction.authorization?.expires_at || 'No expiry recorded' }}</dd></div>
                             <div><dt>Verified by</dt><dd>{{ auction.authorization?.verified_by || 'Pending' }}</dd></div>
                             <div><dt>Verified at</dt><dd>{{ date(auction.authorization?.verified_at) }}</dd></div>
                         </dl>
-                        <div v-if="auction.authorization?.document_url" class="authorization-file"><span><el-icon><Files /></el-icon> Supporting authorization document</span><a :href="auction.authorization.document_url">Download</a></div>
                         <p v-if="auction.authorization?.notes" class="auction-note">{{ auction.authorization.notes }}</p>
                         <form v-if="auction.status === 'pending_verification'" class="verification-form" @submit.prevent="verify">
                             <el-input v-model="verificationForm.verification_notes" type="textarea" :rows="2" placeholder="Verification notes or rejection reason"/>
@@ -180,9 +177,6 @@ function label(value) {
 .auction-details > div { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--dp-outline-variant); }
 .auction-details dt { color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); }
 .auction-details dd { max-width:65%; margin:0; text-align:right; font-size:var(--dp-content-font-size); font-weight:600; overflow-wrap:anywhere; }
-.authorization-file { display:flex; justify-content:space-between; gap:10px; margin-top:10px; padding:9px; border-radius:6px; background:var(--dp-surface-container-low); font-size:var(--dp-content-font-size); }
-.authorization-file span { display:flex; align-items:center; gap:6px; }
-.authorization-file a { color:var(--dp-primary); font-weight:650; text-decoration:none; }
 .auction-note { margin:9px 0 0; color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); line-height:1.45; white-space:pre-wrap; }
 .verification-form { display:flex; flex-direction:column; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--dp-outline-variant); }
 .verification-form > div { display:flex; flex-wrap:wrap; gap:7px; }

@@ -3,19 +3,19 @@
 namespace App\Http\Controllers\Auction;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\AuctionAuthorizationResource;
+use App\Http\Resources\RelationshipOwnerMetadataResource;
 use App\Models\Auction;
 use App\Models\Currency;
+use App\Models\RelationshipOwnerMetadata;
 use App\Models\User;
 use App\Services\AuctionManagementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 class AuctionManagementController extends Controller
 {
@@ -68,10 +68,18 @@ class AuctionManagementController extends Controller
 
     public function create(): Response
     {
+        $ownerMetadata = RelationshipOwnerMetadata::query()
+            ->active()
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
         return Inertia::render('Auction/Management/Create', [
             ...$this->auctions->creationOptions(),
             'currencies' => Currency::query()->where('is_active', true)->orderBy('sort_order')->orderBy('code')->pluck('code'),
             'sellingBases' => ['FOB', 'FOT', 'CIF', 'EXW'],
+            'ownerRelationships' => RelationshipOwnerMetadataResource::collection($ownerMetadata->where('category', 'relationship')->values())->resolve(),
+            'authorizationTypes' => RelationshipOwnerMetadataResource::collection($ownerMetadata->where('category', 'authorization_type')->values())->resolve(),
         ]);
     }
 
@@ -79,12 +87,8 @@ class AuctionManagementController extends Controller
     {
         $data = $request->validate([
             'lot_id' => ['required', 'integer', 'exists:lots,id'],
-            'seller_user_id' => ['required', 'integer', 'exists:users,id'],
-            'relationship' => ['required', 'string', 'max:120'],
-            'authorization_type' => ['required', 'string', 'max:80'],
-            'authorization_reference' => ['nullable', 'string', 'max:160'],
-            'authorization_expires_at' => ['nullable', 'date', 'after_or_equal:today'],
-            'authorization_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            'relationship' => ['required', 'string', 'max:120', Rule::exists('relationship_owner_metadata', 'name')->where('category', 'relationship')->where('is_active', true)],
+            'authorization_type' => ['required', 'string', 'max:80', Rule::exists('relationship_owner_metadata', 'name')->where('category', 'authorization_type')->where('is_active', true)],
             'quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'starting_price' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'reserve_price' => ['nullable', 'numeric', 'gte:starting_price', 'decimal:0,2'],
@@ -95,7 +99,7 @@ class AuctionManagementController extends Controller
             'closes_at' => ['required', 'date', 'after:opens_at'],
             'timezone' => ['required', 'timezone'],
             'eligibility_type' => ['required', Rule::in(['verified_buyers', 'selected_buyers', 'invitation_only'])],
-            'buyer_ids' => ['required_if:eligibility_type,selected_buyers,invitation_only', 'array', 'min:1'],
+            'buyer_ids' => ['nullable', 'array'],
             'buyer_ids.*' => ['integer', 'distinct', 'exists:users,id'],
             'extension_threshold_minutes' => ['nullable', 'integer', 'between:0,1440'],
             'extension_minutes' => ['nullable', 'integer', 'between:0,1440'],
@@ -119,17 +123,7 @@ class AuctionManagementController extends Controller
             throw ValidationException::withMessages(['buyer_ids' => 'Choose verified buyer accounts only.']);
         }
 
-        $documentPath = null;
-        if ($request->file('authorization_document')) {
-            $documentPath = $request->file('authorization_document')->store('auction-authorizations', 'local');
-        }
-
-        try {
-            $auction = $this->auctions->create($data, $request->user(), $documentPath);
-        } catch (Throwable $exception) {
-            if ($documentPath) Storage::disk('local')->delete($documentPath);
-            throw $exception;
-        }
+        $auction = $this->auctions->create($data, $request->user());
 
         return redirect()->route('auction.manage.show', $auction)->with('success', 'Auction saved and sent for ownership and seller authorization verification.');
     }
@@ -175,17 +169,10 @@ class AuctionManagementController extends Controller
                 'selling_basis' => $auction->selling_basis, 'delivery_location' => $auction->delivery_location,
                 'delivery_timeframe' => $auction->delivery_timeframe, 'logistics_conditions' => $auction->logistics_conditions,
                 'inspection_requirements' => $auction->inspection_requirements, 'payment_terms' => $auction->payment_terms,
-                'notes' => $auction->notes, 'authorization' => $auction->authorization ? [
-                    'relationship' => $auction->authorization->relationship,
-                    'type' => $auction->authorization->authorization_type,
-                    'reference' => $auction->authorization->authorization_reference,
-                    'expires_at' => $auction->authorization->authorization_expires_at?->toDateString(),
-                    'document_url' => $auction->authorization->document_path ? route('auction.manage.authorization-document', $auction) : null,
-                    'status' => $auction->authorization->verification_status,
-                    'notes' => $auction->authorization->verification_notes,
-                    'verified_by' => $auction->authorization->verifiedBy?->name,
-                    'verified_at' => $auction->authorization->verified_at?->toIso8601String(),
-                ] : null,
+                'notes' => $auction->notes,
+                'authorization' => $auction->authorization
+                    ? AuctionAuthorizationResource::make($auction->authorization)->resolve()
+                    : null,
                 'participants' => $auction->participants->map(fn ($participant) => ['id' => $participant->user_id, 'name' => $participant->user?->name, 'email' => $participant->user?->email])->values(),
                 'order' => $auction->order ? [
                     'id' => $auction->order->id, 'number' => $auction->order->order_number,
@@ -238,11 +225,4 @@ class AuctionManagementController extends Controller
         return redirect()->route('exchange.trades.show', $order)->with('success', 'The auction winner was confirmed and a trade was created.');
     }
 
-    public function downloadAuthorization(Auction $auction): StreamedResponse
-    {
-        abort_unless($auction->auction_reference, 404);
-        $path = $auction->authorization?->document_path;
-        abort_unless($path && Storage::disk('local')->exists($path), 404);
-        return Storage::disk('local')->download($path);
-    }
 }
