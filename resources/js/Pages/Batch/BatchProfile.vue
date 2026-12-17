@@ -3,9 +3,8 @@ import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import {
-    Box, CircleCheck, Coffee, Sunny, Checked, User, InfoFilled, PieChart,
-    EditPen, Trophy, Operation, Plus, Ticket, Check, Collection,
-    OfficeBuilding, LocationFilled, Download, Document, Clock, Delete,
+    Box, Clock, Coffee, Collection, Delete, EditPen, Files,
+    OfficeBuilding, Operation, Plus, Trophy, User,
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import UpdateBatchModal from '@/Components/Modals/UpdateBatchModal.vue';
@@ -14,15 +13,6 @@ import AddBatchActivityModal from '@/Components/Modals/AddBatchActivityModal.vue
 import AddStorageRecordModal from '@/Components/Modals/AddStorageRecordModal.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 
-/* ── Real Batch data, field by field, with dummy fallbacks ported from the
-   "Batch #BAT-000124" reference mockup (code.html) + DESIGN.md wherever the
-   database has nothing to say. `batch` is BatchResource for this record
-   (real batch + farm collections + farms + lots + activity log). Several
-   mockup concepts have no schema support at all (per-stage mass log,
-   genetic variety, warehouse bay/pallet/packaging detail, cupping flavor
-   notes, a traceability hash) — those stay fully illustrative, noted
-   inline. The layout/markup below is unchanged — only the data feeding
-   it. ──────────────────────────────────────────────────────────────── */
 const props = defineProps({
     batch: { type: Object, default: () => ({}) },
     currencyOptions: { type: Array, default: () => [] },
@@ -30,36 +20,120 @@ const props = defineProps({
     activityOptions: { type: Array, default: () => [] },
     availableFarmCollections: { type: Array, default: () => [] },
 });
-const b = props.batch ?? {};
 
-/* ── Edit / delete / attach — real actions against the real batch.update,
-   batch.destroy, and batch.farm-collections.store routes (the backend for
-   these already existed; only this redesigned page's wiring was missing).
-   Editing and attaching a collection keep the user on this same route, so
-   the page reloads on success to pick up the fresh data — this page's
-   derived display state is computed once from props at setup and Inertia
-   reuses the same mounted instance on a same-route redirect. ──────────── */
+const b = computed(() => props.batch ?? {});
+const collectionLinks = computed(() => b.value.farm_collection_links ?? []);
+const collections = computed(() => collectionLinks.value.map((link) => {
+    const collection = link.farm_collection ?? {};
+    const farm = collection.farm ?? {};
+
+    return {
+        id: link.farm_collection_id ?? collection.id,
+        code: link.farm_collection_code || collection.collection_code || 'Collection',
+        farm: farm.name || 'Farm not recorded',
+        location: [farm.district, farm.region, farm.country].filter(Boolean).join(', '),
+        date: collection.collection_date,
+        quantity: collection.quantity,
+        unit: collection.unit,
+        moisture: collection.initial_moisture,
+        status: collection.status || link.status,
+    };
+}));
+
+const linkedLots = computed(() => b.value.lots ?? []);
+const storage = computed(() => b.value.batch_storage ?? null);
+const batchStatus = computed(() => b.value.status ? titleCase(b.value.status) : 'Not recorded');
+const location = computed(() => {
+    const farms = collectionLinks.value.map((link) => link.farm_collection?.farm).filter(Boolean);
+    const farmLocation = farms.map((farm) => [farm.region, farm.district, farm.country].filter(Boolean).join(', ')).find(Boolean);
+    return farmLocation || b.value.warehouse_location || null;
+});
+
+const batchDetails = computed(() => [
+    { label: 'Batch reference', value: b.value.batch_number },
+    { label: 'Coffee variety', value: b.value.variety },
+    { label: 'Bags', value: b.value.quantity_bags },
+    { label: 'Net weight', value: has(b.value.net_weight_kg) ? `${formatNumber(b.value.net_weight_kg)} kg` : null },
+    { label: 'Processing method', value: b.value.processing_method },
+    { label: 'Drying method', value: b.value.drying_method },
+    { label: 'Drying duration', value: has(b.value.drying_duration) ? `${b.value.drying_duration} days` : null },
+    { label: 'Processing date', value: formatDate(b.value.processing_date) },
+    { label: 'Milling status', value: b.value.milling_status ? titleCase(b.value.milling_status) : null },
+    { label: 'Warehouse', value: b.value.warehouse_location },
+    { label: 'Price', value: has(b.value.price) ? `${b.value.currency || ''} ${formatNumber(b.value.price)}`.trim() : null },
+]);
+
+const qualityDetails = computed(() => [
+    { label: 'Moisture', value: has(b.value.moisture_content) ? `${b.value.moisture_content}%` : null },
+    { label: 'Screen size', value: b.value.screen_size },
+    { label: 'Defects', value: b.value.defect_count },
+    { label: 'Cup score', value: b.value.cup_score },
+].filter((item) => has(item.value)));
+
+const storageDetails = computed(() => {
+    if (!storage.value) return [];
+    return [
+        { label: 'Facility', value: storage.value.location },
+        { label: 'Storage bay', value: storage.value.storage_bay },
+        { label: 'Date stored', value: formatDate(storage.value.date_stored) },
+        { label: 'Quantity stored', value: has(storage.value.quantity_stored_kg) ? `${formatNumber(storage.value.quantity_stored_kg)} kg` : null },
+        { label: 'Packaging', value: storage.value.packaging_spec },
+        { label: 'Climate', value: storage.value.climate_ambient },
+        { label: 'Pallet', value: storage.value.physical_pallet },
+    ].filter((item) => has(item.value));
+});
+
+const summary = computed(() => [
+    { label: 'Batch weight', value: has(b.value.net_weight_kg) ? formatNumber(b.value.net_weight_kg) : '—', unit: has(b.value.net_weight_kg) ? 'kg' : '', icon: Box },
+    { label: 'Farm collections', value: collections.value.length, unit: '', icon: Collection },
+    { label: 'Processing', value: b.value.processing_method || b.value.drying_method || 'Not recorded', unit: '', icon: Operation },
+    { label: 'Linked lots', value: linkedLots.value.length, unit: '', icon: Files },
+]);
+
 const editModalOpen = ref(false);
 const deleteDialogOpen = ref(false);
 const deleting = ref(false);
 const attachModalOpen = ref(false);
 const addActivityModalOpen = ref(false);
 const addStorageModalOpen = ref(false);
+const activityToDelete = ref(null);
+const deleteActivityDialogOpen = ref(false);
+const deletingActivity = ref(false);
 
-const deleteMessage = computed(() => `Are you sure you want to delete batch ${b.batch_number || `#${b.id}`}? This action cannot be undone.`);
+const deleteMessage = computed(() => `Are you sure you want to delete batch ${b.value.batch_number || `#${b.value.id}`}? This action cannot be undone.`);
+const deleteActivityMessage = computed(() => `Remove the "${activityToDelete.value ? eventLabel(activityToDelete.value.event) : ''}" record from this batch's activity history? This action cannot be undone.`);
+
+function has(value) {
+    return value !== null && value !== undefined && value !== '';
+}
+
+function formatNumber(value) {
+    return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function formatDate(value) {
+    if (!has(value)) return null;
+    const date = new Date(String(value).replace(' ', 'T'));
+    return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function titleCase(value) {
+    return String(value).replace(/[_-]/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function eventLabel(event) {
+    const option = props.activityOptions.find((item) => item.slug === event);
+    return option?.name || titleCase(event || 'Activity');
+}
+
+function reloadPage() {
+    router.reload({ preserveScroll: true });
+}
 
 function deleteBatch() {
     deleting.value = true;
-    router.delete(route('batch.destroy', b.id), {
-        onError: () => {
-            ElNotification({
-                title: 'Delete Failed',
-                message: 'This batch could not be deleted.',
-                type: 'error',
-                duration: 3200,
-                offset: 84,
-            });
-        },
+    router.delete(route('batch.destroy', b.value.id), {
+        onError: () => ElNotification({ title: 'Delete failed', message: 'This batch could not be deleted.', type: 'error' }),
         onFinish: () => {
             deleting.value = false;
             deleteDialogOpen.value = false;
@@ -67,795 +141,216 @@ function deleteBatch() {
     });
 }
 
-const has = (v) => v !== null && v !== undefined && v !== '';
-const titleCase = (s) => String(s).replace(/[_-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-const fmtLongDate = (s) => {
-    if (!has(s)) return null;
-    const d = new Date(String(s).replace(' ', 'T'));
-    return isNaN(d) ? null : d.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
-};
-const fmtShortDate = (s) => {
-    if (!has(s)) return null;
-    const d = new Date(String(s).replace(' ', 'T'));
-    return isNaN(d) ? null : d.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
-};
-
-/* Trade names don't imply their species epithet (Robusta -> Coffea
-   canephora, not "Coffea robusta") — look it up rather than guess. */
-const speciesByVariety = { robusta: 'Coffea canephora', arabica: 'Coffea arabica', liberica: 'Coffea liberica', excelsa: 'Coffea excelsa' };
-const coffeeSpecies = speciesByVariety[b.variety?.toLowerCase()] ?? null;
-
-const collectionLinks = b.farm_collection_links ?? [];
-const farmsById = new Map();
-collectionLinks.forEach((link) => {
-    const farm = link.farm_collection?.farm;
-    if (farm?.id) farmsById.set(farm.id, farm);
-});
-const uniqueFarms = [...farmsById.values()];
-const primaryFarm = uniqueFarms[0] ?? null;
-
-/* Farm collections record their own quantity in whatever unit was entered
-   (kg, bags, ...) — only safe to sum and compare against net_weight_kg
-   (always kg) when every linked collection shares that same "kg" unit.
-   Mixed or non-kg units fall back to netWeight for both sides rather than
-   silently comparing incompatible units. */
-const collectionUnits = [...new Set(collectionLinks.map((l) => l.farm_collection?.unit).filter(has))];
-const collectionsAreAllKg = collectionUnits.length === 1 && collectionUnits[0].toLowerCase() === 'kg';
-const totalCollectionQty = collectionLinks.length && collectionsAreAllKg
-    ? collectionLinks.reduce((sum, l) => sum + (parseFloat(l.farm_collection?.quantity) || 0), 0)
-    : null;
-
-/* Only a single recorded weight exists on a batch (net_weight_kg) — there is
-   no separate "raw intake" vs "clean/graded" weight column. The intake side
-   of the yield waterfall is instead read from the sum of this batch's farm
-   collections (its real upstream input), while net_weight_kg stands in for
-   the "clean" output — an honest real comparison, not a fabricated one. */
-const netWeight = has(b.net_weight_kg) ? parseFloat(b.net_weight_kg) : null;
-const inputWeight = totalCollectionQty;
-const hasYieldPair = inputWeight !== null && netWeight !== null && inputWeight > netWeight;
-
-const header = {
-    code: b.batch_number || 'BAT-000124',
-    status: has(b.status) ? titleCase(b.status) : 'Ready for Lot Creation',
-    processTag: b.processing_method || b.drying_method || 'Natural Sun-Dried',
-    coffee: b.variety ? `${primaryFarm?.country || 'Uganda'} ${b.variety}` : 'Uganda Robusta (KR Clones)',
-    created: fmtLongDate(b.created_at) || '15 September 2026',
-    location: [primaryFarm?.region, primaryFarm?.district].filter(has).join(', ') || b.warehouse_location || 'Central Uganda, Mukono District',
-    // No traceability/blockchain schema exists for batches — stays illustrative.
-    hash: '0xb7e2...94a1',
-};
-
-const kpis = [
-    { icon: Box, label: 'Input Quantity', value: has(inputWeight) ? inputWeight.toLocaleString() : '—', unit: has(inputWeight) ? 'kg' : '', sub: collectionLinks.length ? `Aggregated from ${collectionLinks.length} collection${collectionLinks.length === 1 ? '' : 's'}${collectionsAreAllKg ? '' : ' · mixed or unspecified units'}` : 'No source collections attached', bar: has(inputWeight) ? 100 : 0, barColor: 'outline' },
-    {
-        icon: CircleCheck, label: 'Current Clean', value: has(netWeight) ? netWeight.toLocaleString() : '850', unit: 'kg',
-        sub: hasYieldPair ? `-${(inputWeight - netWeight).toLocaleString()} kg outturn loss (${((inputWeight - netWeight) / inputWeight * 100).toFixed(1)}%)` : '-150 kg outturn loss (15.0%)',
-        subColor: 'error', bar: hasYieldPair ? Math.round(netWeight / inputWeight * 100) : 85, barColor: 'primary', accent: true,
-    },
-    { icon: Coffee, label: 'Coffee Species', value: b.variety || 'Robusta', sub: 'NARO-Kituza KR Clones', tag: 'High-yielding botanical', tagColor: 'secondary' },
-    { icon: Sunny, label: 'Processing Method', value: b.processing_method || 'Natural Sun-Dried', sub: b.drying_method || 'Raised African Beds', tag: has(b.drying_duration) ? `${b.drying_duration} Day Dry Cycle` : 'Controlled Aeration', tagColor: 'primary' },
-    { icon: Checked, label: 'Lot Readiness', value: has(b.status) ? titleCase(b.status) : 'Ready for Lot', sub: has(b.milling_status) ? `Milling: ${titleCase(b.milling_status)}` : 'CQI & Physical checks 100%', tag: b.lots?.length ? `${b.lots.length} Lot${b.lots.length === 1 ? '' : 's'} Created` : '0 Pending Checks', tagColor: 'primary', accent: true },
-    { icon: User, label: 'Source Intake', value: uniqueFarms.length ? String(uniqueFarms.length) : '3', unit: 'Farms', sub: '100% smallholder verified', tag: 'Full Farm Traceability', tagColor: 'primary' },
-];
-
-const specs = [
-    { label: 'Batch ID', value: header.code, chip: true },
-    { label: 'Botanical Species', value: b.variety ? `${b.variety} (${coffeeSpecies || 'Coffea sp.'})` : 'Robusta (Coffea canephora)' },
-    // No genetic-variety/clone column exists on the batch record — stays illustrative.
-    { label: 'Genetic Variety', value: 'NARO-Kituza KR Clones (KR1-KR7)', accent: true },
-    { label: 'Origin / Country', value: primaryFarm?.country ? `${primaryFarm.country} (East Africa)` : 'Uganda (East Africa)' },
-    { label: 'Region / District', value: [primaryFarm?.region, primaryFarm?.district].filter(has).join(', ') || 'Central Uganda, Mukono District' },
-    { label: 'Harvest Period', value: 'Main Crop 2025 / Jan 2026' },
-    { label: 'Primary Processing', value: [b.processing_method, b.drying_method].filter(has).join(' — ') || 'Natural Sun-Dried (Raised Beds)', secondary: true },
-    { label: 'Dry Mill Station', value: b.warehouse_location || 'Mukono Central Station & Dry Mill' },
-    { label: 'Batch Creation Date', value: fmtLongDate(b.created_at) || '15 September 2026' },
-    { label: 'Operational Status', value: has(b.status) ? titleCase(b.status) : 'Ready for Lot Creation', pill: true },
-];
-
-/* Processing Yield & Outturn Waterfall — the batch schema has no per-stage
-   mass log (only the two real endpoints above), so the two middle stages
-   are a proportional interpolation between them, not independently
-   measured figures. Falls back to the mockup's illustrative numbers when
-   there's no real intake/clean weight pair to anchor to. */
-const wfInput = hasYieldPair ? inputWeight : 1000;
-const wfClean = hasYieldPair ? netWeight : 850;
-const wfLoss = Math.max(wfInput - wfClean, 0);
-const wfMid1 = Math.round(wfInput - wfLoss / 3);
-const wfMid2 = Math.round(wfInput - wfLoss * 2 / 3);
-const wfNetPct = wfInput ? (wfClean / wfInput * 100) : 85;
-const wfLossPct = wfInput ? (wfLoss / wfInput * 100) : 15;
-const wfLossThird = Math.round(wfLoss / 3);
-
-const waterfall = [
-    { step: '01. INTAKE', pct: '100%', value: Math.round(wfInput).toLocaleString(), label: 'Cherry Intake', note: 'Aggregated Farm Harvest' },
-    { step: '02. HULLING', pct: `-${wfLossThird.toLocaleString()} kg`, pctColor: 'error', value: wfMid1.toLocaleString(), label: 'Dry Process De-hull', note: 'Parchment eliminated' },
-    { step: '03. DRYING', pct: `-${wfLossThird.toLocaleString()} kg`, pctColor: 'error', value: wfMid2.toLocaleString(), label: 'Raised Bed Solar', note: has(b.moisture_content) ? `Target: ${b.moisture_content}% Moisture` : 'Target: 11.2% Moisture' },
-    { step: '04. CLEAN BATCH', pct: `${wfNetPct.toFixed(0)}% Net`, value: Math.round(wfClean).toLocaleString(), label: has(b.screen_size) ? `Screen ${b.screen_size} Graded` : 'Screen 18 Graded', note: 'Ready for Lot Allocation', highlight: true },
-];
-const yieldLegend = [
-    { label: `${Math.round(wfClean).toLocaleString()} kg Commercial Export Grade`, color: 'primary' },
-    { label: `${wfLossThird.toLocaleString()} kg Husk/Parchment`, color: 'secondary' },
-    { label: `${wfLossThird.toLocaleString()} kg Evap Moisture`, color: 'secondary-dim' },
-    { label: `${wfLossThird.toLocaleString()} kg Screen 15/17 Offgrade`, color: 'error' },
-];
-
-const collections = collectionLinks.map((link) => {
-        const fc = link.farm_collection;
-        const farm = fc?.farm;
-        return {
-            id: link.farm_collection_id ?? fc?.id ?? null,
-            code: link.farm_collection_code || fc?.collection_code,
-            farm: farm?.name || `Collection ${link.farm_collection_code}`,
-            plot: [farm?.farm_code ? `Farm ${farm.farm_code}` : null, farm?.village, farm?.district].filter(has).join(' · '),
-            date: fmtShortDate(fc?.collection_date) || '—',
-            qty: has(fc?.quantity) ? `${Number(fc.quantity).toLocaleString()} ${fc?.unit || 'kg'}` : '—',
-            moisture: has(fc?.initial_moisture) ? `${fc.initial_moisture}%` : '—',
-            status: fc?.status ? titleCase(fc.status) : (link.status ? titleCase(link.status) : 'Unknown'),
-        };
-    });
-const avgMoisture = collectionLinks.length
-    ? (collectionLinks.reduce((sum, l) => sum + (parseFloat(l.farm_collection?.initial_moisture) || 0), 0) / collectionLinks.length)
-    : null;
-
-/* Batch Activity — event slugs are resolved to their metadata display name;
-   anything not found (a retired slug) falls back to a titleized version of
-   the slug itself rather than disappearing. No per-activity mass-in/out or
-   pass/fail schema exists, so real rows show a generic "Recorded" status
-   rather than a fabricated one. */
-const eventIcons = { drying: Sunny, processing: Operation, storage: OfficeBuilding, milling: Collection, harvest: Box, quality: Trophy };
-function eventIcon(slug) {
-    return eventIcons[slug] || Clock;
-}
-function eventLabel(slug) {
-    const match = props.activityOptions.find((option) => option.slug === slug);
-    if (match) return match.name;
-    return titleCase(slug);
-}
-const dummyProcessingRecords = [
-    { icon: Sunny, title: 'Sun Drying Stabilization', date: '12 Sep 2026', desc: 'Raised Sun Beds #4, Mukono Station · Moisture dropped from 14.5% to 12.1%', supervisor: 'Sarah Nabatanzi', massInOut: '1,000 kg → 950 kg', status: 'Passed' },
-    { icon: Operation, title: 'Hulling & Mechanical Cleaning', date: '13 Sep 2026', desc: 'Cimbria Huller Line 2 · Parchment and husks evacuated; hermetic density separator used', supervisor: 'David Ochieng', massInOut: '950 kg → 900 kg', status: 'Passed' },
-    { icon: Collection, title: 'Optical Sorting & Screen 18 Grading', date: '14 Sep 2026', desc: 'Satake Optical Sorter · Screen 18 selection; 50 kg screen 15/17 off-grade separated', supervisor: 'Emmanuel Kato', massInOut: '900 kg → 850 kg', status: 'Screen 18 Q-Grade', statusAccent: true },
-    { icon: OfficeBuilding, title: 'Storage Staging & Sealed Packaging', date: '15 Sep 2026', desc: 'Kampala Bonded Depot Bay 3 · Sealed in GrainPro hermetic liners inside jute bags', supervisor: 'Grace Akello', massInOut: '850 kg (Net Export)', massLabel: 'Quantity Sealed', status: 'Vault Staged', statusAccent: true },
-];
-const processingRecords = props.activities?.length
-    ? props.activities.map((a) => ({
-        id: a.id,
-        icon: eventIcon(a.event),
-        title: eventLabel(a.event),
-        date: fmtShortDate(a.created_at) || '—',
-        desc: a.description || 'No description recorded.',
-        supervisor: a.recorded_by?.name || 'Unassigned',
-        massInOut: '—',
-        status: 'Recorded',
-        statusAccent: true,
-    }))
-    : dummyProcessingRecords;
-
-const activityToDelete = ref(null);
-const deleteActivityDialogOpen = ref(false);
-const deletingActivity = ref(false);
-const deleteActivityMessage = computed(() => `Remove the "${activityToDelete.value?.title ?? ''}" record from this batch's log? This action cannot be undone.`);
-
-function requestDeleteActivity(record) {
-    activityToDelete.value = record;
+function requestDeleteActivity(activity) {
+    activityToDelete.value = activity;
     deleteActivityDialogOpen.value = true;
 }
 
-function confirmDeleteActivity() {
+function deleteActivity() {
     if (!activityToDelete.value) return;
-    const record = activityToDelete.value;
     deletingActivity.value = true;
-    router.delete(route('batch.activities.destroy', { batch: b.id, activity: record.id }), {
+    router.delete(route('batch.activities.destroy', { batch: b.value.id, activity: activityToDelete.value.id }), {
         preserveScroll: true,
         onSuccess: () => {
-            ElNotification({
-                title: 'Record Removed',
-                message: `"${record.title}" was removed from this batch's log.`,
-                type: 'success',
-                duration: 3200,
-                offset: 84,
-            });
-            window.location.reload();
+            ElNotification({ title: 'Activity removed', message: 'The activity was removed from this batch history.', type: 'success' });
+            router.reload({ preserveScroll: true });
         },
-        onError: () => {
-            ElNotification({
-                title: 'Remove Failed',
-                message: 'This record could not be removed.',
-                type: 'error',
-                duration: 3200,
-                offset: 84,
-            });
-        },
+        onError: () => ElNotification({ title: 'Remove failed', message: 'This activity could not be removed.', type: 'error' }),
         onFinish: () => {
             deletingActivity.value = false;
             deleteActivityDialogOpen.value = false;
+            activityToDelete.value = null;
         },
     });
 }
-
-const batchStorage = b.batch_storage ?? null;
-const storage = [
-    { label: 'Warehouse Facility', value: batchStorage?.location || 'None' },
-    { label: 'Storage Bay', value: batchStorage?.storage_bay || 'None', chip: true },
-    { label: 'Date Stored', value: fmtLongDate(batchStorage?.date_stored) || 'None' },
-    {
-        label: 'Quantity Stored',
-        value: has(batchStorage?.quantity_stored_kg)
-            ? `${Number(batchStorage.quantity_stored_kg).toLocaleString()} kg${has(b.quantity_bags) ? ` (${b.quantity_bags} bags)` : ''}`
-            : 'None',
-        accent: true,
-    },
-    { label: 'Climate Ambient', value: batchStorage?.climate_ambient || 'None' },
-    { label: 'Physical Pallet', value: batchStorage?.physical_pallet || 'None' },
-    { label: 'Packaging Spec', value: batchStorage?.packaging_spec || 'None' },
-];
-
-const qualityMetrics = [
-    { label: 'CQI Score', value: has(b.cup_score) ? Number(b.cup_score).toFixed(2) : '82.50', sub: 'Fine Robusta G1', accent: true },
-    { label: 'Screen Size', value: has(b.screen_size) ? `Scr ${b.screen_size}` : 'Scr 18', sub: '92.4% Retention' },
-    { label: 'Moisture', value: has(b.moisture_content) ? `${b.moisture_content}%` : '11.2%', sub: 'Optimal (10-12%)', subAccent: true },
-    // No water-activity column exists on the batch record — stays illustrative.
-    { label: 'Water Activity', value: '0.54 aw', sub: 'Safe (<0.65 aw)', subAccent: true },
-];
-const defects = {
-    primary: has(b.defect_count) ? `${b.defect_count} Defect${Number(b.defect_count) === 1 ? '' : 's'}` : '0 Defects',
-};
-// No cupping/flavor relation exists for batches (only lots have one) — stays illustrative.
-const flavorTags = ['Dark Cocoa Nibs', 'Molasses', 'Toasted Hazelnut', 'Sweet Cedar'];
-
-const stepper = [
-    { num: 1, title: 'Farm Collections', sub: `${uniqueFarms.length || 3} Farms · ${Math.round(inputWeight ?? 1000).toLocaleString()} kg`, state: 'completed' },
-    { num: 2, title: 'This Batch', sub: `${header.code} · ${Math.round(netWeight ?? 850).toLocaleString()} kg`, state: 'active' },
-    { num: 3, title: 'Commercial Lot', sub: b.lots?.length ? `${b.lots.length} Lot${b.lots.length === 1 ? '' : 's'} Created` : 'Action Required', state: b.lots?.length ? 'completed' : 'next' },
-    { num: 4, title: 'Marketplace / Auction', sub: 'Terminal Trading', state: 'faded' },
-];
-
-const ctaText = `${has(netWeight) ? netWeight.toLocaleString() : '850'} kg clean ${b.variety || 'Robusta'} is staged in ${b.warehouse_location || 'Kampala Depot Bay 3B'}, fully verified and ready to allocate into export lot records or bilateral contract specifications.`;
-
-const aboutText = b.notes || `${Math.round(inputWeight ?? 1000).toLocaleString()} kg of ${b.variety || 'Robusta'} coffee aggregated from ${collectionLinks.length || 3} verified farm collection${(collectionLinks.length || 3) === 1 ? '' : 's'}${primaryFarm?.district ? ` in the ${primaryFarm.district} basin` : ' in the Mukono basin'} and processed together at the Central Milling Station for commercial lot creation and export grading.`;
-// The 3-way loss breakdown (husk/moisture/offgrade) has no per-cause schema — stays illustrative even when the total loss above is real.
-const reconciliationText = hasYieldPair
-    ? `${wfLoss.toLocaleString()} kg reduction (${wfLossPct.toFixed(1)}%) accounted for moisture loss, husk and parchment separation, and screen sorting removal.`
-    : '150 kg reduction accounted for moisture loss (-40kg to 11.2%), husk and parchment separation (-60kg), and screen 15/17 sorting removal (-50kg).';
 </script>
 
 <template>
     <MainLayout title="Batch Profile">
-        <div class="btp-page">
-            <!-- ── Page header ───────────────────────────────────────────────────── -->
-            <div class="btp-header">
-                <div class="btp-header__text">
-                    <div class="btp-header__title-row">
-                        <h1 class="btp-header__title">Batch #{{ header.code }}</h1>
-                        <span class="btp-status-pill"><el-icon><CircleCheck /></el-icon>{{ header.status }}</span>
-                        <span class="btp-check-pill"><el-icon><Sunny /></el-icon>{{ header.processTag }}</span>
+        <main class="batch-profile">
+            <header class="batch-header">
+                <div class="batch-header__copy">
+                    <span class="batch-eyebrow">Coffee batch</span>
+                    <div class="batch-header__title-row">
+                        <h1>{{ b.batch_number || `Batch #${b.id}` }}</h1>
+                        <el-tag v-if="b.status" effect="plain" size="small">{{ batchStatus }}</el-tag>
                     </div>
-                    <div class="btp-header__meta">
-                        <span><strong>Coffee:</strong> {{ header.coffee }}</span>
-                        <span class="btp-dot">•</span>
-                        <span><strong>Created:</strong> {{ header.created }}</span>
-                        <span class="btp-dot">•</span>
-                        <span class="btp-header__meta-icon"><el-icon><LocationFilled /></el-icon>{{ header.location }}</span>
-                        <span class="btp-dot">•</span>
-                        <span class="btp-mono">Hash: {{ header.hash }}</span>
+                    <p>{{ [b.variety, location].filter(Boolean).join(' · ') || 'Batch details and source collections' }}</p>
+                    <div class="batch-header__meta">
+                        <span v-if="b.processing_date || b.created_at"><el-icon><Clock /></el-icon>{{ formatDate(b.processing_date || b.created_at) }}</span>
+                        <span v-if="b.user?.name"><el-icon><User /></el-icon>Recorded by {{ b.user.name }}</span>
                     </div>
                 </div>
-                <div class="btp-header__actions">
-                    <template v-if="b.can_manage">
-                        <button type="button" class="btp-btn btp-btn--outline" @click="editModalOpen = true"><el-icon><EditPen /></el-icon> Edit Batch</button>
-                        <button type="button" class="btp-btn btp-btn--outline btp-btn--danger" @click="deleteDialogOpen = true"><el-icon><Delete /></el-icon> Delete Batch</button>
-                    </template>
-                    <button v-if="b.can_manage" type="button" class="btp-btn btp-btn--outline" @click="addActivityModalOpen = true"><el-icon><Operation /></el-icon> Record Processing</button>
-                    <button v-if="b.can_manage && !b.lots?.length" type="button" class="btp-btn btp-btn--secondary" @click="attachModalOpen = true"><el-icon><Plus /></el-icon> Add Collection</button>
-                    <button v-if="b.can_manage" type="button" class="btp-btn btp-btn--primary" @click="addStorageModalOpen = true"><el-icon><Box /></el-icon> Add Storage Record</button>
+                <div v-if="b.can_manage" class="batch-header__actions">
+                    <el-button @click="editModalOpen = true"><el-icon><EditPen /></el-icon>Edit batch</el-button>
+                    <el-button v-if="!linkedLots.length" @click="attachModalOpen = true"><el-icon><Plus /></el-icon>Add collection</el-button>
+                    <el-button @click="addActivityModalOpen = true"><el-icon><Operation /></el-icon>Record activity</el-button>
+                    <el-button @click="addStorageModalOpen = true"><el-icon><Box /></el-icon>{{ storage ? 'Update storage' : 'Add storage' }}</el-button>
+                    <el-button type="danger" plain @click="deleteDialogOpen = true"><el-icon><Delete /></el-icon>Delete</el-button>
                 </div>
-            </div>
+                <Link v-if="b.can_manage && !linkedLots.length" :href="route('batch.create-lot', b.id)" class="batch-primary-action"><el-icon><Plus /></el-icon>Create lot</Link>
+            </header>
 
-            <!-- ── KPI strip ─────────────────────────────────────────────────────── -->
-            <div class="btp-kpi-grid">
-                <div v-for="k in kpis" :key="k.label" class="btp-kpi">
-                    <div class="btp-kpi__head">
-                        <span class="btp-eyebrow" :class="{ 'btp-accent-text': k.accent }">{{ k.label }}</span>
-                        <el-icon :class="{ 'btp-accent-text': k.accent }"><component :is="k.icon" /></el-icon>
-                    </div>
-                    <div>
-                        <div class="btp-kpi__value" :class="{ 'btp-accent-text': k.accent }">{{ k.value }} <span v-if="k.unit">{{ k.unit }}</span></div>
-                        <div class="btp-kpi__sub" :class="{ 'btp-kpi__sub--error': k.subColor === 'error' }">{{ k.sub }}</div>
-                    </div>
-                    <div v-if="k.bar" class="btp-kpi__bar"><div class="btp-kpi__bar-fill" :class="`btp-kpi__bar-fill--${k.barColor}`" :style="{ width: k.bar + '%' }"></div></div>
-                    <span v-if="k.tag" class="btp-kpi__tag" :class="{ 'btp-accent-text': k.tagColor === 'primary' }">{{ k.tag }}</span>
-                </div>
-            </div>
+            <section class="batch-summary" aria-label="Batch summary">
+                <article v-for="item in summary" :key="item.label" class="batch-summary__item">
+                    <span class="batch-summary__icon"><el-icon><component :is="item.icon" /></el-icon></span>
+                    <div><span>{{ item.label }}</span><strong>{{ item.value }}<small v-if="item.unit"> {{ item.unit }}</small></strong></div>
+                </article>
+            </section>
 
-            <!-- ── About this batch + reconciliation callout ────────────────────── -->
-            <div class="btp-about-row">
-                <div class="btp-about-text">
-                    <div class="btp-about-text__head"><el-icon><InfoFilled /></el-icon> Operational Scope &amp; Aggregation Context</div>
-                    <p class="btp-body-text">{{ aboutText }}</p>
-                </div>
-                <div class="btp-about-highlight">
-                    <div class="btp-about-highlight__icon"><el-icon><PieChart /></el-icon></div>
-                    <div>
-                        <div class="btp-strong">{{ wfLossPct.toFixed(0) }}% Yield Reconciliation Cleared</div>
-                        <p class="btp-body-text btp-body-text--sm">{{ reconciliationText }}</p>
-                    </div>
-                </div>
-            </div>
+            <div class="batch-layout">
+                <div class="batch-main">
+                    <section class="batch-card">
+                        <div class="batch-section-title"><span class="batch-section-title__icon"><el-icon><Coffee /></el-icon></span><div><h2>Batch details</h2><p>Recorded coffee and processing information</p></div></div>
+                        <dl class="batch-detail-grid">
+                            <div v-for="item in batchDetails" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value || '—' }}</dd></div>
+                            <div><dt>Status</dt><dd>{{ batchStatus }}</dd></div>
+                        </dl>
+                        <p v-if="b.notes" class="batch-notes">{{ b.notes }}</p>
+                    </section>
 
-            <!-- ── Institutional specifications + yield waterfall ───────────────── -->
-            <div class="btp-grid-5-7">
-                <div class="btp-card">
-                    <div class="btp-card__head">
-                        <h2 class="btp-card__title"><el-icon><Document /></el-icon> Institutional Specifications</h2>
-                        <span class="btp-tag-mono">SPEC-V2.4</span>
-                    </div>
-                    <div class="btp-spec-table">
-                        <div v-for="s in specs" :key="s.label" class="btp-spec-row">
-                            <span>{{ s.label }}</span>
-                            <strong v-if="s.chip" class="btp-mono btp-spec-chip">{{ s.value }}</strong>
-                            <span v-else-if="s.pill" class="btp-status-tag-solid">{{ s.value }}</span>
-                            <strong v-else :class="{ 'btp-accent-text': s.accent, 'btp-secondary-text': s.secondary }">{{ s.value }}</strong>
-                        </div>
-                    </div>
-                    <div class="btp-info-strip">
-                        <span><el-icon><CircleCheck /></el-icon> UCDA Export Compliance</span>
-                        <span class="btp-mono btp-accent-text btp-strong">Pre-Approved #UG-2026-88</span>
-                    </div>
-                </div>
-
-                <div class="btp-card">
-                    <div class="btp-card__head">
-                        <div>
-                            <h2 class="btp-card__title"><el-icon><Operation /></el-icon> Processing Yield &amp; Outturn Waterfall</h2>
-                            <span class="btp-muted">Physical mass balance tracking across mechanical and dehydration phases</span>
-                        </div>
-                        <button v-if="b.can_manage" type="button" class="btp-btn btp-btn--outline btp-btn--sm" @click="addActivityModalOpen = true"><el-icon><Operation /></el-icon> Record Processing</button>
-                    </div>
-                    <div class="btp-waterfall-grid">
-                        <div v-for="w in waterfall" :key="w.step" class="btp-waterfall-step" :class="{ 'btp-waterfall-step--highlight': w.highlight }">
-                            <div class="btp-waterfall-step__head">
-                                <span class="btp-waterfall-step__num">{{ w.step }}</span>
-                                <span class="btp-waterfall-step__pct" :class="{ 'btp-waterfall-step__pct--error': w.pctColor === 'error' }">{{ w.pct }}</span>
-                            </div>
-                            <div class="btp-waterfall-step__value">{{ w.value }} <span>kg</span></div>
-                            <div class="btp-waterfall-step__label">{{ w.label }}</div>
-                            <div class="btp-waterfall-step__note btp-mono">{{ w.note }}</div>
-                        </div>
-                    </div>
-                    <div class="btp-yield-strip">
-                        <div class="btp-yield-strip__head">
-                            <span class="btp-strong">Yield Efficiency Mass Balance</span>
-                            <span class="btp-mono btp-accent-text btp-strong">850 kg Net (85.0%) / 150 kg Loss (15.0%)</span>
-                        </div>
-                        <div class="btp-yield-track">
-                            <div class="btp-yield-track__fill btp-yield-track__fill--primary" style="width: 85%"></div>
-                            <div class="btp-yield-track__fill btp-yield-track__fill--secondary" style="width: 5%"></div>
-                            <div class="btp-yield-track__fill btp-yield-track__fill--secondary-dim" style="width: 5%"></div>
-                            <div class="btp-yield-track__fill btp-yield-track__fill--error" style="width: 5%"></div>
-                        </div>
-                        <div class="btp-yield-legend">
-                            <span v-for="l in yieldLegend" :key="l.label"><i :class="`btp-yield-legend__dot btp-yield-legend__dot--${l.color}`"></i>{{ l.label }}</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ── Contributing farm collections ─────────────────────────────────── -->
-            <div class="btp-card">
-                <div class="btp-card__head">
-                    <div>
-                        <h2 class="btp-card__title"><el-icon><OfficeBuilding /></el-icon> Contributing Farm Collections</h2>
-                    <span class="btp-muted">{{ collections.length }} farm collection{{ collections.length === 1 ? '' : 's' }} attached to this batch</span>
-                    </div>
-                    <span class="btp-tag-mono btp-tag-mono--success">Total Intake: {{ inputWeight !== null ? `${Math.round(inputWeight).toLocaleString()} kg` : '—' }}</span>
-                </div>
-                <div class="btp-collections-table-wrap">
-                    <table class="btp-collections-table">
-                        <thead>
-                            <tr><th>Collection ID</th><th>Farm / Smallholder</th><th>Intake Date</th><th>Intake Qty</th><th>Moisture</th><th>QA Status</th><th class="btp-collections-table__action-head" /></tr>
-                        </thead>
-                        <tbody>
-                            <tr v-if="!collections.length"><td colspan="7" class="btp-muted-inline">No farm collections have been attached to this batch yet.</td></tr>
-                            <tr v-for="c in collections" :key="c.code">
-                                <td class="btp-mono btp-accent-text btp-collections-table__id">{{ c.code }}</td>
-                                <td>
-                                    <div class="btp-strong">{{ c.farm }}</div>
-                                    <div class="btp-muted-inline">{{ c.plot }}</div>
-                                </td>
-                                <td>{{ c.date }}</td>
-                                <td class="btp-mono btp-collections-table__qty">{{ c.qty }}</td>
-                                <td class="btp-mono btp-muted-inline">{{ c.moisture }}</td>
-                                <td><span class="btp-status-tag-solid">{{ c.status }}</span></td>
-                                <td class="btp-collections-table__action">
-                                    <Link v-if="c.id" :href="route('farm-collection.show', c.id)" class="btp-btn btp-btn--outline btp-btn--sm">View Collection</Link>
-                                    <button v-else type="button" class="btp-btn btp-btn--outline btp-btn--sm" disabled>View Collection</button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="btp-info-strip">
-                    <span><el-icon><CircleCheck /></el-icon> Aggregate Intake Summary: <span class="btp-muted">{{ inputWeight !== null ? `${Math.round(inputWeight).toLocaleString()} kg across ${uniqueFarms.length} linked farm${uniqueFarms.length === 1 ? '' : 's'}.` : 'Collection quantities cannot be combined because their units are mixed or unrecorded.' }}</span></span>
-                    <span class="btp-mono">Avg. Intake Moisture: <strong>{{ avgMoisture !== null ? avgMoisture.toFixed(1) + '%' : '—' }}</strong></span>
-                </div>
-            </div>
-
-            <!-- ── Processing records / audit trail ─────────────────────────────── -->
-            <div class="btp-card">
-                <div class="btp-card__head">
-                    <div>
-                        <h2 class="btp-card__title"><el-icon><Clock /></el-icon> Processing Records &amp; Station Audit Trail</h2>
-                        <span class="btp-muted">Chronological station transformations verified by certified station masters</span>
-                    </div>
-                    <button v-if="b.can_manage" type="button" class="btp-btn btp-btn--primary btp-btn--sm" @click="addActivityModalOpen = true"><el-icon><Plus /></el-icon> Add Processing Record</button>
-                </div>
-                <div class="btp-audit-list">
-                    <div v-for="r in processingRecords" :key="r.id ?? r.title" class="btp-audit-row">
-                        <div class="btp-audit-row__left">
-                            <div class="btp-audit-row__icon"><el-icon><component :is="r.icon" /></el-icon></div>
-                            <div>
-                                <div class="btp-audit-row__title-line">
-                                    <span class="btp-strong">{{ r.title }}</span>
-                                    <span class="btp-tag-mono">{{ r.date }}</span>
+                    <section class="batch-card">
+                        <div class="batch-section-title"><span class="batch-section-title__icon"><el-icon><Collection /></el-icon></span><div><h2>Source collections</h2><p>{{ collections.length }} farm collection{{ collections.length === 1 ? '' : 's' }} linked to this batch</p></div></div>
+                        <div v-if="collections.length" class="batch-collection-list">
+                            <article v-for="item in collections" :key="item.id || item.code" class="batch-collection-row">
+                                <div class="batch-collection-row__main">
+                                    <strong>{{ item.code }}</strong>
+                                    <span>{{ item.farm }}<template v-if="item.location"> · {{ item.location }}</template></span>
                                 </div>
-                                <p class="btp-body-text btp-body-text--sm">{{ r.desc }}</p>
-                                <div class="btp-audit-row__supervisor"><el-icon><User /></el-icon> Supervisor: {{ r.supervisor }}</div>
-                            </div>
+                                <div class="batch-collection-row__facts">
+                                    <span>{{ item.quantity !== null && item.quantity !== undefined ? `${formatNumber(item.quantity)} ${item.unit || ''}`.trim() : 'Quantity not recorded' }}</span>
+                                    <span v-if="item.date">{{ formatDate(item.date) }}</span>
+                                    <span v-if="item.moisture !== null && item.moisture !== undefined">{{ item.moisture }}% moisture</span>
+                                    <el-tag v-if="item.status" size="small" effect="plain">{{ titleCase(item.status) }}</el-tag>
+                                </div>
+                                <Link v-if="item.id" :href="route('farm-collection.show', item.id)" class="batch-inline-link">View collection</Link>
+                            </article>
                         </div>
-                        <div class="btp-audit-row__right">
-                            <div class="btp-audit-row__mass">
-                                <span>{{ r.massLabel || 'Mass In / Out' }}</span>
-                                <strong class="btp-mono">{{ r.massInOut }}</strong>
-                            </div>
-                            <span class="btp-tag-mono" :class="{ 'btp-tag-mono--success': r.statusAccent }">{{ r.status }}</span>
-                            <button
-                                v-if="r.id && b.can_manage"
-                                type="button"
-                                class="btp-audit-row__remove"
-                                title="Remove this record"
-                                @click="requestDeleteActivity(r)"
-                            >
-                                <el-icon><Delete /></el-icon>
-                            </button>
+                        <div v-else class="batch-empty"><el-icon><Collection /></el-icon>No farm collections are linked to this batch.</div>
+                        <el-button v-if="b.can_manage && !linkedLots.length" class="batch-card__action" @click="attachModalOpen = true"><el-icon><Plus /></el-icon>Add farm collection</el-button>
+                    </section>
+
+                    <section class="batch-card">
+                        <div class="batch-section-title"><span class="batch-section-title__icon"><el-icon><Clock /></el-icon></span><div><h2>Activity history</h2><p>Recorded processing and batch events</p></div><span v-if="activities.length" class="batch-count">{{ activities.length }} events</span></div>
+                        <div v-if="activities.length" class="batch-activity-list">
+                            <article v-for="activity in activities" :key="activity.id" class="batch-activity-row">
+                                <span class="batch-activity-row__icon"><el-icon><Operation /></el-icon></span>
+                                <div class="batch-activity-row__content"><div><strong>{{ eventLabel(activity.event) }}</strong><time>{{ formatDate(activity.created_at) || '—' }}</time></div><p v-if="activity.description">{{ activity.description }}</p><small>{{ activity.recorded_by?.name || 'Recorded user unavailable' }}</small></div>
+                                <el-button v-if="b.can_manage" text type="danger" aria-label="Delete activity" @click="requestDeleteActivity(activity)"><el-icon><Delete /></el-icon></el-button>
+                            </article>
                         </div>
-                    </div>
+                        <div v-else class="batch-empty"><el-icon><Clock /></el-icon>No activity has been recorded for this batch yet.</div>
+                        <el-button v-if="b.can_manage" class="batch-card__action" @click="addActivityModalOpen = true"><el-icon><Plus /></el-icon>Record activity</el-button>
+                    </section>
                 </div>
+
+                <aside class="batch-side">
+                    <section class="batch-card">
+                        <div class="batch-section-title"><span class="batch-section-title__icon"><el-icon><Trophy /></el-icon></span><div><h2>Quality</h2><p>Measurements recorded for this batch</p></div></div>
+                        <dl v-if="qualityDetails.length" class="batch-detail-list"><div v-for="item in qualityDetails" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}<template v-if="item.label === 'Cup score'"> / 100</template><template v-if="item.label === 'Moisture'">%</template></dd></div></dl>
+                        <div v-else class="batch-empty">No quality measurements recorded.</div>
+                    </section>
+
+                    <section class="batch-card">
+                        <div class="batch-section-title"><span class="batch-section-title__icon"><el-icon><OfficeBuilding /></el-icon></span><div><h2>Storage</h2><p>Recorded storage information</p></div></div>
+                        <dl v-if="storageDetails.length" class="batch-detail-list"><div v-for="item in storageDetails" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div></dl>
+                        <div v-else class="batch-empty">No storage record has been added.</div>
+                        <el-button v-if="b.can_manage" class="batch-card__action" @click="addStorageModalOpen = true"><el-icon><EditPen /></el-icon>{{ storage ? 'Update storage record' : 'Add storage record' }}</el-button>
+                    </section>
+
+                    <section class="batch-card">
+                        <div class="batch-section-title"><span class="batch-section-title__icon"><el-icon><Files /></el-icon></span><div><h2>Commercial lots</h2><p>Lots created from this batch</p></div></div>
+                        <div v-if="linkedLots.length" class="batch-linked-list">
+                            <Link v-for="lot in linkedLots" :key="lot.id" :href="route('lot.show', lot.id)" class="batch-linked-row"><span><strong>{{ lot.lot_number || lot.lot_name || `Lot #${lot.id}` }}</strong><small>{{ [lot.grade, lot.variety, lot.net_weight_kg ? `${formatNumber(lot.net_weight_kg)} kg` : null].filter(Boolean).join(' · ') }}</small></span><el-icon><Files /></el-icon></Link>
+                        </div>
+                        <div v-else class="batch-empty">No commercial lot has been created from this batch.</div>
+                        <Link v-if="b.can_manage && !linkedLots.length" :href="route('batch.create-lot', b.id)" class="batch-primary-action batch-primary-action--wide"><el-icon><Plus /></el-icon>Create lot</Link>
+                    </section>
+
+                    <section class="batch-card batch-recorded-by">
+                        <div class="batch-section-title"><span class="batch-section-title__icon"><el-icon><User /></el-icon></span><div><h2>Recorded by</h2><p>Batch record owner</p></div></div>
+                        <strong>{{ b.user?.name || 'User not recorded' }}</strong>
+                        <small>{{ formatDate(b.created_at) || '—' }}</small>
+                    </section>
+                </aside>
             </div>
+        </main>
 
-            <!-- ── Storage + quality assessment ─────────────────────────────────── -->
-            <div class="btp-grid-5-7">
-                <div class="btp-card">
-                    <div class="btp-card__head">
-                        <h2 class="btp-card__title"><el-icon><OfficeBuilding /></el-icon> Bonded Warehousing &amp; Storage</h2>
-                        <span class="btp-status-tag-solid">Stored &amp; Ready</span>
-                    </div>
-                    <div class="btp-spec-table">
-                        <div v-for="s in storage" :key="s.label" class="btp-spec-row">
-                            <span>{{ s.label }}</span>
-                            <strong v-if="s.chip" class="btp-mono btp-spec-chip">{{ s.value }}</strong>
-                            <strong v-else :class="{ 'btp-accent-text': s.accent }">{{ s.value }}</strong>
-                        </div>
-                    </div>
-                    <button type="button" class="btp-btn btp-btn--outline btp-btn--block"><el-icon><Box /></el-icon> View Storage Details &amp; Logistics Slip</button>
-                </div>
-
-                <div class="btp-card">
-                    <div class="btp-card__head">
-                        <div>
-                            <h2 class="btp-card__title"><el-icon><Trophy /></el-icon> Physical Assessment &amp; CQI Cupping</h2>
-                            <span class="btp-muted">Certified Q-Robusta verification executed at Mukono Cupping Lab #3</span>
-                        </div>
-                        <button type="button" class="btp-btn btp-btn--secondary btp-btn--sm"><el-icon><CircleCheck /></el-icon> View Quality Certificate</button>
-                    </div>
-                    <div class="btp-metric4-grid">
-                        <div v-for="m in qualityMetrics" :key="m.label" class="btp-metric4">
-                            <span>{{ m.label }}</span>
-                            <strong class="btp-mono" :class="{ 'btp-accent-text': m.accent }">{{ m.value }}</strong>
-                            <em :class="{ 'btp-accent-text': m.subAccent }">{{ m.sub }}</em>
-                        </div>
-                    </div>
-                    <div class="btp-grid-6-6">
-                        <div class="btp-defect-box">
-                            <div class="btp-spec-row"><span>Primary Defects / 350g</span><strong class="btp-mono btp-accent-text">{{ defects.primary }}</strong></div>
-                            <div class="btp-spec-row"><span>Secondary Defects / 350g</span><strong class="btp-mono">2 minor quakers</strong></div>
-                            <div class="btp-spec-row"><span>Assessment Date</span><strong class="btp-mono">14 Sep 2026</strong></div>
-                            <div class="btp-mono btp-muted-inline btp-mt6">Certified Inspector: Q-Robusta #4819</div>
-                        </div>
-                        <div class="btp-defect-box">
-                            <span class="btp-strong">Sensory &amp; Flavor Notes</span>
-                            <div class="btp-flavor-tags btp-mt6">
-                                <span v-for="(f, i) in flavorTags" :key="f" class="btp-flavor-tag" :class="{ 'btp-flavor-tag--accent': i === 2 }">{{ f }}</span>
-                            </div>
-                            <p class="btp-body-text btp-body-text--sm btp-mt6">Heavy body, clean finish with cane syrup sweetness.</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ── Traceability custody flow + CTA ──────────────────────────────── -->
-            <div class="btp-card btp-card--custody">
-                <div class="btp-card__head">
-                    <div>
-                        <span class="btp-eyebrow btp-accent-text">Traceability Custody Flow</span>
-                        <h2 class="btp-card__title btp-mt6">Custodial Transformation Stage</h2>
-                    </div>
-                    <span class="btp-mono btp-muted">Step 2 of 4 Active</span>
-                </div>
-                <div class="btp-stepper">
-                    <div v-for="s in stepper" :key="s.num" class="btp-stepper__node" :class="`btp-stepper__node--${s.state}`">
-                        <div class="btp-stepper__circle"><el-icon v-if="s.state === 'completed'"><Check /></el-icon><span v-else>{{ s.num }}</span></div>
-                        <div>
-                            <div class="btp-stepper__title">{{ s.num }}. {{ s.title }}</div>
-                            <div class="btp-stepper__sub" :class="{ 'btp-mono': s.state !== 'next' }">{{ s.sub }}</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="btp-cta-banner">
-                    <div>
-                        <div class="btp-cta-banner__head"><el-icon><CircleCheck /></el-icon> {{ header.status }}</div>
-                        <p>{{ ctaText }}</p>
-                    </div>
-                    <div class="btp-cta-banner__actions">
-                        <button type="button" class="btp-btn btp-btn--light"><el-icon><Download /></el-icon> Download Dossier (PDF)</button>
-                        <button type="button" class="btp-btn btp-btn--secondary"><el-icon><Ticket /></el-icon> Create Lot Now</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <UpdateBatchModal
-            v-if="b.can_manage"
-            v-model="editModalOpen"
-            :batch="b"
-            :currency-options="currencyOptions"
-            @success="() => window.location.reload()"
-        />
-        <ConfirmDialog
-            v-model="deleteDialogOpen"
-            eyebrow="Batch"
-            title="Delete Batch"
-            :message="deleteMessage"
-            confirm-text="Delete Batch"
-            :auto-close="false"
-            :loading="deleting"
-            @confirm="deleteBatch"
-        />
-        <AttachFarmCollectionModal v-if="b.can_manage && !b.lots?.length" v-model="attachModalOpen" :batch-id="b.id" :available-farm-collections="availableFarmCollections" />
+        <UpdateBatchModal v-if="b.can_manage" v-model="editModalOpen" :batch="b" :currency-options="currencyOptions" @success="reloadPage" />
+        <ConfirmDialog v-model="deleteDialogOpen" eyebrow="Batch" title="Delete batch" :message="deleteMessage" confirm-text="Delete batch" :auto-close="false" :loading="deleting" @confirm="deleteBatch" />
+        <AttachFarmCollectionModal v-if="b.can_manage && !linkedLots.length" v-model="attachModalOpen" :batch-id="b.id" :available-farm-collections="availableFarmCollections" />
         <AddBatchActivityModal v-if="b.can_manage" v-model="addActivityModalOpen" :batch-id="b.id" :activity-options="activityOptions" />
-        <AddStorageRecordModal v-if="b.can_manage" v-model="addStorageModalOpen" :batch-id="b.id" :batch-storage="batchStorage" />
-        <ConfirmDialog
-            v-model="deleteActivityDialogOpen"
-            eyebrow="Batch Processing Records"
-            title="Remove this record?"
-            :message="deleteActivityMessage"
-            confirm-text="Remove Record"
-            :loading="deletingActivity"
-            :auto-close="false"
-            @confirm="confirmDeleteActivity"
-        />
+        <AddStorageRecordModal v-if="b.can_manage" v-model="addStorageModalOpen" :batch-id="b.id" :batch-storage="storage" />
+        <ConfirmDialog v-model="deleteActivityDialogOpen" eyebrow="Batch activity" title="Remove activity?" :message="deleteActivityMessage" confirm-text="Remove activity" :loading="deletingActivity" :auto-close="false" @confirm="deleteActivity" />
     </MainLayout>
 </template>
 
 <style scoped>
-/* ── Ported from the "Batch #BAT-000124" reference mockup (code.html) +
-   DESIGN.md, mapped onto the app's persistent --dp-* tokens — identical
-   porting pattern to LotProfile.vue. All content on this page is
-   illustrative sample data — see the script's opening comment. ──────── */
-.btp-page {
-    --card-border: var(--dp-outline-variant);
-    font-family: var(--dp-font-sans);
-    color: var(--dp-on-surface);
-    display: flex;
-    flex-direction: column;
-    gap: 32px;
-}
-
-.btp-mono { font-family: var(--dp-font-mono); }
-.btp-muted { color: var(--dp-on-surface-variant); }
-.btp-muted-inline { color: var(--dp-on-surface-variant); font-size: .8125rem; }
-.btp-accent-text { color: var(--dp-primary) !important; }
-.btp-secondary-text { color: var(--dp-on-surface-variant) !important; font-weight: 700 !important; }
-.btp-strong { display: block; font-weight: 700; color: var(--dp-on-surface); font-size: .8125rem; }
-.btp-dot { color: var(--dp-outline); }
-.btp-mt6 { margin-top: 6px; }
-.btp-eyebrow { display: block; font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--dp-on-surface-variant); margin-bottom: 3px; }
-.btp-body-text { font-size: .8125rem; line-height: 1.65; color: var(--dp-on-surface-variant); margin: 0 !important; }
-.btp-body-text--sm { font-size: .75rem; }
-
-/* ── Cards & buttons ─────────────────────────────────────────────────── */
-.btp-card { padding: 24px; background: var(--dp-surface-container-lowest); border: 1px solid var(--card-border); border-radius: var(--dp-card-radius); display: flex; flex-direction: column; gap: 16px; }
-.btp-card__head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-.btp-card__title { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 800; letter-spacing: -.01em; color: var(--dp-on-surface); margin: 0 !important; }
-.btp-card__title :deep(.el-icon) { color: var(--dp-primary); }
-
-.btp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: var(--dp-card-radius); font-size: .75rem; font-weight: 700; cursor: pointer; border: 1px solid transparent; font-family: inherit; white-space: nowrap; text-decoration: none; }
-.btp-btn:disabled, a.btp-btn[disabled] { opacity: .5; cursor: default; pointer-events: none; }
-.btp-btn--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
-.btp-btn--primary:hover { opacity: .9; }
-.btp-btn--outline { background: var(--dp-surface-container-lowest); border-color: var(--card-border); color: var(--dp-on-surface); }
-.btp-btn--outline:hover { background: var(--dp-surface-container); }
-.btp-btn--secondary { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
-.btp-btn--secondary:hover { opacity: .88; }
-.btp-btn--light { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
-.btp-btn--light:hover { background: var(--dp-surface-container-high); }
-.btp-btn--danger { color: var(--dp-error); }
-.btp-btn--danger:hover { background: var(--dp-error-container); border-color: var(--dp-error); }
-.btp-btn--sm { height: 32px; padding: 0 10px; font-size: .6875rem; flex-shrink: 0; }
-.btp-btn--block { width: 100%; }
-
-/* ── Header ──────────────────────────────────────────────────────────── */
-.btp-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--card-border); }
-.btp-header__text { display: flex; flex-direction: column; gap: 8px; }
-.btp-header__title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.btp-header__title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em; color: var(--dp-on-surface); margin: 0 !important; }
-.btp-status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--dp-card-radius); background: var(--dp-primary); color: var(--dp-on-primary); font-size: .75rem; font-weight: 700; }
-.btp-check-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--dp-card-radius); background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); font-size: .75rem; font-weight: 600; }
-.btp-header__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .8125rem; color: var(--dp-on-surface-variant); }
-.btp-header__meta strong { color: var(--dp-on-surface); font-weight: 700; }
-.btp-header__meta-icon { display: inline-flex; align-items: center; gap: 4px; }
-.btp-header__meta-icon :deep(.el-icon) { color: var(--dp-outline); font-size: 13px; }
-.btp-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-
-/* ── KPI grid ────────────────────────────────────────────────────────── */
-.btp-kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
-.btp-kpi { padding: 14px 16px; background: var(--dp-surface-container-lowest); border: 1px solid var(--card-border); border-radius: var(--dp-card-radius); display: flex; flex-direction: column; gap: 10px; }
-.btp-kpi__head { display: flex; align-items: center; justify-content: space-between; }
-.btp-kpi__head :deep(.el-icon) { color: var(--dp-outline); font-size: 16px; }
-.btp-kpi__value { font-size: 1.1875rem; font-weight: 800; color: var(--dp-on-surface); }
-.btp-kpi__value span { font-size: .8125rem; font-weight: 500; color: var(--dp-on-surface-variant); }
-.btp-kpi__sub { font-size: .6875rem; color: var(--dp-on-surface-variant); margin-top: 2px; }
-.btp-kpi__sub--error { color: var(--dp-error); font-weight: 600; }
-.btp-kpi__bar { width: 100%; height: 5px; border-radius: 3px; background: var(--dp-surface-container-high); overflow: hidden; }
-.btp-kpi__bar-fill { height: 100%; }
-.btp-kpi__bar-fill--primary { background: var(--dp-primary); }
-.btp-kpi__bar-fill--outline { background: var(--dp-outline); }
-.btp-kpi__tag { font-size: .625rem; font-weight: 700; color: var(--dp-on-surface-variant); }
-
-/* ── Layout helpers ──────────────────────────────────────────────────── */
-.btp-grid-5-7 { display: grid; grid-template-columns: 5fr 7fr; gap: 24px; align-items: stretch; }
-.btp-grid-6-6 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-
-/* ── About + reconciliation ──────────────────────────────────────────── */
-.btp-about-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 20px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); }
-.btp-about-text { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.btp-about-text__head { display: flex; align-items: center; gap: 8px; font-size: .8125rem; font-weight: 700; color: var(--dp-primary); }
-.btp-about-highlight { flex: 0 1 420px; display: flex; align-items: flex-start; gap: 12px; padding: 14px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-lowest); border: 1px solid var(--card-border); }
-.btp-about-highlight__icon { width: 34px; height: 34px; border-radius: var(--dp-card-radius); background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-
-/* ── Specs table ─────────────────────────────────────────────────────── */
-.btp-spec-table { display: flex; flex-direction: column; }
-.btp-spec-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; font-size: .8125rem; }
-.btp-spec-row span { color: var(--dp-on-surface-variant); font-weight: 500; }
-.btp-spec-row strong { color: var(--dp-on-surface); font-weight: 700; text-align: right; }
-.btp-spec-row span.btp-status-tag-solid { color: var(--dp-on-primary); }
-.btp-spec-chip { padding: 2px 8px; border-radius: 4px; background: var(--dp-surface-container-high); }
-.btp-status-tag-solid { padding: 3px 9px; border-radius: 999px; font-size: .6875rem; font-weight: 700; background: var(--dp-primary); color: var(--dp-on-primary); }
-.btp-info-strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); font-size: .75rem; color: var(--dp-on-surface-variant); flex-wrap: wrap; }
-.btp-info-strip :deep(.el-icon) { color: var(--dp-primary); }
-.btp-info-strip > span:first-child { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--dp-on-surface); }
-
-/* ── Yield waterfall ─────────────────────────────────────────────────── */
-.btp-waterfall-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.btp-waterfall-step { padding: 12px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); display: flex; flex-direction: column; gap: 6px; }
-.btp-waterfall-step--highlight { background: var(--dp-primary-container); color: var(--dp-on-primary-container); }
-.btp-waterfall-step__head { display: flex; align-items: center; justify-content: space-between; }
-.btp-waterfall-step__num { font-family: var(--dp-font-mono); font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-surface-variant); }
-.btp-waterfall-step--highlight .btp-waterfall-step__num { color: var(--dp-on-primary-container); }
-.btp-waterfall-step__pct { font-size: .625rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--dp-surface-container-high); color: var(--dp-on-surface); }
-.btp-waterfall-step__pct--error { background: var(--dp-error-container); color: var(--dp-error); }
-.btp-waterfall-step--highlight .btp-waterfall-step__pct { background: var(--dp-primary); color: var(--dp-on-primary); }
-.btp-waterfall-step__value { font-size: 1.125rem; font-weight: 800; color: var(--dp-on-surface); }
-.btp-waterfall-step--highlight .btp-waterfall-step__value { color: var(--dp-on-primary-container); }
-.btp-waterfall-step__value span { font-size: .6875rem; font-weight: 500; color: var(--dp-on-surface-variant); }
-.btp-waterfall-step__label { font-size: .6875rem; font-weight: 600; color: var(--dp-on-surface-variant); }
-.btp-waterfall-step--highlight .btp-waterfall-step__label { color: var(--dp-on-primary-container); }
-.btp-waterfall-step__note { font-size: .625rem; color: var(--dp-on-surface-variant); }
-.btp-waterfall-step--highlight .btp-waterfall-step__note { color: var(--dp-on-primary-container); }
-
-.btp-yield-strip { padding: 14px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); display: flex; flex-direction: column; gap: 8px; }
-.btp-yield-strip__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: .75rem; }
-.btp-yield-track { display: flex; width: 100%; height: 10px; border-radius: 6px; background: var(--dp-surface-container-high); overflow: hidden; }
-.btp-yield-track__fill--primary { background: var(--dp-primary); }
-.btp-yield-track__fill--secondary { background: var(--dp-secondary-fixed); }
-.btp-yield-track__fill--secondary-dim { background: var(--dp-secondary-fixed-dim, var(--dp-secondary-fixed)); }
-.btp-yield-track__fill--error { background: var(--dp-error); opacity: .7; }
-.btp-yield-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: .6875rem; color: var(--dp-on-surface-variant); font-family: var(--dp-font-mono); }
-.btp-yield-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.btp-yield-legend__dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
-.btp-yield-legend__dot--primary { background: var(--dp-primary); }
-.btp-yield-legend__dot--secondary { background: var(--dp-secondary-fixed); }
-.btp-yield-legend__dot--secondary-dim { background: var(--dp-secondary-fixed-dim, var(--dp-secondary-fixed)); }
-.btp-yield-legend__dot--error { background: var(--dp-error); opacity: .7; }
-
-/* ── Farm collections table ──────────────────────────────────────────── */
-.btp-tag-mono { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container); color: var(--dp-on-surface-variant); font-family: var(--dp-font-mono); font-size: .6875rem; font-weight: 600; flex-shrink: 0; }
-.btp-tag-mono--success { background: var(--dp-primary-container); color: var(--dp-on-primary-container); }
-.btp-collections-table-wrap { overflow-x: auto; }
-.btp-collections-table { width: 100%; border-collapse: collapse; font-size: .75rem; }
-.btp-collections-table thead th { text-align: left; padding: 8px 10px; font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--dp-on-surface-variant); background: var(--dp-surface-container-low); white-space: nowrap; }
-.btp-collections-table thead th:first-child { border-radius: var(--dp-card-radius) 0 0 var(--dp-card-radius); }
-.btp-collections-table thead th:last-child { border-radius: 0 var(--dp-card-radius) var(--dp-card-radius) 0; }
-.btp-collections-table tbody td { padding: 10px; vertical-align: middle; color: var(--dp-on-surface); border-bottom: 1px solid var(--dp-surface-container-high); }
-.btp-collections-table tbody tr:last-child td { border-bottom: none; }
-.btp-collections-table__id { font-weight: 700; }
-.btp-collections-table__qty { font-weight: 700; }
-.btp-collections-table__action, .btp-collections-table__action-head { text-align: right; width: 1%; }
-
-/* ── Processing records ──────────────────────────────────────────────── */
-.btp-audit-list { display: flex; flex-direction: column; gap: 10px; }
-.btp-audit-row { padding: 14px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
-.btp-audit-row__left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
-.btp-audit-row__icon { width: 36px; height: 36px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-high); color: var(--dp-primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.btp-audit-row__title-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
-.btp-audit-row__supervisor { display: inline-flex; align-items: center; gap: 5px; font-size: .6875rem; color: var(--dp-on-surface-variant); margin-top: 4px; }
-.btp-audit-row__supervisor :deep(.el-icon) { font-size: 12px; }
-.btp-audit-row__right { display: flex; align-items: center; gap: 16px; flex-shrink: 0; font-size: .75rem; }
-.btp-audit-row__mass { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.btp-audit-row__mass span { font-size: .625rem; text-transform: uppercase; letter-spacing: .03em; color: var(--dp-on-surface-variant); }
-.btp-audit-row__mass strong { font-weight: 700; color: var(--dp-on-surface); }
-.btp-audit-row__remove {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    border: none;
-    background: transparent;
-    color: var(--dp-on-surface-variant);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background .12s ease, color .12s ease;
-}
-.btp-audit-row__remove:hover { background: var(--dp-error-container); color: var(--dp-error); }
-
-/* ── Quality metrics ─────────────────────────────────────────────────── */
-.btp-metric4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.btp-metric4 { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); text-align: center; }
-.btp-metric4 span { font-size: .5625rem; text-transform: uppercase; letter-spacing: .03em; color: var(--dp-on-surface-variant); }
-.btp-metric4 strong { font-size: .8125rem; font-weight: 700; color: var(--dp-on-surface); }
-.btp-metric4 em { font-style: normal; font-size: .625rem; color: var(--dp-on-surface-variant); }
-.btp-defect-box { padding: 12px 14px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); }
-.btp-defect-box .btp-spec-row { padding: 5px 0; font-size: .75rem; }
-.btp-flavor-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.btp-flavor-tag { padding: 4px 10px; border-radius: 999px; background: var(--dp-surface-container-high); color: var(--dp-on-surface); font-size: .6875rem; font-weight: 600; }
-.btp-flavor-tag--accent { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
-
-/* ── Traceability stepper + CTA ──────────────────────────────────────── */
-.btp-card--custody { background: linear-gradient(135deg, var(--dp-surface-container-low), var(--dp-surface-container)); border: none; }
-.btp-stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.btp-stepper__node { padding: 12px 14px; border-radius: var(--dp-card-radius); background: var(--dp-surface-container-lowest); display: flex; align-items: center; gap: 10px; box-shadow: none; }
-.btp-stepper__node--active { background: var(--dp-primary); color: var(--dp-on-primary); }
-.btp-stepper__node--next { background: transparent; border: 1px dashed var(--dp-outline-variant); }
-.btp-stepper__node--faded { opacity: .55; }
-.btp-stepper__circle { width: 30px; height: 30px; border-radius: 50%; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 700; font-size: .75rem; }
-.btp-stepper__node--completed .btp-stepper__circle { background: var(--dp-primary); color: var(--dp-on-primary); }
-.btp-stepper__node--active .btp-stepper__circle { background: var(--dp-surface-container-lowest); color: var(--dp-primary); }
-.btp-stepper__title { font-size: .75rem; font-weight: 700; }
-.btp-stepper__sub { font-size: .6875rem; opacity: .85; }
-.btp-stepper__node--next .btp-stepper__sub { color: var(--dp-primary); font-weight: 700; }
-
-.btp-cta-banner { padding: 18px 20px; border-radius: var(--dp-card-radius); background: var(--dp-primary); color: var(--dp-on-primary); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
-.btp-cta-banner__head { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 700; margin-bottom: 4px; }
-.btp-cta-banner p { font-size: .75rem; line-height: 1.5; margin: 0; opacity: .9; max-width: 640px; }
-.btp-cta-banner__actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-
-/* ── Responsive ──────────────────────────────────────────────────────── */
-@media (max-width: 1200px) {
-    .btp-kpi-grid { grid-template-columns: repeat(3, 1fr); }
-    .btp-waterfall-grid { grid-template-columns: repeat(2, 1fr); }
-    .btp-stepper { grid-template-columns: 1fr 1fr; }
-}
-@media (max-width: 1024px) {
-    .btp-grid-5-7, .btp-grid-6-6 { grid-template-columns: 1fr; }
-}
-@media (max-width: 640px) {
-    .btp-kpi-grid { grid-template-columns: 1fr 1fr; }
-    .btp-metric4-grid { grid-template-columns: 1fr 1fr; }
-    .btp-waterfall-grid { grid-template-columns: 1fr; }
-    .btp-stepper { grid-template-columns: 1fr; }
-    .btp-header__actions { width: 100%; }
-    .btp-header__actions .btp-btn { flex: 1; }
-    .btp-collections-table { min-width: 640px; }
-}
+.batch-profile { display:flex; flex-direction:column; gap:16px; min-width:0; color:var(--dp-on-surface); font-family:var(--dp-font-sans); }
+.batch-header { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:14px; }
+.batch-header__copy { min-width:0; }
+.batch-eyebrow { color:var(--dp-on-surface-variant); font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; }
+.batch-header__title-row { display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:3px; }
+.batch-header h1 { margin:0; color:var(--dp-on-surface); font-size:1.45rem; font-weight:750; line-height:1.3; }
+.batch-header p { margin:5px 0 0; color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); }
+.batch-header__meta { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); }
+.batch-header__meta span { display:inline-flex; align-items:center; gap:5px; }
+.batch-header__meta .el-icon { color:var(--dp-primary); }
+.batch-header__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+.batch-header__actions :deep(.el-button) { margin:0; }
+.batch-primary-action { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:32px; padding:0 12px; border-radius:var(--dp-card-radius); background:var(--dp-primary); color:var(--dp-on-primary); font-size:var(--dp-content-font-size); font-weight:600; text-decoration:none; white-space:nowrap; }
+.batch-primary-action:hover { opacity:.9; }
+.batch-primary-action--wide { width:100%; margin-top:10px; }
+.batch-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.batch-summary__item { display:flex; align-items:center; gap:10px; min-width:0; padding:12px; border:1px solid var(--dp-outline-variant); border-radius:var(--dp-card-radius); background:var(--dp-surface-container-lowest); }
+.batch-summary__icon,.batch-section-title__icon,.batch-activity-row__icon { display:grid; flex:0 0 auto; place-items:center; width:31px; height:31px; border-radius:7px; background:var(--dp-surface-container); color:var(--dp-primary); }
+.batch-summary__item > div { display:flex; flex-direction:column; min-width:0; gap:3px; }
+.batch-summary__item > div > span { color:var(--dp-on-surface-variant); font-size:11px; font-weight:600; }
+.batch-summary__item strong { color:var(--dp-on-surface); font-size:1rem; line-height:1.25; overflow-wrap:anywhere; }
+.batch-summary__item small { color:var(--dp-on-surface-variant); font-size:11px; font-weight:400; }
+.batch-layout { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(270px,1fr); align-items:start; gap:14px; }
+.batch-main,.batch-side { display:flex; flex-direction:column; min-width:0; gap:14px; }
+.batch-card { min-width:0; padding:16px; border:1px solid var(--dp-outline-variant); border-radius:var(--dp-card-radius); background:var(--dp-surface-container-lowest); }
+.batch-section-title { display:flex; align-items:center; gap:9px; margin-bottom:12px; }
+.batch-section-title__icon { width:30px; height:30px; }
+.batch-section-title > div { min-width:0; }
+.batch-section-title h2 { margin:0; color:var(--dp-on-surface); font-size:1rem; font-weight:700; }
+.batch-section-title p { margin:2px 0 0; color:var(--dp-on-surface-variant); font-size:12px; }
+.batch-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 18px; margin:0; }
+.batch-detail-grid > div,.batch-detail-list > div { display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--dp-outline-variant); }
+.batch-detail-grid dt,.batch-detail-list dt { color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); }
+.batch-detail-grid dd,.batch-detail-list dd { margin:0; color:var(--dp-on-surface); font-size:var(--dp-content-font-size); font-weight:600; text-align:right; overflow-wrap:anywhere; }
+.batch-detail-list { display:flex; flex-direction:column; margin:0; }
+.batch-detail-list > div:last-child,.batch-detail-grid > div:nth-last-child(-n+2) { border-bottom:0; }
+.batch-notes { margin:12px 0 0; padding-top:10px; border-top:1px solid var(--dp-outline-variant); color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); line-height:1.5; white-space:pre-wrap; }
+.batch-collection-list,.batch-activity-list,.batch-linked-list { display:flex; flex-direction:column; }
+.batch-collection-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--dp-outline-variant); }
+.batch-collection-row:last-child,.batch-activity-row:last-child { border-bottom:0; }
+.batch-collection-row__main { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.batch-collection-row__main strong,.batch-activity-row__content strong { color:var(--dp-on-surface); font-size:var(--dp-content-font-size); }
+.batch-collection-row__main span,.batch-collection-row__facts { color:var(--dp-on-surface-variant); font-size:12px; }
+.batch-collection-row__facts { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:7px 10px; }
+.batch-inline-link { color:var(--dp-primary); font-size:12px; font-weight:600; text-decoration:none; white-space:nowrap; }
+.batch-inline-link:hover { text-decoration:underline; }
+.batch-card__action { margin-top:10px; }
+.batch-card__action :deep(.el-icon) { margin-right:4px; }
+.batch-empty { display:flex; align-items:center; gap:7px; padding:10px; border:1px dashed var(--dp-outline-variant); border-radius:7px; color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); }
+.batch-empty .el-icon { color:var(--dp-primary); }
+.batch-activity-row { display:flex; align-items:flex-start; gap:9px; padding:10px 0; border-bottom:1px solid var(--dp-outline-variant); }
+.batch-activity-row__icon { width:27px; height:27px; }
+.batch-activity-row__content { flex:1; min-width:0; }
+.batch-activity-row__content > div { display:flex; justify-content:space-between; gap:10px; }
+.batch-activity-row__content time,.batch-activity-row__content small { color:var(--dp-on-surface-variant); font-size:11px; }
+.batch-activity-row__content p { margin:4px 0; color:var(--dp-on-surface-variant); font-size:var(--dp-content-font-size); line-height:1.45; white-space:pre-wrap; }
+.batch-count { margin-left:auto; color:var(--dp-on-surface-variant); font-size:11px; }
+.batch-linked-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--dp-outline-variant); color:var(--dp-primary); text-decoration:none; }
+.batch-linked-row:last-child { border-bottom:0; }
+.batch-linked-row > span { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.batch-linked-row strong { color:var(--dp-on-surface); font-size:var(--dp-content-font-size); }
+.batch-linked-row small { color:var(--dp-on-surface-variant); font-size:11px; }
+.batch-recorded-by > strong { color:var(--dp-on-surface); font-size:var(--dp-content-font-size); }
+.batch-recorded-by > small { display:block; margin-top:4px; color:var(--dp-on-surface-variant); font-size:11px; }
+@media (max-width: 1000px) { .batch-layout { grid-template-columns:minmax(0,1fr); } }
+@media (max-width: 700px) { .batch-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .batch-header__actions { justify-content:flex-start; } }
+@media (max-width: 560px) { .batch-detail-grid { grid-template-columns:minmax(0,1fr); } .batch-summary { gap:7px; } .batch-summary__item { padding:9px; } .batch-card { padding:13px; } .batch-collection-row { grid-template-columns:minmax(0,1fr); } .batch-collection-row__facts { justify-content:flex-start; } .batch-activity-row__content > div { flex-direction:column; gap:3px; } }
 </style>

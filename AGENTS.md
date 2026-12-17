@@ -609,3 +609,34 @@ build. Be honest about uncertainty and results.
 When repository evidence conflicts with this document's general product
 context, do not silently guess. Explain the discrepancy and ask for
 direction when it affects the implementation.
+
+------------------------------------------------------------------------
+
+## 21. Default page design preference
+
+For new or redesigned Bean Origin pages, default to simple, familiar
+layouts that make the coffee business task easy to understand without
+requiring the user to specify every visual detail.
+
+- Start with a clear page title and a short description of the business
+  record or task.
+- Group related information into a few practical sections using the
+  existing application spacing, typography, colors, and components.
+- Prefer compact bordered panels, straightforward labels and values,
+  and only the summary metrics users need to act.
+- Use existing icons where they help identify a metric, section, status,
+  or action; keep them restrained and consistent with the app's icon
+  library.
+- Keep actions visible and contextual, and preserve existing workflows.
+- Avoid oversized hero areas, decorative progress journeys, repeated
+  metadata, excessive icons, large empty spaces, and extra cards that do
+  not help explain or complete the task.
+- Use coffee and trade language that is clear to producers,
+  cooperatives, exporters, and buyers; avoid technical or speculative
+  concepts unless they are needed for that page's work.
+- Add maps, gauges, timelines, and other rich visuals only when they
+  answer a practical business question better than a concise field or
+  list.
+- When a request leaves design details open, choose the simpler,
+  consistent option and proceed without asking the user to define every
+  spacing or layout decision.
