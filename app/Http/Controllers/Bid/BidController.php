@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Bid;
 use App\Http\Controllers\Controller;
 use App\Models\Bid;
 use App\Models\Lot;
+use App\Models\Auction;
+use App\Services\AuctionManagementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,6 +14,10 @@ use Inertia\Response;
 
 class BidController extends Controller
 {
+    public function __construct(private readonly AuctionManagementService $auctions)
+    {
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -52,47 +58,37 @@ class BidController extends Controller
         //
     }
 
-    public function placeBid(Lot $lot): Response
+    public function placeBid(Lot $lot): RedirectResponse
     {
-        return Inertia::render('Bid/PlaceBid', [
-            'lot' => [
-                'id'            => $lot->id,
-                'lot_code'      => $lot->lot_code,
-                'lot_name'      => $lot->lot_name,
-                'origin'        => $lot->origin,
-                'process'       => $lot->process,
-                'grade'         => $lot->grade,
-                'quality_score' => (float) ($lot->quality_score ?? 0),
-                'price_per_kg'  => (float) ($lot->price_per_kg  ?? 0),
-                'net_weight_kg' => (float) ($lot->net_weight_kg ?? 0),
-                'image'         => $lot->image,
-            ],
-        ]);
+        $auction = Auction::query()->where('lot_id', $lot->id)->whereNotNull('auction_reference')->latest('id')->firstOrFail();
+        return redirect()->route('auction.show', $auction);
     }
 
 
 
     public function storeBid(Request $request): RedirectResponse
     {
-        $lot = Lot::findOrFail($request->input('lot_id'));
-
-        $request->validate([
-            'lot_id'     => ['required', 'integer', 'exists:lots,id'],
-            'bid_amount' => ['required', 'numeric', 'min:' . ($lot->price_per_kg * 0.95)],
-            'quantity'   => ['required', 'numeric'],
-            'notes'      => ['nullable', 'string', 'max:1000'],
+        $data = $request->validate([
+            'lot_id' => ['required', 'integer', 'exists:lots,id'],
+            'bid_amount' => ['required', 'numeric', 'gt:0'],
+            'idempotency_key' => ['required', 'uuid'],
+            'notes' => ['nullable', 'string', 'max:1000'],
         ]);
+        $auction = Auction::query()->where('lot_id', $data['lot_id'])->whereNotNull('auction_reference')->latest('id')->firstOrFail();
+        $this->auctions->placeBid($auction, $request->user(), $data);
+        return redirect()->route('auction.show', $auction)->with('success', 'Your bid has been recorded.');
+    }
 
-        Bid::create([
-            'lot_id'     => $lot->id,
-            'user_id'    => auth()->id(),
-            'bid_amount' => $request->input('bid_amount'),
-            'quantity'   => $request->input('quantity'),
-            'notes'      => $request->input('notes'),
-            'status'     => 'pending',
+    public function storeAuctionBid(Request $request, Auction $auction): RedirectResponse
+    {
+        abort_unless($auction->auction_reference, 404);
+        $data = $request->validate([
+            'bid_amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
+            'idempotency_key' => ['required', 'uuid'],
+            'notes' => ['nullable', 'string', 'max:1000'],
         ]);
-
-        return redirect()->route('bid.status');
+        $this->auctions->placeBid($auction, $request->user(), $data);
+        return back()->with('success', 'Your bid has been recorded.');
     }
 
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Agent\AgentController;
 use App\Http\Controllers\AI\AiChatController;
 use App\Http\Controllers\Analysis\AnalysisController;
 use App\Http\Controllers\Auction\AuctionController;
+use App\Http\Controllers\Auction\AuctionManagementController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Bid\BidController;
 use App\Http\Controllers\Business\BusinessController;
@@ -384,7 +385,26 @@ Route::middleware([
         Route::get('/live', [AuctionController::class, 'live'])->name('live');
         Route::get('/my-bids', [AuctionController::class, 'myBids'])->name('mybids');
         Route::get('/active-buyers', [AuctionController::class, 'activeBuyers'])->name('buyers');
-        Route::get('/{lot}', [AuctionController::class, 'show'])->name('show');
+        Route::prefix('manage')->name('manage.')->middleware('role:admin')->controller(AuctionManagementController::class)->group(function (): void {
+            Route::get('/', fn (Request $request) => redirect()->route('auction.index', $request->query()))->name('index');
+            Route::get('/create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{auction}', 'show')->name('show');
+            Route::post('/{auction}/verify', 'verify')->name('verify');
+            Route::post('/{auction}/publish', 'publish')->name('publish');
+            Route::post('/{auction}/award', 'award')->name('award');
+            Route::post('/{auction}/cancel', 'cancel')->name('cancel');
+            Route::get('/{auction}/authorization-document', 'downloadAuthorization')->name('authorization-document');
+        });
+        Route::post('/{auction}/bids', [\App\Http\Controllers\Bid\BidController::class, 'storeAuctionBid'])->name('bids.store');
+        Route::get('/{view}', [AuctionController::class, 'statusView'])
+            ->whereIn('view', [
+                'draft', 'pending-verification', 'scheduled', 'closing', 'closed', 'pending-award',
+                'awarded', 'unsuccessful', 'cancelled', 'completed',
+            ])
+            ->middleware('role:admin')
+            ->name('view');
+        Route::get('/{auction}', [AuctionController::class, 'show'])->name('show');
     });
 
     // Checkout workspace routes. Any authenticated user may buy.

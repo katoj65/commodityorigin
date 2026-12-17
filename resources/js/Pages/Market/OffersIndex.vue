@@ -7,6 +7,7 @@ import {
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import FilterForm from '@/Components/Marketplace/FilterForm.vue';
+import PageTabs from '@/Components/PageTabs.vue';
 
 const props = defineProps({
     offers: { type: Object, default: () => ({ data: [], current_page: 1, last_page: 1, total: 0 }) },
@@ -46,6 +47,17 @@ const filterDialogVisible = ref(false);
 const currentData = computed(() => props.view === 'mine' ? props.myOffers : props.view === 'enquiries' ? props.enquiries : props.offers);
 const viewTitle = computed(() => ({ discover: 'Discover coffee', mine: 'My offers', enquiries: 'Enquiries & negotiations' }[props.view] || 'Discover coffee'));
 const viewRoute = () => route(props.view === 'mine' ? 'offers.mine' : props.view === 'enquiries' ? 'offers.enquiries' : 'offers.index');
+const workspaceTabs = computed(() => [
+    { id: 'discover', label: 'Discover', count: number(props.stats.active_offers), icon: Search, href: route('offers.index') },
+    { id: 'mine', label: 'My Offers', count: number(props.stats.my_offers), icon: CollectionTag, href: route('offers.mine') },
+    { id: 'enquiries', label: 'Enquiries', count: number(props.stats.open_enquiries), icon: ChatLineRound, href: route('offers.enquiries') },
+]);
+const workspaceActions = [
+    { id: 'market', label: 'Browse coffee', icon: CoffeeCup, href: route('market.index') },
+    { id: 'samples', label: 'Samples', icon: Box, href: route('sample-requests.index') },
+    { id: 'requests', label: 'Purchase requests', icon: Document, href: route('buyer-requests.index') },
+    { id: 'trades', label: 'My trades', icon: ShoppingBag, href: route('exchange.trades') },
+];
 
 const parameters = (extra = {}) => {
     const values = {};
@@ -102,31 +114,13 @@ const withdraw = (offer) => {
                 </div>
             </header>
 
+            <PageTabs :tabs="workspaceTabs" :actions="workspaceActions" :active="view" label="Offer workspace views" actions-label="Related marketplace pages" />
+
             <section class="workspace-stats" aria-label="Offer workspace summary">
                 <article><span class="stat-icon"><el-icon><Box /></el-icon></span><div><small>Active offers</small><strong>{{ number(stats.active_offers) }}</strong></div></article>
                 <article><span class="stat-icon"><el-icon><CollectionTag /></el-icon></span><div><small>My offers</small><strong>{{ number(stats.my_offers) }}</strong></div></article>
                 <article><span class="stat-icon"><el-icon><ChatLineRound /></el-icon></span><div><small>Open enquiries</small><strong>{{ number(stats.open_enquiries) }}</strong></div></article>
                 <article><span class="stat-icon"><el-icon><Calendar /></el-icon></span><div><small>Awaiting my response</small><strong>{{ number(stats.awaiting_response) }}</strong></div></article>
-            </section>
-
-            <section class="workspace-navigation" aria-label="Marketplace navigation">
-                <nav class="workspace-tabs" aria-label="Offer workspace views">
-                    <Link v-for="tab in [
-                        { id: 'discover', label: 'Discover', count: stats.active_offers, icon: Search, route: 'offers.index' },
-                        { id: 'mine', label: 'My Offers', count: stats.my_offers, icon: CollectionTag, route: 'offers.mine' },
-                        { id: 'enquiries', label: 'Enquiries', count: stats.open_enquiries, icon: ChatLineRound, route: 'offers.enquiries' },
-                    ]" :key="tab.id" :href="route(tab.route)" class="workspace-tab" :class="{ 'is-active': view === tab.id }" :aria-current="view === tab.id ? 'page' : undefined">
-                        <el-icon class="workspace-tab__icon"><component :is="tab.icon" /></el-icon>
-                        <span class="workspace-tab__label">{{ tab.label }}</span>
-                        <small>{{ number(tab.count) }}</small>
-                    </Link>
-                </nav>
-                <nav class="workspace-shortcuts" aria-label="Related marketplace pages">
-                    <Link :href="route('market.index')" class="workspace-shortcut"><el-icon><CoffeeCup /></el-icon><span>Browse coffee</span></Link>
-                    <Link :href="route('sample-requests.index')" class="workspace-shortcut"><el-icon><Box /></el-icon><span>Samples</span></Link>
-                    <Link :href="route('buyer-requests.index')" class="workspace-shortcut"><el-icon><Document /></el-icon><span>Purchase requests</span></Link>
-                    <Link :href="route('exchange.trades')" class="workspace-shortcut"><el-icon><ShoppingBag /></el-icon><span>My trades</span></Link>
-                </nav>
             </section>
 
             <el-dialog v-model="filterDialogVisible" class="offers-filter-dialog" width="680px" align-center append-to-body :close-on-click-modal="false">
@@ -318,21 +312,7 @@ const withdraw = (offer) => {
 .workspace-stats article div { display: grid; gap: 1px; min-width: 0; }
 .workspace-stats small { overflow: hidden; color: var(--dp-on-surface-variant); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-stats strong { font-size: 18px; line-height: 1.1; }
-.workspace-navigation { display: flex; min-width: 0; align-items: center; gap: 8px; margin-bottom: 12px; padding: 4px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-low); }
-.workspace-tabs { display: flex; flex: 0 0 auto; min-width: 0; gap: 3px; }
-.workspace-tab { display: inline-flex; flex: 0 0 auto; min-width: 0; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; border: 1px solid transparent; border-radius: 6px; color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
-.workspace-tab:hover:not(.is-active) { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
-.workspace-tab:focus-visible { outline: 2px solid var(--dp-primary); outline-offset: 2px; }
-.workspace-tab__icon { flex: 0 0 auto; font-size: 14px; }
-.workspace-tab__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-tab small { min-width: 22px; padding: 3px 6px; border-radius: 10px; color: var(--dp-on-surface-variant); background: var(--dp-surface-container); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; text-align: center; }
-.workspace-tab.is-active { border-color: var(--dp-outline-variant); color: var(--dp-primary); background: var(--dp-surface-container-lowest); }
-.workspace-tab.is-active small { color: var(--dp-primary); background: var(--dp-surface-container-low); }
-.workspace-shortcuts { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 3px; margin-left: auto; padding-left: 7px; border-left: 1px solid var(--dp-outline-variant); }
-.workspace-shortcut { display: inline-flex; min-height: 32px; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 650; text-decoration: none; white-space: nowrap; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
-.workspace-shortcut:hover { border-color: var(--dp-outline-variant); color: var(--dp-on-surface); background: var(--dp-surface-container-lowest); }
-.workspace-shortcut .el-icon { color: var(--dp-primary); font-size: 13px; }
-.workspace-shortcut:focus-visible { outline: 2px solid var(--dp-primary); outline-offset: 2px; }
+.workspace-stats { margin-top: 12px; }
 .workspace-content { border: 1px solid var(--dp-outline-variant); border-radius: 7px; background: var(--dp-surface-container-lowest); }
 .filter-dialog__icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid var(--dp-outline-variant); border-radius: 6px; color: var(--dp-primary); background: var(--dp-surface-container-low); font-size: 15px; }
 .workspace-filter-button,.workspace-filter-reset { margin: 0; font-family: var(--dp-font-sans); font-weight: 650; }
@@ -433,13 +413,6 @@ const withdraw = (offer) => {
     .workspace-stats article { padding: 8px; }
     .workspace-stats small { font-size: 9px; }
     .workspace-stats strong { font-size: 16px; }
-    .workspace-navigation { align-items: stretch; flex-direction: column; gap: 3px; }
-    .workspace-tabs { overflow-x: auto; scrollbar-width: none; }
-    .workspace-tabs::-webkit-scrollbar { display: none; }
-    .workspace-tab { flex: 0 0 auto; min-width: max-content; padding-right: 9px; padding-left: 9px; font-size: 11px; }
-    .workspace-shortcuts { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); justify-content: stretch; gap: 4px; margin: 0; padding: 5px 0 0; border-top: 1px solid var(--dp-outline-variant); border-left: 0; }
-    .workspace-shortcut { min-width: 0; min-height: 31px; flex-direction: column; gap: 2px; padding: 4px 2px; font-size: 9px; }
-    .workspace-shortcut span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .filter-dialog-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
     .offers-table-wrap { display: none; }
     .mobile-record-list { display: grid; gap: 7px; padding: 8px; }

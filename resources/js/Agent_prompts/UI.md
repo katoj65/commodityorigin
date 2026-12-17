@@ -837,3 +837,25 @@ Before considering a page complete, verify:
 [ ] No arbitrary spacing values
 [ ] Mobile layout checked
 [ ] Loading/empty/error states implemented
+
+---
+
+# 25. PAGE WORKSPACE TABS
+
+Use the reusable `resources/js/Components/PageTabs.vue` component for
+workspace navigation tabs on application pages.
+
+- Place tabs inside a compact, bordered neutral container.
+- Use an icon and concise label for each tab; show a count badge when
+  useful.
+- Highlight the current tab with the existing surface and primary text
+  colors, a subtle border, and a visible keyboard focus state.
+- Keep related actions at the right of the tabs on wide screens. Use a
+  clear primary action for the main task, such as setting an auction.
+- Allow the tabs to scroll horizontally on narrow screens and stack the
+  actions below them without causing page overflow.
+- Pass destinations, active tab, icons and counts into the component;
+  do not duplicate tab styling in individual pages.
+
+The Offers workspace is the visual reference. Keep this treatment
+consistent across inventory, marketplace and trading pages.

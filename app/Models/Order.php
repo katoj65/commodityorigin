@@ -26,6 +26,7 @@ class Order extends Model
         'lot_request_id',
         'purchase_agreement_id',
         'stock_released_at',
+        'auction_id',
         'unit',
         'crop_type',
         'variety',
@@ -80,6 +81,11 @@ class Order extends Model
     public function purchaseAgreement(): BelongsTo
     {
         return $this->belongsTo(PurchaseAgreement::class);
+    }
+
+    public function auction(): BelongsTo
+    {
+        return $this->belongsTo(Auction::class);
     }
 
     public function shipmentEvents(): HasMany

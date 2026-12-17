@@ -140,6 +140,11 @@ class Lot extends Model
         return $this->hasMany(Bid::class);
     }
 
+    public function auctions(): HasMany
+    {
+        return $this->hasMany(Auction::class);
+    }
+
     /**
      * Get the sensory profile associated with the lot.
      */
@@ -178,6 +183,12 @@ class Lot extends Model
     public function market(): HasOne
     {
         return $this->hasOne(Market::class);
+    }
+
+    /** Market listings historically allowed multiple links to one lot. */
+    public function markets(): HasMany
+    {
+        return $this->hasMany(Market::class);
     }
 
     /**
