@@ -114,10 +114,15 @@ const buyerCoffeeSummary = computed(() => buyerPurchasedCoffee.value.reduce((sum
 }, { volume: 0, value: 0, delivered: 0 }));
 
 const shipmentTracking = ref([
-    { id: 1, reference: 'SHIP-2026-0089', coffee: '20 MT Fine Robusta Screen 18', route: 'Mukono → Mombasa', status: 'In transit', tone: 'info', checkpoint: 'Nairobi transit hub', updated: 'Updated 2 hours ago', eta: 'ETA 24 Dec', progress: 68 },
-    { id: 2, reference: 'SHIP-2026-0084', coffee: '15 MT Bugisu Arabica AA', route: 'Mbale → Mombasa', status: 'At port', tone: 'warning', checkpoint: 'Customs clearance', updated: 'Updated yesterday', eta: 'ETA 23 Dec', progress: 86 },
-    { id: 3, reference: 'SHIP-2026-0078', coffee: '12 MT Nyamasheke Arabica A', route: 'Kigali → Kampala', status: 'Ready to collect', tone: 'success', checkpoint: 'Kampala warehouse', updated: 'Updated 18 Dec', eta: 'Ready now', progress: 100 },
+    { id: 1, reference: 'SHIP-2026-0089', coffee: '20 MT Fine Robusta Screen 18', route: 'Mukono → Mombasa', status: 'In transit', tone: 'info', checkpoint: 'Nairobi transit hub', updated: '2 hours ago', eta: '24 Dec', progress: 68 },
+    { id: 2, reference: 'SHIP-2026-0084', coffee: '15 MT Bugisu Arabica AA', route: 'Mbale → Mombasa', status: 'At port', tone: 'warning', checkpoint: 'Customs clearance', updated: 'Yesterday', eta: '23 Dec', progress: 86 },
+    { id: 3, reference: 'SHIP-2026-0078', coffee: '12 MT Nyamasheke Arabica A', route: 'Kigali → Kampala', status: 'Ready to collect', tone: 'success', checkpoint: 'Kampala warehouse', updated: '18 Dec', eta: 'Ready now', progress: 100 },
 ]);
+const shipmentSummary = computed(() => ({
+    total: shipmentTracking.value.length,
+    moving: shipmentTracking.value.filter((shipment) => shipment.progress < 100).length,
+    ready: shipmentTracking.value.filter((shipment) => shipment.progress >= 100).length,
+}));
 
 const paymentUpdates = ref([
     { id: 1, purchaseRef: 'PUR-2026-0089', coffee: 'Fine Robusta Screen 18 · 20 MT', amount: 'USD 25,200', status: 'Action needed', tone: 'warning', detail: 'Deposit due 22 Dec', nextStep: 'Submit the deposit to keep the purchase on schedule.' },
@@ -501,30 +506,32 @@ function formatNewsDate(value) {
                         <el-tag type="info" effect="plain" round>Sample tracking</el-tag>
                     </div>
                     <div class="inv-shipment-list">
-                        <article v-for="shipment in shipmentTracking" :key="shipment.id" class="inv-shipment">
+                        <div class="inv-shipment-overview" aria-label="Shipment summary">
+                            <strong>{{ shipmentSummary.total }}</strong> sample shipments
+                            <span>{{ shipmentSummary.moving }} moving</span>
+                            <span>{{ shipmentSummary.ready }} ready</span>
+                        </div>
+                        <article v-for="shipment in shipmentTracking" :key="shipment.id" class="inv-shipment" :class="`is-${shipment.tone}`">
                             <div class="inv-shipment__top">
                                 <div class="inv-shipment__identity">
+                                    <span class="inv-shipment__reference"><i class="bi bi-upc-scan" aria-hidden="true"></i>{{ shipment.reference }}</span>
                                     <strong>{{ shipment.coffee }}</strong>
-                                    <small>{{ shipment.reference }}</small>
                                 </div>
                                 <el-tag :type="tagType(shipment.tone)" size="small" effect="plain" round>{{ shipment.status }}</el-tag>
                             </div>
                             <div class="inv-shipment__route">
-                                <i class="bi bi-signpost-2" aria-hidden="true"></i>
+                                <i class="bi bi-arrow-right" aria-hidden="true"></i>
                                 <span>{{ shipment.route }}</span>
+                                <span class="inv-shipment__checkpoint">{{ shipment.checkpoint }}</span>
+                                <span class="inv-shipment__eta">{{ shipment.eta }}</span>
                             </div>
-                            <div class="inv-shipment__progress-heading">
-                                <span>Shipment progress</span>
+                            <div class="inv-shipment__progress-row">
+                                <div class="inv-shipment__progress" role="progressbar" :aria-valuenow="shipment.progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${shipment.reference} route progress`">
+                                    <span :style="{ width: `${shipment.progress}%` }"></span>
+                                </div>
                                 <strong>{{ shipment.progress }}%</strong>
+                                <small>Updated {{ shipment.updated }}</small>
                             </div>
-                            <div class="inv-shipment__progress" role="progressbar" :aria-valuenow="shipment.progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${shipment.reference} shipment progress`">
-                                <span :style="{ width: `${shipment.progress}%` }"></span>
-                            </div>
-                            <div class="inv-shipment__meta">
-                                <span class="inv-shipment__checkpoint"><small>Current checkpoint</small><strong><i class="bi bi-geo-alt" aria-hidden="true"></i>{{ shipment.checkpoint }}</strong></span>
-                                <span class="inv-shipment__eta"><small>Expected delivery</small><strong>{{ shipment.eta }}</strong></span>
-                            </div>
-                            <div class="inv-shipment__updated"><i class="bi bi-clock" aria-hidden="true"></i>Last updated {{ shipment.updated }}</div>
                         </article>
                     </div>
                 </section>
@@ -824,30 +831,36 @@ function formatNewsDate(value) {
 .inv-audit-row__left { display: flex; align-items: flex-start; gap: 10px; }
 .inv-audit-row__right { display: flex; align-items: center; gap: 10px; }
 .inv-custody-node__badge { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 999px; background: var(--dp-primary); color: var(--dp-on-primary); font-size: 12px; font-weight: 800; flex: 0 0 30px; }
-.inv-shipment-tracking, .inv-payment-updates { min-width: 0; padding: 0; gap: 0; overflow: hidden; }
+.inv-shipment-tracking, .inv-payment-updates { min-width: 0; padding: 0; gap: 0; overflow: hidden; border: 1px solid var(--card-border); border-right: 1px solid var(--dp-outline-variant, #E5E7EB); border-radius: var(--radius-card); box-shadow: none; }
 .inv-shipment-tracking > .inv-card__head, .inv-payment-updates > .inv-card__head { padding: 14px 16px; border-bottom: 1px solid var(--dp-outline-variant); }
 .inv-shipment-list, .inv-payment-list { display: flex; flex-direction: column; gap: 9px; padding: 12px 16px 16px; }
+.inv-shipment-list { gap: 6px; padding: 9px 12px 12px; }
 .inv-shipment, .inv-payment { min-width: 0; padding: 11px 12px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--dp-surface-container-lowest); }
-.inv-shipment__top, .inv-payment__top { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.inv-shipment-overview { display: flex; align-items: center; gap: 5px; padding: 0 1px 2px; color: var(--dp-on-surface-variant); font-size: .64rem; }
+.inv-shipment-overview > strong { color: var(--dp-on-surface); }
+.inv-shipment-overview span + span::before { margin-right: 5px; color: var(--dp-outline); content: '·'; }
+.inv-shipment { position: relative; padding: 8px 10px 8px 12px; }
+.inv-shipment::before { position: absolute; inset: 7px auto 7px 0; width: 2px; border-radius: 0 2px 2px 0; background: #191919; content: ''; }
+.inv-shipment.is-warning::before { background: #9b6b12; }
+.inv-shipment.is-success::before { background: #2f6b35; }
+.inv-shipment__top, .inv-payment__top { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
 .inv-shipment__identity, .inv-payment__identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .inv-shipment__identity strong, .inv-payment__identity strong { color: var(--dp-on-surface); font-size: .8rem; line-height: 1.35; }
 .inv-shipment__identity small, .inv-payment__identity small { overflow: hidden; color: var(--dp-on-surface-variant); font-size: .68rem; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-.inv-shipment__top :deep(.el-tag), .inv-payment__top :deep(.el-tag) { flex: 0 0 auto; height: 21px; padding: 0 7px; font-size: .65rem; }
-.inv-shipment__route { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--dp-on-surface-variant); font-size: .72rem; font-weight: 650; }
-.inv-shipment__route i { color: var(--dp-primary); font-size: .82rem; }
-.inv-shipment__progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--dp-on-surface-variant); font-size: .65rem; }
-.inv-shipment__progress-heading strong { color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: .68rem; }
-.inv-shipment__progress { height: 6px; margin: 4px 0 9px; overflow: hidden; border-radius: 999px; background: var(--dp-surface-container-high); }
+.inv-shipment__reference { display: inline-flex; width: fit-content; align-items: center; gap: 4px; color: var(--dp-on-surface-variant); font-family: var(--dp-font-mono); font-size: .62rem; font-weight: 700; letter-spacing: .015em; }
+.inv-shipment__reference i { color: var(--dp-primary); }
+.inv-shipment__identity strong { font-size: .76rem; }
+.inv-shipment__top :deep(.el-tag), .inv-payment__top :deep(.el-tag) { flex: 0 0 auto; height: 19px; padding: 0 6px; font-size: .61rem; }
+.inv-shipment__route { display: flex; min-width: 0; align-items: center; gap: 5px; margin-top: 4px; color: var(--dp-on-surface-variant); font-size: .66rem; line-height: 1.25; }
+.inv-shipment__route i { color: var(--dp-primary); font-size: .75rem; }
+.inv-shipment__checkpoint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-shipment__checkpoint::before { margin: 0 5px 0 1px; color: var(--dp-outline); content: '·'; }
+.inv-shipment__eta { flex: 0 0 auto; margin-left: auto; padding: 2px 6px; border-radius: 4px; background: #191919; color: #ffffff; font-size: .61rem; font-weight: 700; white-space: nowrap; }
+.inv-shipment__progress-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.inv-shipment__progress-row > strong { color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: .59rem; }
+.inv-shipment__progress-row > small { margin-left: auto; color: var(--dp-on-surface-variant); font-size: .59rem; white-space: nowrap; }
+.inv-shipment__progress { height: 4px; flex: 1; margin: 0; overflow: hidden; border-radius: 999px; background: var(--dp-surface-container-high); }
 .inv-shipment__progress span { display: block; height: 100%; border-radius: inherit; background: var(--dp-primary); }
-.inv-shipment__meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: start; gap: 8px; padding-top: 8px; border-top: 1px solid var(--dp-outline-variant); }
-.inv-shipment__meta > span:not(.inv-shipment__updated) { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
-.inv-shipment__meta small { color: var(--dp-on-surface-variant); font-size: .64rem; }
-.inv-shipment__meta strong { display: inline-flex; min-width: 0; align-items: center; gap: 4px; color: var(--dp-on-surface); font-size: .72rem; line-height: 1.3; }
-.inv-shipment__meta strong i { flex: 0 0 auto; color: var(--dp-primary); font-size: .7rem; }
-.inv-shipment__checkpoint strong { overflow-wrap: anywhere; }
-.inv-shipment__eta { text-align: right; }
-.inv-shipment__updated { display: flex; align-items: center; gap: 5px; margin-top: 8px; color: var(--dp-on-surface-variant); font-size: .65rem; }
-.inv-shipment__updated i { color: var(--dp-outline); }
 .inv-payment-summary { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 16px 0; }
 .inv-payment-summary span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border: 1px solid var(--card-border); border-radius: 999px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: .64rem; font-weight: 700; }
 .inv-payment-summary .is-action-needed { color: var(--dp-on-primary-fixed); }
@@ -933,7 +946,6 @@ function formatNewsDate(value) {
     .inv-notification-list { padding: 0 10px; }
     .inv-notification { gap: 8px; }
     .inv-notification__meta { flex-wrap: wrap; }
-    .inv-shipment__meta { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
     .inv-payment__amount-row { align-items: flex-start; flex-direction: column; gap: 2px; }
     .inv-intelligence-grid { grid-template-columns: minmax(0, 1fr); }
     .inv-intelligence-panel--prices { grid-column: auto; }
