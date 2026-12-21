@@ -266,7 +266,7 @@ class OffersController extends Controller
                 ));
         });
 
-        return redirect()->route('offers.show', $market)->with('success', 'Offer withdrawn. Its lot and transaction history have been preserved.');
+        return redirect()->route('market-offers.show', $market)->with('success', 'Offer withdrawn. Its lot and transaction history have been preserved.');
     }
 
     private function availableOffersQuery(): Builder

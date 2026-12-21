@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Models\CropVarietyMetadata;
 use App\Models\Currency;
+use App\Models\FobMetadata;
 use App\Models\Lot;
 use App\Models\LotRequest;
 use App\Models\LotRequestActivity;
 use App\Models\LotRequestQuote;
 use App\Models\Market;
+use App\Models\Offer;
 use App\Models\User;
 use App\Services\LotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -137,7 +139,7 @@ class OffersModuleTest extends TestCase
         ]);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('offers.show', $offer))
+            ->get(route('market-offers.show', $offer))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Market/OfferDetail')
@@ -147,6 +149,68 @@ class OffersModuleTest extends TestCase
                 ->where('offer.delivery_location', 'Mombasa')
                 ->where('offer.commercial_notes', 'Export packaging available.')
                 ->where('offer.can_enquire', true));
+    }
+
+    public function test_authenticated_user_can_submit_terms_from_offer_profile_without_inventory_or_business_requirements(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $market = $this->offer($seller, $this->lot($seller, ['lot_number' => 'LOT-COUNTER-OFFER']));
+        $offer = Offer::query()->create([
+            'offer_number' => 'OFF-COUNTER-001',
+            'user_id' => $seller->id,
+            'market_id' => $market->id,
+            'crop_type' => 'Arabica',
+            'variety' => 'SL14',
+            'grade' => 'AA',
+            'quantity' => 100,
+            'unit_price' => 5,
+            'total_amount' => 500,
+            'currency' => 'USD',
+            'status' => 'open',
+        ]);
+        FobMetadata::query()->create([
+            'slug' => 'fob-mombasa',
+            'name' => 'FOB Mombasa',
+            'port' => 'Mombasa',
+            'country' => 'Kenya',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($buyer)
+            ->get(route('offers.show', $offer))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Exchange/OfferProfile')
+                ->where('offer.reference', 'OFF-COUNTER-001')
+                ->where('offer.isSeller', false)
+                ->where('offer.status', 'open')
+                ->where('offer.quantityKg', 100)
+                ->where('offer.unitPrice', 5)
+                ->where('offer.totalAmount', 500)
+                ->where('offer.market.availableQuantity', 90)
+                ->where('offer.lot.lotNumber', 'LOT-COUNTER-OFFER')
+                ->where('offer.updatedAt', $offer->updated_at->format('d M Y, H:i'))
+                ->where('incoterms.0', 'FOB Mombasa'));
+
+        $this->actingAs($buyer)
+            ->post(route('exchange.offers.submit', $offer), [
+                'quantity' => 75,
+                'price' => 5.5,
+                'incoterm' => 'FOB Mombasa',
+                'message' => 'Ready for delivery in four weeks.',
+            ])
+            ->assertRedirect(route('offers.show', $offer))
+            ->assertSessionHas('success', 'Your offer has been submitted for review.');
+
+        $this->assertDatabaseHas('offers', [
+            'id' => $offer->id,
+            'user_id' => $buyer->id,
+            'quantity' => 75,
+            'unit_price' => 5.5,
+            'incoterm' => 'FOB Mombasa',
+            'status' => 'pending',
+        ]);
     }
 
     public function test_offer_buyer_enquiry_reuses_listing_specific_purchase_request_workflow(): void
@@ -218,7 +282,7 @@ class OffersModuleTest extends TestCase
         $this->actingAs($buyer)->get(route('offers.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('offers.total', 0));
-        $this->actingAs($buyer)->get(route('offers.show', $offer))->assertNotFound();
+        $this->actingAs($buyer)->get(route('market-offers.show', $offer))->assertNotFound();
         $this->actingAs($buyer)->post(route('buyer-requests.store'), [
             'submission_token' => (string) Str::uuid(),
             'market_id' => $offer->id,
@@ -305,7 +369,7 @@ class OffersModuleTest extends TestCase
         $this->actingAs($seller)->post(route('offers.withdraw', $offer))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('markets', ['id' => $offer->id, 'status' => 'withdrawn', 'lot_id' => $lot->id]);
         $this->assertDatabaseHas('lots', ['id' => $lot->id]);
-        $this->actingAs($buyer)->get(route('offers.show', $offer))->assertNotFound();
+        $this->actingAs($buyer)->get(route('market-offers.show', $offer))->assertNotFound();
         $this->actingAs($buyer)->post(route('buyer-requests.store'), [
             'submission_token' => (string) Str::uuid(),
             'market_id' => $offer->id,
@@ -351,7 +415,7 @@ class OffersModuleTest extends TestCase
         $this->assertSame(4.5, $history[0]['terms']['price_per_unit']);
         $this->assertSame(100.0, (float) $history[0]['terms']['quantity']);
         $this->assertSame(5.25, (float) $offer->price_per_unit);
-        $this->actingAs(User::factory()->create())->get(route('offers.show', $offer))
+        $this->actingAs(User::factory()->create())->get(route('market-offers.show', $offer))
             ->assertInertia(fn (Assert $page) => $page->where('offer.terms_history.0.terms.price_per_unit', 4.5));
 
         $this->actingAs($seller)->patch(route('market.update', $offer), [

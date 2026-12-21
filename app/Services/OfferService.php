@@ -151,11 +151,8 @@ class OfferService
 
     /**
      * Shape a single offer for the Offer Profile page, from the given
-     * user's side of the deal. Only real, offers/market-backed fields are
-     * returned here — the page itself fills in everything else
-     * (negotiation rounds, audit trail, quality/provenance data, AI
-     * commentary) with its own illustrative dummy content, since none of
-     * that has a backing column yet.
+     * user's side of the deal, using the current offer, market listing,
+     * linked lot, and participant records.
      *
      * @return array<string, mixed>
      */
@@ -165,23 +162,81 @@ class OfferService
         $seller = $market?->user;
         $buyer = $offer->user;
         $isSeller = $seller?->id === $userId;
+        $lot = $market?->lot;
+        $availableQuantity = $market?->available_quantity;
+
+        if ($market && $availableQuantity === null && $market->quantity !== null) {
+            $availableQuantity = max(
+                (float) $market->quantity - (float) ($market->reserved_quantity ?? 0),
+                0,
+            );
+        }
 
         return [
+            'id' => $offer->id,
+            'reference' => $offer->offer_number,
+            'status' => $offer->status,
             'commodity' => trim("{$offer->crop_type} {$offer->variety} {$offer->grade}"),
-            'lotName' => $market?->name,
+            'cropType' => $offer->crop_type,
+            'variety' => $offer->variety,
+            'grade' => $offer->grade,
+            'lotName' => $market?->title,
             'lotCode' => $market?->lot_code,
             'origin' => $market?->origin,
             'quantityKg' => (float) $offer->quantity,
             'unitPrice' => (float) $offer->unit_price,
             'totalAmount' => (float) $offer->total_amount,
             'currency' => $offer->currency,
-            'status' => ucfirst($offer->status),
             'createdAt' => $offer->created_at?->format('d M Y, H:i'),
+            'createdAtIso' => $offer->created_at?->toIso8601String(),
+            'updatedAt' => $offer->updated_at?->format('d M Y, H:i'),
+            'incoterm' => $offer->incoterm,
+            'notes' => $offer->notes,
             'buyerName' => $buyer?->name,
             'sellerName' => $seller?->name,
             'counterpartyName' => $isSeller ? $buyer?->name : $seller?->name,
             'isSeller' => $isSeller,
-            'marketPricePerKg' => $market?->price_per_kg !== null ? (float) $market->price_per_kg : null,
+            'market' => $market ? [
+                'id' => $market->id,
+                'title' => $market->title,
+                'status' => $market->status,
+                'origin' => $market->origin,
+                'type' => $market->type,
+                'process' => $market->process,
+                'quantity' => $market->quantity !== null ? (float) $market->quantity : null,
+                'availableQuantity' => $availableQuantity !== null ? (float) $availableQuantity : null,
+                'unit' => $market->unit,
+                'currency' => $market->currency,
+                'pricePerUnit' => $market->price_per_unit !== null ? (float) $market->price_per_unit : null,
+                'deliveryLocation' => $market->delivery_location,
+                'deliveryTerms' => $market->delivery_terms,
+                'incoterm' => $market->incoterm,
+                'paymentTerms' => $market->payment_terms,
+                'availableFrom' => $market->available_from,
+                'deliveryMethod' => $market->delivery_method,
+            ] : null,
+            'lot' => $lot ? [
+                'lotNumber' => $lot->lot_number,
+                'lotName' => $lot->lot_name,
+                'grade' => $lot->grade,
+                'variety' => $lot->variety,
+                'origin' => $lot->origin,
+                'region' => $lot->region,
+                'process' => $lot->process,
+                'yearOfHarvest' => $lot->year_of_harvest,
+                'netWeightKg' => $lot->net_weight_kg !== null ? (float) $lot->net_weight_kg : null,
+                'qualityScore' => $lot->quality_score !== null ? (float) $lot->quality_score : null,
+                'screen' => $lot->screen,
+                'moisture' => $lot->moisture !== null ? (float) $lot->moisture : null,
+                'defectsPercentage' => $lot->defects_percentage !== null ? (float) $lot->defects_percentage : null,
+                'packagingType' => $lot->packaging_type,
+                'flavor' => $lot->flavor,
+                'sensory' => $lot->sensoryProfile ? [
+                    'flavorNotes' => $lot->sensoryProfile->flavor_notes ?? [],
+                    'fragranceNotes' => $lot->sensoryProfile->fragrance_notes ?? [],
+                    'cuppingNotes' => $lot->sensoryProfile->cupping_notes,
+                ] : null,
+            ] : null,
         ];
     }
 

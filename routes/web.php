@@ -123,14 +123,15 @@ Route::middleware([
     Route::get('/offers', [OffersController::class, 'index'])->name('offers.index');
     Route::get('/offers/mine', [OffersController::class, 'mine'])->name('offers.mine');
     Route::get('/offers/enquiries', [OffersController::class, 'enquiries'])->name('offers.enquiries');
-    Route::get('/offers/{market}', [OffersController::class, 'show'])->whereNumber('market')->name('offers.show');
+    Route::get('/market-offers/{market}', [OffersController::class, 'show'])->whereNumber('market')->name('market-offers.show');
     Route::post('/offers/{market}/withdraw', [OffersController::class, 'withdraw'])->whereNumber('market')->name('offers.withdraw');
+    Route::get('/offers/{offer}', [ExchangeController::class, 'offerProfile'])->whereNumber('offer')->name('offers.show');
 
     // Exchange — institutional trading floor terminal, dedicated route prefix.
     Route::prefix('exchange')->name('exchange.')->group(function () {
         Route::get('/', [ExchangeController::class, 'index'])->name('index');
-        Route::get('/offers', [ExchangeController::class, 'offers'])->name('offers');
-        Route::get('/offers/{offer}', [ExchangeController::class, 'offerProfile'])->name('offers.show');
+        Route::get('/offers', fn () => redirect()->route('offers.index'))->name('offers');
+        Route::get('/offers/{offer}', [ExchangeController::class, 'offerProfile'])->name('exchange.offers.show');
         Route::post('/offers/{offer}/submit', [ExchangeController::class, 'submitOffer'])->name('offers.submit');
         Route::get('/trades', [ExchangeController::class, 'trades'])->name('trades');
         Route::get('/trades/{order}', [ExchangeTradeController::class, 'show'])->name('trades.show');
