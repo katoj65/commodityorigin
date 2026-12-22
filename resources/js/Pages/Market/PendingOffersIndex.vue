@@ -3,14 +3,17 @@ import { computed, ref } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import {
     Box,
+    ChatLineRound,
     CircleCheckFilled,
     Close,
+    CollectionTag,
     CoffeeCup,
     Connection,
     Document,
     Filter,
     Location,
     PriceTag,
+    Plus,
     Refresh,
     Search,
     Shop,
@@ -56,6 +59,9 @@ const marketInsightIcons = {
 const tabs = [
     { label: 'Market', route: 'exchange.index', icon: Shop },
     { label: 'Offers', route: 'offers.index', icon: Connection },
+    { label: 'My Offers', route: 'offers.mine', icon: CollectionTag },
+    { label: 'Enquiries', route: 'offers.enquiries', icon: ChatLineRound },
+    { label: 'Samples', route: 'sample-requests.index', icon: Document },
     { label: 'Auctions', route: 'auction.index', icon: Trophy },
     { label: 'My Trades', route: 'exchange.trades', icon: Refresh },
 ];
@@ -102,6 +108,22 @@ function clearFilters() {
                 </div>
             </section>
 
+            <div class="ex-exchange-nav">
+                <nav class="ex-tabs" aria-label="Coffee Exchange sections">
+                    <Link v-for="tab in tabs" :key="tab.route" :href="route(tab.route)" class="ex-tab"
+                        :class="{ 'ex-tab--active': tab.route === 'offers.index' }" :aria-current="tab.route === 'offers.index' ? 'page' : undefined">
+                        <el-icon class="ex-tab__icon"><component :is="tab.icon" /></el-icon>
+                        <span>{{ tab.label }}</span>
+                        <span v-if="tab.route === 'offers.index'" class="ex-tab__count">{{ stats.count }}</span>
+                    </Link>
+                </nav>
+                <div class="ex-page__actions" aria-label="Offer actions">
+                    <button type="button" class="ex-button ex-button--quiet" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen"><el-icon><Search /></el-icon>Search</button>
+                    <button type="button" class="ex-button ex-button--quiet" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen"><el-icon><Filter /></el-icon>Filter</button>
+                    <Link :href="route('lot.create')" class="ex-button ex-button--primary"><el-icon><Plus /></el-icon>Publish coffee</Link>
+                </div>
+            </div>
+
             <section class="ex-summary" aria-label="Offer summary">
                 <article class="ex-summary-card">
                     <span class="ex-summary-card__icon"><el-icon><CoffeeCup /></el-icon></span>
@@ -128,23 +150,6 @@ function clearFilters() {
                     <span class="ex-summary-card__note">Offers currently in progress</span>
                 </article>
             </section>
-
-            <div class="ex-exchange-nav">
-                <nav class="ex-tabs" aria-label="Coffee Exchange sections">
-                    <Link v-for="tab in tabs" :key="tab.route" :href="route(tab.route)" class="ex-tab"
-                        :class="{ 'ex-tab--active': tab.route === 'offers.index' }" :aria-current="tab.route === 'offers.index' ? 'page' : undefined">
-                        <el-icon class="ex-tab__icon"><component :is="tab.icon" /></el-icon>
-                        <span>{{ tab.label }}</span>
-                        <span v-if="tab.route === 'offers.index'" class="ex-tab__count">{{ stats.count }}</span>
-                    </Link>
-                </nav>
-                <div class="ex-page__actions" aria-label="Offer actions">
-                    <button type="button" class="ex-button ex-button--quiet" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen"><el-icon><Search /></el-icon>Search</button>
-                    <button type="button" class="ex-button ex-button--quiet" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen"><el-icon><Filter /></el-icon>Filter</button>
-                    <Link :href="route('exchange.index')" class="ex-button ex-button--primary">Browse coffee</Link>
-                    <Link :href="route('exchange.trades')" class="ex-button ex-button--quiet">My trades</Link>
-                </div>
-            </div>
 
             <section class="ex-layout">
                 <div class="ex-main-column">
@@ -274,16 +279,16 @@ function clearFilters() {
 .ex-page__intro p { margin: 0; color: var(--dp-on-surface-variant); }
 .ex-eyebrow { color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 .ex-exchange-nav { display: flex; flex-direction: column; align-items: stretch; gap: 5px; width: 100%; min-width: 0; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--dp-surface-container-low); }
-.ex-tabs { display: flex; flex: 0 0 auto; align-self: stretch; width: 100%; min-width: 0; max-width: 100%; gap: 3px; overflow-x: auto; padding: 0; scrollbar-width: none; }
+.ex-tabs { display: flex; flex: 0 0 auto; align-self: stretch; width: 100%; min-width: 0; max-width: 100%; gap: 3px; overflow-x: auto; padding: 1px 1px 3px; scrollbar-width: none; scroll-snap-type: x proximity; }
 .ex-tabs::-webkit-scrollbar { display: none; }
-.ex-tab { display: inline-flex; flex: 0 0 auto; min-width: 82px; align-items: center; justify-content: center; gap: 7px; padding: 8px 10px; border: 1px solid transparent; border-radius: 7px; color: var(--dp-on-surface-variant); font-size: .78125rem; font-weight: 700; text-decoration: none; white-space: nowrap; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.ex-tab { display: inline-flex; flex: 0 0 auto; min-width: 82px; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; border: 1px solid transparent; border-radius: 7px; color: var(--dp-on-surface-variant); font-size: .78125rem; font-weight: 700; text-decoration: none; white-space: nowrap; scroll-snap-align: start; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
 .ex-tab:hover:not(.ex-tab--active) { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
 .ex-tab:focus-visible { outline: 2px solid var(--dp-primary); outline-offset: 2px; }
 .ex-tab--active { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
 .ex-tab__icon { font-size: 15px; }
 .ex-tab__count { min-width: 20px; padding: 2px 6px; border-radius: 999px; background: var(--dp-surface-container); color: var(--dp-on-surface-variant); font-size: .65625rem; font-variant-numeric: tabular-nums; text-align: center; }
 .ex-tab--active .ex-tab__count { background: rgb(255 255 255 / 16%); color: var(--dp-on-primary); }
-.ex-page__actions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 5px; }
+.ex-page__actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 5px; }
 .ex-button { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 6px; padding: 7px 11px; border: 1px solid transparent; border-radius: var(--radius-control); font: inherit; font-size: .8125rem; font-weight: 700; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
 .ex-button--quiet { border-color: var(--card-border); background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
 .ex-button--quiet:hover { background: var(--dp-surface-container-low); }
@@ -400,6 +405,13 @@ function clearFilters() {
 @media (min-width: 1100px) { .ex-exchange-nav { flex-direction: row; align-items: center; gap: 8px; } .ex-page__actions { width: auto; display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; } .ex-layout { grid-template-columns: minmax(0, 1fr) 270px; } .ex-side { display: flex; flex-direction: column; } }
 @media (min-width: 811px) { .ex-table-wrap { display: block; } .ex-listing-cards { display: none; } }
 @media (max-width: 1099px) { .ex-page__actions .ex-button { width: 100%; min-height: 40px; } }
+@media (max-width: 699px) {
+    .ex-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; overflow: visible; padding: 0; }
+    .ex-tab { min-width: 0; justify-content: flex-start; padding: 9px 8px; white-space: normal; line-height: 1.2; }
+    .ex-tab__icon { flex: 0 0 auto; }
+    .ex-page__actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ex-page__actions .ex-button:last-child { grid-column: 1 / -1; }
+}
 @media (max-width: 699px) { .ex-card__header { align-items: flex-start; flex-direction: column; } }
 @media (max-width: 360px) { .ex-summary { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 810px) { .ex-table-wrap { display: none; } .ex-listing-cards { display: grid; } }
