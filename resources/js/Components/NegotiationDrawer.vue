@@ -25,6 +25,9 @@ const message = ref('');
 const focusedMessageId = ref(null);
 const error = ref('');
 let refreshTimer = null;
+let conversationFetchSequence = 0;
+let conversationOpenSequence = 0;
+let latestInterestRequestSequence = 0;
 
 const isBuyer = computed(() => Number(conversation.value?.buyer?.id) === Number(userId.value));
 const otherParty = computed(() => isBuyer.value ? conversation.value?.seller : conversation.value?.buyer);
@@ -38,34 +41,48 @@ function saveState() {
     }
 }
 
-async function fetchConversation(id, markRead = false) {
-    if (!id) return;
-    loading.value = !conversation.value;
+async function fetchConversation(id, markRead = false, expectedOfferId = null) {
+    if (!id) return false;
+    const fetchSequence = ++conversationFetchSequence;
+    const requestedConversationId = Number(id);
+    loading.value = Number(conversation.value?.id) !== requestedConversationId || !Array.isArray(conversation.value?.messages);
     error.value = '';
     try {
         const { data } = await axios.get(route('negotiation-conversations.show', id), { params: markRead ? { mark_read: 1 } : {} });
+        if (fetchSequence !== conversationFetchSequence || Number(conversation.value?.id) !== requestedConversationId) return;
+        if (expectedOfferId && Number(data.context?.id) !== Number(expectedOfferId)) {
+            conversation.value = null;
+            sessionStorage.removeItem(stateKey.value);
+            error.value = 'This conversation belongs to a different coffee offer. Please reopen the selected offer conversation.';
+            return false;
+        }
         conversation.value = data;
         saveState();
+        return true;
     } catch (requestError) {
+        if (fetchSequence !== conversationFetchSequence || Number(conversation.value?.id) !== requestedConversationId) return;
         error.value = requestError.response?.data?.message || 'This conversation could not be loaded.';
         if ([401, 403, 404].includes(requestError.response?.status)) {
             conversation.value = null;
             sessionStorage.removeItem(stateKey.value);
         }
+        return false;
     } finally {
-        loading.value = false;
+        if (fetchSequence === conversationFetchSequence && Number(conversation.value?.id) === requestedConversationId) loading.value = false;
     }
 }
 
 async function openConversation(id, offerId = null) {
     if (!id && !offerId) return;
+    const openSequence = ++conversationOpenSequence;
     error.value = '';
     if (id) {
         conversation.value = { id };
         isOpen.value = true;
         isMinimised.value = false;
         saveState();
-        await fetchConversation(id, true);
+        await fetchConversation(id, true, offerId);
+        if (openSequence !== conversationOpenSequence || Number(conversation.value?.id) !== Number(id)) return;
         emit('opened', conversation.value);
         return;
     }
@@ -73,6 +90,7 @@ async function openConversation(id, offerId = null) {
     loading.value = true;
     try {
         const { data } = await axios.post(route('offers.express-interest', offerId));
+        if (openSequence !== conversationOpenSequence) return;
         conversation.value = data.conversation;
         isOpen.value = true;
         isMinimised.value = false;
@@ -80,14 +98,18 @@ async function openConversation(id, offerId = null) {
         emit(data.created ? 'conversation-created' : 'opened', conversation.value);
         emit('opened', conversation.value);
     } catch (requestError) {
+        if (openSequence !== conversationOpenSequence) return;
         const errors = requestError.response?.data?.errors;
         error.value = errors ? Object.values(errors).flat()[0] : requestError.response?.data?.message || 'Your interest could not be started.';
     } finally {
-        loading.value = false;
+        if (openSequence === conversationOpenSequence) loading.value = false;
     }
 }
 
 function openFromEvent(event) {
+    const requestSequence = Number(event.detail?.requestSequence) || 0;
+    if (requestSequence && requestSequence < latestInterestRequestSequence) return;
+    if (requestSequence) latestInterestRequestSequence = requestSequence;
     openConversation(event.detail?.conversationId, event.detail?.offerId);
 }
 
@@ -125,16 +147,19 @@ function restoreDrawer() {
 
 async function sendMessage() {
     const text = message.value.trim();
-    if (!text || sending.value || !conversation.value?.id) return;
+    const conversationId = conversation.value?.id;
+    if (!text || sending.value || !conversationId) return;
     sending.value = true;
     error.value = '';
     try {
-        const { data } = await axios.post(route('negotiation-conversations.messages.store', conversation.value.id), { message: text });
+        const { data } = await axios.post(route('negotiation-conversations.messages.store', conversationId), { message: text });
+        if (Number(conversation.value?.id) !== Number(conversationId)) return;
         conversation.value = data;
         message.value = '';
         saveState();
         emit('message-updated', data);
     } catch (requestError) {
+        if (Number(conversation.value?.id) !== Number(conversationId)) return;
         const errors = requestError.response?.data?.errors;
         error.value = errors ? Object.values(errors).flat()[0] : requestError.response?.data?.message || 'Your message could not be sent.';
     } finally {
@@ -143,15 +168,18 @@ async function sendMessage() {
 }
 
 async function deleteMessage(item) {
-    if (!item?.can_delete || deletingMessageId.value) return;
+    const conversationId = conversation.value?.id;
+    if (!item?.can_delete || deletingMessageId.value || !conversationId) return;
     deletingMessageId.value = item.id;
     error.value = '';
     try {
-        const { data } = await axios.delete(route('negotiation-conversations.messages.destroy', [conversation.value.id, item.id]));
+        const { data } = await axios.delete(route('negotiation-conversations.messages.destroy', [conversationId, item.id]));
+        if (Number(conversation.value?.id) !== Number(conversationId)) return;
         conversation.value = data;
         saveState();
         emit('message-updated', data);
     } catch (requestError) {
+        if (Number(conversation.value?.id) !== Number(conversationId)) return;
         error.value = requestError.response?.data?.message || 'Your message could not be deleted.';
     } finally {
         deletingMessageId.value = null;
@@ -214,9 +242,15 @@ onBeforeUnmount(() => {
             <div class="negotiation-drawer__offer">
                 <a v-if="conversation.context?.url" class="negotiation-drawer__offer-title" :href="conversation.context.url"><i class="bi bi-cup-hot" aria-hidden="true" />{{ conversation.context.title }} <span>{{ conversation.context.label }}</span></a>
                 <div class="negotiation-drawer__offer-meta">
-                    <span v-if="conversation.context?.lot_reference">Lot {{ conversation.context.lot_reference }}</span>
                     <span v-if="conversation.context?.origin">{{ conversation.context.origin }}</span>
                     <span v-if="conversation.context?.quantity">{{ Number(conversation.context.quantity).toLocaleString() }} {{ conversation.context.unit }}</span>
+                    <span v-if="conversation.context?.price">{{ conversation.context.currency }} {{ Number(conversation.context.price).toLocaleString() }} / {{ conversation.context.unit }}</span>
+                    <span v-if="conversation.context?.incoterm">{{ conversation.context.incoterm }}</span>
+                    <span v-if="conversation.context?.delivery_location">{{ conversation.context.delivery_location }}</span>
+                </div>
+                <div class="negotiation-drawer__participants">
+                    <span><b>Buyer</b>{{ conversation.buyer?.business_name || conversation.buyer?.name || 'Buyer' }}</span>
+                    <span><b>Seller</b>{{ conversation.seller?.business_name || conversation.seller?.name || 'Seller' }}</span>
                 </div>
             </div>
             <section class="negotiation-drawer__body" aria-label="Conversation history">
@@ -284,6 +318,9 @@ onBeforeUnmount(() => {
 .negotiation-drawer__offer-title i { color: var(--dp-primary, #07533e); }
 .negotiation-drawer__offer-title span { color: var(--dp-on-surface-variant, #5c665f); font-family: var(--dp-font-mono, monospace); font-weight: 600; }
 .negotiation-drawer__offer-meta { display: flex; flex-wrap: wrap; gap: 5px 12px; color: var(--dp-on-surface-variant, #5c665f); font-size: 11px; }
+.negotiation-drawer__participants { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--dp-on-surface-variant, #5c665f); font-size: 11px; }
+.negotiation-drawer__participants span { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.negotiation-drawer__participants b { color: var(--dp-on-surface, #202522); font-weight: 700; }
 .negotiation-drawer__body { display: flex; flex: 1; flex-direction: column; gap: 10px; overflow-y: auto; padding: 14px; background: #fafbf9; }
 .negotiation-drawer__state { margin: auto; padding: 24px; color: var(--dp-on-surface-variant, #5c665f); font-size: 13px; text-align: center; }
 .negotiation-drawer__empty { display: flex; max-width: 290px; flex-direction: column; align-items: center; gap: 7px; margin: auto; padding: 22px; color: var(--dp-on-surface-variant, #5c665f); text-align: center; }

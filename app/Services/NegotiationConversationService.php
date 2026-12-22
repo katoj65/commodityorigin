@@ -1,0 +1,313 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Chat;
+use App\Models\NegotiationConversation;
+use App\Models\Offer;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Validation\ValidationException;
+
+class NegotiationConversationService
+{
+    public function __construct(private readonly NotificationService $notifications)
+    {
+    }
+
+    /**
+     * Retrieve or create one private conversation for this buyer and offer.
+     * The offer row is locked so repeated submissions serialize before the
+     * unique typed-context/buyer constraint is reached.
+     *
+     * @return array{conversation: NegotiationConversation, created: bool}
+     */
+    public function expressInterest(Offer $offer, User $buyer): array
+    {
+        abort_unless($buyer->canBuyCoffee(), 403);
+
+        return DB::transaction(function () use ($offer, $buyer): array {
+            $lockedOffer = Offer::query()->with('market')->lockForUpdate()->findOrFail($offer->id);
+            $market = $lockedOffer->market;
+
+            if (! $market || $lockedOffer->status !== 'pending' || $market->status !== 'live') {
+                throw ValidationException::withMessages([
+                    'offer' => 'This offer is not active on a live market listing.',
+                ]);
+            }
+
+            $available = $market->available_quantity;
+            if ($available === null && $market->quantity !== null) {
+                $available = max((float) $market->quantity - (float) ($market->reserved_quantity ?? 0), 0);
+            }
+
+            if ($available === null || (float) $available <= 0) {
+                throw ValidationException::withMessages([
+                    'offer' => 'This offer has no available quantity for a new enquiry.',
+                ]);
+            }
+
+            $seller = $market->user;
+            if (! $seller || (int) $seller->id === (int) $buyer->id) {
+                throw ValidationException::withMessages([
+                    'offer' => 'You cannot express interest in your own offer.',
+                ]);
+            }
+
+            $conversation = NegotiationConversation::query()
+                ->where('context_type', $lockedOffer->getMorphClass())
+                ->where('context_id', $lockedOffer->id)
+                ->where('buyer_user_id', $buyer->id)
+                ->lockForUpdate()
+                ->first();
+            $created = false;
+
+            if (! $conversation) {
+                $conversation = NegotiationConversation::query()->create([
+                    'context_type' => $lockedOffer->getMorphClass(),
+                    'context_id' => $lockedOffer->id,
+                    'buyer_user_id' => $buyer->id,
+                    'seller_user_id' => $seller->id,
+                    'buyer_business_profile_id' => $buyer->businessProfile()->value('id'),
+                    'seller_business_profile_id' => $seller->businessProfile()->value('id'),
+                    'status' => 'open',
+                    'last_message_at' => now(),
+                ]);
+                $created = true;
+
+                Chat::query()->create([
+                    'user_id' => $buyer->id,
+                    'negotiation_conversation_id' => $conversation->id,
+                    'role' => 'system',
+                    'status' => 'sent',
+                    'message' => 'Expression of interest initiated for '.$lockedOffer->offer_number.'.',
+                ]);
+                $buyerLabel = $buyer->businessProfile()->value('business_name') ?: $buyer->name;
+
+                DB::afterCommit(function () use ($conversation, $lockedOffer, $buyerLabel, $seller): void {
+                    try {
+                        $this->notifications->notifyOnce(
+                            userId: (int) $seller->id,
+                            type: 'offer_interest',
+                            category: 'trading',
+                            title: 'A buyer expressed interest in your offer',
+                            body: $buyerLabel.' is interested in '.$lockedOffer->offer_number.'.',
+                            priority: 'normal',
+                            actionUrl: route('offers.show', $lockedOffer).'?conversation='.$conversation->id,
+                            icon: 'chat-dots',
+                            data: [
+                                'conversation_id' => $conversation->id,
+                                'offer_id' => $lockedOffer->id,
+                                'offer_reference' => $lockedOffer->offer_number,
+                                'buyer_id' => $buyer->id,
+                            ],
+                            source: $conversation,
+                        );
+                    } catch (\Throwable $exception) {
+                        Log::warning('Could not create the seller notification for an offer expression of interest.', [
+                            'conversation_id' => $conversation->id,
+                            'offer_id' => $lockedOffer->id,
+                            'seller_user_id' => $seller->id,
+                            'exception' => $exception::class,
+                        ]);
+                    }
+                });
+            }
+
+            return ['conversation' => $conversation->load(['context.market', 'buyer', 'seller', 'messages.user']), 'created' => $created];
+        });
+    }
+
+    public function conversationForParticipant(NegotiationConversation $conversation, User $user, bool $markRead = false): NegotiationConversation
+    {
+        abort_unless($conversation->includesParticipant($user), 403);
+
+        if ($markRead) {
+            $readColumn = (int) $conversation->buyer_user_id === (int) $user->id
+                ? 'buyer_last_read_at'
+                : 'seller_last_read_at';
+            $conversation->forceFill([$readColumn => now()])->save();
+        }
+
+        return $conversation->load([
+            'context' => function (MorphTo $morphTo): void {
+                $morphTo->morphWith([Offer::class => ['market']]);
+            },
+            'buyer:id,first_name,last_name',
+            'seller:id,first_name,last_name',
+            'buyerBusinessProfile:id,business_name',
+            'sellerBusinessProfile:id,business_name',
+            'messages.user:id,first_name,last_name',
+        ]);
+    }
+
+    public function sendMessage(NegotiationConversation $conversation, User $sender, string $message): Chat
+    {
+        abort_unless($conversation->includesParticipant($sender), 403);
+        if ($conversation->status !== 'open') {
+            throw ValidationException::withMessages(['message' => 'This conversation is closed to new messages.']);
+        }
+
+        return DB::transaction(function () use ($conversation, $sender, $message): Chat {
+            $locked = NegotiationConversation::query()->lockForUpdate()->findOrFail($conversation->id);
+            abort_unless($locked->includesParticipant($sender), 403);
+            if ($locked->status !== 'open') {
+                throw ValidationException::withMessages(['message' => 'This conversation is closed to new messages.']);
+            }
+
+            $chat = Chat::query()->create([
+                'user_id' => $sender->id,
+                'negotiation_conversation_id' => $locked->id,
+                'role' => 'user',
+                'status' => 'sent',
+                'message' => trim($message),
+            ]);
+            $locked->update(['last_message_at' => $chat->created_at]);
+
+            $recipientId = (int) $locked->buyer_user_id === (int) $sender->id
+                ? (int) $locked->seller_user_id
+                : (int) $locked->buyer_user_id;
+            $offer = $locked->context;
+            $offerUrl = $offer instanceof Offer ? route('offers.show', $offer) : route('dashboard');
+
+            DB::afterCommit(function () use ($recipientId, $sender, $locked, $offer, $offerUrl, $chat): void {
+                try {
+                    $this->notifications->notify(
+                        userId: $recipientId,
+                        type: 'negotiation_message',
+                        category: 'trading',
+                        title: 'New message about a coffee offer',
+                        body: $sender->name.' sent a message about '.($offer instanceof Offer ? $offer->offer_number : 'a trading conversation').'.',
+                        priority: 'normal',
+                        actionUrl: $offerUrl.'?conversation='.$locked->id,
+                        icon: 'chat-dots',
+                        data: ['conversation_id' => $locked->id, 'message_id' => $chat->id, 'context_type' => $locked->context_type, 'context_id' => $locked->context_id],
+                        source: $chat,
+                    );
+                } catch (\Throwable $exception) {
+                    Log::warning('Could not create a private conversation message notification.', [
+                        'conversation_id' => $locked->id,
+                        'message_id' => $chat->id,
+                        'recipient_user_id' => $recipientId,
+                        'exception' => $exception::class,
+                    ]);
+                }
+            });
+
+            return $chat->load('user:id,first_name,last_name');
+        });
+    }
+
+    public function deleteBuyerMessage(NegotiationConversation $conversation, Chat $chat, User $buyer): void
+    {
+        abort_unless((int) $conversation->buyer_user_id === (int) $buyer->id, 403);
+
+        DB::transaction(function () use ($conversation, $chat, $buyer): void {
+            $lockedConversation = NegotiationConversation::query()->lockForUpdate()->findOrFail($conversation->id);
+            abort_unless((int) $lockedConversation->buyer_user_id === (int) $buyer->id, 403);
+
+            $lockedChat = Chat::query()
+                ->where('negotiation_conversation_id', $lockedConversation->id)
+                ->lockForUpdate()
+                ->findOrFail($chat->id);
+
+            abort_unless((int) $lockedChat->user_id === (int) $buyer->id && $lockedChat->role === 'user', 403);
+
+            if ($lockedChat->status === 'deleted') {
+                return;
+            }
+
+            $lockedChat->update([
+                'message' => '',
+                'status' => 'deleted',
+            ]);
+        });
+    }
+
+    /** @return array<string, mixed> */
+    public function shape(NegotiationConversation $conversation, User $viewer): array
+    {
+        abort_unless($conversation->includesParticipant($viewer), 403);
+
+        $contextRecord = $conversation->context;
+        $offer = $contextRecord instanceof Offer
+            && (int) $contextRecord->id === (int) $conversation->context_id
+            ? $contextRecord
+            : null;
+        $market = $offer?->market;
+        $offerTitle = $offer
+            ? trim(implode(' ', array_filter([$offer->crop_type, $offer->variety, $offer->grade])))
+            : null;
+        $messages = $conversation->messages->map(fn (Chat $chat): array => [
+            'id' => $chat->id,
+            'sender_id' => (int) $chat->user_id,
+            'sender_name' => $chat->role === 'system' ? 'Bean Origin' : ($chat->user?->name ?? 'Participant'),
+            'type' => $chat->role === 'system' ? 'system' : 'text',
+            'message' => $chat->status === 'deleted' ? 'This message was deleted.' : $chat->message,
+            'status' => $chat->status,
+            'can_delete' => (int) $conversation->buyer_user_id === (int) $viewer->id
+                && (int) $chat->user_id === (int) $viewer->id
+                && $chat->role === 'user'
+                && $chat->status !== 'deleted',
+            'created_at' => $chat->created_at?->toIso8601String(),
+            'offer_url' => $offer ? route('offers.show', $offer) : null,
+            'offer_reference' => $offer?->offer_number,
+        ])->values();
+
+        $readAt = (int) $conversation->buyer_user_id === (int) $viewer->id
+            ? $conversation->buyer_last_read_at
+            : $conversation->seller_last_read_at;
+        $unreadCount = $conversation->messages->filter(fn (Chat $chat): bool =>
+            $chat->status !== 'deleted'
+            &&
+            (int) $chat->user_id !== (int) $viewer->id
+            && ($readAt === null || $chat->created_at?->gt($readAt))
+        )->count();
+
+        return [
+            'id' => $conversation->id,
+            'status' => $conversation->status,
+            'context' => [
+                'type' => $conversation->context_type,
+                'id' => $offer?->id ?? $conversation->context_id,
+                'label' => $offer?->offer_number ?? $contextRecord?->getAttribute('reference') ?? 'Trading conversation',
+                'url' => $offer ? route('offers.show', $offer) : null,
+                'offer_id' => $offer?->id,
+                'reference' => $offer?->offer_number,
+                'title' => $offer ? ($offerTitle ?: $offer->crop_type) : ($contextRecord?->getAttribute('title') ?? class_basename($contextRecord)),
+                'status' => $offer?->status,
+                'crop_type' => $offer?->crop_type,
+                'variety' => $offer?->variety,
+                'grade' => $offer?->grade,
+                'market_id' => $offer?->market_id,
+                'offer_creator_user_id' => $offer?->user_id,
+                'market_seller_user_id' => $market?->user_id,
+                'market_title' => $market?->title,
+                'origin' => $offer instanceof Offer ? $market?->origin : null,
+                'quantity' => $offer instanceof Offer ? $offer->quantity : null,
+                'unit' => $offer instanceof Offer ? ($market?->unit ?? 'kg') : null,
+                'currency' => $offer instanceof Offer ? $offer->currency : null,
+                'price' => $offer instanceof Offer ? $offer->unit_price : null,
+                'total_amount' => $offer?->total_amount,
+                'incoterm' => $offer?->incoterm,
+                'delivery_location' => $market?->delivery_location,
+            ],
+            'buyer' => [
+                'id' => $conversation->buyer_user_id,
+                'name' => $conversation->buyer?->name,
+                'business_id' => $conversation->buyer_business_profile_id,
+                'business_name' => $conversation->buyerBusinessProfile?->business_name,
+            ],
+            'seller' => [
+                'id' => $conversation->seller_user_id,
+                'name' => $conversation->seller?->name,
+                'business_id' => $conversation->seller_business_profile_id,
+                'business_name' => $conversation->sellerBusinessProfile?->business_name,
+            ],
+            'messages' => $messages,
+            'unread_count' => $unreadCount,
+        ];
+    }
+}
