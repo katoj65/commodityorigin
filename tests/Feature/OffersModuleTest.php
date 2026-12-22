@@ -31,28 +31,55 @@ class OffersModuleTest extends TestCase
         $this->withoutMiddleware(EnsureProfileIsComplete::class);
     }
 
-    public function test_offers_index_shows_only_available_public_lot_backed_offers_and_filters_them(): void
+    public function test_offers_index_displays_only_pending_offer_records_joined_to_market_and_users(): void
     {
-        $seller = User::factory()->create();
-        $listedLot = $this->lot($seller, ['lot_number' => 'LOT-OFFER-001', 'grade' => 'AA']);
-        $available = $this->offer($seller, $listedLot, ['metadata' => ['type' => 'Robusta', 'origin' => 'Uganda', 'process' => 'Washed']]);
+        $seller = User::factory()->create(['first_name' => 'Listing', 'last_name' => 'Seller']);
+        $buyer = User::factory()->create(['first_name' => 'Requesting', 'last_name' => 'Buyer']);
+        $market = $this->offer($seller, $this->lot($seller), [
+            'title' => 'Washed Arabica AA',
+            'unit' => 'kg',
+            'metadata' => ['origin' => 'Uganda'],
+        ]);
+        $pending = $this->offerRecord($buyer, $market, ['offer_number' => 'OFF-PENDING-INDEX']);
+        $robustaMarket = $this->offer($seller, $this->lot($seller), [
+            'title' => 'Natural Robusta Screen 18',
+            'metadata' => ['origin' => 'Ethiopia'],
+        ]);
+        $robusta = $this->offerRecord($buyer, $robustaMarket, [
+            'offer_number' => 'OFF-PENDING-ROBUSTA',
+            'crop_type' => 'Robusta',
+        ]);
+        $this->offerRecord($buyer, $market, ['offer_number' => 'OFF-OPEN-INDEX', 'status' => 'open']);
 
-        $otherLot = $this->lot($seller, ['lot_number' => 'LOT-OFFER-002', 'grade' => 'AB']);
-        $this->offer($seller, $otherLot, ['metadata' => ['type' => 'Arabica', 'origin' => 'Ethiopia', 'process' => 'Natural']]);
-
-        $unlinked = $this->offer($seller, null, ['title' => 'Legacy without lot']);
-        $unlinked->update(['lot_id' => null]);
-        $this->offer($seller, $this->lot($seller, ['lot_number' => 'LOT-OFFER-003']), ['status' => 'withdrawn']);
-        $this->offer($seller, $this->lot($seller, ['lot_number' => 'LOT-OFFER-004']), ['metadata' => ['offer_expires_at' => now()->subDay()->toDateString()]]);
-
-        $buyer = User::factory()->create();
-        $this->actingAs($buyer)->get(route('offers.index', ['type' => 'Robusta', 'grade' => 'AA']))
+        $this->actingAs(User::factory()->create())->get(route('offers.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Market/OffersIndex')
-                ->where('offers.total', 1)
-                ->where('offers.data.0.id', $available->id)
-                ->where('offers.data.0.reference', 'LOT-OFFER-001'));
+                ->component('Market/PendingOffersIndex')
+                ->where('offers.total', 2)
+                ->has('recommendedOffers', 2)
+                ->where('recommendedOffers.0.id', $robusta->id)
+                ->where('recommendedOffers.1.id', $pending->id)
+                ->where('offers.data.0.id', $robusta->id)
+                ->where('offers.data.0.origin', 'Ethiopia')
+                ->where('offers.data.1.id', $pending->id)
+                ->where('offers.data.1.reference', 'OFF-PENDING-INDEX')
+                ->where('offers.data.1.market', 'Washed Arabica AA')
+                ->where('offers.data.1.buyer', $buyer->name)
+                ->where('offers.data.1.seller', $seller->name)
+                ->where('offers.data.1.origin', 'Uganda')
+                ->where('offers.data.1.status', 'pending')
+                ->where('stats.count', 2)
+                ->where('stats.arabica', 1)
+                ->where('stats.robusta', 1)
+                ->where('stats.origins', 2)
+                ->where('stats.available', 2)
+                ->where('marketInsights.0.label', 'Newly published offers')
+                ->where('marketInsights.0.value', '2')
+                ->where('marketInsights.1.label', 'Recently updated prices')
+                ->where('marketInsights.2.label', 'Approaching expiry')
+                ->where('marketInsights.3.label', 'Matches your sourcing needs')
+                ->where('marketInsights.3.value', '—')
+                ->where('marketInsights.5.label', 'Sufficient available quantity'));
     }
 
     public function test_offers_workspace_scopes_seller_inventory_and_private_negotiations_to_participants(): void
@@ -80,7 +107,7 @@ class OffersModuleTest extends TestCase
             'status' => 'submitted',
         ]);
 
-        $this->actingAs($seller)->get(route('offers.index', ['view' => 'mine']))
+        $this->actingAs($seller)->get(route('offers.mine'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('view', 'mine')
@@ -88,15 +115,13 @@ class OffersModuleTest extends TestCase
                 ->where('myOffers.data.0.id', $offer->id)
                 ->where('stats.my_offers', 1));
 
-        $this->actingAs($buyer)->get(route('offers.index', [
-            'view' => 'discover', 'region' => 'Central', 'quality_min' => 80, 'sort' => 'price_asc',
-        ]))
+        $this->actingAs($buyer)->get(route('offers.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('offers.total', 1)
-                ->where('offers.data.0.id', $offer->id));
+                ->component('Market/PendingOffersIndex')
+                ->where('offers.total', 0));
 
-        $this->actingAs($buyer)->get(route('offers.index', ['view' => 'enquiries']))
+        $this->actingAs($buyer)->get(route('offers.enquiries'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('enquiries.total', 1)
@@ -106,19 +131,19 @@ class OffersModuleTest extends TestCase
                 ->where('stats.open_enquiries', 1)
                 ->where('stats.awaiting_response', 1));
 
-        $this->actingAs($seller)->get(route('offers.index', ['view' => 'enquiries', 'market_id' => $offer->id]))
+        $this->actingAs($seller)->get(route('offers.enquiries', ['market_id' => $offer->id]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('enquiries.total', 2)
                 ->where('enquiries.data.0.participant', $secondBuyer->name));
 
-        $this->actingAs($seller)->get(route('offers.index', ['view' => 'enquiries', 'search' => 'Second Buyer']))
+        $this->actingAs($seller)->get(route('offers.enquiries', ['search' => 'Second Buyer']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('enquiries.total', 1)
                 ->where('enquiries.data.0.id', $secondRequest->id));
 
-        $this->actingAs($unrelatedBuyer)->get(route('offers.index', ['view' => 'enquiries']))
+        $this->actingAs($unrelatedBuyer)->get(route('offers.enquiries'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('enquiries.total', 0));
     }
@@ -463,6 +488,24 @@ class OffersModuleTest extends TestCase
             'status' => 'live',
             'is_public' => true,
             'metadata' => ['type' => 'Arabica', 'origin' => 'Uganda', 'process' => 'Washed'],
+        ], $overrides));
+    }
+
+    private function offerRecord(User $buyer, Market $market, array $overrides = []): Offer
+    {
+        return Offer::query()->create(array_merge([
+            'offer_number' => 'OFF-'.strtoupper(Str::random(8)),
+            'user_id' => $buyer->id,
+            'market_id' => $market->id,
+            'crop_type' => 'Arabica',
+            'variety' => 'Bourbon',
+            'grade' => 'AA',
+            'quantity' => 25,
+            'unit_price' => 4.5,
+            'total_amount' => 112.5,
+            'currency' => 'USD',
+            'incoterm' => 'FOB Mombasa',
+            'status' => 'pending',
         ], $overrides));
     }
 

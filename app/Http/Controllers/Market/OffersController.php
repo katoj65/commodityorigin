@@ -28,11 +28,223 @@ class OffersController extends Controller
 
     public function index(Request $request): Response
     {
-        $view = $request->validate([
-            'view' => ['nullable', 'in:discover,mine,enquiries'],
-        ])['view'] ?? 'discover';
+        $joinedOffers = DB::table('offers as offers')
+            ->leftJoin('markets as markets', 'markets.id', '=', 'offers.market_id')
+            ->leftJoin('users as buyers', 'buyers.id', '=', 'offers.user_id')
+            ->leftJoin('users as sellers', 'sellers.id', '=', 'markets.user_id')
+            ->where('offers.status', 'pending');
 
-        return $this->indexView($request, $view);
+        $totals = (clone $joinedOffers)
+            ->selectRaw("COUNT(*) as offer_count, SUM(CASE WHEN LOWER(offers.crop_type) = 'arabica' THEN 1 ELSE 0 END) as arabica_count, SUM(CASE WHEN LOWER(offers.crop_type) = 'robusta' THEN 1 ELSE 0 END) as robusta_count, COUNT(DISTINCT JSON_EXTRACT(markets.metadata, '$.origin')) as origin_count")
+            ->first();
+
+        $offerColumns = [
+            'offers.id', 'offers.offer_number', 'offers.crop_type', 'offers.variety', 'offers.grade',
+            'offers.quantity', 'offers.unit_price', 'offers.total_amount', 'offers.currency', 'offers.incoterm',
+            'offers.notes', 'offers.status', 'offers.updated_at', 'offers.market_id',
+            'markets.title as market_title', 'markets.unit as market_unit', 'markets.metadata as market_metadata',
+            'buyers.first_name as buyer_first_name', 'buyers.last_name as buyer_last_name',
+            'sellers.first_name as seller_first_name', 'sellers.last_name as seller_last_name',
+        ];
+
+        $shapeOffer = function (object $offer): array {
+            $marketMetadata = is_array($offer->market_metadata)
+                ? $offer->market_metadata
+                : (json_decode((string) $offer->market_metadata, true) ?: []);
+
+            return [
+                'id' => $offer->id,
+                'reference' => $offer->offer_number ?: 'Offer #'.$offer->id,
+                'coffee' => trim(implode(' ', array_filter([$offer->crop_type, $offer->variety, $offer->grade]))) ?: 'Coffee offer',
+                'type' => $offer->crop_type,
+                'origin' => $marketMetadata['origin'] ?? null,
+                'grade' => $offer->grade,
+                'quantity' => (float) $offer->quantity,
+                'unit' => $offer->market_unit ?: 'kg',
+                'unit_price' => (float) $offer->unit_price,
+                'total_amount' => (float) $offer->total_amount,
+                'currency' => $offer->currency,
+                'incoterm' => $offer->incoterm,
+                'buyer' => trim(($offer->buyer_first_name ?? '').' '.($offer->buyer_last_name ?? '')) ?: 'Buyer not recorded',
+                'seller' => trim(($offer->seller_first_name ?? '').' '.($offer->seller_last_name ?? '')) ?: 'Seller not recorded',
+                'status' => $offer->status,
+                'notes' => $offer->notes,
+                'market' => $offer->market_title ?: ($offer->market_id ? 'Listing #'.$offer->market_id : 'Listing not linked'),
+                'submitted_at' => $offer->updated_at ? \Illuminate\Support\Carbon::parse($offer->updated_at)->toIso8601String() : null,
+            ];
+        };
+
+        $offers = (clone $joinedOffers)
+            ->select($offerColumns)
+            ->orderByDesc('offers.created_at')
+            ->orderByDesc('offers.id')
+            ->paginate(12)
+            ->withQueryString()
+            ->through($shapeOffer);
+
+        $recommendedOffers = (clone $joinedOffers)
+            ->select($offerColumns)
+            ->orderByDesc('offers.created_at')
+            ->orderByDesc('offers.id')
+            ->limit(4)
+            ->get()
+            ->map($shapeOffer)
+            ->values();
+
+        $recentCutoff = now()->subDays(7);
+        $insightRows = (clone $joinedOffers)
+            ->select([
+                'offers.id', 'offers.crop_type', 'offers.grade', 'offers.created_at as offer_created_at',
+                'offers.market_id', 'markets.price_per_unit', 'markets.metadata as market_metadata',
+            ])
+            ->get()
+            ->map(function (object $row): object {
+                $row->market_metadata = is_array($row->market_metadata)
+                    ? $row->market_metadata
+                    : (json_decode((string) $row->market_metadata, true) ?: []);
+
+                return $row;
+            });
+
+        $recentOffers = $insightRows->filter(fn (object $row): bool => $row->offer_created_at
+            && \Illuminate\Support\Carbon::parse($row->offer_created_at)->greaterThanOrEqualTo($recentCutoff));
+        $recentlyChangedPriceMarketIds = [];
+        $approachingExpiryMarketIds = [];
+        $recentOrigins = [];
+        $recentGrades = [];
+        $preferenceData = data_get($request->user()?->profile?->trading_preferences, 'buyer', []);
+
+        $normalizePreferences = static fn (mixed $values): array => array_values(array_unique(array_filter(array_map(
+            static fn (mixed $value): string => strtolower(trim((string) $value)),
+            is_array($values) ? $values : [],
+        ))));
+
+        $preferredTypes = $normalizePreferences(data_get($preferenceData, 'coffee_types', []));
+        $preferredOrigins = $normalizePreferences(data_get($preferenceData, 'preferred_origins', []));
+        $preferredGrades = $normalizePreferences(data_get($preferenceData, 'grades', []));
+        $hasBuyerPreferences = $preferredTypes !== [] || $preferredOrigins !== [] || $preferredGrades !== [];
+
+        $matchingPreferenceMarketIds = $hasBuyerPreferences
+            ? $insightRows->filter(function (object $row) use ($preferredTypes, $preferredOrigins, $preferredGrades): bool {
+                $origin = strtolower(trim((string) data_get($row->market_metadata, 'origin', '')));
+                $type = strtolower(trim((string) $row->crop_type));
+                $grade = strtolower(trim((string) $row->grade));
+
+                return ($preferredTypes === [] || in_array($type, $preferredTypes, true))
+                    && ($preferredOrigins === [] || in_array($origin, $preferredOrigins, true))
+                    && ($preferredGrades === [] || in_array($grade, $preferredGrades, true));
+            })->pluck('market_id')->filter()->unique()->count()
+            : null;
+
+        foreach ($insightRows as $row) {
+            $metadata = $row->market_metadata;
+            $marketId = (int) ($row->market_id ?? 0);
+            $expiry = data_get($metadata, 'offer_expires_at');
+
+            if ($marketId && $expiry && $expiry >= now()->toDateString() && $expiry <= now()->addDays(7)->toDateString()) {
+                $approachingExpiryMarketIds[$marketId] = true;
+            }
+
+            $currentPrice = is_numeric($row->price_per_unit) ? (float) $row->price_per_unit : null;
+            foreach ((array) data_get($metadata, 'commercial_terms_history', []) as $history) {
+                $previousPrice = data_get($history, 'terms.price_per_unit');
+                $changedAt = data_get($history, 'changed_at');
+                if ($marketId && $currentPrice !== null && is_numeric($previousPrice) && $changedAt
+                    && \Illuminate\Support\Carbon::parse($changedAt)->greaterThanOrEqualTo($recentCutoff)
+                    && abs($currentPrice - (float) $previousPrice) >= 0.005) {
+                    $recentlyChangedPriceMarketIds[$marketId] = true;
+                    break;
+                }
+            }
+        }
+
+        foreach ($recentOffers as $row) {
+            $origin = trim((string) data_get($row->market_metadata, 'origin', ''));
+            $grade = trim((string) $row->grade);
+            if ($origin !== '') {
+                $recentOrigins[strtolower($origin)] = $origin;
+            }
+            if ($grade !== '') {
+                $recentGrades[strtolower($grade)] = $grade;
+            }
+        }
+
+        $marketIds = $insightRows->pluck('market_id')->filter()->unique()->values();
+        $sufficientQuantityCount = Market::query()
+            ->whereIn('id', $marketIds)
+            ->with('lot')
+            ->get(['id', 'lot_id', 'user_id', 'status', 'is_public', 'available_quantity', 'quantity', 'reserved_quantity', 'minimum_order_quantity', 'metadata'])
+            ->filter(function (Market $market): bool {
+                if (! $this->isAvailableOffer($market)) {
+                    return false;
+                }
+
+                $available = $this->markets->availableListingQuantity($market);
+                $minimum = (float) ($market->minimum_order_quantity ?? 0);
+
+                return $available > 0 && $available >= $minimum;
+            })
+            ->count();
+
+        $recentOriginGradeDetails = array_values(array_filter([
+            $recentOrigins !== [] ? implode(', ', array_slice(array_values($recentOrigins), 0, 3)) : null,
+            $recentGrades !== [] ? implode(', ', array_slice(array_values($recentGrades), 0, 3)) : null,
+        ]));
+
+        $marketInsights = [
+            [
+                'key' => 'new',
+                'label' => 'Newly published offers',
+                'value' => (string) $recentOffers->count(),
+                'detail' => 'Added in the last 7 days',
+            ],
+            [
+                'key' => 'prices',
+                'label' => 'Recently updated prices',
+                'value' => (string) count($recentlyChangedPriceMarketIds),
+                'detail' => 'Recorded price changes in the last 7 days',
+            ],
+            [
+                'key' => 'expiry',
+                'label' => 'Approaching expiry',
+                'value' => (string) count($approachingExpiryMarketIds),
+                'detail' => 'Offers expiring within 7 days',
+            ],
+            [
+                'key' => 'matching',
+                'label' => 'Matches your sourcing needs',
+                'value' => $hasBuyerPreferences ? (string) $matchingPreferenceMarketIds : '—',
+                'detail' => $hasBuyerPreferences ? 'Based on your saved buyer preferences' : 'Add buyer preferences to see matches',
+            ],
+            [
+                'key' => 'origins',
+                'label' => 'New origins and grades',
+                'value' => count($recentOrigins).' '.(count($recentOrigins) === 1 ? 'origin' : 'origins')
+                    .' · '.count($recentGrades).' '.(count($recentGrades) === 1 ? 'grade' : 'grades'),
+                'detail' => $recentOriginGradeDetails !== []
+                    ? implode(' · ', $recentOriginGradeDetails)
+                    : 'No new origin or grade records this week',
+            ],
+            [
+                'key' => 'quantity',
+                'label' => 'Sufficient available quantity',
+                'value' => (string) $sufficientQuantityCount,
+                'detail' => 'Meet the listing minimum order',
+            ],
+        ];
+
+        return Inertia::render('Market/PendingOffersIndex', [
+            'offers' => $offers,
+            'recommendedOffers' => $recommendedOffers,
+            'marketInsights' => $marketInsights,
+            'stats' => [
+                'count' => (int) ($totals->offer_count ?? 0),
+                'arabica' => (int) ($totals->arabica_count ?? 0),
+                'robusta' => (int) ($totals->robusta_count ?? 0),
+                'origins' => (int) ($totals->origin_count ?? 0),
+                'available' => (int) ($totals->offer_count ?? 0),
+            ],
+        ]);
     }
 
     public function mine(Request $request): Response
