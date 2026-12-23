@@ -1,9 +1,17 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
 const props = defineProps({
+    myLots: { type: Array, default: () => [] },
+    recommendedOffers: { type: Array, default: () => [] },
+    inventoryActive: { type: Boolean, default: false },
+    dataRefreshedAt: { type: String, default: null },
+    coffeeDiscovery: {
+        type: Object,
+        default: () => ({ data: [], current_page: 1, per_page: 10, total: 0, last_page: 1 }),
+    },
     summaryStats: {
         type: Object,
         default: () => ({
@@ -16,8 +24,7 @@ const props = defineProps({
 });
 
 const corridor = ref({
-    badge: 'East Africa Corridor Active',
-    sessionId: 'STAN-UG-9982',
+    badge: 'Uganda → Mombasa',
     greeting: 'Buyer Workspace',
     subtitle: 'Discover coffee, review seller quotations, manage purchase requests, and track your active trades in one place.',
 });
@@ -65,53 +72,52 @@ const kpis = ref([
     },
 ]);
 
-const exportLotSamples = [
-    { grade: 'Fine Robusta Screen 18', producer: 'Mukono Farmers Co-op', originMeta: 'Mukono, Central' },
-    { grade: 'Bugisu Arabica AA Washed', producer: 'Mt. Elgon Coffee Union', originMeta: 'Mbale, Eastern' },
-    { grade: 'Rwenzori Natural Drugar', producer: 'Kasese Highlands Union', originMeta: 'Kasese, Western' },
-    { grade: 'Robusta Screen 15', producer: 'Masaka Growers Group', originMeta: 'Masaka, Central' },
-    { grade: 'Nyamasheke Arabica A', producer: 'Kivu Coffee Cooperative', originMeta: 'Nyamasheke, Rwanda' },
-];
-const exportLots = ref(Array.from({ length: 20 }, (_, index) => {
-    const sample = exportLotSamples[index % exportLotSamples.length];
-    const volumes = [120, 45, 60, 80, 35];
-    const prices = ['$4.20', '$5.10', '$4.65', '$4.05', '$5.35'];
+const exportLots = computed(() => props.coffeeDiscovery?.data ?? []);
+const lotPage = computed(() => Number(props.coffeeDiscovery?.current_page ?? 1));
+const lotPageSize = computed(() => Number(props.coffeeDiscovery?.per_page ?? 10));
+const lotTotal = computed(() => Number(props.coffeeDiscovery?.total ?? exportLots.value.length));
+const visibleExportLots = computed(() => exportLots.value);
 
-    return {
-        id: index + 1,
-        code: `LOT-UG-${String(8821 + index).padStart(4, '0')}`,
-        ...sample,
-        volume: `${volumes[index % volumes.length]} MT`,
-        pricePerKg: prices[index % prices.length],
-    };
+function changeCoffeeDiscoveryPage(page) {
+    if (page < 1 || page > Number(props.coffeeDiscovery?.last_page ?? 1) || page === lotPage.value) return;
+
+    router.get(route('dashboard'), { page }, { preserveScroll: true, preserveState: true });
+}
+
+function formatListingPrice(listing) {
+    const amount = listing.pricing_type === 'auction' && listing.highest_bid !== null
+        ? listing.highest_bid
+        : listing.price_per_unit;
+
+    return formatPrice(amount, listing.currency || 'USD', listing.unit || 'kg');
+}
+
+function formatListingQuantity(listing) {
+    return `${Number(listing.quantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${listing.unit || 'kg'}`;
+}
+
+const buyerCoffeeLots = computed(() => props.myLots ?? []);
+const buyerCoffeeSummary = computed(() => ({
+    total: buyerCoffeeLots.value.length,
+    listingReady: buyerCoffeeLots.value.filter((lot) => lot.status === 'listing_ready').length,
+    otherStatuses: buyerCoffeeLots.value.filter((lot) => lot.status !== 'listing_ready').length,
 }));
-const lotPage = ref(1);
-const lotPageSize = 10;
-const visibleExportLots = computed(() => {
-    const start = (lotPage.value - 1) * lotPageSize;
-    return exportLots.value.slice(start, start + lotPageSize);
-});
 
-const recommendedOffers = ref([
-    { id: 1, grade: 'Fine Robusta Screen 18', supplier: 'Mukono Farmers Co-op', origin: 'Mukono, Central', available: '35 MT', price: '$4.20/kg', delivery: 'FOB Mombasa', status: 'Ready', tone: 'success' },
-    { id: 2, grade: 'Bugisu Arabica AA Washed', supplier: 'Mt. Elgon Coffee Union', origin: 'Mbale, Eastern', available: '18 MT', price: '$5.10/kg', delivery: 'FOB Mombasa', status: 'Available', tone: 'info' },
-    { id: 3, grade: 'Rwenzori Natural Drugar', supplier: 'Kasese Highlands Union', origin: 'Kasese, Western', available: '24 MT', price: '$4.65/kg', delivery: 'Ex-warehouse', status: 'Available', tone: 'info' },
-    { id: 4, grade: 'Robusta Screen 15', supplier: 'Masaka Growers Group', origin: 'Masaka, Central', available: '42 MT', price: '$4.05/kg', delivery: 'FOB Mombasa', status: 'Ready', tone: 'success' },
-]);
+function lotStatusLabel(status) {
+    if (!status) return 'Status not recorded';
+    if (status === 'listing_ready') return 'Listing ready';
+    return String(status).replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
 
-const buyerPurchasedCoffee = ref([
-    { id: 1, purchaseRef: 'PUR-2026-0089', lotCode: 'LOT-UG-8821', grade: 'Fine Robusta Screen 18', origin: 'Mukono, Central', volume: '20 MT', paid: '$84,000', deliveryStatus: 'In transit', statusTone: 'info', updated: 'Updated today' },
-    { id: 2, purchaseRef: 'PUR-2026-0084', lotCode: 'LOT-UG-9042', grade: 'Bugisu Arabica AA Washed', origin: 'Mbale, Eastern', volume: '15 MT', paid: '$76,500', deliveryStatus: 'At Mombasa', statusTone: 'warning', updated: 'Updated yesterday' },
-    { id: 3, purchaseRef: 'PUR-2026-0078', lotCode: 'LOT-UG-7136', grade: 'Rwenzori Natural Drugar', origin: 'Kasese, Western', volume: '25 MT', paid: '$116,250', deliveryStatus: 'Ready for dispatch', statusTone: 'success', updated: 'Updated 18 Dec' },
-    { id: 4, purchaseRef: 'PUR-2026-0071', lotCode: 'LOT-UG-6394', grade: 'Robusta Screen 15', origin: 'Masaka, Central', volume: '10 MT', paid: '$42,000', deliveryStatus: 'Delivered', statusTone: 'success', updated: 'Delivered 16 Dec' },
-    { id: 5, purchaseRef: 'PUR-2026-0068', lotCode: 'LOT-RW-3021', grade: 'Nyamasheke Arabica A', origin: 'Nyamasheke, Rwanda', volume: '12 MT', paid: '$64,200', deliveryStatus: 'Awaiting collection', statusTone: 'warning', updated: 'Updated 15 Dec' },
-]);
-const buyerCoffeeSummary = computed(() => buyerPurchasedCoffee.value.reduce((summary, purchase) => {
-    summary.volume += Number.parseFloat(purchase.volume) || 0;
-    summary.value += Number(purchase.paid.replace(/[^\d.]/g, '')) || 0;
-    summary.delivered += purchase.deliveryStatus === 'Delivered' ? 1 : 0;
-    return summary;
-}, { volume: 0, value: 0, delivered: 0 }));
+function lotQuantity(lot) {
+    if (lot.net_weight_kg !== null && lot.net_weight_kg !== undefined) {
+        return `${Number(lot.net_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 2 })} kg`;
+    }
+    if (lot.quantity_bags !== null && lot.quantity_bags !== undefined) {
+        return `${Number(lot.quantity_bags).toLocaleString()} bags`;
+    }
+    return 'Not recorded';
+}
 
 const shipmentTracking = ref([
     { id: 1, reference: 'SHIP-2026-0089', coffee: '20 MT Fine Robusta Screen 18', route: 'Mukono → Mombasa', status: 'In transit', tone: 'info', checkpoint: 'Nairobi transit hub', updated: '2 hours ago', eta: '24 Dec', progress: 68 },
@@ -129,12 +135,6 @@ const paymentUpdates = ref([
     { id: 2, purchaseRef: 'PUR-2026-0084', coffee: 'Bugisu Arabica AA · 15 MT', amount: 'USD 76,500', status: 'Pending', tone: 'info', detail: 'Transfer submitted · confirmation pending', nextStep: 'Wait for confirmation; check again if it is delayed.' },
     { id: 3, purchaseRef: 'PUR-2026-0071', coffee: 'Robusta Screen 15 · 10 MT', amount: 'USD 42,000', status: 'Complete', tone: 'success', detail: 'Payment recorded 18 Dec', nextStep: 'Payment is complete. Receipt is available.' },
 ]);
-const paymentSummary = computed(() => ({
-    action: paymentUpdates.value.filter((payment) => payment.status === 'Action needed').length,
-    pending: paymentUpdates.value.filter((payment) => payment.status === 'Pending').length,
-    complete: paymentUpdates.value.filter((payment) => payment.status === 'Complete').length,
-}));
-
 const marketIntelligence = {
     availableListings: 86,
     priceBenchmarks: [
@@ -168,7 +168,7 @@ const tabSummaryStats = computed(() => [
     { label: 'Sourcing requests', value: props.summaryStats.sourcingRequests, detail: 'Purchase requests you created', icon: 'bi-clipboard-check' },
     { label: 'Quotations received', value: props.summaryStats.quotationsReceived, detail: 'Active seller quotations', icon: 'bi-inbox' },
     { label: 'Active purchases', value: props.summaryStats.activePurchases, detail: 'Purchases in progress', icon: 'bi-bag-check' },
-    { label: 'Available coffee listings', value: props.summaryStats.marketCoffeeLots, detail: 'All live market items with available stock', icon: 'bi-cup-hot' },
+    { label: 'Live coffee listings', value: props.summaryStats.marketCoffeeLots, detail: 'Public listings from the Markets table', icon: 'bi-cup-hot' },
 ]);
 
 function tagType(tone) {
@@ -188,6 +188,20 @@ function formatNewsDate(value) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? 'Date unavailable' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
+
+function formatDashboardRefreshTime(value) {
+    if (!value) return 'Time unavailable';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Time unavailable';
+
+    return `${new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Africa/Kampala',
+    }).format(date)} EAT`;
+}
 </script>
 
 <template>
@@ -200,9 +214,9 @@ function formatNewsDate(value) {
                         <div class="inv-title-row">
                             <h1 class="dp-display-md inv-title">{{ corridor.greeting }}</h1>
                             <el-tag type="success" effect="dark" round>
-                                <i class="bi bi-broadcast" aria-hidden="true"></i> {{ corridor.badge }}
+                                <i class="bi bi-arrow-right" aria-hidden="true"></i> {{ corridor.badge }}
                             </el-tag>
-                            <span class="inv-chip inv-chip--tone">Session: {{ corridor.sessionId }}</span>
+                            <span class="inv-chip inv-chip--tone">Market data updated: {{ formatDashboardRefreshTime(props.dataRefreshedAt) }}</span>
                         </div>
                         <p class="dp-body-md inv-subtitle">{{ corridor.subtitle }}</p>
                     </div>
@@ -318,85 +332,92 @@ function formatNewsDate(value) {
                         <div class="inv-record-heading">
                             <h2><i class="bi bi-box-seam" aria-hidden="true"></i> Coffee Discovery</h2>
                         </div>
-                        <span class="inv-chip inv-chip--fixed">{{ exportLots.length }} sample lots</span>
+                        <span class="inv-chip inv-chip--fixed">{{ lotTotal }} live listings</span>
                     </div>
 
-                    <div class="inv-discovered-lots__table">
+                    <div v-if="visibleExportLots.length" class="inv-discovered-lots__table">
                         <el-table :data="visibleExportLots" row-key="id" class="inv-el-table inv-el-table--compact" fit table-layout="fixed">
-                            <el-table-column label="Lot &amp; grade" width="145" show-overflow-tooltip>
+                            <el-table-column label="Coffee &amp; grade" min-width="160" show-overflow-tooltip>
                                 <template #header>
-                                    <span class="inv-discovered-lots__column-label"><i class="bi bi-cup-hot" aria-hidden="true"></i>Lot &amp; grade</span>
+                                    <span class="inv-discovered-lots__column-label"><i class="bi bi-cup-hot" aria-hidden="true"></i>Coffee &amp; grade</span>
                                 </template>
                                 <template #default="{ row }">
-                                    <Link :href="route('lot.show', row.id)" class="inv-discovered-lots__lot-link">
-                                        <strong class="inv-mono inv-tone-text">{{ row.code }}</strong>
-                                        <small class="inv-row-secondary">{{ row.grade }}</small>
+                                    <Link :href="route('inspection.listing', row.id)" class="inv-discovered-lots__lot-link">
+                                        <strong class="inv-mono inv-tone-text">{{ row.lot_code || row.name || `Listing #${row.id}` }}</strong>
+                                        <small class="inv-row-secondary">{{ row.grade || row.type || 'Grade not listed' }}</small>
                                     </Link>
                                 </template>
                             </el-table-column>
-                            <el-table-column label="Origin" min-width="170" show-overflow-tooltip>
+                            <el-table-column label="Origin" min-width="145" show-overflow-tooltip>
                                 <template #header>
                                     <span class="inv-discovered-lots__column-label"><i class="bi bi-geo-alt" aria-hidden="true"></i>Origin</span>
                                 </template>
                                 <template #default="{ row }">
-                                    <strong class="inv-row-primary">{{ row.producer }}</strong>
-                                    <small class="inv-row-secondary">{{ row.originMeta }}</small>
+                                    <strong class="inv-row-primary">{{ row.origin || 'Origin not provided' }}</strong>
+                                    <small class="inv-row-secondary">{{ row.region || 'Region not provided' }}</small>
                                 </template>
                             </el-table-column>
-                            <el-table-column label="Volume" width="68" align="right">
+                            <el-table-column label="Quantity" min-width="110" align="right">
                                 <template #header>
-                                    <span class="inv-discovered-lots__column-label"><i class="bi bi-box-seam" aria-hidden="true"></i>Volume</span>
+                                    <span class="inv-discovered-lots__column-label"><i class="bi bi-box-seam" aria-hidden="true"></i>Quantity</span>
                                 </template>
-                                <template #default="{ row }"><span class="inv-mono inv-strong">{{ row.volume }}</span></template>
+                                <template #default="{ row }"><span class="inv-mono inv-strong">{{ formatListingQuantity(row) }}</span></template>
                             </el-table-column>
-                            <el-table-column label="Price" width="76" align="right">
+                            <el-table-column label="Price" min-width="110" align="right">
                                 <template #header>
                                     <span class="inv-discovered-lots__column-label"><i class="bi bi-currency-dollar" aria-hidden="true"></i>Price</span>
                                 </template>
-                                <template #default="{ row }"><strong class="inv-mono inv-tone-text">{{ row.pricePerKg }}<small>/kg</small></strong></template>
+                                <template #default="{ row }"><strong class="inv-mono inv-tone-text">{{ formatListingPrice(row) }}</strong></template>
                             </el-table-column>
-                            <el-table-column label="Actions" width="94" align="right">
+                            <el-table-column label="Actions" width="72" align="right">
                                 <template #header>
                                     <span class="inv-discovered-lots__column-label"><i class="bi bi-three-dots" aria-hidden="true"></i>Actions</span>
                                 </template>
-                                <template #default>
+                                <template #default="{ row }">
                                     <div class="inv-discovered-lots__actions">
-                                        <el-button type="primary" size="small"><i class="bi bi-cart" aria-hidden="true"></i> Bid / Buy</el-button>
+                                        <Link v-if="row.can_buy" :href="route('buy.listing', row.id)" class="inv-discovered-lots__buy"><i class="bi bi-cart" aria-hidden="true"></i> Buy</Link>
+                                        <span v-else class="inv-discovered-lots__unavailable" :title="row.unavailable_reason || 'This listing is unavailable for purchase.'">Unavailable</span>
                                     </div>
                                 </template>
                             </el-table-column>
                         </el-table>
                     </div>
 
-                    <div class="inv-discovered-lots__mobile">
+                    <div v-if="visibleExportLots.length" class="inv-discovered-lots__mobile">
                         <article v-for="row in visibleExportLots" :key="row.id" class="inv-mobile-record">
                             <div class="inv-mobile-record__head">
-                                <Link :href="route('lot.show', row.id)" class="inv-discovered-lots__lot-link">
-                                    <strong>{{ row.code }}</strong>
-                                    <small>{{ row.grade }} · {{ row.producer }}</small>
+                                <Link :href="route('inspection.listing', row.id)" class="inv-discovered-lots__lot-link">
+                                    <strong>{{ row.lot_code || row.name || `Listing #${row.id}` }}</strong>
+                                    <small>{{ [row.grade, row.type, row.process].filter(Boolean).join(' · ') || 'Coffee details not provided' }}</small>
                                 </Link>
-                                <span class="inv-chip inv-chip--fixed">{{ row.pricePerKg }}/kg</span>
+                                <span class="inv-chip inv-chip--fixed">{{ formatListingPrice(row) }}</span>
                             </div>
                             <div class="inv-discovered-lots__mobile-meta">
-                                <span><small>Volume</small><strong>{{ row.volume }}</strong></span>
-                                <span><small>Origin</small><strong>{{ row.originMeta }}</strong></span>
+                                <span><small>Quantity</small><strong>{{ formatListingQuantity(row) }}</strong></span>
+                                <span><small>Origin</small><strong>{{ [row.origin, row.region].filter(Boolean).join(' · ') || 'Not provided' }}</strong></span>
                             </div>
                             <div class="inv-discovered-lots__actions">
-                                <el-button type="primary" size="small"><i class="bi bi-cart" aria-hidden="true"></i> Bid / Buy</el-button>
+                                <Link v-if="row.can_buy" :href="route('buy.listing', row.id)" class="inv-discovered-lots__buy"><i class="bi bi-cart" aria-hidden="true"></i> Buy</Link>
+                                <span v-else class="inv-discovered-lots__unavailable" :title="row.unavailable_reason || 'This listing is unavailable for purchase.'">Unavailable</span>
                             </div>
                         </article>
                     </div>
+                    <div v-else class="inv-discovered-lots__empty">
+                        <i class="bi bi-cup-hot" aria-hidden="true"></i>
+                        <span>No live coffee listings are currently available.</span>
+                        <Link :href="route('market.index')">Browse the market</Link>
+                    </div>
 
-                    <div class="inv-discovered-lots__pagination">
-                        <span>Showing {{ (lotPage - 1) * lotPageSize + 1 }}–{{ Math.min(lotPage * lotPageSize, exportLots.length) }} of {{ exportLots.length }} sample lots</span>
+                    <div v-if="lotTotal" class="inv-discovered-lots__pagination">
+                        <span>Showing {{ (lotPage - 1) * lotPageSize + 1 }}–{{ Math.min(lotPage * lotPageSize, lotTotal) }} of {{ lotTotal }} live listings</span>
                         <el-pagination
                             :current-page="lotPage"
                             :page-size="lotPageSize"
-                            :total="exportLots.length"
+                            :total="lotTotal"
                             layout="prev, pager, next"
                             background
                             :hide-on-single-page="true"
-                            @current-change="(page) => (lotPage = page)"
+                            @current-change="changeCoffeeDiscoveryPage"
                         />
                     </div>
                 </section>
@@ -406,23 +427,30 @@ function formatNewsDate(value) {
                 <section class="inv-card inv-split-grid__left inv-recommended-offers" aria-label="Recommended coffee offers">
                     <div class="inv-card__head">
                         <div class="inv-card__title-plain"><i class="bi bi-stars inv-tone-text" aria-hidden="true"></i> Recommended Coffee Offers</div>
-                        <el-tag type="info" size="small" effect="plain" round>Sample offers</el-tag>
+                        <el-tag type="warning" size="small" effect="plain" round>{{ recommendedOffers.length }} pending</el-tag>
                     </div>
                     <div class="inv-recommended-offers__list">
                         <article v-for="offer in recommendedOffers" :key="offer.id" class="inv-recommended-offer">
                             <div class="inv-recommended-offer__top">
                                 <div class="inv-recommended-offer__identity">
                                     <strong>{{ offer.grade }}</strong>
-                                    <small>{{ offer.supplier }} · {{ offer.origin }}</small>
+                                    <small>{{ offer.submitted_by }} · {{ offer.origin }}</small>
                                 </div>
-                                <el-tag :type="tagType(offer.tone)" size="small" effect="plain" round>{{ offer.status }}</el-tag>
+                                <el-tag type="warning" size="small" effect="plain" round>{{ offer.status }}</el-tag>
                             </div>
                             <div class="inv-recommended-offer__terms">
-                                <span><small>Available</small><strong>{{ offer.available }}</strong></span>
-                                <span><small>Indicative price</small><strong class="inv-tone-text">{{ offer.price }}</strong></span>
+                                <span><small>Quantity</small><strong>{{ offer.quantity }}</strong></span>
+                                <span><small>Offer price</small><strong class="inv-tone-text">{{ offer.price }}</strong></span>
                                 <span><small>Delivery</small><strong>{{ offer.delivery }}</strong></span>
                             </div>
+                            <div class="inv-recommended-offer__footer">
+                                <small>{{ offer.reference }} · {{ formatNewsDate(offer.created_at) }}</small>
+                                <Link :href="route('offers.show', offer.id)" class="inv-recommended-offer__view">View offer</Link>
+                            </div>
                         </article>
+                        <div v-if="!recommendedOffers.length" class="inv-recommended-offers__empty">
+                            No pending coffee offers are available right now.
+                        </div>
                     </div>
 
                     <Link :href="route('market.index')" class="inv-recommended-offers__browse">
@@ -435,60 +463,67 @@ function formatNewsDate(value) {
                         <div class="inv-record-heading">
                             <h2><i class="bi bi-cup-hot" aria-hidden="true"></i> My Coffee Inventory</h2>
                         </div>
-                        <span class="inv-chip inv-chip--fixed">{{ buyerPurchasedCoffee.length }} sample purchases</span>
+                        <span class="inv-chip inv-chip--fixed">{{ buyerCoffeeSummary.total }} lots</span>
                     </div>
 
-                    <div class="inv-purchased-coffee__summary" aria-label="Purchase summary">
-                        <div><i class="bi bi-box-seam" aria-hidden="true"></i><span><small>Purchased volume</small><strong>{{ buyerCoffeeSummary.volume }} MT</strong></span></div>
-                        <div><i class="bi bi-cash-coin" aria-hidden="true"></i><span><small>Purchase value</small><strong>${{ buyerCoffeeSummary.value.toLocaleString('en-US') }}</strong></span></div>
-                        <div><i class="bi bi-check2-circle" aria-hidden="true"></i><span><small>Delivered</small><strong>{{ buyerCoffeeSummary.delivered }} of {{ buyerPurchasedCoffee.length }}</strong></span></div>
+                    <div class="inv-purchased-coffee__summary" aria-label="Lot summary">
+                        <div><i class="bi bi-box-seam" aria-hidden="true"></i><span><small>Total lots</small><strong>{{ buyerCoffeeSummary.total }}</strong></span></div>
+                        <div><i class="bi bi-check2-circle" aria-hidden="true"></i><span><small>Listing ready</small><strong>{{ buyerCoffeeSummary.listingReady }}</strong></span></div>
+                        <div><i class="bi bi-clock-history" aria-hidden="true"></i><span><small>Other statuses</small><strong>{{ buyerCoffeeSummary.otherStatuses }}</strong></span></div>
                     </div>
 
-                    <div class="inv-purchased-coffee__table">
-                        <el-table :data="buyerPurchasedCoffee" row-key="id" stripe class="inv-el-table" fit table-layout="fixed">
-                            <el-table-column label="Coffee &amp; purchase" width="180" show-overflow-tooltip>
-                                <template #header><span class="inv-discovered-lots__column-label"><i class="bi bi-cup-hot" aria-hidden="true"></i>Coffee &amp; purchase</span></template>
+                    <div v-if="buyerCoffeeLots.length" class="inv-purchased-coffee__table">
+                        <el-table :data="buyerCoffeeLots" row-key="id" stripe class="inv-el-table" fit table-layout="fixed">
+                            <el-table-column label="Lot &amp; grade" min-width="180" show-overflow-tooltip>
+                                <template #header><span class="inv-discovered-lots__column-label"><i class="bi bi-cup-hot" aria-hidden="true"></i>Lot &amp; grade</span></template>
                                 <template #default="{ row }">
-                                    <strong class="inv-row-primary">{{ row.grade }}</strong>
-                                    <small class="inv-row-secondary">{{ row.purchaseRef }} · {{ row.lotCode }}</small>
+                                    <Link :href="route('lot.show', row.id)" class="inv-discovered-lots__lot-link">
+                                        <strong class="inv-mono inv-tone-text">{{ row.lot_number || row.lot_name || `Lot #${row.id}` }}</strong>
+                                        <small class="inv-row-secondary">{{ [row.grade, row.process].filter(Boolean).join(' · ') || 'Coffee details not recorded' }}</small>
+                                    </Link>
                                 </template>
                             </el-table-column>
-                            <el-table-column label="Origin" width="105" show-overflow-tooltip>
+                            <el-table-column label="Origin" min-width="130" show-overflow-tooltip>
                                 <template #header><span class="inv-discovered-lots__column-label"><i class="bi bi-geo-alt" aria-hidden="true"></i>Origin</span></template>
                                 <template #default="{ row }">
-                                    <strong class="inv-row-primary">{{ row.origin }}</strong>
+                                    <strong class="inv-row-primary">{{ row.origin || 'Origin not recorded' }}</strong>
+                                    <small class="inv-row-secondary">{{ row.region || 'Region not recorded' }}</small>
                                 </template>
                             </el-table-column>
-                            <el-table-column prop="volume" label="Quantity" width="70" align="right">
+                            <el-table-column label="Quantity" min-width="110" align="right">
                                 <template #header><span class="inv-discovered-lots__column-label"><i class="bi bi-box-seam" aria-hidden="true"></i>Quantity</span></template>
+                                <template #default="{ row }"><span class="inv-mono inv-strong">{{ lotQuantity(row) }}</span></template>
                             </el-table-column>
-                            <el-table-column prop="paid" label="Value" width="90" align="right">
-                                <template #header><span class="inv-discovered-lots__column-label"><i class="bi bi-cash-coin" aria-hidden="true"></i>Value</span></template>
-                            </el-table-column>
-                            <el-table-column label="Delivery status" min-width="115">
-                                <template #header><span class="inv-discovered-lots__column-label"><i class="bi bi-truck" aria-hidden="true"></i>Delivery status</span></template>
-                                <template #default="{ row }">
-                                    <el-tag :type="tagType(row.statusTone)" size="small" effect="plain" round>{{ row.deliveryStatus }}</el-tag>
-                                    <small class="inv-row-secondary">{{ row.updated }}</small>
-                                </template>
+                            <el-table-column label="Status" min-width="115">
+                                <template #header><span class="inv-discovered-lots__column-label"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Status</span></template>
+                                <template #default="{ row }"><el-tag :type="row.status === 'listing_ready' ? 'success' : 'info'" size="small" effect="plain" round>{{ lotStatusLabel(row.status) }}</el-tag></template>
                             </el-table-column>
                         </el-table>
                     </div>
 
-                    <div class="inv-purchased-coffee__mobile">
-                        <article v-for="item in buyerPurchasedCoffee" :key="item.id" class="inv-mobile-record">
+                    <div v-else class="inv-coffee-inventory-empty">
+                        <i class="bi" :class="props.inventoryActive ? 'bi-box-seam' : 'bi-box-arrow-in-right'" aria-hidden="true"></i>
+                        <div>
+                            <strong>{{ props.inventoryActive ? 'No lots recorded yet' : 'Activate your inventory to get started' }}</strong>
+                            <p>{{ props.inventoryActive ? 'Your lots will appear here after you add them to Inventory.' : 'Open Inventory to start activation. Your activation code will be shown there.' }}</p>
+                        </div>
+                        <Link :href="route('inventory.index', props.inventoryActive ? { tab: 'lots' } : {})" class="inv-discovered-lots__buy">
+                            {{ props.inventoryActive ? 'Add a lot' : 'Activate Inventory' }}
+                        </Link>
+                    </div>
+
+                    <div v-if="buyerCoffeeLots.length" class="inv-purchased-coffee__mobile">
+                        <article v-for="lot in buyerCoffeeLots" :key="lot.id" class="inv-mobile-record">
                             <div class="inv-mobile-record__head">
-                                <div>
-                                    <strong>{{ item.grade }}</strong>
-                                    <small>{{ item.purchaseRef }} · {{ item.lotCode }}</small>
-                                </div>
-                                <el-tag :type="tagType(item.statusTone)" size="small" effect="plain" round>{{ item.deliveryStatus }}</el-tag>
+                                <Link :href="route('lot.show', lot.id)" class="inv-discovered-lots__lot-link">
+                                    <strong>{{ lot.lot_number || lot.lot_name || `Lot #${lot.id}` }}</strong>
+                                    <small>{{ [lot.grade, lot.process].filter(Boolean).join(' · ') || 'Coffee details not recorded' }}</small>
+                                </Link>
+                                <el-tag :type="lot.status === 'listing_ready' ? 'success' : 'info'" size="small" effect="plain" round>{{ lotStatusLabel(lot.status) }}</el-tag>
                             </div>
                             <div class="inv-purchased-coffee__mobile-meta">
-                                <span><small>Origin</small><strong>{{ item.origin }}</strong></span>
-                                <span><small>Quantity</small><strong>{{ item.volume }}</strong></span>
-                                <span><small>Purchase value</small><strong>{{ item.paid }}</strong></span>
-                                <span><small>Updated</small><strong>{{ item.updated }}</strong></span>
+                                <span><small>Origin</small><strong>{{ [lot.origin, lot.region].filter(Boolean).join(' · ') || 'Not recorded' }}</strong></span>
+                                <span><small>Quantity</small><strong>{{ lotQuantity(lot) }}</strong></span>
                             </div>
                         </article>
                     </div>
@@ -543,11 +578,6 @@ function formatNewsDate(value) {
                             <span>Payments</span>
                         </div>
                         <el-tag type="info" effect="plain" round>{{ paymentUpdates.length }} sample updates</el-tag>
-                    </div>
-                    <div class="inv-payment-summary" aria-label="Payment status summary">
-                        <span class="is-action-needed"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ paymentSummary.action }} needs action</span>
-                        <span class="is-pending"><i class="bi bi-clock" aria-hidden="true"></i>{{ paymentSummary.pending }} pending</span>
-                        <span class="is-complete"><i class="bi bi-check-circle" aria-hidden="true"></i>{{ paymentSummary.complete }} complete</span>
                     </div>
                     <div class="inv-payment-list">
                         <article
@@ -712,6 +742,10 @@ function formatNewsDate(value) {
 .inv-recommended-offer__terms span { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .inv-recommended-offer__terms small { color: var(--dp-on-surface-variant); font-size: .64rem; }
 .inv-recommended-offer__terms strong { overflow-wrap: anywhere; color: var(--dp-on-surface); font-size: .7rem; line-height: 1.25; }
+.inv-recommended-offer__footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; color: var(--dp-on-surface-variant); font-size: .66rem; }
+.inv-recommended-offer__view { color: var(--dp-primary); font-size: .7rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.inv-recommended-offer__view:hover { text-decoration: underline; text-underline-offset: 2px; }
+.inv-recommended-offers__empty { padding: 12px; border: 1px dashed var(--dp-outline-variant); border-radius: 8px; color: var(--dp-on-surface-variant); font-size: .78rem; }
 .inv-recommended-offers__browse { display: flex; align-items: center; justify-content: space-between; gap: 8px; align-self: flex-end; color: var(--dp-primary); font-size: .75rem; font-weight: 700; text-decoration: none; }
 .inv-recommended-offers__browse:hover { text-decoration: underline; text-underline-offset: 2px; }
 
@@ -748,9 +782,15 @@ function formatNewsDate(value) {
 .inv-discovered-lots__column-label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .inv-discovered-lots__column-label i { color: var(--dp-primary); font-size: .72rem; }
 .inv-discovered-lots__table :deep(.el-table__inner-wrapper::before) { display: none; }
-.inv-discovered-lots__actions { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; }
+.inv-discovered-lots__actions { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 5px; }
 .inv-discovered-lots__actions :deep(.el-button + .el-button) { margin-left: 0; }
 .inv-discovered-lots__actions :deep(.el-button) { display: inline-flex; align-items: center; gap: 4px; }
+.inv-discovered-lots__buy { display: inline-flex; min-height: 27px; align-items: center; justify-content: center; gap: 4px; padding: 0 7px; border: 1px solid #000; border-radius: 5px; background: #000; color: #fff; font-size: .66rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.inv-discovered-lots__buy:hover { background: #292929; color: #fff; }
+.inv-discovered-lots__empty { display: flex; align-items: center; gap: 8px; padding: 15px 16px; border-top: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface-variant); font-size: .74rem; }
+.inv-discovered-lots__empty i { color: var(--dp-primary); }
+.inv-discovered-lots__empty a { margin-left: auto; color: var(--dp-on-surface); font-weight: 700; text-decoration: none; }
+.inv-discovered-lots__empty a:hover { text-decoration: underline; }
 .inv-discovered-lots__mobile { display: none; }
 .inv-discovered-lots__pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 8px 10px; border-top: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface-variant); font-size: .68rem; }
 .inv-discovered-lots__pagination :deep(.el-pagination) { padding: 0; --el-pagination-font-size: 11px; }
@@ -814,6 +854,11 @@ function formatNewsDate(value) {
 .inv-purchased-coffee__mobile-meta span { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 7px; border: 1px solid var(--card-border); border-radius: 6px; }
 .inv-purchased-coffee__mobile-meta small { color: var(--dp-on-surface-variant); font-size: .66rem; }
 .inv-purchased-coffee__mobile-meta strong { overflow-wrap: anywhere; color: var(--dp-on-surface); font-size: .74rem; }
+.inv-coffee-inventory-empty { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--dp-outline-variant); }
+.inv-coffee-inventory-empty > i { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 8px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 17px; }
+.inv-coffee-inventory-empty > div { min-width: 0; flex: 1; }
+.inv-coffee-inventory-empty strong { color: var(--dp-on-surface); font-size: .82rem; }
+.inv-coffee-inventory-empty p { margin: 3px 0 0; color: var(--dp-on-surface-variant); font-size: .74rem; line-height: 1.4; }
 .inv-record-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--dp-outline-variant); flex-wrap: wrap; }
 .inv-record-heading h2 { margin: 0; font-size: 1rem; font-weight: 750; color: var(--dp-on-surface); }
 .inv-record-heading p { margin: 3px 0 0; font-size: .8125rem; color: var(--dp-on-surface-variant); }
@@ -836,7 +881,9 @@ function formatNewsDate(value) {
 .inv-shipment-tracking > .inv-card__head, .inv-payment-updates > .inv-card__head { padding: 14px 16px; border-bottom: 1px solid var(--dp-outline-variant); }
 .inv-shipment-list, .inv-payment-list { display: flex; flex-direction: column; gap: 9px; padding: 12px 16px 16px; }
 .inv-shipment-list { gap: 6px; padding: 9px 12px 12px; }
+.inv-payment-list { gap: 0; padding: 0; }
 .inv-shipment, .inv-payment { min-width: 0; padding: 11px 12px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--dp-surface-container-lowest); }
+.inv-payment { width: 100%; padding: 12px 16px; border: 0; border-top: 1px solid var(--dp-outline-variant); border-radius: 0; background: transparent; }
 .inv-shipment-overview { display: flex; align-items: center; gap: 5px; padding: 0 1px 2px; color: var(--dp-on-surface-variant); font-size: .64rem; }
 .inv-shipment-overview > strong { color: var(--dp-on-surface); }
 .inv-shipment-overview span + span::before { margin-right: 5px; color: var(--dp-outline); content: '·'; }
@@ -862,12 +909,7 @@ function formatNewsDate(value) {
 .inv-shipment__progress-row > small { margin-left: auto; color: var(--dp-on-surface-variant); font-size: .59rem; white-space: nowrap; }
 .inv-shipment__progress { height: 4px; flex: 1; margin: 0; overflow: hidden; border-radius: 999px; background: var(--dp-surface-container-high); }
 .inv-shipment__progress span { display: block; height: 100%; border-radius: inherit; background: var(--dp-primary); }
-.inv-payment-summary { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 16px 0; }
-.inv-payment-summary span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border: 1px solid var(--card-border); border-radius: 999px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: .64rem; font-weight: 700; }
-.inv-payment-summary .is-action-needed { color: var(--dp-on-primary-fixed); }
-.inv-payment-summary .is-pending { color: var(--dp-on-surface-variant); }
-.inv-payment-summary .is-complete { color: var(--dp-on-secondary-fixed); }
-.inv-payment.is-action-needed { border-left: 3px solid var(--dp-primary); background: var(--dp-surface-container-low); }
+.inv-payment.is-action-needed { background: var(--dp-surface-container-low); }
 .inv-payment__amount-row { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--dp-outline-variant); }
 .inv-payment__amount-row span { min-width: 0; color: var(--dp-on-surface-variant); font-size: .67rem; line-height: 1.3; }
 .inv-payment__amount-row strong { flex: 0 0 auto; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: .72rem; }
@@ -946,9 +988,29 @@ function formatNewsDate(value) {
     .inv-stats, .inv-tab-summary { grid-template-columns: 1fr; }
     .inv-notification { gap: 8px; }
     .inv-notification__meta { flex-wrap: wrap; }
+    .inv-shipment-tracking > .inv-card__head { align-items: center; gap: 7px; padding: 10px 11px; }
+    .inv-shipment-tracking > .inv-card__head :deep(.el-tag) { height: 19px; font-size: .59rem; }
+    .inv-shipment-list { gap: 6px; padding: 8px 9px 10px; }
+    .inv-shipment-overview { flex-wrap: wrap; column-gap: 4px; font-size: .61rem; }
+    .inv-shipment { padding: 8px 8px 8px 10px; }
+    .inv-shipment__top { align-items: flex-start; gap: 5px; }
+    .inv-shipment__identity { flex: 1; }
+    .inv-shipment__identity strong { overflow-wrap: anywhere; font-size: .72rem; }
+    .inv-shipment__top :deep(.el-tag) { max-width: 100px; white-space: normal; text-align: center; }
+    .inv-shipment__route { flex-wrap: wrap; row-gap: 3px; }
+    .inv-shipment__route > span:nth-child(2) { flex: 1 1 calc(100% - 24px); }
+    .inv-shipment__checkpoint { flex: 1 1 auto; }
+    .inv-shipment__eta { margin-left: 0; }
+    .inv-shipment__progress-row { flex-wrap: wrap; }
+    .inv-shipment__progress { min-width: 32px; }
+    .inv-shipment__progress-row > small { flex: 1 0 100%; margin-left: 0; text-align: right; }
+    .inv-payment { padding: 10px 11px; }
     .inv-payment__amount-row { align-items: flex-start; flex-direction: column; gap: 2px; }
     .inv-intelligence-grid { grid-template-columns: minmax(0, 1fr); }
     .inv-intelligence-panel--prices { grid-column: auto; }
+    .inv-coffee-inventory-empty { flex-wrap: wrap; padding: 12px; }
+    .inv-coffee-inventory-empty > div { flex-basis: calc(100% - 52px); }
+    .inv-coffee-inventory-empty > .inv-discovered-lots__buy { width: 100%; }
     .inv-market-intelligence__head { align-items: flex-start; flex-direction: column; }
     .inv-discovered-lots__table { display: none; }
     .inv-discovered-lots__mobile { display: grid; gap: 8px; padding: 10px; background: var(--dp-surface-container-low); }
