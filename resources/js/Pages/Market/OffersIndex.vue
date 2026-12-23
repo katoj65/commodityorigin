@@ -195,7 +195,7 @@ const withdraw = (offer) => {
                         <table class="offers-table">
                             <thead><tr><th>Coffee / Offer</th><th>Origin</th><th>Quality</th><th>Available</th><th>Price</th><th>Minimum</th><th>Seller</th><th>Validity</th><th>Action</th></tr></thead>
                             <tbody><tr v-for="offer in offers.data" :key="offer.id">
-                                <td><Link :href="route('offers.show', offer.id)" class="offer-name"><strong>{{ offer.title }}</strong><small>{{ offer.reference }} · {{ offer.type || 'Coffee' }}<template v-if="offer.grade"> · {{ offer.grade }}</template></small></Link></td>
+                                <td><Link :href="route('market-offers.show', offer.id)" class="offer-name"><strong>{{ offer.title }}</strong><small>{{ offer.reference }} · {{ offer.type || 'Coffee' }}<template v-if="offer.grade"> · {{ offer.grade }}</template></small></Link></td>
                                 <td>{{ [offer.origin, offer.region].filter(Boolean).join(' · ') || '—' }}<small class="cell-sub">{{ offer.process || 'Processing not recorded' }}</small></td>
                                 <td>{{ offer.quality_score != null ? `${number(offer.quality_score)} cup` : 'Not recorded' }}</td>
                                 <td><strong>{{ number(offer.available_quantity) }} {{ offer.unit }}</strong></td>
@@ -203,17 +203,17 @@ const withdraw = (offer) => {
                                 <td>{{ offer.minimum_order_quantity > 0 ? `${number(offer.minimum_order_quantity)} ${offer.unit}` : '—' }}</td>
                                 <td>{{ offer.seller }}</td>
                                 <td>{{ offer.offer_expires_at ? dateLabel(offer.offer_expires_at) : 'Open' }}</td>
-                                <td><div class="row-actions"><Link :href="route('offers.show', offer.id)" class="ow-button ow-button--primary">View</Link><Link :href="route('inspection.listing', offer.id)" class="ow-button ow-button--outline">Inspect</Link></div></td>
+                                <td><div class="row-actions"><Link :href="route('market-offers.show', offer.id)" class="ow-button ow-button--primary">View</Link><Link :href="route('inspection.listing', offer.id)" class="ow-button ow-button--outline">Inspect</Link></div></td>
                             </tr></tbody>
                         </table>
                     </div>
                     <div class="mobile-record-list">
                         <article v-for="offer in offers.data" :key="offer.id" class="mobile-record">
                             <div class="mobile-record__top"><small>{{ offer.reference }}</small><span class="status-chip is-live">Available</span></div>
-                            <Link :href="route('offers.show', offer.id)" class="mobile-record__title">{{ offer.title }}</Link>
+                            <Link :href="route('market-offers.show', offer.id)" class="mobile-record__title">{{ offer.title }}</Link>
                             <p>{{ [offer.type, offer.grade, offer.origin, offer.region].filter(Boolean).join(' · ') }}</p>
                             <div class="mobile-record__facts"><span><small>Available</small><strong>{{ number(offer.available_quantity) }} {{ offer.unit }}</strong></span><span><small>Price</small><strong>{{ price(offer) }}</strong></span><span><small>Seller</small><strong>{{ offer.seller }}</strong></span></div>
-                            <div class="mobile-record__actions"><Link :href="route('offers.show', offer.id)" class="ow-button ow-button--primary">View offer</Link><Link :href="route('inspection.listing', offer.id)" class="ow-button ow-button--outline">Inspect</Link></div>
+                            <div class="mobile-record__actions"><Link :href="route('market-offers.show', offer.id)" class="ow-button ow-button--primary">View offer</Link><Link :href="route('inspection.listing', offer.id)" class="ow-button ow-button--outline">Inspect</Link></div>
                         </article>
                     </div>
                 </template>
@@ -223,20 +223,20 @@ const withdraw = (offer) => {
                         <table class="offers-table">
                             <thead><tr><th>Offer / Lot</th><th>Published quantity</th><th>Available</th><th>Price</th><th>Enquiries</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead>
                             <tbody><tr v-for="offer in myOffers.data" :key="offer.id">
-                                <td><Link :href="route('offers.show', offer.id)" class="offer-name"><strong>{{ offer.reference }}</strong><small>{{ offer.title }}<template v-if="offer.grade"> · {{ offer.grade }}</template></small></Link></td>
+                                <td><Link :href="route('market-offers.show', offer.id)" class="offer-name"><strong>{{ offer.reference }}</strong><small>{{ offer.title }}<template v-if="offer.grade"> · {{ offer.grade }}</template></small></Link></td>
                                 <td>{{ number(offer.quantity) }} {{ offer.unit }}</td><td><strong>{{ number(offer.available_quantity) }} {{ offer.unit }}</strong></td>
                                 <td>{{ price(offer) }}</td><td>{{ number(offer.open_enquiries_count) }}</td><td>{{ offer.offer_expires_at ? dateLabel(offer.offer_expires_at) : 'Open' }}</td>
                                 <td><span class="status-chip" :class="actionClass(offer.status)">{{ statusLabel(offer.status) }}</span></td>
-                                <td><div class="row-actions"><Link :href="route('offers.show', offer.id)" class="ow-button ow-button--outline">View</Link><Link :href="route('offers.enquiries', { market_id: offer.id })" class="ow-button ow-button--outline">Enquiries</Link><button v-if="offer.can_withdraw" type="button" class="ow-button ow-button--quiet" @click="withdraw(offer)">Withdraw</button></div></td>
+                                <td><div class="row-actions"><Link :href="route('market-offers.show', offer.id)" class="ow-button ow-button--outline">View</Link><Link :href="route('offers.enquiries', { market_id: offer.id })" class="ow-button ow-button--outline">Enquiries</Link><button v-if="offer.can_withdraw" type="button" class="ow-button ow-button--quiet" @click="withdraw(offer)">Withdraw</button></div></td>
                             </tr></tbody>
                         </table>
                     </div>
                     <div class="mobile-record-list">
                         <article v-for="offer in myOffers.data" :key="offer.id" class="mobile-record">
                             <div class="mobile-record__top"><small>{{ offer.reference }}</small><span class="status-chip" :class="actionClass(offer.status)">{{ statusLabel(offer.status) }}</span></div>
-                            <Link :href="route('offers.show', offer.id)" class="mobile-record__title">{{ offer.title }}</Link>
+                            <Link :href="route('market-offers.show', offer.id)" class="mobile-record__title">{{ offer.title }}</Link>
                             <div class="mobile-record__facts"><span><small>Available</small><strong>{{ number(offer.available_quantity) }} {{ offer.unit }}</strong></span><span><small>Price</small><strong>{{ price(offer) }}</strong></span><span><small>Open enquiries</small><strong>{{ number(offer.open_enquiries_count) }}</strong></span></div>
-                            <div class="mobile-record__actions"><Link :href="route('offers.show', offer.id)" class="ow-button ow-button--outline">View</Link><Link :href="route('offers.enquiries', { market_id: offer.id })" class="ow-button ow-button--outline">Enquiries</Link><button v-if="offer.can_withdraw" type="button" class="ow-button ow-button--quiet" @click="withdraw(offer)">Withdraw</button></div>
+                            <div class="mobile-record__actions"><Link :href="route('market-offers.show', offer.id)" class="ow-button ow-button--outline">View</Link><Link :href="route('offers.enquiries', { market_id: offer.id })" class="ow-button ow-button--outline">Enquiries</Link><button v-if="offer.can_withdraw" type="button" class="ow-button ow-button--quiet" @click="withdraw(offer)">Withdraw</button></div>
                         </article>
                     </div>
                 </template>
@@ -295,7 +295,7 @@ const withdraw = (offer) => {
 
 <style scoped>
 .offers-workspace { width: 100%; min-width: 0; margin: -12px 0 0; padding: 0 0 24px; color: var(--dp-on-surface); font-family: var(--dp-font-sans); }
-.workspace-header { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 14px; }
+.workspace-header { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 0; }
 .workspace-kicker { margin: 0 0 4px; color: var(--dp-on-surface-variant); text-transform: uppercase; }
 .workspace-kicker span { padding: 0 5px; color: var(--dp-outline); }
 .workspace-header h1 { margin: 4px 0; }
@@ -428,4 +428,35 @@ const withdraw = (offer) => {
 }
 @media (max-width: 480px) { .workspace-filter-button { padding: 0 8px; } .filter-dialog-grid,.filter-dialog-grid--compact { grid-template-columns: 1fr; } .filter-dialog__footer { align-items: flex-start; flex-direction: column; } .filter-dialog__footer > div { width: 100%; justify-content: flex-end; } .filter-dialog-section__heading { align-items: flex-start; flex-direction: column; } }
 @media (max-width: 420px) { .workspace-header { flex-direction: column; } .workspace-create { justify-items: start; } .workspace-create small { max-width: 250px; text-align: left; } .workspace-content__heading { align-items: flex-start; } }
+
+/* Keep marketplace details readable at the same scale as the rest of the app. */
+.workspace-create small { font-size: 12px; }
+.workspace-stats small,.workspace-content__heading > span { font-size: 12px; }
+.workspace-content__heading h2 { font-size: 16px; }
+.workspace-content__heading p { font-size: 13px; }
+.filter-dialog__header p,.filter-dialog-section__heading > span,.filter-dialog-grid label > span,.filter-dialog__footer > span { font-size: 12px; }
+.filter-dialog-section__heading h3 { font-size: 13px; }
+.filter-dialog-form :deep(.el-input__inner),.filter-dialog-form :deep(.el-select__selected-item),.filter-dialog-form :deep(.el-select__placeholder) { font-size: 12px; }
+.filter-dialog__footer :deep(.el-button) { font-size: 12px; }
+.offers-table th { font-size: 11px; }
+.offers-table td,.offers-table td strong { font-size: 12px; }
+.offer-name strong,.enquiry-record-link > strong { font-size: 13px !important; }
+.offer-name small,.cell-sub,.enquiry-reference { font-size: 11px; }
+.row-actions .ow-button,.enquiries-table .ow-button { font-size: 11px; }
+.status-chip { font-size: 11px; }
+.action-needed,.enquiry-progress .action-needed { font-size: 11px; }
+.enquiry-participant strong,.enquiry-terms strong,.enquiry-activity strong { font-size: 12px; }
+.enquiry-participant small,.enquiry-terms small,.enquiry-activity small,.enquiry-mobile-record__next small,.enquiry-mobile-record__next > span { font-size: 11px; }
+.enquiry-mobile-record__next strong { font-size: 12px; }
+.workspace-empty h3 { font-size: 16px; }
+.workspace-empty p { font-size: 13px; }
+.workspace-pagination,.workspace-pagination button { font-size: 12px; }
+@media (max-width: 760px) {
+    .workspace-create small,.workspace-stats small { font-size: 11px; }
+    .mobile-record__top,.mobile-record p { font-size: 11px; }
+    .mobile-record__title { font-size: 14px; }
+    .mobile-record__facts small { font-size: 11px; }
+    .mobile-record__facts strong { font-size: 12px; }
+    .mobile-record__actions .ow-button { font-size: 11px; }
+}
 </style>

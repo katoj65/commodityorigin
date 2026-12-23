@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
 class NegotiationConversationService
@@ -141,6 +142,101 @@ class NegotiationConversationService
             'sellerBusinessProfile:id,business_name',
             'messages.user:id,first_name,last_name',
         ]);
+    }
+
+    /**
+     * Return one most-recent conversation per counterpart for the inbox.
+     * Messages are reduced to the latest message so opening the chat never
+     * requires loading every conversation history up front.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function inboxForParticipant(User $user): array
+    {
+        $conversations = NegotiationConversation::query()
+            ->where(fn (Builder $query) => $query
+                ->where('buyer_user_id', $user->id)
+                ->orWhere('seller_user_id', $user->id))
+            ->with([
+                'context' => function (MorphTo $morphTo): void {
+                    $morphTo->morphWith([Offer::class => ['market']]);
+                },
+                'buyer:id,first_name,last_name',
+                'seller:id,first_name,last_name',
+                'buyerBusinessProfile:id,business_name',
+                'sellerBusinessProfile:id,business_name',
+                'latestMessage.user:id,first_name,last_name',
+            ])
+            ->withCount(['messages as unread_count' => function (Builder $query) use ($user): void {
+                $query->where('chats.user_id', '!=', $user->id)
+                    ->where('chats.status', '!=', 'deleted')
+                    ->whereRaw(
+                        '(negotiation_conversations.buyer_user_id = ? AND (negotiation_conversations.buyer_last_read_at IS NULL OR chats.created_at > negotiation_conversations.buyer_last_read_at)) OR (negotiation_conversations.seller_user_id = ? AND (negotiation_conversations.seller_last_read_at IS NULL OR chats.created_at > negotiation_conversations.seller_last_read_at))',
+                        [$user->id, $user->id],
+                    );
+            }])
+            ->orderByRaw('COALESCE(last_message_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->get();
+
+        // A participant may have more than one offer conversation with the
+        // same person. Show their latest one in the inbox, while preserving
+        // each conversation and its offer-specific history on the server.
+        $latestPerParticipant = $conversations->unique(function (NegotiationConversation $conversation) use ($user): int {
+            return (int) $conversation->buyer_user_id === (int) $user->id
+                ? (int) $conversation->seller_user_id
+                : (int) $conversation->buyer_user_id;
+        });
+
+        return $latestPerParticipant
+            ->map(fn (NegotiationConversation $conversation): array => $this->shapePreview($conversation, $user))
+            ->values()
+            ->all();
+    }
+
+    /** @return array<string, mixed> */
+    private function shapePreview(NegotiationConversation $conversation, User $viewer): array
+    {
+        abort_unless($conversation->includesParticipant($viewer), 403);
+
+        $isBuyer = (int) $conversation->buyer_user_id === (int) $viewer->id;
+        $otherUser = $isBuyer ? $conversation->seller : $conversation->buyer;
+        $otherBusiness = $isBuyer ? $conversation->sellerBusinessProfile : $conversation->buyerBusinessProfile;
+        $contextRecord = $conversation->context;
+        $offer = $contextRecord instanceof Offer && (int) $contextRecord->id === (int) $conversation->context_id
+            ? $contextRecord
+            : null;
+        $lastMessage = $conversation->latestMessage;
+        $market = $offer?->market;
+        $offerTitle = $offer
+            ? trim(implode(' ', array_filter([$offer->crop_type, $offer->variety, $offer->grade])))
+            : null;
+
+        return [
+            'id' => $conversation->id,
+            'status' => $conversation->status,
+            'other_party' => [
+                'id' => $otherUser?->id,
+                'name' => $otherBusiness?->business_name ?: $otherUser?->name,
+                'business_name' => $otherBusiness?->business_name,
+            ],
+            'context' => [
+                'type' => $conversation->context_type,
+                'id' => $offer?->id ?? $conversation->context_id,
+                'label' => $offer?->offer_number ?? $contextRecord?->getAttribute('reference') ?? 'Trading conversation',
+                'title' => $offer ? ($offerTitle ?: $offer->crop_type) : ($contextRecord?->getAttribute('title') ?? class_basename($contextRecord)),
+                'url' => $offer ? route('offers.show', $offer) : null,
+            ],
+            'last_message' => $lastMessage ? [
+                'sender_id' => (int) $lastMessage->user_id,
+                'sender_name' => $lastMessage->role === 'system' ? 'Bean Origin' : ($lastMessage->user?->name ?? 'Participant'),
+                'type' => $lastMessage->role === 'system' ? 'system' : 'text',
+                'message' => $lastMessage->status === 'deleted' ? 'Message deleted' : $lastMessage->message,
+                'created_at' => $lastMessage->created_at?->toIso8601String(),
+            ] : null,
+            'last_message_at' => ($conversation->last_message_at ?? $lastMessage?->created_at ?? $conversation->created_at)?->toIso8601String(),
+            'unread_count' => (int) ($conversation->unread_count ?? 0),
+        ];
     }
 
     public function sendMessage(NegotiationConversation $conversation, User $sender, string $message): Chat
@@ -282,6 +378,10 @@ class NegotiationConversationService
                 'variety' => $offer?->variety,
                 'grade' => $offer?->grade,
                 'market_id' => $offer?->market_id,
+                'available_quantity' => $market?->available_quantity !== null
+                    ? (float) $market->available_quantity
+                    : ($market?->quantity !== null ? max((float) $market->quantity - (float) ($market->reserved_quantity ?? 0), 0) : null),
+                'minimum_order_quantity' => $market?->minimum_order_quantity !== null ? (float) $market->minimum_order_quantity : null,
                 'offer_creator_user_id' => $offer?->user_id,
                 'market_seller_user_id' => $market?->user_id,
                 'market_title' => $market?->title,

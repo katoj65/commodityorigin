@@ -183,15 +183,9 @@ class AuctionManagementService
             if (! $owner) {
                 throw ValidationException::withMessages(['lot_id' => 'The physical lot owner could not be established.']);
             }
-            $sellerId = $currentMarket?->user_id ?? $owner->id;
-            $seller = User::query()->whereKey($sellerId)->whereNotNull('email_verified_at')->first();
-            if (! $seller) {
-                throw ValidationException::withMessages(['lot_id' => 'The selected listing seller must have a verified account before this lot can be auctioned.']);
-            }
-            if ((int) $seller->id !== (int) $owner->id && ! $seller->businessProfile()->exists()
-                && ! $seller->businessMemberships()->where('status', 'active')->exists()) {
-                throw ValidationException::withMessages(['lot_id' => 'The listing seller must be the physical owner or have an active business relationship.']);
-            }
+            // The authenticated administrator posting this auction is its seller.
+            // Keep the lot's physical owner separately for ownership verification.
+            $seller = $admin;
             if (Market::query()->where('lot_id', $lot->id)->count() > 1) {
                 throw ValidationException::withMessages(['lot_id' => 'This physical lot has multiple market listings. Resolve the listing relationship before auctioning it.']);
             }
@@ -321,11 +315,10 @@ class AuctionManagementService
                 throw ValidationException::withMessages(['lot' => 'The physical lot is no longer eligible for auction.']);
             }
             $currentOwner = $lot->inventory?->user ?? $lot->user;
-            $currentSellerId = $market?->user_id ?? $currentOwner?->id;
             if ((int) $currentOwner?->id !== (int) $locked->owner_user_id
                 || ($lot->inventory?->user && $lot->user && (int) $lot->inventory->user->id !== (int) $lot->user->id)
                 || (int) $locked->authorization->owner_user_id !== (int) $locked->owner_user_id
-                || (int) $currentSellerId !== (int) $locked->seller_user_id) {
+                || (int) $locked->created_by_user_id !== (int) $locked->seller_user_id) {
                 throw ValidationException::withMessages(['authorization' => 'Lot ownership or seller authorization changed after verification. Verify the current relationship before publishing.']);
             }
 
@@ -655,7 +648,7 @@ class AuctionManagementService
 
     private function eligible(Auction $auction, User $bidder): bool
     {
-        if ($bidder->role !== 'buyer' || ! $bidder->email_verified_at) return false;
+        if (! $bidder->canBuyCoffee() || ! $bidder->email_verified_at) return false;
         if ($auction->eligibility_type === 'verified_buyers') return true;
         return $auction->participants()->where('user_id', $bidder->id)->exists();
     }

@@ -244,6 +244,46 @@ class MarketService
     }
 
     /**
+     * Public live market records for the buyer dashboard. Every record can
+     * start a non-binding purchase request unless it belongs to the viewer.
+     */
+    public function buyerDiscoveryListings(int $buyerId, int $perPage = 10): LengthAwarePaginator
+    {
+        $paginator = Market::query()
+            ->where('status', 'live')
+            ->where('is_public', true)
+            ->with([
+                'lot.sensoryProfile',
+                'lot.lotBatches.batch.batchFarmCollections.farmCollection',
+                'user',
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+
+        $lotIds = collect($paginator->items())->pluck('lot_id')->filter()->unique();
+        $highestBids = Bid::query()
+            ->whereIn('lot_id', $lotIds)
+            ->selectRaw('lot_id, MAX(bid_amount) as highest')
+            ->groupBy('lot_id')
+            ->pluck('highest', 'lot_id');
+
+        return $paginator->through(function (Market $market) use ($highestBids, $buyerId): array {
+            $eligibility = $this->purchaseEligibility($market, $buyerId);
+
+            return [
+                ...$this->shapeExchangeListing($market, $highestBids->get($market->lot_id)),
+                // Buyer discovery displays the market's posted quantity,
+                // not the separate reservation-aware available quantity.
+                'quantity' => (float) ($market->quantity ?? 0),
+                'can_buy' => $eligibility['can_buy'],
+                'unavailable_reason' => $eligibility['reason'],
+                'created_at' => $market->created_at?->toIso8601String(),
+            ];
+        });
+    }
+
+    /**
      * Resolve one public, live market listing for its buyer-facing
      * inspection page. The market ID is the route identity; the linked lot
      * is loaded only as supporting detail and may be absent on a legacy row.
@@ -289,6 +329,30 @@ class MarketService
         return $market->available_quantity !== null
             ? max((float) $market->available_quantity, 0)
             : max((float) ($market->quantity ?? 0) - (float) ($market->reserved_quantity ?? 0), 0);
+    }
+
+    /**
+     * Checkout eligibility shared by the dashboard affordance and purchase
+     * page. The purchase endpoint still recalculates this on every request.
+     *
+     * @return array{can_buy: bool, reason: ?string, available_quantity: float}
+     */
+    public function purchaseEligibility(Market $market, int $buyerId): array
+    {
+        $sellerId = (int) $market->user_id;
+        $available = $this->availableListingQuantity($market);
+
+        $reason = match (true) {
+            $market->status !== 'live' || ! $market->is_public => 'This listing is not currently public and live.',
+            $sellerId === $buyerId => 'You cannot submit a purchase request to your own listing.',
+            default => null,
+        };
+
+        return [
+            'can_buy' => $reason === null,
+            'reason' => $reason,
+            'available_quantity' => $available,
+        ];
     }
 
     /**
@@ -436,7 +500,7 @@ class MarketService
             ->whereNotNull('lot_id')
             ->whereHas('lot', fn (Builder $lot): Builder => $lot
                 ->whereColumn('lots.user_id', 'markets.user_id')
-                ->marketEligible())
+                ->where('lots.status', 'listing_ready'))
             ->where(fn (Builder $query): Builder => $query
                 ->whereNull('metadata->offer_expires_at')
                 ->orWhereDate('metadata->offer_expires_at', '>=', now()->toDateString()))
@@ -451,6 +515,17 @@ class MarketService
                     ->where('newer_market.status', 'live')
                     ->where('newer_market.is_public', true)
                     ->whereNotNull('newer_market.lot_id')
+                    ->whereExists(function ($lot): void {
+                        $lot->selectRaw('1')
+                            ->from('lots')
+                            ->whereColumn('lots.id', 'newer_market.lot_id')
+                            ->whereColumn('lots.user_id', 'newer_market.user_id')
+                            ->where('lots.status', 'listing_ready');
+                    })
+                    ->where(function ($expiry): void {
+                        $expiry->whereNull('newer_market.metadata->offer_expires_at')
+                            ->orWhereDate('newer_market.metadata->offer_expires_at', '>=', now()->toDateString());
+                    })
                     ->whereRaw(str_replace('markets.', 'newer_market.', $availableQuantitySql).' > 0')
                     ->where(function ($newer): void {
                         $newer->whereColumn('newer_market.created_at', '>', 'markets.created_at')

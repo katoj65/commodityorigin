@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import { Close, UserFilled } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
@@ -31,18 +31,20 @@ const selectedMember = ref(null);
 
 function mapCooperativeMember(member) {
   const name = member.full_name || [member.first_name, member.middle_name, member.last_name].filter(Boolean).join(' ');
-  const membershipStatus = member.membership_status || member.status || 'active';
 
   return {
     ...member,
     id: member.member_number || `COOPM-${member.id}`,
+    recordId: member.id,
+    membershipNumber: member.member_number || `COOPM-${member.id}`,
     name,
     phone: member.tel || '—',
-    region: member.subcounty || member.district || '—',
+    location: {
+      village: member.village || null,
+      subcounty: member.subcounty || null,
+      district: member.district || null,
+    },
     farms: Number(member.farms_count || 0),
-    variety: '—',
-    delivery: '—',
-    status: membershipStatus === 'pending' ? 'Pending KYC' : membershipStatus === 'inactive' ? 'Inactive' : 'Active',
     memberTypeLabel: member.member_type ? member.member_type.charAt(0).toUpperCase() + member.member_type.slice(1) : 'Member',
     identifier: member.national_id || member.business_registration_number || '—',
   };
@@ -65,9 +67,7 @@ const newMember = useForm({
   subcounty: props.cooperative?.sub_county || '',
   parish: '',
   village: '',
-  cooperative_joined_at: '',
   membership_category: '',
-  membership_status: 'active',
   membership_notes: '',
 });
 const editCooperative = useForm({
@@ -84,7 +84,7 @@ const editCooperative = useForm({
   notes: '',
 });
 
-const cooperativeActivities = computed(() => [...new Set(membersData.value.flatMap((member) => member.variety === '—' ? [] : member.variety.split('/').map((variety) => variety.trim())).filter(Boolean))]);
+const cooperativeActivities = computed(() => [...new Set(membersData.value.flatMap((member) => typeof member.variety === 'string' ? member.variety.split('/').map((variety) => variety.trim()) : []).filter(Boolean))]);
 
 const totalMembers = computed(() => Number(props.profileStats?.members_count ?? props.cooperative?.members_count ?? props.members.length));
 const memberTypeCounts = computed(() => membersData.value.reduce((counts, member) => {
@@ -108,7 +108,6 @@ function openModal() {
   newMember.clearErrors();
   newMember.member_type = '';
   newMember.district = props.cooperative?.district || '';
-  newMember.cooperative_joined_at = new Date().toLocaleDateString('en-CA');
   isAddModalOpen.value = true;
 }
 
@@ -159,6 +158,25 @@ function handleAddMember() {
 function openMemberProfile(member) {
   selectedMember.value = member;
   isMemberProfileOpen.value = true;
+}
+
+function memberInitials(member) {
+  return String(member?.name || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('') || 'M';
+}
+
+function memberStatus(member) {
+  return String(member?.membership_status || member?.status || 'active').replaceAll('_', ' ');
+}
+
+function formatMemberDate(value) {
+  if (!value) return 'Not recorded';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 </script>
 
@@ -442,24 +460,20 @@ function openMemberProfile(member) {
           </div>
 
           <!-- Data Table -->
-          <div class="overflow-x-auto">
+          <div class="cooperative-members-table-wrap">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="bg-surface-container-low text-on-surface-variant border-b border-outline-variant/40 text-xs uppercase tracking-wider font-bold">
-                  <th class="py-2.5 pl-4 pr-2.5 whitespace-nowrap">Member ID</th>
-                  <th class="py-2.5 px-2.5 whitespace-nowrap">Member Name &amp; Contact</th>
-                  <th class="py-2.5 px-2.5 whitespace-nowrap">Member Type</th>
-                  <th class="py-2.5 px-2.5 whitespace-nowrap">Sub-County</th>
-                  <th class="py-2.5 px-2.5 text-right whitespace-nowrap">Farms</th>
-                  <th class="py-2.5 px-2.5 whitespace-nowrap">Coffee Variety</th>
-                  <th class="py-2.5 px-2.5 text-right whitespace-nowrap">Season Delivery</th>
-                  <th class="py-2.5 px-2.5 whitespace-nowrap">Status</th>
-                  <th class="py-2.5 pl-2.5 pr-4 text-right whitespace-nowrap">Action</th>
+                  <th><span class="member-table-heading"><span class="material-symbols-outlined" aria-hidden="true">person</span>Member, Number &amp; Contact</span></th>
+                  <th><span class="member-table-heading"><span class="material-symbols-outlined" aria-hidden="true">category</span>Type</span></th>
+                  <th><span class="member-table-heading"><span class="material-symbols-outlined" aria-hidden="true">location_on</span>Location</span></th>
+                  <th class="text-center"><span class="member-table-heading member-table-heading--center"><span class="material-symbols-outlined" aria-hidden="true">agriculture</span>Farms</span></th>
+                  <th class="text-right"><span class="member-table-heading member-table-heading--right"><span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>Action</span></th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-outline-variant/30">
-                <tr v-if="membersData.length === 0">
-                  <td colspan="9" class="px-4 py-10 text-center text-sm text-on-surface-variant">
+                <tr v-if="membersData.length === 0" class="members-empty-row">
+                  <td colspan="5" class="px-4 py-10 text-center text-sm text-on-surface-variant">
                     No members are registered with this cooperative yet.
                   </td>
                 </tr>
@@ -468,31 +482,21 @@ function openMemberProfile(member) {
                   :key="member.id"
                   class="hover:bg-surface-container-low/60 transition-colors"
                 >
-                  <td class="py-2.5 pl-4 pr-2.5 font-bold text-on-surface tabular-nums whitespace-nowrap">{{ member.id }}</td>
-                  <td class="py-2.5 px-2.5 whitespace-nowrap">
+                  <td data-label="Member, Number & Contact" class="member-identity-cell">
                     <p class="font-bold text-on-surface">{{ member.name }}</p>
-                    <p class="text-xs text-on-surface-variant tabular-nums">{{ member.phone }}</p>
+                    <span class="member-identity-number"><span class="material-symbols-outlined" aria-hidden="true">badge</span>{{ member.membershipNumber }}</span>
+                    <span class="member-identity-phone"><span class="material-symbols-outlined" aria-hidden="true">call</span>{{ member.phone }}</span>
                   </td>
-                  <td class="py-2.5 px-2.5 whitespace-nowrap">
+                  <td data-label="Type">
                     <span class="member-type-badge px-2 py-0.5 rounded text-[11px] font-bold bg-surface-container text-on-surface-variant">{{ member.memberTypeLabel }}</span>
                   </td>
-                  <td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">{{ member.region }}</td>
-                  <td class="py-2.5 px-2.5 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">{{ member.farms }}</td>
-                  <td class="py-2.5 px-2.5 text-on-surface-variant whitespace-nowrap">{{ member.variety }}</td>
-                  <td class="py-2.5 px-2.5 text-right font-bold text-on-surface tabular-nums whitespace-nowrap">{{ member.delivery }}</td>
-                  <td class="py-2.5 px-2.5 whitespace-nowrap">
-                    <span
-                      v-if="member.status === 'Active'"
-                      class="member-status-badge px-2 py-0.5 rounded text-[11px] font-bold bg-primary-fixed text-on-primary-fixed whitespace-nowrap"
-                    >Active</span>
-                    <span
-                      v-else-if="member.status === 'Pending KYC'"
-                      class="member-status-badge px-2 py-0.5 rounded text-[11px] font-bold bg-secondary-fixed text-on-secondary-fixed whitespace-nowrap"
-                    >Pending KYC</span>
-                    <span v-else class="member-status-badge px-2 py-0.5 rounded text-[11px] font-bold bg-surface-container text-on-surface-variant whitespace-nowrap">Inactive</span>
+                  <td data-label="Location" class="member-location-cell">
+                    <span class="member-location-village">{{ member.location.village || 'Village not recorded' }}</span>
+                    <span class="member-location-detail">{{ [member.location.subcounty, member.location.district].filter(Boolean).join(' · ') || 'Sub-county and district not recorded' }}</span>
                   </td>
-                  <td class="py-2.5 pl-2.5 pr-4 text-right whitespace-nowrap">
-                    <button type="button" class="text-xs font-bold text-primary hover:underline" @click="openMemberProfile(member)">View details</button>
+                  <td data-label="Farms" class="text-center font-semibold text-on-surface tabular-nums">{{ member.farms }}</td>
+                  <td data-label="Action" class="member-action-cell">
+                    <button type="button" class="member-view-action" @click="openMemberProfile(member)"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>View</button>
                   </td>
                 </tr>
               </tbody>
@@ -508,8 +512,9 @@ function openMemberProfile(member) {
 
     <el-dialog
       v-model="isMemberProfileOpen"
-      width="min(620px, calc(100vw - 24px))"
+      width="min(720px, calc(100vw - 24px))"
       align-center
+      destroy-on-close
       :show-close="false"
       class="cooperative-member-dialog"
     >
@@ -519,25 +524,100 @@ function openMemberProfile(member) {
           <div class="cooperative-dialog-heading">
             <span class="cooperative-dialog-eyebrow">Member profile</span>
             <h2>{{ selectedMember?.name || 'Member details' }}</h2>
-            <p>{{ selectedMember?.member_number }} · {{ selectedMember?.memberTypeLabel }}</p>
+            <p>{{ selectedMember?.membershipNumber }} · {{ selectedMember?.memberTypeLabel }}</p>
           </div>
           <el-button text circle aria-label="Close member details" class="cooperative-dialog-close" @click="isMemberProfileOpen = false"><el-icon><Close /></el-icon></el-button>
         </div>
       </template>
-      <dl v-if="selectedMember" class="member-details-grid">
-        <div><dt>Member type</dt><dd>{{ selectedMember.memberTypeLabel }}</dd></div>
-        <div><dt>Membership status</dt><dd>{{ selectedMember.membership_status || selectedMember.status }}</dd></div>
-        <div><dt>Telephone</dt><dd>{{ selectedMember.phone }}</dd></div>
-        <div><dt>Email</dt><dd>{{ selectedMember.email || 'Not recorded' }}</dd></div>
-        <div><dt>National ID / Registration</dt><dd>{{ selectedMember.identifier }}</dd></div>
-        <div><dt>Business name</dt><dd>{{ selectedMember.business_name || 'Not recorded' }}</dd></div>
-        <div><dt>Business registration</dt><dd>{{ selectedMember.business_registration_number || 'Not recorded' }}</dd></div>
-        <div><dt>Platform farmer link</dt><dd>{{ selectedMember.farmer_id ? `Farmer #${selectedMember.farmer_id}` : 'Cooperative-only member' }}</dd></div>
-        <div><dt>Membership category</dt><dd>{{ selectedMember.membership_category || 'Not recorded' }}</dd></div>
-        <div><dt>Location</dt><dd>{{ [selectedMember.village, selectedMember.parish, selectedMember.subcounty, selectedMember.district].filter(Boolean).join(', ') || 'Not recorded' }}</dd></div>
-        <div><dt>Membership date</dt><dd>{{ selectedMember.cooperative_joined_at || 'Not recorded' }}</dd></div>
-        <div class="member-details-grid__full"><dt>Notes</dt><dd>{{ selectedMember.membership_notes || 'No additional notes' }}</dd></div>
-      </dl>
+      <div v-if="selectedMember" class="member-profile-modal">
+        <section class="member-profile-hero">
+          <div class="member-profile-avatar" aria-hidden="true">{{ memberInitials(selectedMember) }}</div>
+          <div class="member-profile-identity">
+            <div class="member-profile-name-row">
+              <h3>{{ selectedMember.name }}</h3>
+              <span :class="`member-profile-status status-${memberStatus(selectedMember).toLowerCase().replaceAll(' ', '-')}`">{{ memberStatus(selectedMember) }}</span>
+            </div>
+            <div class="member-profile-subline">
+              <span><span class="material-symbols-outlined" aria-hidden="true">badge</span>{{ selectedMember.membershipNumber }}</span>
+              <span><span class="material-symbols-outlined" aria-hidden="true">groups</span>{{ selectedMember.memberTypeLabel }}</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="member-profile-contact" aria-label="Contact information">
+          <a v-if="selectedMember.tel" :href="`tel:${selectedMember.tel}`" class="member-profile-contact-item">
+            <span class="member-profile-contact-icon material-symbols-outlined" aria-hidden="true">call</span>
+            <span><small>Telephone</small><strong>{{ selectedMember.tel }}</strong></span>
+          </a>
+          <div v-else class="member-profile-contact-item is-empty">
+            <span class="member-profile-contact-icon material-symbols-outlined" aria-hidden="true">call</span>
+            <span><small>Telephone</small><strong>Not recorded</strong></span>
+          </div>
+          <a v-if="selectedMember.email" :href="`mailto:${selectedMember.email}`" class="member-profile-contact-item">
+            <span class="member-profile-contact-icon material-symbols-outlined" aria-hidden="true">mail</span>
+            <span><small>Email</small><strong>{{ selectedMember.email }}</strong></span>
+          </a>
+          <div v-else class="member-profile-contact-item is-empty">
+            <span class="member-profile-contact-icon material-symbols-outlined" aria-hidden="true">mail</span>
+            <span><small>Email</small><strong>Not recorded</strong></span>
+          </div>
+        </section>
+
+        <div class="member-profile-sections">
+          <section class="member-profile-section">
+            <h4><span class="material-symbols-outlined" aria-hidden="true">person</span>Personal information</h4>
+            <dl class="member-profile-fields">
+              <div><dt>National ID</dt><dd>{{ selectedMember.national_id || 'Not recorded' }}</dd></div>
+              <div><dt>Gender</dt><dd>{{ selectedMember.gender || 'Not recorded' }}</dd></div>
+              <div v-if="selectedMember.business_name"><dt>Business name</dt><dd>{{ selectedMember.business_name }}</dd></div>
+              <div v-if="selectedMember.business_registration_number"><dt>Business registration</dt><dd>{{ selectedMember.business_registration_number }}</dd></div>
+            </dl>
+          </section>
+
+          <section class="member-profile-section">
+            <h4><span class="material-symbols-outlined" aria-hidden="true">location_on</span>Location</h4>
+            <dl class="member-profile-fields">
+              <div><dt>Village</dt><dd>{{ selectedMember.village || 'Not recorded' }}</dd></div>
+              <div><dt>Parish</dt><dd>{{ selectedMember.parish || 'Not recorded' }}</dd></div>
+              <div><dt>Sub-county</dt><dd>{{ selectedMember.subcounty || 'Not recorded' }}</dd></div>
+              <div><dt>District</dt><dd>{{ selectedMember.district || 'Not recorded' }}</dd></div>
+            </dl>
+          </section>
+
+          <section class="member-profile-section member-profile-section--wide member-profile-section--membership">
+            <div class="member-profile-membership-heading">
+              <span class="member-profile-membership-icon material-symbols-outlined" aria-hidden="true">how_to_reg</span>
+              <span><h4>Membership details</h4><small>Registration in this cooperative</small></span>
+            </div>
+            <div class="member-profile-membership-facts">
+              <div class="member-profile-membership-fact">
+                <span class="material-symbols-outlined" aria-hidden="true">category</span>
+                <span><small>Category</small><strong>{{ selectedMember.membership_category || 'Not recorded' }}</strong></span>
+              </div>
+              <div class="member-profile-membership-fact">
+                <span class="material-symbols-outlined" aria-hidden="true">event</span>
+                <span><small>Member since</small><strong>{{ formatMemberDate(selectedMember.cooperative_joined_at) }}</strong></span>
+              </div>
+              <div class="member-profile-membership-fact">
+                <span class="material-symbols-outlined" aria-hidden="true">agriculture</span>
+                <span><small>Platform farmer record</small><strong>{{ selectedMember.farmer_id ? (selectedMember.farmer_number || `Farmer #${selectedMember.farmer_id}`) : 'Cooperative-only member' }}</strong></span>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="selectedMember.membership_notes" class="member-profile-section member-profile-section--notes">
+            <h4><span class="material-symbols-outlined" aria-hidden="true">notes</span>Notes</h4>
+            <p>{{ selectedMember.membership_notes }}</p>
+          </section>
+        </div>
+      </div>
+      <template #footer>
+        <div class="member-profile-modal-actions">
+          <Link v-if="selectedMember" :href="route('cooperative.members.show', [props.cooperative.id, selectedMember.recordId])" class="member-profile-full-link">
+            <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>View full profile
+          </Link>
+        </div>
+      </template>
     </el-dialog>
 
     <el-dialog
@@ -714,7 +794,7 @@ function openMemberProfile(member) {
                 <el-input id="member-other-name" v-model.trim="newMember.middle_name" placeholder="Enter other name (optional)" autocomplete="additional-name" :class="{ 'member-control--error': !!newMember.errors.middle_name }" />
                 <p v-if="newMember.errors.middle_name" class="member-field-error">{{ newMember.errors.middle_name }}</p>
               </div>
-              <div class="member-form-field">
+              <div class="member-form-field member-form-field--full">
                 <label for="member-last-name">Last Name</label>
                 <el-input id="member-last-name" v-model.trim="newMember.last_name" placeholder="Enter last name" autocomplete="family-name" :class="{ 'member-control--error': !!newMember.errors.last_name }" />
                 <p v-if="newMember.errors.last_name" class="member-field-error">{{ newMember.errors.last_name }}</p>
@@ -773,26 +853,10 @@ function openMemberProfile(member) {
           <section class="member-form-section">
             <h3>Membership Information</h3>
             <div class="member-form-grid">
-              <div class="member-form-field">
-                <label for="member-number">Membership Number</label>
-                <el-input id="member-number" model-value="Assigned after registration" placeholder="Assigned after registration" readonly />
-              </div>
-              <div class="member-form-field">
-                <label for="member-date">Membership Date</label>
-                <el-date-picker id="member-date" v-model="newMember.cooperative_joined_at" type="date" value-format="YYYY-MM-DD" placeholder="Select membership date" :class="{ 'member-control--error': !!newMember.errors.cooperative_joined_at }" />
-                <p v-if="newMember.errors.cooperative_joined_at" class="member-field-error">{{ newMember.errors.cooperative_joined_at }}</p>
-              </div>
-              <div class="member-form-field">
+              <div class="member-form-field member-form-field--full">
                 <label for="member-category">Membership Category</label>
                 <el-input id="member-category" v-model.trim="newMember.membership_category" placeholder="e.g. Smallholder farmer" :class="{ 'member-control--error': !!newMember.errors.membership_category }" />
                 <p v-if="newMember.errors.membership_category" class="member-field-error">{{ newMember.errors.membership_category }}</p>
-              </div>
-              <div class="member-form-field">
-                <label for="member-status">Membership Status</label>
-                <el-select id="member-status" v-model="newMember.membership_status" placeholder="Select membership status" :class="{ 'member-control--error': !!newMember.errors.membership_status }">
-                  <el-option label="Active" value="active" /><el-option label="Pending" value="pending" /><el-option label="Inactive" value="inactive" />
-                </el-select>
-                <p v-if="newMember.errors.membership_status" class="member-field-error">{{ newMember.errors.membership_status }}</p>
               </div>
               <div class="member-form-field member-form-field--full">
                 <label for="member-notes">Additional Notes <span>(optional)</span></label>
@@ -1068,9 +1132,11 @@ a.cooperative-hero-detail:hover { background: #f5f6f5; }
 }
 
 .cooperative-profile-page .cooperative-members-section table {
-  min-width: 900px;
+  width: 100%;
+  min-width: 100%;
   table-layout: fixed;
 }
+.cooperative-members-table-wrap { width: 100%; min-width: 0; overflow: hidden; }
 
 .cooperative-members-header {
   display: flex;
@@ -1083,26 +1149,48 @@ a.cooperative-hero-detail:hover { background: #f5f6f5; }
 .cooperative-members-heading h2 { margin: 0; line-height: 1.3; }
 .cooperative-members-heading p { margin: 0.2rem 0 0; line-height: 1.4; }
 .cooperative-members-total { flex: 0 0 auto; padding: 0.3rem 0.6rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 999px; background: var(--dp-surface-container-low, #f6f7f6); color: var(--dp-on-surface-variant, #59615e); font-size: 0.75rem; font-weight: 700; }
-.cooperative-members-section th { height: 2.85rem; padding-top: 0.65rem; padding-bottom: 0.65rem; font-size: 0.75rem; line-height: 1.25; vertical-align: middle; }
-.cooperative-members-section td { height: 3.75rem; padding-top: 0.65rem; padding-bottom: 0.65rem; font-size: 0.8125rem; line-height: 1.35; vertical-align: middle; }
-.cooperative-members-section th:nth-child(1) { width: 11%; }
-.cooperative-members-section th:nth-child(2) { width: 20%; }
-.cooperative-members-section th:nth-child(3) { width: 11%; }
-.cooperative-members-section th:nth-child(4) { width: 12%; }
-.cooperative-members-section th:nth-child(5) { width: 7%; }
-.cooperative-members-section th:nth-child(6) { width: 12%; }
-.cooperative-members-section th:nth-child(7) { width: 11%; }
-.cooperative-members-section th:nth-child(8) { width: 9%; }
-.cooperative-members-section th:nth-child(9) { width: 7%; }
+.cooperative-members-section th { height: 2.85rem; padding: 0.65rem 0.55rem; font-size: 0.7rem; line-height: 1.25; vertical-align: middle; }
+.cooperative-members-section td { height: 3.5rem; padding: 0.55rem; font-size: 0.8125rem; line-height: 1.35; vertical-align: middle; overflow-wrap: anywhere; }
+.cooperative-members-section th:nth-child(1) { width: 34%; }
+.cooperative-members-section th:nth-child(2) { width: 14%; }
+.cooperative-members-section th:nth-child(3) { width: 23%; }
+.cooperative-members-section th:nth-child(4) { width: 10%; }
+.cooperative-members-section th:nth-child(5) { width: 19%; }
+.member-table-heading { display: inline-flex; min-width: 0; align-items: center; gap: 0.35rem; }
+.member-table-heading > .material-symbols-outlined { flex: 0 0 auto; color: var(--dp-on-surface-variant, #59615e); font-size: 15px; }
+.member-table-heading--center { justify-content: center; }
+.member-table-heading--right { justify-content: flex-end; }
+.member-action-cell { text-align: right; }
+.member-identity-cell > p { margin: 0 0 0.2rem; }
+.member-identity-number, .member-identity-phone { display: flex; min-width: 0; align-items: center; gap: 0.3rem; color: var(--dp-on-surface-variant, #59615e); font-size: 0.72rem; line-height: 1.3; overflow-wrap: anywhere; }
+.member-identity-number .material-symbols-outlined, .member-identity-phone .material-symbols-outlined { flex: 0 0 auto; font-size: 14px; }
+.member-location-cell { min-width: 0; }
+.member-location-village { display: block; overflow-wrap: anywhere; color: var(--dp-on-surface, #171b19); font-weight: 650; }
+.member-location-detail { display: block; margin-top: 0.12rem; overflow-wrap: anywhere; color: var(--dp-on-surface-variant, #59615e); font-size: 0.72rem; line-height: 1.3; }
+.member-view-action { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; padding: 0.35rem 0.45rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.4rem; background: var(--dp-surface-container-lowest, #fff); color: var(--dp-primary, #222); font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.member-view-action:hover { background: var(--dp-surface-container-low, #f6f7f6); }
+.member-view-action .material-symbols-outlined { font-size: 16px; }
 .cooperative-members-section tbody tr:hover { background-color: var(--dp-surface-container-low, #f6f7f6); }
-.cooperative-members-section .member-type-badge,
-.cooperative-members-section .member-status-badge { display: inline-flex; max-width: 100%; align-items: center; justify-content: center; border-radius: 0.35rem; padding: 0.22rem 0.45rem; font-size: 0.7rem; line-height: 1.2; white-space: nowrap; }
+.cooperative-members-section .member-type-badge { display: inline-flex; max-width: 100%; align-items: center; justify-content: center; border-radius: 0.35rem; padding: 0.22rem 0.45rem; font-size: 0.7rem; line-height: 1.2; white-space: nowrap; }
 .cooperative-members-section .member-type-badge { background: var(--dp-surface-container, #eef0ef); color: var(--dp-on-surface-variant, #59615e); }
-.cooperative-members-section .member-status-badge { font-weight: 700; }
 
 @media (max-width: 640px) {
   .cooperative-members-header { padding: 0.85rem; }
   .cooperative-members-header { align-items: flex-start; flex-direction: column; }
+  .cooperative-members-section thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+  .cooperative-members-section tbody { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.65rem; }
+  .cooperative-members-section tbody tr:not(.members-empty-row) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.3rem 0.5rem; padding: 0.55rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.55rem; background: var(--dp-surface-container-lowest, #fff); }
+  .cooperative-members-section tbody td { display: flex; min-width: 0; height: auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.12rem; padding: 0.35rem !important; text-align: left !important; white-space: normal !important; }
+  .cooperative-members-section tbody td::before { content: attr(data-label); color: var(--dp-on-surface-variant, #59615e); font-size: 0.67rem; font-weight: 700; line-height: 1.2; }
+  .cooperative-members-section tbody td[data-label="Member, Number & Contact"],
+  .cooperative-members-section tbody td[data-label="Location"],
+  .cooperative-members-section tbody td[data-label="Action"] { grid-column: 1 / -1; }
+  .cooperative-members-section tbody td[data-label="Member, Number & Contact"] > * { max-width: 100%; overflow-wrap: anywhere; }
+  .cooperative-members-section tbody td[data-label="Action"] { align-items: flex-end; }
+  .cooperative-members-section tbody tr.members-empty-row { display: block; }
+  .cooperative-members-section tbody tr.members-empty-row td { display: block; height: auto; padding: 1.5rem 0.75rem !important; text-align: center !important; }
+  .cooperative-members-section tbody tr.members-empty-row td::before { display: none; }
+  .member-action-cell { text-align: left; }
 }
 
 @media (max-width: 767px) {
@@ -1187,11 +1275,54 @@ a.cooperative-hero-detail:hover { background: #f5f6f5; }
 .member-form-field > .el-select,
 .member-form-field > .el-date-editor { width: 100%; }
 .member-field-hint { margin: 0.2rem 0 0; color: var(--dp-on-surface-variant, #59615e); font-size: 0.72rem; line-height: 1.45; }
-.member-details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 1.1rem; }
-.member-details-grid > div { min-width: 0; padding-bottom: 0.6rem; border-bottom: 1px solid var(--dp-outline-variant, #e5e7eb); }
-.member-details-grid .member-details-grid__full { grid-column: 1 / -1; }
-.member-details-grid dt { color: var(--dp-on-surface-variant, #59615e); font-size: 0.7rem; font-weight: 600; }
-.member-details-grid dd { margin: 0.2rem 0 0; color: var(--dp-on-surface, #121516); font-size: 0.82rem; font-weight: 600; overflow-wrap: anywhere; }
+.member-profile-modal { display: grid; gap: 0.9rem; }
+.member-profile-hero { display: flex; min-width: 0; align-items: center; gap: 0.85rem; padding: 0.85rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.65rem; background: var(--dp-surface-container-low, #f5f6f5); }
+.member-profile-avatar { display: grid; width: 3.25rem; height: 3.25rem; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--dp-primary, #244d3b); color: var(--dp-on-primary, #fff); font-size: 1rem; font-weight: 750; letter-spacing: 0.04em; }
+.member-profile-identity { min-width: 0; flex: 1; }
+.member-profile-name-row { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 0.45rem 0.65rem; }
+.member-profile-name-row h3 { min-width: 0; margin: 0; color: var(--dp-on-surface, #171b19); font-size: 1.02rem; font-weight: 750; line-height: 1.3; overflow-wrap: anywhere; }
+.member-profile-status { display: inline-flex; align-items: center; padding: 0.2rem 0.52rem; border-radius: 999px; background: #e9ecea; color: #414945; font-size: 0.68rem; font-weight: 700; line-height: 1.2; text-transform: capitalize; }
+.member-profile-status.status-active, .member-profile-status.status-verified { background: #e8f1eb; color: #245c3b; }
+.member-profile-status.status-pending, .member-profile-status.status-pending-review { background: #f6f0df; color: #77590d; }
+.member-profile-status.status-suspended, .member-profile-status.status-inactive { background: #f4e9e7; color: #8e352e; }
+.member-profile-subline { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-top: 0.32rem; color: var(--dp-on-surface-variant, #59615e); font-size: 0.73rem; font-weight: 600; }
+.member-profile-subline span { display: inline-flex; min-width: 0; align-items: center; gap: 0.28rem; overflow-wrap: anywhere; }
+.member-profile-subline .material-symbols-outlined { font-size: 15px; }
+.member-profile-contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.member-profile-contact-item { display: flex; min-width: 0; align-items: center; gap: 0.55rem; padding: 0.65rem 0.7rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.55rem; background: var(--dp-surface, #fff); color: inherit; text-decoration: none; }
+.member-profile-contact-item:hover { border-color: #b8c1bc; background: var(--dp-surface-container-low, #f7f8f7); }
+.member-profile-contact-item.is-empty { color: var(--dp-on-surface-variant, #68716d); }
+.member-profile-contact-icon { display: grid; width: 2rem; height: 2rem; flex: 0 0 auto; place-items: center; border-radius: 0.45rem; background: var(--dp-surface-container-low, #f2f4f2); color: var(--dp-primary, #244d3b); font-size: 17px; }
+.member-profile-contact-item > span:last-child { display: grid; min-width: 0; gap: 0.12rem; }
+.member-profile-contact-item small { color: var(--dp-on-surface-variant, #68716d); font-size: 0.66rem; font-weight: 600; }
+.member-profile-contact-item strong { color: var(--dp-on-surface, #171b19); font-size: 0.75rem; font-weight: 650; overflow-wrap: anywhere; }
+.member-profile-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+.member-profile-section { min-width: 0; padding: 0.75rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.55rem; background: var(--dp-surface, #fff); }
+.member-profile-section--wide { grid-column: 1 / -1; }
+.member-profile-section h4 { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.6rem; color: var(--dp-on-surface, #252a28); font-size: 0.76rem; font-weight: 750; }
+.member-profile-section h4 .material-symbols-outlined { color: var(--dp-primary, #244d3b); font-size: 17px; }
+.member-profile-section--membership { padding: 0.85rem; background: linear-gradient(135deg, var(--dp-surface-container-low, #f6f7f6), var(--dp-surface, #fff) 58%); }
+.member-profile-membership-heading { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.75rem; }
+.member-profile-membership-icon { display: grid; width: 2.1rem; height: 2.1rem; flex: 0 0 auto; place-items: center; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.55rem; background: var(--dp-surface, #fff); color: var(--dp-primary, #244d3b); font-size: 18px; }
+.member-profile-membership-heading h4 { margin: 0; color: var(--dp-on-surface, #252a28); font-size: 0.78rem; font-weight: 750; }
+.member-profile-membership-heading small { display: block; margin-top: 0.12rem; color: var(--dp-on-surface-variant, #68716d); font-size: 0.67rem; }
+.member-profile-membership-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.55rem; }
+.member-profile-membership-fact { display: flex; min-width: 0; align-items: flex-start; gap: 0.45rem; padding: 0.6rem; border: 1px solid var(--dp-outline-variant, #e2e5e4); border-radius: 0.5rem; background: var(--dp-surface, #fff); }
+.member-profile-membership-fact > .material-symbols-outlined { flex: 0 0 auto; color: var(--dp-on-surface-variant, #68716d); font-size: 16px; }
+.member-profile-membership-fact > span:last-child { display: grid; min-width: 0; gap: 0.16rem; }
+.member-profile-membership-fact small { color: var(--dp-on-surface-variant, #68716d); font-size: 0.63rem; font-weight: 600; }
+.member-profile-membership-fact strong { color: var(--dp-on-surface, #171b19); font-size: 0.72rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.member-profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 0.75rem; margin: 0; }
+.member-profile-fields > div { min-width: 0; }
+.member-profile-fields .member-profile-fields__wide { grid-column: 1 / -1; }
+.member-profile-fields dt { color: var(--dp-on-surface-variant, #68716d); font-size: 0.65rem; font-weight: 600; }
+.member-profile-fields dd { margin: 0.12rem 0 0; color: var(--dp-on-surface, #171b19); font-size: 0.75rem; font-weight: 650; overflow-wrap: anywhere; }
+.member-profile-section--notes { grid-column: 1 / -1; }
+.member-profile-section--notes p { margin: 0; color: var(--dp-on-surface-variant, #4f5854); font-size: 0.75rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.member-profile-modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.55rem; }
+.member-profile-full-link { display: inline-flex; min-height: 2.25rem; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.45rem 0.75rem; border-radius: 0.4rem; background: var(--dp-primary, #222); color: var(--dp-on-primary, #fff); font-size: 0.78rem; font-weight: 700; text-decoration: none; }
+.member-profile-full-link:hover { filter: brightness(0.92); color: var(--dp-on-primary, #fff); }
+.member-profile-full-link .material-symbols-outlined { font-size: 16px; }
 .cooperative-member-dialog { --el-color-primary: #000; --el-color-primary-rgb: 0, 0, 0; --el-border-radius-base: 6px; }
 .cooperative-member-dialog .el-input__wrapper,
 .cooperative-member-dialog .el-select__wrapper,
@@ -1260,7 +1391,12 @@ a.cooperative-hero-detail:hover { background: #f5f6f5; }
   .cooperative-member-dialog .el-dialog__body { max-height: 65vh; padding: 0.9rem; }
   .cooperative-member-dialog .el-dialog__footer { padding: 0 0.9rem 0.9rem; }
   .cooperative-dialog-header { padding: 0.85rem 0.9rem; }
-  .member-details-grid { grid-template-columns: minmax(0, 1fr); }
-  .member-details-grid .member-details-grid__full { grid-column: auto; }
+  .member-profile-contact, .member-profile-sections { grid-template-columns: minmax(0, 1fr); }
+  .member-profile-membership-facts { grid-template-columns: minmax(0, 1fr); }
+  .member-profile-section--notes, .member-profile-section--wide { grid-column: auto; }
+  .member-profile-fields .member-profile-fields__wide { grid-column: auto; }
+  .member-profile-hero { align-items: flex-start; }
+  .member-profile-modal-actions { flex-wrap: wrap; }
+  .member-profile-modal-actions > * { flex: 1 1 auto; }
 }
 </style>

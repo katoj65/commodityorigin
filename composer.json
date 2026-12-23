@@ -9,6 +9,7 @@
         "php": "^8.3",
         "chillerlan/php-qrcode": "^6.0",
         "inertiajs/inertia-laravel": "^2.0",
+        "laravel/ai": "^1.7",
         "laravel/framework": "^13.0",
         "laravel/jetstream": "^5.5",
         "laravel/sanctum": "^4.0",

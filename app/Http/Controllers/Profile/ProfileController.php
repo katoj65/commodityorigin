@@ -6,6 +6,7 @@ use App\Helpers\ImageUploadHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\BusinessMemberResource;
 use App\Http\Resources\BusinessProfileResource;
+use App\Models\RoleMetadata;
 use App\Services\BusinessMemberService;
 use App\Services\BusinessProfileService;
 use App\Services\CurrencyService;
@@ -13,6 +14,7 @@ use App\Services\ProfileService;
 use App\Services\UserSessionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -38,29 +40,84 @@ class ProfileController extends Controller
 
     /**
      * Store a newly created resource in storage — the user's personal
-     * extended profile. The account type chosen on the onboarding form
-     * (personal or business) is recorded on the user's role; a business
-     * account fills in its full business details later from the Business
-     * Profile page, rather than during this onboarding step.
+     * extended profile. Trading activity is saved separately from the
+     * personal/business profile type and system role.
      */
     public function store(Request $request): RedirectResponse
     {
+        $user = $request->user();
+
+        abort_unless($user->tradingRole() || $user->hasRole('admin'), 403, 'Select how you will trade before creating your profile.');
+
         $validated = $request->validate([
             'profile_type' => ['required', 'in:personal,business'],
-            'date_of_birth' => ['required', 'date', 'before_or_equal:today'],
-            'gender' => ['required', 'in:male,female,prefer_not_to_say'],
-            'address_line_1' => ['required', 'string', 'max:255'],
+            'business_profile' => ['nullable', 'array'],
+            'business_profile.business_name' => ['required_if:profile_type,business', 'nullable', 'string', 'max:255'],
+            'business_profile.business_type' => ['required_if:profile_type,business', 'nullable', 'string', Rule::in($this->businessProfiles->businessTypeOptions()->all())],
+            'business_profile.contact_email' => ['nullable', 'email', 'max:255'],
+            'business_profile.contact_phone' => ['nullable', 'string', 'max:255'],
+            'business_profile.address_line_1' => ['required_if:profile_type,business', 'nullable', 'string', 'max:255'],
+            'business_profile.address_line_2' => ['nullable', 'string', 'max:255'],
+            'business_profile.city' => ['required_if:profile_type,business', 'nullable', 'string', 'max:255'],
+            'business_profile.state' => ['required_if:profile_type,business', 'nullable', 'string', 'max:255'],
+            'business_profile.country' => ['required_if:profile_type,business', 'nullable', 'string', 'max:255'],
+            'business_profile.postal_code' => ['nullable', 'string', 'max:255'],
+            'date_of_birth' => ['required_if:profile_type,personal', 'nullable', 'date', 'before_or_equal:today'],
+            'gender' => ['required_if:profile_type,personal', 'nullable', 'in:male,female,prefer_not_to_say'],
+            'address_line_1' => ['required_if:profile_type,personal', 'nullable', 'string', 'max:255'],
             'address_line_2' => ['nullable', 'string', 'max:255'],
-            'city' => ['required', 'string', 'max:255'],
-            'state' => ['required', 'string', 'max:255'],
-            'country' => ['required', 'string', 'max:255'],
+            'city' => ['required_if:profile_type,personal', 'nullable', 'string', 'max:255'],
+            'state' => ['required_if:profile_type,personal', 'nullable', 'string', 'max:255'],
+            'country' => ['required_if:profile_type,personal', 'nullable', 'string', 'max:255'],
             'postal_code' => ['nullable', 'string', 'max:255'],
             'bio' => ['nullable', 'string', 'max:1000'],
             'photo' => ImageUploadHelper::rules(),
+            'trading_preferences' => ['nullable', 'array'],
+            'trading_preferences.buyer' => ['nullable', 'array'],
+            'trading_preferences.buyer.sourcing_interests' => ['nullable', 'array'],
+            'trading_preferences.buyer.sourcing_interests.*' => ['string', 'max:120'],
+            'trading_preferences.buyer.preferred_origins' => ['nullable', 'array'],
+            'trading_preferences.buyer.preferred_origins.*' => ['string', 'max:120'],
+            'trading_preferences.buyer.coffee_types' => ['nullable', 'array'],
+            'trading_preferences.buyer.coffee_types.*' => ['string', 'max:120'],
+            'trading_preferences.buyer.grades' => ['nullable', 'array'],
+            'trading_preferences.buyer.grades.*' => ['string', 'max:120'],
+            'trading_preferences.buyer.typical_quantity' => ['nullable', 'string', 'max:120'],
+            'trading_preferences.buyer.destination_markets' => ['nullable', 'array'],
+            'trading_preferences.buyer.destination_markets.*' => ['string', 'max:120'],
+            'trading_preferences.seller' => ['nullable', 'array'],
+            'trading_preferences.seller.coffee_origins' => ['nullable', 'array'],
+            'trading_preferences.seller.coffee_origins.*' => ['string', 'max:120'],
+            'trading_preferences.seller.varieties' => ['nullable', 'array'],
+            'trading_preferences.seller.varieties.*' => ['string', 'max:120'],
+            'trading_preferences.seller.available_grades' => ['nullable', 'array'],
+            'trading_preferences.seller.available_grades.*' => ['string', 'max:120'],
+            'trading_preferences.seller.supply_capacity' => ['nullable', 'string', 'max:120'],
+            'trading_preferences.seller.processing_methods' => ['nullable', 'array'],
+            'trading_preferences.seller.processing_methods.*' => ['string', 'max:120'],
+            'trading_preferences.seller.export_destinations' => ['nullable', 'array'],
+            'trading_preferences.seller.export_destinations.*' => ['string', 'max:120'],
         ]);
+
+        if (! $user->canBuyCoffee()) {
+            unset($validated['trading_preferences']['buyer']);
+        }
+        if (! $user->canSellCoffee()) {
+            unset($validated['trading_preferences']['seller']);
+        }
 
         $profileType = $validated['profile_type'];
         unset($validated['profile_type']);
+        $businessData = $validated['business_profile'] ?? [];
+        unset($validated['business_profile']);
+
+        if ($profileType === 'business') {
+            foreach (['address_line_1', 'address_line_2', 'city', 'state', 'country', 'postal_code'] as $field) {
+                $validated[$field] = $businessData[$field] ?? null;
+            }
+        }
+
+        $validated['trading_preferences'] = $validated['trading_preferences'] ?? [];
 
         $photoPath = ImageUploadHelper::store($request->file('photo'), 'profile-photos');
         unset($validated['photo']);
@@ -69,8 +126,17 @@ class ProfileController extends Controller
             $validated['profile_photo'] = $photoPath;
         }
 
-        $this->profiles->save($request->user(), $validated);
-        $this->profiles->setAccountType($request->user(), $profileType);
+        DB::transaction(function () use ($user, $validated, $profileType, $businessData): void {
+            $this->profiles->save($user, $validated);
+
+            if ($profileType === 'business') {
+                $this->businessProfiles->save($user, [
+                    ...$businessData,
+                ]);
+            }
+
+            $this->profiles->setAccountType($user, $profileType);
+        });
 
         return redirect()->route('dashboard')->with('success', 'Profile saved successfully.');
     }
@@ -84,13 +150,14 @@ class ProfileController extends Controller
             'role' => [
                 'required',
                 'string',
+                Rule::in(['buyer', 'seller', 'buyer_seller']),
                 Rule::exists('roles_metadata', 'slug')->where(fn ($query) => $query->where('is_active', true)),
             ],
         ]);
 
-        $this->profiles->selectRole($request->user(), $request->string('role')->toString());
+        $this->profiles->selectTradingRole($request->user(), $request->string('role')->toString());
 
-        return back()->with('success', 'Role selected successfully.');
+        return back()->with('success', 'Trading activity saved.');
     }
 
     /**
@@ -121,12 +188,19 @@ class ProfileController extends Controller
     {
         $user = $request->user();
         $sessions = $this->sessions->forUser($request);
+        $tradingRoles = RoleMetadata::query()
+            ->whereIn('slug', ['buyer', 'seller', 'buyer_seller'])
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get(['slug', 'name', 'description']);
 
-        if ($user->role === 'business') {
+        if ($user->profile_type === 'business' || $user->role === 'business') {
             $businessProfile = $this->businessProfiles->forUser($user->id);
 
             return Inertia::render('Profile/BusinessProfile', [
                 'sessions' => $sessions,
+                'tradingRole' => $user->tradingRole(),
+                'tradingRoles' => $tradingRoles,
                 'businessProfile' => $businessProfile ? BusinessProfileResource::make($businessProfile)->resolve() : null,
                 'businessTypeOptions' => $this->businessProfiles->businessTypeOptions(),
                 'businessMembers' => $businessProfile
@@ -137,6 +211,8 @@ class ProfileController extends Controller
 
         return Inertia::render('Profile/PersonalProfile', [
             'sessions' => $sessions,
+            'tradingRole' => $user->tradingRole(),
+            'tradingRoles' => $tradingRoles,
         ]);
     }
 

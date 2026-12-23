@@ -9,6 +9,7 @@ import GlobalSearch from '@/Components/GlobalSearch.vue';
 
 defineProps({
     title: { type: String, default: 'Bean Origin' },
+    showSearch: { type: Boolean, default: true },
     /* Opt-in: drops the sticky top header's shadow/border line. Default
        (false) keeps every existing page's look unchanged. */
     flushHeader: { type: Boolean, default: false },
@@ -81,7 +82,6 @@ function markAllNotificationsRead() {
 <template>
     <div class="dp-shell">
         <Head :title="title" />
-
         <!-- User Sidebar is the shared navigation for authenticated layouts. -->
         <div v-if="mobileNavOpen" class="dp-scrim" @click="mobileNavOpen = false" />
         <AppAside :embedded="true" :mobile-open="mobileNavOpen" @close="mobileNavOpen = false" />
@@ -93,7 +93,7 @@ function markAllNotificationsRead() {
                     <el-icon :size="20"><Menu /></el-icon>
                 </el-button>
 
-                <GlobalSearch />
+                <GlobalSearch v-if="showSearch" />
 
                 <div class="dp-header__actions">
                     <el-button class="dp-ask-ai-btn" round @click="router.visit(route('chat.index'))">
@@ -250,6 +250,9 @@ function markAllNotificationsRead() {
        these instead of hardcoding new values. */
     --dp-card-radius: 6px;
     --dp-card-shadow: none;
+    --dp-page-section-gap: 16px;
+    --dp-card-gap: 12px;
+    --dp-card-content-padding: 16px;
 
     /* Standard body/content text size — matches Market/MarketIntelligence.vue's
        own body copy (.mi-story-card__body, .mi-analytics-sub, etc. are all
@@ -439,7 +442,7 @@ function markAllNotificationsRead() {
 }
 .dp-notif-menu__footer:hover { text-decoration: underline; }
 
-.dp-main { padding: 48px 64px; display: flex; flex-direction: column; gap: 32px; }
+.dp-main { padding: 48px 64px; display: flex; flex-direction: column; gap: var(--dp-page-section-gap); }
 
 .dp-scrim {
     position: fixed;
@@ -456,7 +459,7 @@ function markAllNotificationsRead() {
 @media (max-width: 1279.98px) {
     .dp-menu-btn.el-button { display: inline-flex; }
     .dp-header { padding: 0 24px; }
-    .dp-main { padding: 32px 24px; gap: 24px; }
+    .dp-main { padding: 32px 24px; gap: var(--dp-page-section-gap); }
 }
 
 @media (max-width: 767.98px) {
@@ -464,11 +467,11 @@ function markAllNotificationsRead() {
     .dp-ask-ai-btn.el-button .dp-ask-ai-btn__label { display: none; }
     .dp-ask-ai-btn.el-button { padding: 0; width: 40px; justify-content: center; gap: 0; }
     .dp-header__actions { gap: 10px; padding-left: 0; }
-    .dp-main { padding: 24px 16px; gap: 20px; }
+    .dp-main { padding: 24px 16px; gap: var(--dp-page-section-gap); }
 }
 
 @media (max-width: 479.98px) {
     .dp-header { padding: 0 12px; }
-    .dp-main { padding: 20px 12px; gap: 16px; }
+    .dp-main { padding: 20px 12px; gap: var(--dp-page-section-gap); }
 }
 </style>

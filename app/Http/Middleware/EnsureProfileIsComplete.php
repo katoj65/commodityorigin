@@ -23,11 +23,21 @@ class EnsureProfileIsComplete
     {
         $user = $request->user();
 
-        if (! $user || $request->routeIs('dashboard', 'profile.store', 'logout')) {
+        if (! $user || $request->routeIs('dashboard', 'profile.store', 'profile.role', 'logout')) {
             return $next($request);
         }
 
-        if (is_null($this->profiles->forUser($user->id))) {
+        $hasProfile = $this->profiles->forUser($user->id) !== null;
+        $needsTradingRole = ! $user->tradingRole() && (
+            $user->role === 'user'
+            || (! $hasProfile && in_array($user->role, ['personal', 'business'], true))
+        );
+
+        if ($needsTradingRole && ! $request->routeIs('dashboard', 'profile.role', 'logout')) {
+            return redirect()->route('dashboard');
+        }
+
+        if (! $hasProfile) {
             return redirect()->route('dashboard');
         }
 

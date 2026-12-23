@@ -30,6 +30,7 @@ class ExchangeTradeController extends Controller
 
         $order->load([
             'buyer:id,first_name,last_name,email', 'seller:id,first_name,last_name,email', 'market.lot',
+            'auction',
             'purchaseAgreement.signatures.signer:id,first_name,last_name,email',
             'shipmentEvents.reportedBy:id,first_name,last_name,email', 'inspection.requestedBy', 'inspection.completedBy',
         ]);
@@ -55,6 +56,19 @@ class ExchangeTradeController extends Controller
                     'origin' => $order->market?->lot?->origin,
                     'grade' => $order->market?->lot?->grade,
                 ],
+                'auction' => $order->auction ? [
+                    'reference' => $order->auction->auction_reference,
+                    'status' => $order->auction->status,
+                    'quantity' => (float) ($order->auction->awarded_quantity ?? $order->quantity),
+                    'unit' => $order->auction->unit,
+                    'price' => (float) ($order->auction->awarded_price ?? $order->unit_price),
+                    'currency' => $order->auction->currency,
+                    'selling_basis' => $order->auction->selling_basis,
+                    'delivery_location' => $order->auction->delivery_location,
+                    'delivery_timeframe' => $order->auction->delivery_timeframe,
+                    'payment_terms' => $order->auction->payment_terms,
+                    'inspection_requirements' => $order->auction->inspection_requirements,
+                ] : null,
                 'agreement' => $agreement ? [
                     'id' => $agreement->id,
                     'reference' => $agreement->agreement_reference,
@@ -108,7 +122,9 @@ class ExchangeTradeController extends Controller
             throw ValidationException::withMessages(['tracking_number' => 'Add a tracking number or tracking URL before recording dispatch.']);
         }
         $event = $this->trades->recordShipmentEvent($order, $request->user(), $data);
-        $this->activity->record($order->lotRequest, $request->user(), 'shipment_'.$event->status, 'Shipment updated: '.$event->status.($event->location ? ' at '.$event->location : '').'.', null, $event->status, null, ['order_id' => $order->id, 'shipment_event_id' => $event->id]);
+        if ($order->lotRequest) {
+            $this->activity->record($order->lotRequest, $request->user(), 'shipment_'.$event->status, 'Shipment updated: '.$event->status.($event->location ? ' at '.$event->location : '').'.', null, $event->status, null, ['order_id' => $order->id, 'shipment_event_id' => $event->id]);
+        }
 
         return back()->with('success', 'Shipment tracking update recorded.');
     }
@@ -117,7 +133,9 @@ class ExchangeTradeController extends Controller
     {
         $this->authorizeTradeParty($request, $order);
         $order = $this->trades->completeDelivery($order, $request->user());
-        $this->activity->record($order->lotRequest, $request->user(), 'delivery_confirmed', 'Buyer confirmed delivery of '.$order->order_number.'.', 'shipped', 'delivered', null, ['order_id' => $order->id]);
+        if ($order->lotRequest) {
+            $this->activity->record($order->lotRequest, $request->user(), 'delivery_confirmed', 'Buyer confirmed delivery of '.$order->order_number.'.', 'shipped', 'delivered', null, ['order_id' => $order->id]);
+        }
 
         return back()->with('success', 'Delivery confirmed and the trade is complete.');
     }

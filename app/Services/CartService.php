@@ -185,19 +185,15 @@ class CartService
         $this->query()->where('user_id', $userId)->active()->delete();
     }
 
-    /** Validate current physical listing eligibility and reservation-aware availability. */
+    /** Validate that a live public listing can receive a non-binding purchase request. */
     public function validateCoffeeListing(Market $market, int $buyerId, float $quantity): void
     {
-        $lot = $market->lot;
-        $available = app(MarketService::class)->availableListingQuantity($market);
-        $minimum = (float) ($market->minimum_order_quantity ?? 0);
-        $supportedUnit = in_array(strtolower((string) $market->unit), ['kg', 'mt', 'bag', 'bags'], true);
         $validPrecision = abs($quantity * 100 - round($quantity * 100)) < 0.000001;
 
-        if ($market->status !== 'live' || ! $market->is_public || ! $lot || (int) $lot->user_id !== (int) $market->user_id
-            || (int) $market->user_id === $buyerId || ! $supportedUnit || ! $validPrecision || $quantity < $minimum || $quantity > $available) {
+        if ($market->status !== 'live' || ! $market->is_public
+            || (int) $market->user_id === $buyerId || $quantity <= 0 || ! $validPrecision) {
             throw ValidationException::withMessages([
-                'quantity' => 'This coffee listing is unavailable or the quantity is outside its current order limits. Review availability and minimum order, then try again.',
+                'quantity' => 'Choose a positive quantity for a public, live listing that is not your own.',
             ]);
         }
     }

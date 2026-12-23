@@ -42,7 +42,7 @@ const mobileMenuOpen = ref(false);
 
 const user = computed(() => page.props.auth.user);
 const isAdmin = computed(() => user.value?.role === 'admin');
-const avatarUrl = computed(() => (user.value?.role === 'business'
+const avatarUrl = computed(() => ((user.value?.profile_type === 'business' || user.value?.role === 'business')
     ? user.value?.business_logo_url
     : user.value?.profile?.profile_photo_url));
 const unreadNotificationsCount = computed(() => page.props.unreadNotificationsCount ?? 0);

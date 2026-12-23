@@ -146,6 +146,48 @@ class NegotiationConversationTest extends TestCase
             ->assertDontSee('Message for the first offer only.');
     }
 
+    public function test_conversation_inbox_shows_the_latest_thread_and_message_once_per_participant(): void
+    {
+        [$olderOffer, $seller] = $this->publishedOffer();
+        [$newerOffer] = $this->publishedOffer($seller);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+
+        $olderConversationId = $this->actingAs($buyer)
+            ->postJson(route('offers.express-interest', $olderOffer))
+            ->assertCreated()
+            ->json('conversation.id');
+        $newerConversationId = $this->actingAs($buyer)
+            ->postJson(route('offers.express-interest', $newerOffer))
+            ->assertCreated()
+            ->json('conversation.id');
+
+        $this->actingAs($buyer)
+            ->postJson(route('negotiation-conversations.messages.store', $olderConversationId), ['message' => 'Older offer conversation'])
+            ->assertOk();
+        $this->actingAs($buyer)
+            ->postJson(route('negotiation-conversations.messages.store', $newerConversationId), ['message' => 'Latest offer conversation'])
+            ->assertOk();
+
+        NegotiationConversation::query()->whereKey($olderConversationId)->update(['last_message_at' => now()->subHour()]);
+        NegotiationConversation::query()->whereKey($newerConversationId)->update(['last_message_at' => now()]);
+
+        $this->actingAs($buyer)
+            ->getJson(route('negotiation-conversations.index'))
+            ->assertOk()
+            ->assertJsonCount(1, 'conversations')
+            ->assertJsonPath('conversations.0.id', $newerConversationId)
+            ->assertJsonPath('conversations.0.other_party.id', $seller->id)
+            ->assertJsonPath('conversations.0.context.id', $newerOffer->id)
+            ->assertJsonPath('conversations.0.last_message.message', 'Latest offer conversation')
+            ->assertDontSee('Older offer conversation');
+
+        $outsider = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->actingAs($outsider)
+            ->getJson(route('negotiation-conversations.index'))
+            ->assertOk()
+            ->assertJsonCount(0, 'conversations');
+    }
+
     public function test_only_participants_can_read_or_send_messages(): void
     {
         [$offer, $seller] = $this->publishedOffer();
@@ -263,9 +305,9 @@ class NegotiationConversationTest extends TestCase
     }
 
     /** @return array{Offer, User} */
-    private function publishedOffer(): array
+    private function publishedOffer(?User $seller = null): array
     {
-        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $seller ??= User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
         $lot = \App\Models\Lot::query()->create([
             'user_id' => $seller->id,
             'lot_number' => 'LOT-CHAT-'.strtoupper(Str::random(6)),

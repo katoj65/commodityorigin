@@ -640,3 +640,9 @@ requiring the user to specify every visual detail.
 - When a request leaves design details open, choose the simpler,
   consistent option and proceed without asking the user to define every
   spacing or layout decision.
+- Use a 16px vertical gap between page sections, a 12px gap between
+  adjacent cards, and 16px of standard card content padding. Reuse the
+  `--dp-page-section-gap`, `--dp-card-gap`, and
+  `--dp-card-content-padding` tokens defined by `MainLayout.vue`. Dense
+  tables and compact controls may use less internal spacing where needed,
+  but keep the page-level rhythm consistent.

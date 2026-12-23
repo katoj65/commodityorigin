@@ -66,7 +66,7 @@ class CheckoutController extends Controller
                 },
             ],
             'quantity' => $marketItem
-                ? ['nullable', 'numeric', 'gt:0', 'max:999999999', 'decimal:0,2']
+                ? ['required', 'numeric', 'gt:0', 'max:999999999', 'decimal:0,2']
                 : ['nullable', 'integer', 'min:1', 'max:1000'],
             'submission_token' => ['nullable', 'uuid'],
             'requirements' => ['nullable', 'array'],

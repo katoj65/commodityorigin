@@ -29,4 +29,9 @@ class UserRole extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    public function metadata(): BelongsTo
+    {
+        return $this->belongsTo(RoleMetadata::class, 'role', 'slug');
+    }
 }

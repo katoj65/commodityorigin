@@ -9,6 +9,7 @@ import {
 import MainLayout from '@/Layouts/MainLayout.vue';
 import EditProfileDialog from '@/Components/Modals/EditProfileDialog.vue';
 import ChangePasswordModal from '@/Components/Modals/ChangePasswordModal.vue';
+import SelectRoleModal from '@/Components/Modals/SelectRoleModal.vue';
 
 /* ── Structural/visual port of the uploaded "My Profile" mockup
    (code.html), restyled with this app's own --dp-* theme tokens rather
@@ -23,6 +24,8 @@ import ChangePasswordModal from '@/Components/Modals/ChangePasswordModal.vue';
    content — their buttons stay inert rather than faking a result. ── */
 const props = defineProps({
     sessions: { type: Array, default: () => [] },
+    tradingRole: { type: String, default: '' },
+    tradingRoles: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -57,6 +60,7 @@ const latestSession = computed(() => props.sessions[0] ?? null);
 
 const editProfileOpen = ref(false);
 const changePasswordOpen = ref(false);
+const tradingRoleOpen = ref(false);
 
 const personaPills = [
     { label: 'Green Coffee Buyer', active: true },
@@ -79,7 +83,7 @@ const origins = [
 ];
 
 const activeOperations = [
-    { value: '8', label: 'Offers', note: 'Sent & received', icon: Tickets, href: route('exchange.offers') },
+    { value: '8', label: 'Offers', note: 'Sent & received', icon: Tickets, href: route('offers.index') },
     { value: '4', label: 'RFQs', note: 'Sourcing tenders', icon: Files, href: route('rfq.index') },
     { value: '12', label: 'Trades', note: 'Executed contracts', icon: Refresh, tone: 'primary' },
     { value: '9', label: 'Orders', note: 'Active / delivered', icon: Box, href: route('orders.index') },
@@ -109,6 +113,9 @@ function scrollToSection(id) {
                     <p class="pp-subtitle">Manage your personal information, security, and Bean Origin account credentials.</p>
                 </div>
                 <div class="pp-topbar__actions">
+                    <button type="button" class="pp-btn pp-btn--muted" @click="tradingRoleOpen = true">
+                        <el-icon :size="15"><Refresh /></el-icon> Trading activity
+                    </button>
                     <button type="button" class="pp-btn pp-btn--primary" @click="editProfileOpen = true">
                         <el-icon :size="15"><Edit /></el-icon> Edit Profile
                     </button>
@@ -426,6 +433,7 @@ function scrollToSection(id) {
 
         <EditProfileDialog v-model="editProfileOpen" :user="user" :profile="profile" />
         <ChangePasswordModal v-model="changePasswordOpen" />
+        <SelectRoleModal v-model="tradingRoleOpen" :roles="tradingRoles" :current-role="tradingRole" />
     </MainLayout>
 </template>
 

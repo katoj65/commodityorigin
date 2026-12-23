@@ -27,8 +27,6 @@ const props = defineProps({
 
 const enquiryOpen = ref(false);
 const sampleOpen = ref(false);
-const minimum = computed(() => Number(props.listing.minimum_order_quantity || 0));
-const available = computed(() => Number(props.listing.available_quantity || 0));
 const selectedCropType = computed(() => props.cropTypes.find((type) => type.toLowerCase() === String(props.lot?.type || '').toLowerCase()) || '');
 const sampleUnit = ['kg', 'mt', 'bags'].includes(String(props.listing.unit || '').toLowerCase())
   ? String(props.listing.unit).toLowerCase()
@@ -132,16 +130,16 @@ function submitSampleRequest() {
             <span>{{ lot?.type || 'Coffee type not recorded' }}</span><span v-if="lot?.grade">{{ lot.grade }} grade</span>
             <span v-if="lot?.process">{{ lot.process }}</span><span>{{ [lot?.region, lot?.origin].filter(Boolean).join(', ') || 'Origin not recorded' }}</span>
           </p>
-          <span class="li-status" :class="listing.available_quantity > 0 ? 'li-status--live' : 'li-status--empty'">
-            <el-icon><component :is="listing.available_quantity > 0 ? CircleCheck : Warning" /></el-icon>
-            {{ listing.available_quantity > 0 ? 'Listing available' : 'No quantity currently available' }}
+          <span class="li-status li-status--live">
+            <el-icon><CircleCheck /></el-icon>
+            Live market listing
           </span>
         </div>
       </header>
 
       <div v-if="!lot" class="li-unlinked" role="status">
         <el-icon><Warning /></el-icon>
-        <div><strong>Physical lot details are unavailable</strong><p>This market listing is not linked to a physical lot, so lot inspection and purchase enquiry are unavailable.</p></div>
+        <div><strong>Physical lot details are unavailable</strong><p>This live market listing can still receive a purchase enquiry. Additional lot inspection details have not been recorded.</p></div>
       </div>
 
       <div class="li-layout">
@@ -239,11 +237,11 @@ function submitSampleRequest() {
         <aside class="li-decision">
           <div class="li-decision__heading"><span class="li-overline">PURCHASE DECISION</span><h2><el-icon><PriceTag /></el-icon>Commercial terms</h2></div>
           <div class="li-price"><span>Asking price</span><strong>{{ amount(listing.price) }}<small> / {{ listing.unit || 'unit' }}</small></strong></div>
-          <div class="li-availability"><span><el-icon><Box /></el-icon>Available now</span><strong>{{ quantity(listing.available_quantity) }}</strong></div>
+          <div class="li-availability"><span><el-icon><Box /></el-icon>Listed volume</span><strong>{{ quantity(listing.quantity) }}</strong></div>
           <div class="li-terms">
             <div><span><el-icon><Box /></el-icon>Total listing quantity</span><strong>{{ quantity(listing.quantity) }}</strong></div>
             <div><span><el-icon><Check /></el-icon>Reserved</span><strong>{{ quantity(listing.reserved_quantity) }}</strong></div>
-            <div><span><el-icon><Box /></el-icon>Minimum order</span><strong>{{ quantity(listing.minimum_order_quantity) }}</strong></div>
+            <div><span><el-icon><Box /></el-icon>Availability</span><strong>To be confirmed by seller</strong></div>
             <div><span><el-icon><Location /></el-icon>Delivery location</span><strong>{{ listing.delivery_location || 'Not specified' }}</strong></div>
             <div><span><el-icon><Van /></el-icon>Delivery terms</span><strong>{{ [listing.incoterm, listing.delivery_terms, listing.delivery_method].filter(Boolean).join(' · ') || 'Not specified' }}</strong></div>
             <div><span><el-icon><Coin /></el-icon>Payment terms</span><strong>{{ listing.payment_terms || 'To be agreed' }}</strong></div>
@@ -270,13 +268,13 @@ function submitSampleRequest() {
       <div class="li-enquiry-summary">
         <div class="li-enquiry-summary__identity"><strong>{{ listing.title || 'Coffee listing' }}</strong><span>{{ listing.reference }}<template v-if="listing.seller?.name"> · {{ listing.seller.name }}</template></span></div>
         <div class="li-enquiry-summary__terms"><span><el-icon><PriceTag /></el-icon> Asking price</span><strong>{{ amount(listing.price) }} / {{ listing.unit || 'unit' }}</strong></div>
-        <div class="li-enquiry-summary__terms"><span><el-icon><Box /></el-icon> Available</span><strong>{{ quantity(listing.available_quantity) }}</strong></div>
+        <div class="li-enquiry-summary__terms"><span><el-icon><Box /></el-icon> Listed volume</span><strong>{{ quantity(listing.quantity) }}</strong></div>
       </div>
       <p class="li-dialog__intro"><el-icon><InfoFilled /></el-icon>This sends a listing-specific enquiry. It does not place an order; the seller can respond with a quotation for both parties to review.</p>
       <form novalidate class="li-form" @submit.prevent="submitEnquiry">
         <label><span class="li-form__label"><el-icon><CoffeeCup /></el-icon>Coffee type</span><select v-model="form.crop_type" :aria-invalid="!!form.errors.crop_type"><option value="" disabled>Select type</option><option v-for="type in cropTypes" :key="type" :value="type">{{ type }}</option></select><small v-if="form.errors.crop_type" class="li-form__error-text">{{ form.errors.crop_type }}</small></label>
         <div class="li-form__row li-form__row--quantity">
-          <label><span class="li-form__label"><el-icon><Box /></el-icon>Requested quantity</span><input v-model="form.quantity" type="number" :aria-invalid="!!form.errors.quantity" /><small class="li-form__help">Available {{ quantity(available) }}<template v-if="minimum"> · Minimum {{ quantity(minimum) }}</template></small><small v-if="form.errors.quantity" class="li-form__error-text">{{ form.errors.quantity }}</small></label>
+          <label><span class="li-form__label"><el-icon><Box /></el-icon>Requested quantity</span><input v-model="form.quantity" type="number" min="0.01" step="0.01" placeholder="Enter quantity" :aria-invalid="!!form.errors.quantity" /><small class="li-form__help">The seller confirms availability and final quantity.</small><small v-if="form.errors.quantity" class="li-form__error-text">{{ form.errors.quantity }}</small></label>
           <label><span class="li-form__label">Unit</span><input :value="listing.unit || 'kg'" readonly /></label>
         </div>
         <div class="li-form__row"><label><span class="li-form__label"><el-icon><PriceTag /></el-icon>Proposed price <small>(optional)</small></span><input v-model="form.target_price" type="number" placeholder="Leave blank to discuss" :aria-invalid="!!form.errors.target_price" /><small v-if="form.errors.target_price" class="li-form__error-text">{{ form.errors.target_price }}</small></label>

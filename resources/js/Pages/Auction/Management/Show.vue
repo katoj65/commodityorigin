@@ -83,7 +83,7 @@ function label(value) {
                         <div class="auction-section-title"><span class="auction-icon"><el-icon><Files /></el-icon></span><div><h2>Ownership and seller authorization</h2><p>Administrator verification record</p></div><el-tag class="section-tag" effect="plain" size="small">{{ label(auction.authorization?.status || auction.verification_status) }}</el-tag></div>
                         <dl class="auction-details">
                             <div><dt>Physical owner</dt><dd>{{ auction.owner?.name || 'Not established' }}</dd></div>
-                            <div><dt>Authorized seller</dt><dd>{{ auction.seller?.name || 'Not selected' }}</dd></div>
+                            <div><dt>Auction poster / seller</dt><dd>{{ auction.seller?.name || 'Not recorded' }}</dd></div>
                             <div><dt>Relationship</dt><dd>{{ auction.authorization?.relationship || '—' }}</dd></div>
                             <div><dt>Authorization type</dt><dd>{{ auction.authorization?.type || '—' }}</dd></div>
                             <div><dt>Verified by</dt><dd>{{ auction.authorization?.verified_by || 'Pending' }}</dd></div>

@@ -91,7 +91,7 @@ class MarketLotInspectionPageTest extends TestCase
         $this->actingAs($buyer)->get('/buy/99999999')->assertNotFound();
     }
 
-    public function test_buy_page_disables_submission_for_unlinked_lots_and_the_listing_owner(): void
+    public function test_buy_page_allows_live_listing_without_lot_or_available_stock_but_blocks_its_owner(): void
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
@@ -102,7 +102,12 @@ class MarketLotInspectionPageTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('listing.id', $unlinked->id)
                 ->where('lot', null)
-                ->where('canSubmit', false));
+                ->where('canSubmit', true));
+
+        $unlinked->update(['available_quantity' => 0, 'metadata' => ['offer_expires_at' => now()->subDay()->toDateString()]]);
+        $this->actingAs($buyer)->get(route('buy.listing', $unlinked->id))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('canSubmit', true));
 
         $lot = $this->createLot($seller);
         $listing = $this->createListing($seller, $lot);
@@ -156,14 +161,14 @@ class MarketLotInspectionPageTest extends TestCase
 
         $this->actingAs($buyer)->from(route('buy.listing', $listing->id))->post(route('checkout.items.store'), [
             'cartable_type' => 'market', 'cartable_id' => $listing->id, 'quantity' => 43,
-        ])->assertSessionHasErrors('quantity');
+        ])->assertRedirect(route('checkout.index'));
         $this->assertSame(1, LotRequest::query()->where('market_id', $listing->id)->count());
         $this->assertSame(0, Order::query()->count());
         $this->assertSame($reservedBefore, (float) $listing->fresh()->reserved_quantity);
         $this->assertSame($availableBefore, (float) $listing->fresh()->available_quantity);
     }
 
-    public function test_unavailable_or_unlinked_listings_show_an_empty_purchase_state(): void
+    public function test_live_unavailable_or_unlinked_listings_still_accept_purchase_enquiries(): void
     {
         $buyer = User::factory()->create();
         $seller = User::factory()->create();
@@ -173,7 +178,7 @@ class MarketLotInspectionPageTest extends TestCase
             ->component('Exchange/LotInspectionPage')
             ->where('listing.id', $unlinked->id)
             ->where('lot', null)
-            ->where('canEnquire', false));
+            ->where('canEnquire', true));
 
         $lot = $this->createLot($seller);
         $unavailable = $this->createListing($seller, $lot, ['available_quantity' => 0]);
@@ -181,7 +186,7 @@ class MarketLotInspectionPageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('listing.available_quantity', 0)
-                ->where('canEnquire', false));
+                ->where('canEnquire', true));
     }
 
     public function test_private_or_non_live_listings_cannot_be_inspected(): void
@@ -285,9 +290,9 @@ class MarketLotInspectionPageTest extends TestCase
                 'crop_type' => 'Arabica',
                 'quantity' => $quantity,
                 'unit' => 'kg',
-            ])->assertSessionHasErrors('market_id');
+            ])->assertRedirect();
         }
-        $this->assertSame(1, LotRequest::query()->where('market_id', $listing->id)->count());
+        $this->assertSame(3, LotRequest::query()->where('market_id', $listing->id)->count());
     }
 
     private function createLot(User $seller, array $overrides = []): Lot

@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\CropVarietyMetadata;
 use App\Models\LotRequest;
 use App\Models\Market;
+use App\Models\Offer;
+use App\Models\OfferProposal;
 use App\Services\LotRequestActivityService;
 use App\Services\BuyerRequestWorkflowService;
 use App\Services\MarketService;
@@ -413,9 +415,37 @@ class OffersController extends Controller
         $lot = $market->lot;
         abort_unless($lot, 404);
 
+        $offerIds = Offer::query()->where('market_id', $market->id)->select('id');
+        $proposalQuery = OfferProposal::query()
+            ->where('market_id', $market->id)
+            ->whereIn('offer_id', $offerIds);
+        $viewerId = (int) $request->user()->id;
+        $proposalHistory = $proposalQuery->with('buyer:id,first_name,last_name')
+            ->orderBy('submitted_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (OfferProposal $proposal): array => [
+                'id' => $proposal->id,
+                'reference' => $proposal->proposal_number,
+                'participant' => (int) $proposal->buyer_user_id === $viewerId
+                    ? 'Your proposal · '.$proposal->buyer?->name
+                    : 'Buyer proposal',
+                'quantity' => (float) $proposal->quantity,
+                'unit' => $proposal->unit,
+                'price' => (float) $proposal->proposed_price,
+                'currency' => $proposal->currency,
+                'destination' => $proposal->destination,
+                'incoterm' => $proposal->incoterm,
+                'preferred_delivery_date' => $proposal->preferred_delivery_date?->format('d M Y'),
+                'status' => $proposal->status,
+                'submitted_at' => $proposal->submitted_at?->format('d M Y, H:i'),
+                'notes' => $proposal->notes,
+            ])->values();
+
         return Inertia::render('Market/OfferDetail', [
             'offer' => [
                 ...$this->shapeOffer($market),
+                'proposal_history' => $proposalHistory,
                 'description' => $market->description,
                 'commercial_notes' => data_get($market->metadata, 'commercial_notes'),
                 'offer_expires_at' => data_get($market->metadata, 'offer_expires_at'),

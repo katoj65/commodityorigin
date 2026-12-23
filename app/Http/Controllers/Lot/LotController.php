@@ -329,7 +329,7 @@ class LotController extends Controller
         $lot->load([
             'lotBatches.batch.user',
             'lotBatches.batch.batchFarmCollections.farmCollection.farm.certifications',
-            'lotBatchFarmCollections.farmCollection',
+            'lotBatchFarmCollections.farmCollection.farm',
             'user',
             'market',
             'images',

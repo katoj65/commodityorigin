@@ -116,7 +116,7 @@ function submit() {
                 </section>
 
                 <section class="auction-card">
-                    <div class="auction-section-title"><span class="auction-icon"><el-icon><User /></el-icon></span><div><h2>2. Ownership and seller authorization</h2><p>The seller comes from the selected market listing, or the physical lot owner when no listing exists. An administrator verifies the relationship before publication.</p></div></div>
+                    <div class="auction-section-title"><span class="auction-icon"><el-icon><User /></el-icon></span><div><h2>2. Ownership and seller authorization</h2><p>The administrator posting this auction is recorded as its seller. The physical lot owner is recorded separately for verification.</p></div></div>
                     <div class="auction-fields-grid">
                         <label class="auction-field">Relationship to owner<el-select v-model="form.relationship" filterable placeholder="Select relationship"><el-option v-for="relationship in ownerRelationships" :key="relationship.id" :label="relationship.name" :value="relationship.name" /></el-select><small v-if="form.errors.relationship" class="auction-error">{{ form.errors.relationship }}</small></label>
                         <label class="auction-field">Authorization type<el-select v-model="form.authorization_type" filterable placeholder="Select authorization type"><el-option v-for="authorization in authorizationTypes" :key="authorization.id" :label="authorization.name" :value="authorization.name" /></el-select><small v-if="form.errors.authorization_type" class="auction-error">{{ form.errors.authorization_type }}</small></label>

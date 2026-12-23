@@ -36,6 +36,7 @@ class UserProfile extends Model
         'country',
         'postal_code',
         'profile_photo',
+        'trading_preferences',
     ];
 
     /**
@@ -47,6 +48,7 @@ class UserProfile extends Model
     {
         return [
             'date_of_birth' => 'date',
+            'trading_preferences' => 'array',
         ];
     }
 

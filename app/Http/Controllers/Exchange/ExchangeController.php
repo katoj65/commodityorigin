@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Exchange;
 
 use App\Http\Controllers\Controller;
 use App\Models\FobMetadata;
+use App\Models\NegotiationConversation;
 use App\Models\Offer;
 use App\Models\Order;
 use App\Services\OfferService;
@@ -75,12 +76,41 @@ class ExchangeController extends Controller
      */
     public function offerProfile(Request $request, Offer $offer): Response
     {
-        $offer->load(['user', 'market.user', 'market.lot.sensoryProfile']);
+        $offer->load([
+            'user',
+            'market.user',
+            'market.lot.sensoryProfile',
+            'proposals' => fn ($query) => $query
+                ->with('buyer:id,first_name,last_name')
+                ->orderBy('submitted_at')
+                ->orderBy('id'),
+        ]);
+        $conversationId = null;
+        if ($request->integer('conversation') > 0) {
+            $conversation = NegotiationConversation::query()
+                ->whereKey($request->integer('conversation'))
+                ->where('context_type', $offer->getMorphClass())
+                ->where('context_id', $offer->id)
+                ->first();
+            if ($conversation?->includesParticipant($request->user())) {
+                $conversationId = $conversation->id;
+            }
+        }
+        if ($conversationId === null && $request->user()->canBuyCoffee()) {
+            $conversationId = NegotiationConversation::query()
+                ->where('context_type', $offer->getMorphClass())
+                ->where('context_id', $offer->id)
+                ->where('buyer_user_id', $request->user()->id)
+                ->latest('last_message_at')
+                ->latest('id')
+                ->value('id');
+        }
 
         return Inertia::render('Exchange/OfferProfile', [
             'offerId' => $offer->offer_number,
             'offer' => $this->offers->shapeProfile($offer, $request->user()->id),
             'incoterms' => FobMetadata::active()->pluck('name')->values(),
+            'conversationId' => $conversationId,
         ]);
     }
 

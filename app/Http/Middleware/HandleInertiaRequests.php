@@ -61,6 +61,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $authenticatedUser = $request->user()?->loadMissing(['profile', 'businessProfile']);
+        $tradingRole = $authenticatedUser?->tradingRole();
 
         return [
             ...parent::share($request),
@@ -72,6 +73,10 @@ class HandleInertiaRequests extends Middleware
                     'name' => Str::ucfirst($authenticatedUser->name),
                     'email' => $authenticatedUser->email,
                     'role' => $authenticatedUser->role,
+                    'profile_type' => $authenticatedUser->profile_type,
+                    'trading_role' => $tradingRole,
+                    'can_buy_coffee' => in_array($tradingRole, ['buyer', 'buyer_seller'], true),
+                    'can_sell_coffee' => in_array($tradingRole, ['seller', 'buyer_seller'], true),
                     'telephone' => $authenticatedUser->telephone,
                     'profile_photo_path' => $authenticatedUser->profile_photo_path,
                     'profile_photo_url' => $authenticatedUser->profile_photo_url,

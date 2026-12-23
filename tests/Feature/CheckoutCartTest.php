@@ -96,7 +96,7 @@ class CheckoutCartTest extends TestCase
         $this->assertSame(1, LotRequest::query()->where('market_id', $listing->id)->count());
     }
 
-    public function test_quantity_validation_enforces_minimum_and_current_available_quantity(): void
+    public function test_purchase_request_quantity_is_not_limited_by_listing_stock_or_minimum(): void
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
@@ -104,15 +104,15 @@ class CheckoutCartTest extends TestCase
 
         $this->actingAs($buyer)->from(route('buy.listing', $listing->id))->post(route('checkout.items.store'), [
             'cartable_type' => 'market', 'cartable_id' => $listing->id, 'quantity' => 4,
-        ])->assertSessionHasErrors('quantity');
+        ])->assertRedirect(route('checkout.index'));
         $this->actingAs($buyer)->post(route('checkout.items.store'), [
             'cartable_type' => 'market', 'cartable_id' => $listing->id, 'quantity' => 12.01,
-        ])->assertSessionHasErrors('quantity');
+        ])->assertRedirect(route('checkout.index'));
 
         $item = app(CartService::class)->addItem($buyer->id, 'market', $listing->id, 6);
-        $this->actingAs($buyer)->patch(route('checkout.items.update', $item), ['quantity' => 4])->assertSessionHasErrors('quantity');
-        $this->actingAs($buyer)->patch(route('checkout.items.update', $item), ['quantity' => 13])->assertSessionHasErrors('quantity');
-        $this->assertSame(6.0, (float) $item->fresh()->quantity);
+        $this->actingAs($buyer)->patch(route('checkout.items.update', $item), ['quantity' => 4])->assertRedirect();
+        $this->actingAs($buyer)->patch(route('checkout.items.update', $item), ['quantity' => 130])->assertRedirect();
+        $this->assertSame(130.0, (float) $item->fresh()->quantity);
     }
 
     public function test_cart_keeps_price_snapshot_and_checkout_uses_current_listing_price_after_change(): void
@@ -152,12 +152,22 @@ class CheckoutCartTest extends TestCase
         $this->assertSame(0, Order::query()->count());
     }
 
-    public function test_unlinked_private_sold_and_own_listings_cannot_be_added(): void
+    public function test_live_unlinked_listing_can_be_added_but_private_sold_and_own_listings_cannot(): void
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
-        $unlinked = $this->listing($seller, [], false);
-        $this->actingAs($buyer)->post(route('checkout.items.store'), ['cartable_type' => 'market', 'cartable_id' => $unlinked->id, 'quantity' => 5])->assertSessionHasErrors('quantity');
+        $unlinked = $this->listing($seller, [
+            'available_quantity' => 0,
+            'minimum_order_quantity' => 50,
+            'metadata' => ['offer_expires_at' => now()->subDay()->toDateString()],
+        ], false);
+        $this->actingAs($buyer)->post(route('checkout.items.store'), ['cartable_type' => 'market', 'cartable_id' => $unlinked->id, 'quantity' => 5])->assertRedirect(route('checkout.index'));
+        $this->actingAs($buyer)->post(route('checkout.requests.store'), ['confirm_terms' => true])->assertRedirect();
+        $this->assertDatabaseHas('lot_requests', [
+            'market_id' => $unlinked->id,
+            'created_by_user_id' => $buyer->id,
+            'quantity' => 5,
+        ]);
 
         $private = $this->listing($seller, ['is_public' => false]);
         $this->actingAs($buyer)->post(route('checkout.items.store'), ['cartable_type' => 'market', 'cartable_id' => $private->id, 'quantity' => 5])->assertSessionHasErrors('quantity');
@@ -167,7 +177,7 @@ class CheckoutCartTest extends TestCase
 
         $own = $this->listing($buyer);
         $this->actingAs($buyer)->post(route('checkout.items.store'), ['cartable_type' => 'market', 'cartable_id' => $own->id, 'quantity' => 5])->assertSessionHasErrors('quantity');
-        $this->assertSame(0, CartItem::query()->count());
+        $this->assertSame(1, CartItem::query()->count());
     }
 
     public function test_cart_items_are_scoped_to_owner_and_can_be_removed_or_cleared(): void

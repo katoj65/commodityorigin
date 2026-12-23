@@ -41,6 +41,8 @@ class CooperativeMemberService
 
             $member = CooperativeMember::query()->create([
                 ...$attributes,
+                'membership_date' => now()->toDateString(),
+                'membership_status' => 'active',
                 'cooperative_id' => $cooperative->id,
                 'created_by_user_id' => $actor->id,
             ]);

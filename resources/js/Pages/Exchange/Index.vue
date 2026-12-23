@@ -52,7 +52,7 @@ const selectedListing = computed(() =>
 
 const tabs = computed(() => [
   { label: 'Market', route: 'exchange.index', icon: Shop, count: totalListings.value ? String(totalListings.value) : null },
-  { label: 'Offers', route: 'exchange.offers', icon: Connection, count: props.openOffersCount ? String(props.openOffersCount) : null },
+  { label: 'Offers', route: 'offers.index', icon: Connection, count: props.openOffersCount ? String(props.openOffersCount) : null },
   { label: 'Auctions', route: 'auction.index', icon: Trophy, count: null },
   { label: 'My Trades', route: 'exchange.trades', icon: Refresh, count: null },
 ]);
@@ -140,7 +140,7 @@ function benchmarkWidth(benchmark) {
           <button type="button" class="ex-button ex-button--quiet" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen"><el-icon><Search /></el-icon>Search</button>
           <button type="button" class="ex-button ex-button--quiet" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen"><el-icon><Filter /></el-icon>Filter</button>
           <Link :href="route('buyer-requests.index')" class="ex-button ex-button--primary">Request coffee</Link>
-          <Link :href="route('exchange.offers')" class="ex-button ex-button--quiet">View offers</Link>
+          <Link :href="route('offers.index')" class="ex-button ex-button--quiet">View offers</Link>
           <Link :href="route('exchange.trades')" class="ex-button ex-button--quiet">My trades</Link>
           <Link :href="route('market.index')" class="ex-button ex-button--quiet">Browse market</Link>
         </div>

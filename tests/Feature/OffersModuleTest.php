@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Models\CropVarietyMetadata;
 use App\Models\Currency;
+use App\Models\Chat;
 use App\Models\FobMetadata;
 use App\Models\Lot;
 use App\Models\LotRequest;
@@ -12,6 +13,8 @@ use App\Models\LotRequestActivity;
 use App\Models\LotRequestQuote;
 use App\Models\Market;
 use App\Models\Offer;
+use App\Models\OfferProposal;
+use App\Models\NegotiationConversation;
 use App\Models\User;
 use App\Services\LotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -238,34 +241,244 @@ class OffersModuleTest extends TestCase
         ]);
     }
 
-    public function test_offer_buyer_enquiry_reuses_listing_specific_purchase_request_workflow(): void
+    public function test_buyer_submits_an_offer_linked_proposal_without_creating_a_purchase_request_or_reserving_stock(): void
     {
-        Queue::fake();
-        CropVarietyMetadata::query()->create(['slug' => 'arabica', 'name' => 'Arabica', 'is_active' => true]);
         Currency::query()->create(['code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'is_active' => true]);
-        $seller = User::factory()->create();
-        $buyer = User::factory()->create();
+        $seller = User::factory()->create(['trade_role' => 'seller']);
+        $buyer = User::factory()->create(['trade_role' => 'buyer']);
         $lot = $this->lot($seller, ['lot_number' => 'LOT-OFFER-REQUEST']);
-        $offer = $this->offer($seller, $lot);
+        $market = $this->offer($seller, $lot);
+        $offer = $this->offerRecord($buyer, $market);
+        $conversation = NegotiationConversation::query()->create([
+            'context_type' => $offer->getMorphClass(),
+            'context_id' => $offer->id,
+            'buyer_user_id' => $buyer->id,
+            'seller_user_id' => $seller->id,
+            'status' => 'open',
+        ]);
+        $submissionToken = (string) Str::uuid();
 
-        $this->actingAs($buyer)->post(route('buyer-requests.store'), [
-            'submission_token' => (string) Str::uuid(),
-            'market_id' => $offer->id,
-            'crop_type' => 'Arabica',
+        $response = $this->actingAs($buyer)->postJson(route('offers.proposals.store', $offer), [
+            'submission_token' => $submissionToken,
+            'conversation_id' => $conversation->id,
             'quantity' => 20,
             'unit' => 'kg',
-            'target_price' => 4.25,
+            'proposed_price' => 4.25,
             'currency' => 'USD',
             'destination' => 'Mombasa',
-            'notes' => 'Please confirm packaging.',
-        ])->assertSessionHasNoErrors();
+            'preferred_delivery_date' => now()->addDays(14)->toDateString(),
+        ])->assertCreated()
+            ->assertJsonPath('message', 'Proposal submitted to the offer seller.')
+            ->assertJsonPath('proposal.offer_id', $offer->id)
+            ->assertJsonPath('proposal.market_id', $market->id)
+            ->assertJsonPath('proposal.conversation_id', $conversation->id)
+            ->assertJsonPath('proposal.status', 'pending');
 
-        $request = LotRequest::query()->where('market_id', $offer->id)->firstOrFail();
-        $this->assertSame((int) $buyer->id, (int) $request->created_by_user_id);
-        $this->assertSame('20.00', number_format((float) $request->quantity, 2, '.', ''));
-        $this->assertDatabaseHas('lot_requests', ['id' => $request->id, 'market_id' => $offer->id]);
-        $this->assertDatabaseHas('markets', ['id' => $offer->id, 'available_quantity' => 90]);
-        $this->assertDatabaseMissing('orders', ['market_id' => $offer->id]);
+        $proposal = OfferProposal::query()->firstOrFail();
+        $this->assertSame((int) $buyer->id, (int) $proposal->buyer_user_id);
+        $this->assertSame((int) $seller->id, (int) $proposal->seller_user_id);
+        $this->assertSame('20.00', number_format((float) $proposal->quantity, 2, '.', ''));
+        $this->assertDatabaseHas('offer_proposals', ['id' => $proposal->id, 'offer_id' => $offer->id, 'market_id' => $market->id]);
+        $this->assertDatabaseHas('markets', ['id' => $market->id, 'available_quantity' => 90]);
+        $this->assertDatabaseMissing('lot_requests', ['market_id' => $market->id]);
+        $this->assertDatabaseMissing('orders', ['market_id' => $market->id]);
+        $chatMessage = Chat::query()->where('offer_proposal_id', $proposal->id)->firstOrFail();
+        $this->assertSame((int) $buyer->id, (int) $chatMessage->user_id);
+        $this->assertSame((int) $conversation->id, (int) $chatMessage->negotiation_conversation_id);
+        $this->assertSame('user', $chatMessage->role);
+        $this->assertStringContainsString('Quantity: 20.00 kg', $chatMessage->message);
+        $this->assertStringContainsString('Proposed price: USD 4.25 / kg', $chatMessage->message);
+        $this->assertStringContainsString('Destination: Mombasa', $chatMessage->message);
+        $this->assertStringContainsString('Preferred delivery date:', $chatMessage->message);
+        $this->assertNotNull($conversation->fresh()->last_message_at);
+        $this->actingAs($buyer)->postJson(route('offers.proposals.store', $offer), [
+            'submission_token' => $submissionToken,
+            'conversation_id' => $conversation->id,
+            'quantity' => 20,
+            'unit' => 'kg',
+            'proposed_price' => 4.25,
+            'currency' => 'USD',
+            'destination' => 'Mombasa',
+            'preferred_delivery_date' => now()->addDays(14)->toDateString(),
+        ])->assertOk()->assertJsonPath('proposal.id', $proposal->id);
+        $this->assertSame(1, OfferProposal::query()->count());
+        $this->assertSame(1, Chat::query()->where('offer_proposal_id', $proposal->id)->count());
+
+        $this->actingAs($buyer)->postJson(route('offers.proposals.store', $offer), [
+            'submission_token' => (string) Str::uuid(),
+            'conversation_id' => $conversation->id,
+            'quantity' => 20,
+            'unit' => 'kg',
+        ])->assertUnprocessable()->assertJsonValidationErrors([
+            'proposed_price', 'currency', 'destination', 'preferred_delivery_date',
+        ]);
+
+        $this->actingAs($buyer)->postJson(route('offers.proposals.store', $offer), [
+            'submission_token' => (string) Str::uuid(),
+            'conversation_id' => $conversation->id,
+            'quantity' => 5,
+            'unit' => 'kg',
+            'proposed_price' => 4.25,
+            'currency' => 'USD',
+            'destination' => 'Mombasa',
+            'preferred_delivery_date' => now()->addDays(14)->toDateString(),
+        ])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+
+        $otherOffer = $this->offerRecord($buyer, $market, ['offer_number' => 'OFF-WRONG-CHAT-CONTEXT']);
+        $otherConversation = NegotiationConversation::query()->create([
+            'context_type' => $otherOffer->getMorphClass(),
+            'context_id' => $otherOffer->id,
+            'buyer_user_id' => $buyer->id,
+            'seller_user_id' => $seller->id,
+            'status' => 'open',
+        ]);
+        $wrongContextToken = (string) Str::uuid();
+
+        $this->actingAs($buyer)->postJson(route('offers.proposals.store', $offer), [
+            'submission_token' => $wrongContextToken,
+            'conversation_id' => $otherConversation->id,
+            'quantity' => 20,
+            'unit' => 'kg',
+            'proposed_price' => 4.25,
+            'currency' => 'USD',
+            'destination' => 'Mombasa',
+            'preferred_delivery_date' => now()->addDays(14)->toDateString(),
+        ])->assertUnprocessable()->assertJsonValidationErrors('conversation_id');
+
+        $this->assertDatabaseMissing('offer_proposals', ['submission_token' => $wrongContextToken]);
+    }
+
+    public function test_offer_profile_shows_all_linked_proposals_but_hides_other_buyer_names(): void
+    {
+        $seller = User::factory()->create(['trade_role' => 'seller', 'first_name' => 'Private', 'last_name' => 'Seller']);
+        $buyerOne = User::factory()->create(['trade_role' => 'buyer', 'first_name' => 'Buyer', 'last_name' => 'One']);
+        $buyerTwo = User::factory()->create(['trade_role' => 'buyer', 'first_name' => 'Buyer', 'last_name' => 'Two']);
+        $outsider = User::factory()->create(['trade_role' => 'buyer']);
+        $market = $this->offer($seller, $this->lot($seller, ['lot_number' => 'LOT-PRIVATE-PROPOSALS']));
+        $offer = $this->offerRecord($buyerOne, $market);
+        $conversationOne = NegotiationConversation::query()->create([
+            'context_type' => $offer->getMorphClass(), 'context_id' => $offer->id,
+            'buyer_user_id' => $buyerOne->id, 'seller_user_id' => $seller->id, 'status' => 'open',
+        ]);
+        $conversationTwo = NegotiationConversation::query()->create([
+            'context_type' => $offer->getMorphClass(), 'context_id' => $offer->id,
+            'buyer_user_id' => $buyerTwo->id, 'seller_user_id' => $seller->id, 'status' => 'open',
+        ]);
+
+        foreach ([[$buyerOne, $conversationOne, 'PROP-PRIVATE-ONE', 4.25], [$buyerTwo, $conversationTwo, 'PROP-PRIVATE-TWO', 4.5]] as [$buyer, $conversation, $reference, $price]) {
+            OfferProposal::query()->create([
+                'proposal_number' => $reference,
+                'submission_token' => (string) Str::uuid(),
+                'offer_id' => $offer->id,
+                'market_id' => $market->id,
+                'negotiation_conversation_id' => $conversation->id,
+                'buyer_user_id' => $buyer->id,
+                'seller_user_id' => $seller->id,
+                'quantity' => 20,
+                'unit' => 'kg',
+                'proposed_price' => $price,
+                'currency' => 'USD',
+                'destination' => 'Mombasa',
+                'preferred_delivery_date' => now()->addDays(14)->toDateString(),
+                'status' => 'pending',
+                'submitted_at' => now(),
+            ]);
+        }
+
+        $otherOffer = $this->offerRecord($buyerTwo, $market, ['offer_number' => 'OFF-OTHER-PROPOSAL']);
+        OfferProposal::query()->create([
+            'proposal_number' => 'PROP-OTHER-OFFER',
+            'submission_token' => (string) Str::uuid(),
+            'offer_id' => $otherOffer->id,
+            'market_id' => $market->id,
+            'buyer_user_id' => $buyerTwo->id,
+            'seller_user_id' => $seller->id,
+            'quantity' => 15,
+            'unit' => 'kg',
+            'proposed_price' => 4.1,
+            'currency' => 'USD',
+            'destination' => 'Mombasa',
+            'preferred_delivery_date' => now()->addDays(14)->toDateString(),
+            'status' => 'pending',
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($seller)->get(route('offers.show', $offer))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('offer.negotiationHistory', 2)
+                ->where('offer.negotiationHistory.0.reference', 'PROP-PRIVATE-ONE')
+                ->where('offer.negotiationHistory.1.reference', 'PROP-PRIVATE-TWO')
+                ->where('offer.negotiationHistory.0.participant', 'Buyer proposal')
+                ->where('offer.negotiationHistory.1.participant', 'Buyer proposal'));
+
+        $this->actingAs($buyerOne)->get(route('offers.show', $offer))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('conversationId', $conversationOne->id)
+                ->has('offer.negotiationHistory', 2)
+                ->where('offer.negotiationHistory.0.reference', 'PROP-PRIVATE-ONE')
+                ->where('offer.negotiationHistory.0.participant', 'Your proposal · Buyer One')
+                ->where('offer.negotiationHistory.1.reference', 'PROP-PRIVATE-TWO')
+                ->where('offer.negotiationHistory.1.participant', 'Buyer proposal'));
+
+        $this->actingAs($outsider)->get(route('offers.show', $offer))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('offer.negotiationHistory', 2)
+                ->where('offer.negotiationHistory.0.participant', 'Buyer proposal')
+                ->where('offer.negotiationHistory.1.participant', 'Buyer proposal'));
+    }
+
+    public function test_market_offer_detail_shows_all_linked_proposals_without_other_buyer_names(): void
+    {
+        $seller = User::factory()->create(['trade_role' => 'seller']);
+        $buyerOne = User::factory()->create(['trade_role' => 'buyer', 'first_name' => 'Buyer', 'last_name' => 'One']);
+        $buyerTwo = User::factory()->create(['trade_role' => 'buyer', 'first_name' => 'Buyer', 'last_name' => 'Two']);
+        $outsider = User::factory()->create(['trade_role' => 'buyer']);
+        $market = $this->offer($seller, $this->lot($seller, ['lot_number' => 'LOT-MARKET-PROPOSALS']));
+        $offerOne = $this->offerRecord($buyerOne, $market);
+        $offerTwo = $this->offerRecord($buyerTwo, $market);
+
+        foreach ([[$buyerOne, $offerOne, 'PROP-MARKET-ONE'], [$buyerTwo, $offerTwo, 'PROP-MARKET-TWO']] as [$buyer, $offer, $reference]) {
+            OfferProposal::query()->create([
+                'proposal_number' => $reference,
+                'submission_token' => (string) Str::uuid(),
+                'offer_id' => $offer->id,
+                'market_id' => $market->id,
+                'buyer_user_id' => $buyer->id,
+                'seller_user_id' => $seller->id,
+                'quantity' => 20,
+                'unit' => 'kg',
+                'proposed_price' => 4.25,
+                'currency' => 'USD',
+                'destination' => 'Mombasa',
+                'preferred_delivery_date' => now()->addDays(14)->toDateString(),
+                'status' => 'pending',
+                'submitted_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($seller)->get(route('market-offers.show', $market))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('offer.proposal_history', 2)
+                ->where('offer.proposal_history.0.reference', 'PROP-MARKET-ONE')
+                ->where('offer.proposal_history.0.participant', 'Buyer proposal'));
+
+        $this->actingAs($buyerOne)->get(route('market-offers.show', $market))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('offer.proposal_history', 2)
+                ->where('offer.proposal_history.0.participant', 'Your proposal · Buyer One')
+                ->where('offer.proposal_history.1.participant', 'Buyer proposal'));
+
+        $this->actingAs($outsider)->get(route('market-offers.show', $market))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('offer.proposal_history', 2)
+                ->where('offer.proposal_history.0.participant', 'Buyer proposal')
+                ->where('offer.proposal_history.1.participant', 'Buyer proposal'));
     }
 
     public function test_expired_offer_is_rejected_for_new_purchase_enquiries(): void

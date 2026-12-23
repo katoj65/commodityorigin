@@ -86,7 +86,7 @@ class AuctionController extends Controller
             || (int) $auction->owner_user_id === (int) $user->id
             || (int) $auction->seller_user_id === (int) $user->id
             || $auction->participants()->where('user_id', $user->id)->exists();
-        $eligible = $user->role === 'buyer' && $user->email_verified_at && $visible;
+        $eligible = $user->canBuyCoffee() && $user->email_verified_at && $visible;
         abort_unless($user->role === 'admin' || $visible, 404);
 
         return Inertia::render('Auction/Show', [

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Market;
+use App\Models\Auction;
+use App\Models\AuctionEvent;
 use App\Models\Lot;
 use App\Models\Order;
 use App\Models\OrderShipmentEvent;
@@ -10,12 +12,17 @@ use App\Models\PurchaseAgreement;
 use App\Models\PurchaseAgreementSignature;
 use App\Models\User;
 use App\Support\WeightMath;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CoffeeExchangeTradeService
 {
+    public function __construct(private readonly NotificationService $notifications)
+    {
+    }
+
     /** Called inside the agreement-signing transaction after both signatures exist. */
     public function activateSignedAgreement(PurchaseAgreement $agreement): Order
     {
@@ -171,6 +178,17 @@ class CoffeeExchangeTradeService
                 'reserved_quantity' => WeightMath::fromHundredths($reservedUnits - $quantityUnits),
             ])->save();
             $lockedOrder->update(['status' => 'cancelled', 'stock_released_at' => now()]);
+            if ($lockedOrder->auction_id) {
+                $auction = Auction::query()->lockForUpdate()->find($lockedOrder->auction_id);
+                if ($auction && $auction->status === 'awarded') {
+                    $auction->update(['status' => 'cancelled', 'cancelled_at' => now(), 'outcome_reason' => 'The awarded trade was cancelled by a transaction participant.']);
+                    AuctionEvent::query()->create(['auction_id' => $auction->id, 'actor_user_id' => $actor->id, 'event' => 'trade_cancelled', 'details' => ['order_id' => $lockedOrder->id], 'created_at' => now()]);
+                }
+            }
+
+            $recipientId = (int) $lockedOrder->buyer_id === (int) $actor->id
+                ? (int) $lockedOrder->seller_id : (int) $lockedOrder->buyer_id;
+            $this->notifyTradeParticipant($lockedOrder, $actor, $recipientId, 'trade_cancelled', 'Coffee trade cancelled', 'Trade '.$lockedOrder->order_number.' was cancelled and its stock reservation was released.');
 
             return $lockedOrder->refresh();
         });
@@ -198,14 +216,22 @@ class CoffeeExchangeTradeService
                 'reserved_quantity' => WeightMath::fromHundredths($reservedUnits - $quantityUnits),
             ])->save();
             $lockedOrder->update(['status' => 'delivered', 'stock_released_at' => now()]);
+            if ($lockedOrder->auction_id) {
+                $auction = Auction::query()->lockForUpdate()->find($lockedOrder->auction_id);
+                if ($auction && $auction->status === 'awarded') {
+                    $auction->update(['status' => 'completed']);
+                    AuctionEvent::query()->create(['auction_id' => $auction->id, 'actor_user_id' => $buyer->id, 'event' => 'trade_completed', 'details' => ['order_id' => $lockedOrder->id], 'created_at' => now()]);
+                }
+            }
 
-            OrderShipmentEvent::query()->create([
+            $deliveryEvent = OrderShipmentEvent::query()->create([
                 'order_id' => $lockedOrder->id,
                 'reported_by_user_id' => $buyer->id,
                 'status' => 'delivered',
                 'notes' => 'Delivery confirmed by buyer.',
                 'event_at' => now(),
             ]);
+            $this->notifyTradeParticipant($lockedOrder, $buyer, (int) $lockedOrder->seller_id, 'trade_delivered', 'Delivery confirmed', 'The buyer confirmed delivery for trade '.$lockedOrder->order_number.'.', $deliveryEvent);
 
             return $lockedOrder->refresh();
         });
@@ -233,12 +259,57 @@ class CoffeeExchangeTradeService
                 throw ValidationException::withMessages(['tracking_number' => 'Add a tracking number or tracking URL before recording dispatch.']);
             }
 
-            return $lockedOrder->shipmentEvents()->create([
+            $event = $lockedOrder->shipmentEvents()->create([
                 ...$data,
                 'reported_by_user_id' => $actor->id,
                 'event_at' => now(),
             ]);
+            $this->notifyTradeParticipant(
+                $lockedOrder,
+                $actor,
+                (int) $lockedOrder->buyer_id,
+                'trade_shipment_'.$event->status,
+                'Shipment milestone recorded',
+                'The seller recorded '.$event->status.' for trade '.$lockedOrder->order_number.'.',
+                $event,
+            );
+
+            return $event;
         });
+    }
+
+    private function notifyTradeParticipant(
+        Order $order,
+        User $actor,
+        int $recipientId,
+        string $type,
+        string $title,
+        string $body,
+        ?Model $source = null,
+    ): void {
+        if ($recipientId <= 0 || $recipientId === (int) $actor->id) return;
+
+        $source ??= $order;
+        DB::afterCommit(fn () => $this->notifications->notify(
+            $recipientId,
+            $type,
+            $order->auction_id ? 'auction' : 'trade',
+            $title,
+            $body,
+            'normal',
+            route('exchange.trades.show', $order),
+            'Van',
+            [
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'auction_id' => $order->auction_id,
+                'actor_user_id' => $actor->id,
+                'actor_name' => $actor->name,
+                'action' => $type,
+                'occurred_at' => now()->toIso8601String(),
+            ],
+            $source,
+        ));
     }
 
     private function newOrderNumber(): string

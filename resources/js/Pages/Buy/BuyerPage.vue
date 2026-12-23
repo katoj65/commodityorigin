@@ -49,7 +49,12 @@ const quantityText = (value) => `${Number(value || 0).toLocaleString(undefined, 
 const fieldError = (name) => form.errors[`requirements.${name}`] || form.errors[name];
 
 function submit() {
-  if (!props.canSubmit || form.processing) return;
+  if (form.processing) return;
+  if (form.quantity === '' || form.quantity === null || String(form.quantity).trim() === '') {
+    form.setError('quantity', 'Quantity is required.');
+    return;
+  }
+  if (!props.canSubmit) return;
   form.transform((data) => ({
     cartable_type: 'market',
     cartable_id: props.listing.id,
@@ -84,7 +89,7 @@ function submit() {
         <div>
           <p class="buy-eyebrow">Purchase request <span><el-icon><PriceTag /></el-icon> Listing {{ listing.reference }}</span></p>
           <h1 class="dp-display-md">{{ listing.title || `${listing.type || 'Coffee'} listing` }}</h1>
-          <p class="buy-heading__sub dp-body-md">Review the listed coffee and send a request to the seller. Any agreed purchase continues through the existing quotation and agreement process.</p>
+      <p class="buy-heading__sub dp-body-md">Review the live market listing and send a purchase request to the seller. The seller confirms quantity and terms before any trade proceeds.</p>
         </div>
         <span class="buy-live"><i></i>{{ listing.status }}</span>
       </header>
@@ -109,14 +114,14 @@ function submit() {
           </section>
 
           <section class="buy-card">
-            <div class="buy-card__title"><el-icon><Box /></el-icon><div><h2 class="dp-headline-md">Quantity and terms</h2><p class="dp-caption">Request an amount within the listing limits</p></div></div>
+            <div class="buy-card__title"><el-icon><Box /></el-icon><div><h2 class="dp-headline-md">Quantity and terms</h2><p class="dp-caption">The seller will confirm availability and final terms</p></div></div>
             <div class="buy-availability">
-              <div><span>Available now</span><strong>{{ quantityText(listing.available_quantity) }}</strong></div>
-              <div><span>Minimum order</span><strong>{{ listing.minimum_order_quantity > 0 ? quantityText(listing.minimum_order_quantity) : 'No minimum listed' }}</strong></div>
+              <div><span>Listed volume</span><strong>{{ quantityText(listing.quantity) }}</strong></div>
+              <div><span>Availability</span><strong>Confirmed by seller</strong></div>
               <div><span>Asking price</span><strong>{{ listingPrice }}</strong></div>
             </div>
             <div class="buy-fields buy-fields--three">
-              <label class="buy-field"><span>Requested quantity</span><el-input v-model="form.quantity" type="number" :min="listing.minimum_order_quantity > 0 ? listing.minimum_order_quantity : 0.01" :max="listing.available_quantity" step="0.01" inputmode="decimal" placeholder="Enter quantity" /><small v-if="form.errors.quantity || form.errors.market_id" role="alert">{{ form.errors.quantity || form.errors.market_id }}</small></label>
+              <label class="buy-field"><span>Requested quantity <em>Required</em></span><el-input v-model="form.quantity" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Enter quantity" :aria-required="true" :aria-invalid="Boolean(form.errors.quantity)" @input="form.clearErrors('quantity')" /><small v-if="form.errors.quantity || form.errors.market_id" role="alert">{{ form.errors.quantity || form.errors.market_id }}</small></label>
               <label class="buy-field"><span>Unit</span><el-input :model-value="listing.unit || 'kg'" disabled /><small v-if="form.errors.unit">{{ form.errors.unit }}</small></label>
               <label class="buy-field"><span>Your proposed price <em>Optional</em></span><el-input v-model="form.target_price" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Use asking price" /><small v-if="form.errors['requirements.target_price']">{{ form.errors['requirements.target_price'] }}</small></label>
             </div>
@@ -150,7 +155,7 @@ function submit() {
             <div class="buy-summary__line"><span>Quantity</span><strong>{{ quantityNumber > 0 ? quantityText(quantityNumber) : 'Enter quantity' }}</strong></div>
             <div class="buy-summary__line"><span>Price basis</span><strong>{{ form.target_price ? `${form.currency} ${Number(form.target_price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${listing.unit}` : listingPrice }}</strong></div>
             <div v-if="estimatedTotal" class="buy-summary__total"><span>Indicative value</span><strong>{{ form.currency || listing.currency }} {{ estimatedTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong></div>
-            <p class="buy-summary__note"><el-icon><Check /></el-icon> Add this physical lot to your cart. Stock is not reserved; seller confirmation and signed terms come later.</p>
+            <p class="buy-summary__note"><el-icon><Check /></el-icon> This adds a request for the live listing. It does not reserve stock or create an order; the seller confirms availability and terms first.</p>
             <button class="buy-submit" type="button" :disabled="!canSubmit || form.processing" @click="submit">
               <el-icon><ShoppingCart /></el-icon>{{ form.processing ? 'Adding to cart…' : 'Add to Cart' }}
             </button>

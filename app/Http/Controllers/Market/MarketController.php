@@ -4,18 +4,15 @@ namespace App\Http\Controllers\Market;
 
 use App\Helpers\ImageUploadHelper;
 use App\Http\Controllers\Controller;
-use App\Http\Resources\CalendarResource;
 use App\Http\Resources\ExchangeRateResource;
 use App\Http\Resources\ForecastResource;
 use App\Http\Resources\CountryResource;
 use App\Http\Resources\MarketListingResource;
 use App\Http\Resources\OrderResource;
-use App\Http\Resources\PriceIndexResource;
 use App\Models\Market;
 use App\Models\MarketImage;
 use App\Models\CropVarietyMetadata;
 use App\Services\BuyService;
-use App\Services\CalendarService;
 use App\Services\CartService;
 use App\Services\CountryService;
 use App\Services\ExchangeRateService;
@@ -23,7 +20,6 @@ use App\Services\ForecastService;
 use App\Services\MarketImageService;
 use App\Services\MarketService;
 use App\Services\OrderService;
-use App\Services\PriceIndexService;
 use App\Support\WeightMath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -37,14 +33,12 @@ class MarketController extends Controller
 {
     public function __construct(
         private readonly MarketService $market,
-        private readonly CalendarService $calendar,
         private readonly ExchangeRateService $exchangeRates,
         private readonly BuyService $buy,
         private readonly OrderService $orders,
         private readonly ForecastService $forecasts,
         private readonly CountryService $countries,
         private readonly MarketImageService $marketImages,
-        private readonly PriceIndexService $priceIndexes,
         private readonly CartService $cart,
     ) {
     }
@@ -59,15 +53,7 @@ class MarketController extends Controller
         return Inertia::render('Market/MarketListings', [
             'markets' => $this->market->marketPageListing(),
             'featuredLots' => $this->market->featuredListing(),
-            'calendarEvents' => CalendarResource::collection(
-                $this->calendar->eventsForUser($request->user()->id),
-            )->resolve(),
-            'exchangeRates' => ExchangeRateResource::collection($this->exchangeRates->all())->resolve(),
-            'priceIndexes' => PriceIndexResource::collection($this->priceIndexes->all())->resolve(),
             'analysis' => $this->market->marketAnalysis(),
-            'demand' => $this->market->demandBreakdown(),
-            'opportunities' => $this->market->marketOpportunities(),
-            'topSellers' => $this->market->competitorLandscape(),
             'canCreateBuyerRequest' => $canCreateBuyerRequest,
             'buyerRequestOptions' => $canCreateBuyerRequest ? [
                 'coffeeTypes' => CropVarietyMetadata::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name'),

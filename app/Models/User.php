@@ -39,6 +39,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'first_name',
         'last_name',
         'role',
+        'trade_role',
+        'profile_type',
         'currency_code',
         'user_designation_metadata_id',
         'other_name',
@@ -164,6 +166,50 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(UserRole::class);
     }
 
+    public function userRoles(): HasMany
+    {
+        return $this->hasMany(UserRole::class);
+    }
+
+    public function buyerNegotiationConversations(): HasMany
+    {
+        return $this->hasMany(NegotiationConversation::class, 'buyer_user_id');
+    }
+
+    public function sellerNegotiationConversations(): HasMany
+    {
+        return $this->hasMany(NegotiationConversation::class, 'seller_user_id');
+    }
+
+    /** Return the selected coffee-trading role stored on the user record. */
+    public function tradingRole(): ?string
+    {
+        if (in_array($this->trade_role, ['buyer', 'seller', 'buyer_seller'], true)) {
+            return $this->trade_role;
+        }
+
+        // Keep legacy accounts working until the backfill migration is applied.
+        if (in_array($this->role, ['buyer', 'seller', 'buyer_seller'], true)) {
+            return $this->role;
+        }
+
+        if (in_array($this->role, ['farmer', 'exporter'], true)) {
+            return 'seller';
+        }
+
+        return null;
+    }
+
+    public function canBuyCoffee(): bool
+    {
+        return in_array($this->tradingRole(), ['buyer', 'buyer_seller'], true);
+    }
+
+    public function canSellCoffee(): bool
+    {
+        return in_array($this->tradingRole(), ['seller', 'buyer_seller'], true);
+    }
+
     public function lotRequests(): HasMany
     {
         return $this->hasMany(LotRequest::class);
@@ -214,6 +260,18 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function hasRole(string $role): bool
     {
+        if ($role === 'buyer') {
+            return $this->canBuyCoffee();
+        }
+
+        if ($role === 'seller') {
+            return $this->canSellCoffee();
+        }
+
+        if ($role === 'buyer_seller') {
+            return $this->tradingRole() === 'buyer_seller';
+        }
+
         return Str::lower((string) $this->role) === Str::lower($role);
     }
 

@@ -138,10 +138,11 @@ class MarketLotInspectionController extends Controller
 
         $inspectionSummary = $this->markets->exchangeInspectionSummary($market);
         $available = $this->markets->availableListingQuantity($market);
-        $isAvailableToBuyer = $available > 0
+        // An enquiry is a non-binding request against the live public market
+        // record. The seller confirms physical quantity and terms later.
+        $isAvailableToBuyer = $market->status === 'live'
+            && (bool) $market->is_public
             && $market->user_id !== null
-            && $lot !== null
-            && (int) $lot->user_id === (int) $market->user_id
             && (int) $market->user_id !== (int) $request->user()->id;
         $canRequestSample = $market->status === 'live'
             && (bool) $market->is_public

@@ -51,14 +51,22 @@ class BuyerRequestWorkflowService
                     $free = $this->availableMarketHundredths($market);
                     $sellerId = (int) $market->user_id;
                     $offerExpiry = data_get($market->metadata, 'offer_expires_at');
-                    if ($market->status !== 'live' || ! $market->is_public || ! $market->lot || ! $market->lot->isMarketEligible()
-                        || (int) $market->lot->user_id !== $sellerId || $sellerId === (int) $buyer->id
+                    if ($market->status !== 'live' || ! $market->is_public || $sellerId === (int) $buyer->id
+                        || ! $market->lot || ! $market->lot->isMarketEligible()
+                        || (int) $market->lot->user_id !== $sellerId
                         || ($offerExpiry && $offerExpiry < now()->toDateString())
                         || strtolower((string) $market->unit) !== strtolower((string) $data['unit'])
-                        || ! $this->hasMarketQuantityPrecision($data['quantity'])
-                        || WeightMath::toHundredths($data['quantity']) < WeightMath::toHundredths($market->minimum_order_quantity)
-                        || WeightMath::toHundredths($data['quantity']) > $free) {
+                        || ! $this->hasMarketQuantityPrecision($data['quantity'])) {
                         throw ValidationException::withMessages(['market_id' => 'This listing cannot accept an enquiry for the requested quantity.']);
+                    }
+
+                    $requestedQuantity = WeightMath::toHundredths($data['quantity']);
+                    $minimumQuantity = max(WeightMath::toHundredths($market->minimum_order_quantity ?? 0), 1);
+                    if ($requestedQuantity < $minimumQuantity) {
+                        throw ValidationException::withMessages(['quantity' => 'The requested quantity must meet this listing’s minimum order.']);
+                    }
+                    if ($requestedQuantity > $free) {
+                        throw ValidationException::withMessages(['quantity' => 'The requested quantity exceeds the listing’s current available quantity.']);
                     }
                 }
 
@@ -236,6 +244,10 @@ class BuyerRequestWorkflowService
             if (! $actor->hasActiveInventory() || $this->requestCreatorId($request) === (int) $actor->id) {
                 throw ValidationException::withMessages(['request' => 'An active inventory is required, and the request creator cannot submit a competing quotation.']);
             }
+            $businessProfileId = $actor->businessProfile()->value('id');
+            if (! $businessProfileId) {
+                throw ValidationException::withMessages(['request' => 'Complete a business profile before submitting a commercial quotation.']);
+            }
             if (! in_array($request->status, ['published', 'pending', 'negotiating'], true)) {
                 throw ValidationException::withMessages(['request' => 'This request is closed to new quotations.']);
             }
@@ -268,11 +280,14 @@ class BuyerRequestWorkflowService
 
             $participation = LotRequestParticipation::query()
                 ->where('lot_request_id', $request->id)
-                ->where('seller_user_id', $actor->id)
+                ->where(function ($query) use ($actor, $businessProfileId): void {
+                    $query->where('seller_user_id', $actor->id)->orWhere('business_profile_id', $businessProfileId);
+                })
                 ->lockForUpdate()
                 ->first();
             $values = $this->quoteValues($data);
             $values['lot_request_id'] = $request->id;
+            $values['business_profile_id'] = $businessProfileId;
             $values['market_id'] = $market?->id;
             $values['seller_user_id'] = $actor->id;
             $values['created_by_user_id'] = null;
@@ -284,10 +299,12 @@ class BuyerRequestWorkflowService
             if (! $participation) {
                 $participation = new LotRequestParticipation([
                     'lot_request_id' => $request->id,
+                    'business_profile_id' => $businessProfileId,
                     'seller_user_id' => $actor->id,
                 ]);
             }
             $participation->fill([
+                'business_profile_id' => $businessProfileId,
                 'seller_user_id' => $actor->id,
                 'accepted_by_user_id' => $actor->id,
                 'status' => 'quoted',
@@ -430,6 +447,58 @@ class BuyerRequestWorkflowService
         });
 
         $this->activity->record($request, $buyer, 'quotation_changes_requested', $message, $quote->status, 'changes_requested', $updated, ['version' => $updated->current_version]);
+        return $updated;
+    }
+
+    /** Record a buyer's structured counterproposal as an immutable quote version. */
+    public function counterQuote(LotRequest $request, LotRequestQuote $quote, User $buyer, array $data): LotRequestQuote
+    {
+        $updated = DB::transaction(function () use ($request, $quote, $buyer, $data): LotRequestQuote {
+            $lockedRequest = LotRequest::query()->lockForUpdate()->findOrFail($request->id);
+            $lockedQuote = LotRequestQuote::query()->lockForUpdate()->findOrFail($quote->id);
+            if ($this->requestCreatorId($lockedRequest) !== (int) $buyer->id
+                || (int) $lockedQuote->lot_request_id !== (int) $lockedRequest->id
+                || ! in_array($lockedRequest->status, ['published', 'pending', 'negotiating'], true)
+                || ! in_array($lockedQuote->status, ['submitted', 'revised'], true)) {
+                throw ValidationException::withMessages(['quote' => 'This quotation is no longer available for a counteroffer.']);
+            }
+
+            if ($lockedRequest->market_id) {
+                $market = Market::query()->lockForUpdate()->with('lot')->findOrFail($lockedRequest->market_id);
+                $free = $this->availableMarketHundredths($market);
+                if ($market->status !== 'live' || ! $market->is_public || ! $market->lot
+                    || ! $market->lot->isMarketEligible()
+                    || strtolower((string) $market->unit) !== strtolower((string) $data['unit'])
+                    || ! $this->hasMarketQuantityPrecision($data['quantity'])
+                    || WeightMath::toHundredths($data['quantity']) < WeightMath::toHundredths($market->minimum_order_quantity)
+                    || WeightMath::toHundredths($data['quantity']) > $free) {
+                    throw ValidationException::withMessages(['quantity' => 'The counteroffer quantity must meet the listing minimum and fit its current availability.']);
+                }
+            }
+
+            $version = (int) $lockedQuote->current_version + 1;
+            $lockedQuote->fill($this->quoteValues($data));
+            $lockedQuote->current_version = $version;
+            $lockedQuote->status = 'changes_requested';
+            $lockedQuote->save();
+            $lockedRequest->update(['status' => 'negotiating']);
+            $this->snapshotQuote($lockedQuote, $buyer, $version, 'changes_requested');
+
+            return $lockedQuote->refresh();
+        });
+
+        $this->activity->record(
+            $request,
+            $buyer,
+            'quotation_changes_requested',
+            trim((string) ($data['notes'] ?? 'Buyer submitted a structured counteroffer.')),
+            $quote->status,
+            'changes_requested',
+            $updated,
+            ['version' => $updated->current_version, 'counteroffer' => true],
+            'buyer-counteroffer-'.$updated->id.'-v'.$updated->current_version,
+        );
+
         return $updated;
     }
 

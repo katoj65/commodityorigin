@@ -34,7 +34,7 @@ const page = usePage();
    save would be actively misleading. ─────────────────────────────────── */
 const user = computed(() => page.props.auth.user ?? {});
 const profile = computed(() => user.value.profile ?? {});
-const isBusiness = computed(() => user.value.role === 'business');
+const isBusiness = computed(() => user.value.profile_type === 'business' || user.value.role === 'business');
 const locationLabel = computed(() => [profile.value.city, profile.value.state, profile.value.country].filter(Boolean).join(', '));
 
 function initials(name) {

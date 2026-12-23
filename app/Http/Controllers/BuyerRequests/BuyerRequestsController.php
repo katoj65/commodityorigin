@@ -16,6 +16,7 @@ use App\Models\MarketMetadata;
 use App\Models\ProcessingMetadata;
 use App\Services\BuyerRequestWorkflowService;
 use App\Services\PurchaseAgreementService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -73,7 +74,7 @@ class BuyerRequestsController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         Gate::authorize('create', LotRequest::class);
         $validated = $request->validate([
@@ -97,6 +98,18 @@ class BuyerRequestsController extends Controller
         ]);
 
         $lotRequest = $this->requests->publish($validated, $request->user());
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Purchase request published. Matching sellers will be notified.',
+                'request' => [
+                    'id' => $lotRequest->id,
+                    'reference' => $lotRequest->request_number,
+                    'url' => route('buyer-requests.show', $lotRequest),
+                ],
+            ], 201);
+        }
+
         return redirect()->route('buyer-requests.show', $lotRequest)->with('success', 'Purchase request published. Matching sellers will be notified.');
     }
 

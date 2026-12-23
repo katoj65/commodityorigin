@@ -36,6 +36,19 @@ const page = usePage();
 
 const user = computed(() => page.props.auth.user);
 const isAdmin = computed(() => user.value?.role === 'admin');
+const canBuy = computed(() => Boolean(user.value?.can_buy_coffee));
+const canSell = computed(() => Boolean(user.value?.can_sell_coffee));
+const canAccessBuyerTools = computed(() => isAdmin.value || canBuy.value);
+const canAccessSellerTools = computed(() => isAdmin.value || canSell.value);
+const displayedRole = computed(() => {
+    if (isAdmin.value) return 'Administrator';
+
+    return ({
+        buyer: 'Buyer',
+        seller: 'Seller',
+        buyer_seller: 'Buyer and seller',
+    })[user.value?.trading_role] ?? 'Choose trading activity';
+});
 const purchaseRequestsActive = computed(() => {
     // Track the Inertia URL so the nav state updates on client-side visits.
     page.url;
@@ -68,11 +81,11 @@ const sideSections = computed(() => [
             { label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value, icon: Tickets },
             { label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value, icon: Box },
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*'), icon: Histogram },
-            { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*'), icon: Trophy },
+            ...(canAccessBuyerTools.value ? [{ label: 'Auctions', href: route('auction.index'), active: route().current('auction.*'), icon: Trophy }] : []),
             { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*'), icon: Tickets },
         ],
     },
-    {
+    ...(canAccessSellerTools.value ? [{
         title: 'Origin Management',
         items: [
             { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.*'), icon: User },
@@ -82,8 +95,8 @@ const sideSections = computed(() => [
             { label: 'Agricultural Inputs', href: route('farm.inputs.index'), active: route().current('farm.inputs.*'), icon: FirstAidKit },
             { label: 'Weather Forecast', href: route('farm.weather'), active: route().current('farm.weather'), icon: Sunny },
         ],
-    },
-    {
+    }] : []),
+    ...(canAccessSellerTools.value ? [{
         title: 'Operations',
         items: [
             { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*'), icon: Shop },
@@ -94,7 +107,7 @@ const sideSections = computed(() => [
             { label: 'Batches', href: route('batch.index'), active: route().current('batch.*'), icon: Box },
             { label: 'Lot–Batch Review', href: route('admin.lot-batch-reconciliation.index'), active: route().current('admin.lot-batch-reconciliation.*'), icon: Document },
         ],
-    },
+    }] : []),
     {
         title: 'Financials',
         items: [
@@ -141,130 +154,20 @@ function go(item) {
         </div>
 
         <nav class="app-aside__nav">
-            <template v-if="isAdmin">
-                <div v-for="section in sideSections" :key="section.title">
-                    <div class="app-aside__label">{{ section.title }}</div>
+            <div v-for="section in sideSections" :key="section.title">
+                <div class="app-aside__label">{{ section.title }}</div>
 
-                    <div
-                        v-for="item in section.items"
-                        :key="`${section.title}-${item.label}`"
-                        class="app-nav-item"
-                        :class="{ 'app-nav-item--active': item.active, 'app-nav-item--tertiary': item.tertiary }"
-                        @click="go(item)"
-                    >
-                        <el-icon :size="18"><component :is="item.icon" /></el-icon>
-                        <span class="app-nav-item__label">{{ item.label }}</span>
-                    </div>
-                </div>
-            </template>
-
-            <template v-else>
-                <div class="app-aside__label">Main</div>
                 <div
+                    v-for="item in section.items"
+                    :key="`${section.title}-${item.label}`"
                     class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('dashboard') }"
-                    @click="router.visit(route('dashboard'))"
+                    :class="{ 'app-nav-item--active': item.active, 'app-nav-item--tertiary': item.tertiary }"
+                    @click="go(item)"
                 >
-                    <el-icon :size="18"><Grid /></el-icon>
-                    <span class="app-nav-item__label">Dashboard</span>
+                    <el-icon :size="18"><component :is="item.icon" /></el-icon>
+                    <span class="app-nav-item__label">{{ item.label }}</span>
                 </div>
-
-                <div class="app-aside__label">Marketplace</div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('market.*') }"
-                    @click="router.visit(route('market.index'))"
-                >
-                    <el-icon :size="18"><Compass /></el-icon>
-                    <span class="app-nav-item__label">Market</span>
-                </div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('offers.*') }"
-                    @click="router.visit(route('offers.index'))"
-                >
-                    <el-icon :size="18"><PriceTag /></el-icon>
-                    <span class="app-nav-item__label">Offers</span>
-                </div>
-                <div
-                    v-if="user"
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': purchaseRequestsActive }"
-                    @click="router.visit(route('buyer-requests.index'))"
-                >
-                    <el-icon :size="18"><Tickets /></el-icon>
-                    <span class="app-nav-item__label">Purchase Requests</span>
-                </div>
-                <div
-                    v-if="user"
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': sampleRequestsActive }"
-                    @click="router.visit(route('sample-requests.index'))"
-                >
-                    <el-icon :size="18"><Box /></el-icon>
-                    <span class="app-nav-item__label">Sample Requests</span>
-                </div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('exchange.*') }"
-                    @click="router.visit(route('exchange.index'))"
-                >
-                    <el-icon :size="18"><Histogram /></el-icon>
-                    <span class="app-nav-item__label">Exchange</span>
-                </div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('inventory.*') }"
-                    @click="router.visit(route('inventory.index'))"
-                >
-                    <el-icon :size="18"><Shop /></el-icon>
-                    <span class="app-nav-item__label">Inventory</span>
-                </div>
-                <div class="app-aside__label">Origin Management</div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('farmer.*') }"
-                    @click="router.visit(route('farmer.index'))"
-                >
-                    <el-icon :size="18"><User /></el-icon>
-                    <span class="app-nav-item__label">Farmers</span>
-                </div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('cooperative.*') }"
-                    @click="router.visit(route('cooperative.index'))"
-                >
-                    <el-icon :size="18"><School /></el-icon>
-                    <span class="app-nav-item__label">Cooperatives</span>
-                </div>
-                <div class="app-aside__label">Operations</div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('calendar.*') }"
-                    @click="router.visit(route('calendar.index'))"
-                >
-                    <el-icon :size="18"><Calendar /></el-icon>
-                    <span class="app-nav-item__label">Calendar</span>
-                </div>
-                <div
-                    class="app-nav-item"
-                    :class="{ 'app-nav-item--active': route().current('contact.*') }"
-                    @click="router.visit(route('contact.index'))"
-                >
-                    <el-icon :size="18"><Postcard /></el-icon>
-                    <span class="app-nav-item__label">Contacts</span>
-                </div>
-
-                <div class="app-aside__label">Analysis</div>
-                <div
-                    class="app-nav-item app-nav-item--tertiary"
-                    :class="{ 'app-nav-item--active': route().current('chat.*') }"
-                    @click="router.visit(route('chat.index'))"
-                >
-                    <el-icon :size="18"><MagicStick /></el-icon>
-                    <span class="app-nav-item__label">AI Assistant</span>
-                </div>
-            </template>
+            </div>
         </nav>
 
         <div class="app-aside__footer">
@@ -273,7 +176,7 @@ function go(item) {
             </el-avatar>
             <div class="app-aside__user">
                 <div class="app-aside__user-name">{{ user?.name }}</div>
-                <div class="app-aside__user-role">{{ user?.role || 'Account' }}</div>
+            <div class="app-aside__user-role">{{ displayedRole }}</div>
             </div>
         </div>
     </aside>

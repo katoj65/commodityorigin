@@ -100,7 +100,7 @@ function cancelTrade() {
                     </section>
 
                     <section class="ce-panel">
-                        <div class="ce-panel__title"><el-icon><DocumentChecked /></el-icon><h2 class="dp-headline-md">Signed agreement</h2></div>
+                        <div class="ce-panel__title"><el-icon><DocumentChecked /></el-icon><h2 class="dp-headline-md">{{ trade.auction ? 'Auction award' : 'Signed agreement' }}</h2></div>
                         <template v-if="trade.agreement">
                             <div class="ce-agreement-actions">
                                 <a v-if="trade.listing.id" class="ce-link ce-inspect-link" :href="route('inspection.listing', trade.listing.id)">Inspect original listing</a>
@@ -114,6 +114,19 @@ function cancelTrade() {
                                 <div v-for="signature in trade.agreement.signatures" :key="signature.role" class="ce-signature">
                                     <el-icon><CircleCheck /></el-icon><span>{{ signature.role }} · {{ signature.name }}</span><time>{{ new Date(signature.signed_at).toLocaleString() }}</time>
                                 </div>
+                            </div>
+                        </template>
+                        <template v-else-if="trade.auction">
+                            <p class="ce-muted">This trade was created from the administrator-confirmed auction award.</p>
+                            <div class="ce-facts">
+                                <div><span>Auction reference</span><strong>{{ trade.auction.reference }}</strong></div>
+                                <div><span>Award status</span><strong>{{ trade.auction.status.replaceAll('_', ' ') }}</strong></div>
+                                <div><span>Awarded quantity</span><strong>{{ fmt(trade.auction.quantity) }} {{ trade.auction.unit }}</strong></div>
+                                <div><span>Winning price</span><strong>{{ trade.auction.currency }} {{ fmt(trade.auction.price) }} / {{ trade.auction.unit }}</strong></div>
+                                <div><span>Selling basis</span><strong>{{ trade.auction.selling_basis || '—' }}</strong></div>
+                                <div><span>Delivery</span><strong>{{ [trade.auction.delivery_location, trade.auction.delivery_timeframe].filter(Boolean).join(' · ') || '—' }}</strong></div>
+                                <div v-if="trade.auction.payment_terms"><span>Payment terms</span><strong>{{ trade.auction.payment_terms }}</strong></div>
+                                <div v-if="trade.auction.inspection_requirements"><span>Inspection requirements</span><strong>{{ trade.auction.inspection_requirements }}</strong></div>
                             </div>
                         </template>
                         <p v-else class="ce-muted">Agreement record unavailable.</p>

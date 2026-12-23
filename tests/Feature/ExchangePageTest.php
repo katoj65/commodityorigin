@@ -20,7 +20,7 @@ class ExchangePageTest extends TestCase
         $this->withoutMiddleware(EnsureProfileIsComplete::class);
     }
 
-    public function test_the_exchange_uses_unique_available_public_market_listings_linked_to_physical_lots(): void
+    public function test_the_exchange_uses_unique_available_public_listings_for_listing_ready_lots(): void
     {
         $buyer = User::factory()->create();
         $lot = $this->createLot(['lot_number' => 'LOT-KAP-01']);
@@ -47,6 +47,12 @@ class ExchangePageTest extends TestCase
             'metadata' => ['type' => 'Arabica', 'origin' => 'Uganda', 'process' => 'Washed', 'quality_score' => 88],
             'created_at' => '2026-01-02 10:00:00',
         ]);
+        $differentMarketUser = User::factory()->create(['role' => 'exporter']);
+        $this->createListing($lot, [
+            'user_id' => $differentMarketUser->id,
+            'title' => 'Newer listing with a different lot owner',
+            'created_at' => '2026-01-04 10:00:00',
+        ]);
 
         // A separate eligible physical lot must also be displayed. The
         // Exchange must not collapse valid listings across different lots.
@@ -68,6 +74,8 @@ class ExchangePageTest extends TestCase
         $this->createListing($noStockLot, ['available_quantity' => 0, 'quantity' => 500]);
         $reservedLot = $this->createLot(['lot_number' => 'LOT-RESERVED']);
         $this->createListing($reservedLot, ['available_quantity' => null, 'quantity' => 20, 'reserved_quantity' => 20]);
+        $notReadyLot = $this->createLot(['lot_number' => 'LOT-NOT-READY', 'status' => 'ready']);
+        $this->createListing($notReadyLot, ['title' => 'Lot is not listing ready']);
         $this->createListing(null, ['title' => 'Generic listing without a physical lot']);
         $this->createListing($this->createLot(['lot_number' => 'LOT-INACTIVE']), ['status' => 'withdrawn']);
 
@@ -107,13 +115,16 @@ class ExchangePageTest extends TestCase
 
     private function createLot(array $overrides = []): Lot
     {
+        $owner = User::factory()->create(['role' => 'exporter']);
+
         return Lot::query()->create(array_merge([
+            'user_id' => $owner->id,
             'lot_number' => 'LOT-'.strtoupper(\Illuminate\Support\Str::random(8)),
             'process' => 'Natural',
             'grade' => 'AA',
             'quantity_bags' => 20,
             'bag_weight_kg' => 60,
-            'status' => 'ready',
+            'status' => 'listing_ready',
             'net_weight_kg' => 1200,
             'origin' => 'Uganda',
             'region' => 'Kapchorwa',
@@ -124,7 +135,7 @@ class ExchangePageTest extends TestCase
     {
         return Market::query()->create(array_merge([
             'lot_id' => $lot?->id,
-            'user_id' => null,
+            'user_id' => $lot?->user_id,
             'title' => 'Coffee listing',
             'description' => null,
             'quantity' => 100,

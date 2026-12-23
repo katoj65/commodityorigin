@@ -27,6 +27,8 @@ const dialogVisible = computed({
     set: (value) => emit('update:modelValue', value),
 });
 
+const tradingRoles = computed(() => props.roles.filter((role) => ['buyer', 'seller', 'buyer_seller'].includes(role.slug)));
+
 const form = useForm({
     role: props.currentRole || '',
 });
@@ -63,10 +65,10 @@ const submitRole = () => {
     >
         <template #header>
             <div class="pr-8">
-                <div class="font-mono text-[10px] uppercase tracking-[0.16em] text-[#6B7280]">Select role</div>
-                <div class="mt-1 text-[22px] font-bold tracking-tight text-[#111827]">Choose Your Trading Role</div>
+                <div class="font-mono text-[10px] uppercase tracking-[0.16em] text-[#6B7280]">Trading activity</div>
+                <div class="mt-1 text-[22px] font-bold tracking-tight text-[#111827]">Choose how you trade</div>
                 <p class="mt-2 text-[13px] leading-relaxed text-[#6B7280]">
-                    Select the role that best matches how you will participate in the exchange.
+                    Choose the buying and selling capabilities for your Bean Origin account.
                 </p>
             </div>
         </template>
@@ -74,7 +76,7 @@ const submitRole = () => {
         <div class="p-5">
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <button
-                    v-for="role in roles"
+                    v-for="role in tradingRoles"
                     :key="role.slug"
                     type="button"
                     class="role-card text-left"

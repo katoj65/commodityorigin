@@ -56,7 +56,7 @@ class MySqlLotBatchConcurrencyTest extends TestCase
         }
 
         if (DB::connection()->getDriverName() !== 'mysql'
-            || ! Schema::hasTables(['users', 'lots', 'batches', 'lot_batch'])
+            || ! collect(['users', 'lots', 'batches', 'lot_batch'])->every(fn (string $table): bool => Schema::hasTable($table))
             || ! Schema::hasColumn('lot_batch', 'previous_batch_status')) {
             $this->markTestSkipped('The dedicated MySQL database must already have the application schema and lot_batch status history column.');
         }

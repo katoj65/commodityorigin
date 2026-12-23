@@ -18,6 +18,9 @@ class Chat extends Model
     protected $fillable = [
         'user_id',
         'agent_id',
+        'negotiation_conversation_id',
+        'proposal_quote_id',
+        'offer_proposal_id',
         'role',
         'status',
         'message',
@@ -31,5 +34,20 @@ class Chat extends Model
     public function agent(): BelongsTo
     {
         return $this->belongsTo(Agent::class);
+    }
+
+    public function negotiationConversation(): BelongsTo
+    {
+        return $this->belongsTo(NegotiationConversation::class, 'negotiation_conversation_id');
+    }
+
+    public function proposalQuote(): BelongsTo
+    {
+        return $this->belongsTo(LotRequestQuote::class, 'proposal_quote_id');
+    }
+
+    public function offerProposal(): BelongsTo
+    {
+        return $this->belongsTo(OfferProposal::class);
     }
 }

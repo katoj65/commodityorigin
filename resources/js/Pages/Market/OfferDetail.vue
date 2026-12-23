@@ -1,6 +1,6 @@
 <script setup>
-import { computed } from 'vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Box, CollectionTag, Coin, Location, User, Van, Calendar, CoffeeCup, CircleCheck, ArrowLeft, ShoppingCart } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
@@ -27,8 +27,21 @@ const enquiry = useForm({
 const withdrawForm = useForm({});
 const formattedPrice = computed(() => props.offer.price == null ? 'Price on request' : `${props.offer.currency || 'USD'} ${Number(props.offer.price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${props.offer.unit}`);
 const quantity = (value) => `${Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${props.offer.unit}`;
+const proposalHistory = computed(() => Array.isArray(props.offer.proposal_history) ? props.offer.proposal_history : []);
+const proposalQuantity = (proposal) => `${Number(proposal.quantity || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${proposal.unit || props.offer.unit}`;
+const proposalPrice = (proposal) => `${proposal.currency || props.offer.currency || ''} ${Number(proposal.price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} / ${proposal.unit || props.offer.unit}`.trim();
+const proposalStatus = (status) => ({ pending: 'Pending review', accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn' })[String(status || '').toLowerCase()] || status || 'Submitted';
 const submitEnquiry = () => enquiry.post(route('buyer-requests.store'), { preserveScroll: true });
 const withdrawOffer = () => withdrawForm.post(route('offers.withdraw', props.offer.id), { preserveScroll: true });
+
+function refreshProposalHistory(event) {
+    if (Number(event.detail?.marketId) !== Number(props.offer.id)) return;
+
+    router.reload({ only: ['offer'], preserveScroll: true, preserveState: true });
+}
+
+onMounted(() => window.addEventListener('bean-origin:offer-proposal-submitted', refreshProposalHistory));
+onBeforeUnmount(() => window.removeEventListener('bean-origin:offer-proposal-submitted', refreshProposalHistory));
 </script>
 
 <template>
@@ -110,6 +123,26 @@ const withdrawOffer = () => withdrawForm.post(route('offers.withdraw', props.off
                             <small>{{ Number(entry.terms.quantity || 0).toLocaleString() }} {{ entry.terms.unit || offer.unit }} offered</small>
                         </div>
                     </section>
+                    <section class="od-card">
+                        <div class="od-title"><el-icon><CollectionTag /></el-icon><div><h2>Negotiation history</h2><p>Submitted proposals linked to this listing</p></div><span class="od-proposal-count">{{ proposalHistory.length }}</span></div>
+                        <div v-if="proposalHistory.length" class="od-proposal-list">
+                            <article v-for="proposal in proposalHistory" :key="proposal.id" class="od-proposal">
+                                <header class="od-proposal__header">
+                                    <div><strong>{{ proposal.reference }}</strong><span>{{ proposal.participant }}</span></div>
+                                    <div class="od-proposal__status"><span>{{ proposalStatus(proposal.status) }}</span><time>{{ proposal.submitted_at || 'Date not recorded' }}</time></div>
+                                </header>
+                                <dl class="od-proposal__terms">
+                                    <div><dt>Quantity</dt><dd>{{ proposalQuantity(proposal) }}</dd></div>
+                                    <div><dt>Proposed price</dt><dd>{{ proposalPrice(proposal) }}</dd></div>
+                                    <div><dt>Destination</dt><dd>{{ proposal.destination || 'Not recorded' }}</dd></div>
+                                    <div><dt>Delivery term</dt><dd>{{ proposal.incoterm || 'Not recorded' }}</dd></div>
+                                    <div><dt>Preferred date</dt><dd>{{ proposal.preferred_delivery_date || 'Not recorded' }}</dd></div>
+                                </dl>
+                                <p v-if="proposal.notes" class="od-proposal__notes">{{ proposal.notes }}</p>
+                            </article>
+                        </div>
+                        <p v-else class="od-proposal-empty">No proposals have been submitted for this listing.</p>
+                    </section>
                 </div>
 
                 <aside class="offer-detail__side">
@@ -186,6 +219,21 @@ const withdrawOffer = () => withdrawForm.post(route('offers.withdraw', props.off
 .od-history-row:first-of-type { border-top: 0; }
 .od-history-row > span,.od-history-row small { color: var(--dp-on-surface-variant); }
 .od-history-row strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.od-proposal-count { margin-left: auto; padding: 3px 8px; border-radius: 20px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: 11px; font-weight: 700; }
+.od-proposal-list { display: grid; gap: 10px; }
+.od-proposal { padding: 11px 12px; border: 1px solid var(--dp-outline-variant); border-radius: 6px; background: var(--dp-surface-container-lowest); }
+.od-proposal__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.od-proposal__header > div:first-child,.od-proposal__status { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.od-proposal__header strong { font-size: 12px; }
+.od-proposal__header span,.od-proposal__status time { color: var(--dp-on-surface-variant); font-size: 11px; }
+.od-proposal__status { align-items: flex-end; text-align: right; }
+.od-proposal__status > span { padding: 2px 6px; border-radius: 4px; background: var(--dp-surface-container-low); color: var(--dp-on-surface); font-weight: 600; }
+.od-proposal__terms { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px 12px; margin: 10px 0 0; }
+.od-proposal__terms > div { min-width: 0; }
+.od-proposal__terms dt { margin-bottom: 2px; color: var(--dp-on-surface-variant); font-size: 10px; }
+.od-proposal__terms dd { margin: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.od-proposal__notes { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface-variant); font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+.od-proposal-empty { margin: 0; color: var(--dp-on-surface-variant); font-size: 12px; }
 .od-seller > strong { font-size: 14px; }
 .od-enquiry__note { margin-bottom: 11px; padding: 9px; border-radius: 5px; background: var(--dp-surface-container-low); }
 .od-form { display: grid; gap: 10px; }
@@ -203,5 +251,5 @@ const withdrawOffer = () => withdrawForm.post(route('offers.withdraw', props.off
 .od-sample p { margin: 6px 0 10px; }
 .od-sample .od-button { width: 100%; }
 @media (max-width: 1000px) { .offer-detail__layout { grid-template-columns: minmax(0,1fr) 290px; } .od-facts { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 760px) { .offer-detail { margin-top: -8px; padding: 0 12px 22px; } .offer-detail__header { flex-direction: column; } .offer-detail__header h1 { font-size: 21px; } .offer-detail__price { text-align: left; } .offer-detail__layout { grid-template-columns: 1fr; } .offer-detail__side { order: -1; } .od-facts { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 760px) { .offer-detail { margin-top: -8px; padding: 0 12px 22px; } .offer-detail__header { flex-direction: column; } .offer-detail__header h1 { font-size: 21px; } .offer-detail__price { text-align: left; } .offer-detail__layout { grid-template-columns: 1fr; } .offer-detail__side { order: -1; } .od-facts,.od-proposal__terms { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 </style>

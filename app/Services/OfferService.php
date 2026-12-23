@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Offer;
+use App\Models\OfferProposal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -172,6 +173,26 @@ class OfferService
             );
         }
 
+        $negotiationHistory = $offer->proposals
+            ->map(fn (OfferProposal $proposal): array => [
+            'id' => 'proposal-'.$proposal->id,
+            'reference' => $proposal->proposal_number,
+            'label' => 'Participant proposal',
+            'participant' => (int) $proposal->buyer_user_id === $userId
+                ? 'Your proposal · '.$proposal->buyer?->name
+                : 'Buyer proposal',
+            'quantity' => (float) $proposal->quantity,
+            'unit' => $proposal->unit,
+            'price' => (float) $proposal->proposed_price,
+            'currency' => $proposal->currency,
+            'destination' => $proposal->destination,
+            'delivery' => $proposal->incoterm,
+            'preferredDeliveryDate' => $proposal->preferred_delivery_date?->format('d M Y'),
+            'status' => $proposal->status,
+            'submittedAt' => $proposal->submitted_at?->format('d M Y, H:i'),
+            'notes' => $proposal->notes,
+        ])->values()->all();
+
         return [
             'id' => $offer->id,
             'reference' => $offer->offer_number,
@@ -196,6 +217,7 @@ class OfferService
             'sellerName' => $seller?->name,
             'counterpartyName' => $isSeller ? $buyer?->name : $seller?->name,
             'isSeller' => $isSeller,
+            'negotiationHistory' => $negotiationHistory,
             'market' => $market ? [
                 'id' => $market->id,
                 'title' => $market->title,

@@ -147,6 +147,59 @@ class CooperativeController extends Controller
         ]);
     }
 
+    /** Display the full profile for a cooperative member. */
+    public function showMember(Cooperative $cooperative, CooperativeMember $member): Response
+    {
+        abort_unless((int) $member->cooperative_id === (int) $cooperative->id, 404);
+
+        $member->load([
+            'cooperative',
+            'farmer' => fn ($query) => $query->withCount('farms')->with([
+                'farms' => fn ($farms) => $farms->with(['collections' => fn ($collections) => $collections
+                    ->orderByDesc('collection_date')
+                    ->orderByDesc('id')]),
+            ]),
+        ]);
+
+        $farms = $member->farmer?->farms ?? collect();
+
+        return Inertia::render('Cooperative/MemberProfile', [
+            'cooperative' => CooperativeResource::make($cooperative)->resolve(),
+            'member' => CooperativeMemberResource::make($member)->resolve(),
+            'canManageMembers' => Gate::allows('create', Farmer::class),
+            'canRecordCollections' => $farms->contains(fn ($farm) => Gate::allows('create', [FarmCollection::class, $farm])),
+        ]);
+    }
+
+    /** Update the cooperative's own member record. */
+    public function updateMember(Request $request, Cooperative $cooperative, CooperativeMember $member): RedirectResponse
+    {
+        Gate::authorize('create', Farmer::class);
+        abort_unless((int) $member->cooperative_id === (int) $cooperative->id, 404);
+
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:255'],
+            'middle_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'national_id' => ['nullable', 'string', 'max:50'],
+            'telephone' => ['nullable', 'string', 'max:50'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'gender' => ['nullable', 'string', 'in:male,female,other'],
+            'district' => ['nullable', 'string', 'max:255'],
+            'county' => ['nullable', 'string', 'max:255'],
+            'subcounty' => ['nullable', 'string', 'max:255'],
+            'parish' => ['nullable', 'string', 'max:255'],
+            'village' => ['nullable', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'membership_category' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $member->update($validated);
+
+        return back()->with('success', 'Cooperative member details updated.');
+    }
+
     /** Register a Cooperative Farmer, Trader, or Other member. */
     public function storeMember(Request $request, Cooperative $cooperative): RedirectResponse
     {
@@ -168,9 +221,7 @@ class CooperativeController extends Controller
             'parish' => ['nullable', 'string', 'max:255'],
             'village' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:500'],
-            'cooperative_joined_at' => ['required', 'date', 'before_or_equal:today'],
             'membership_category' => ['required', 'string', 'max:100'],
-            'membership_status' => ['required', 'string', 'in:active,pending,inactive'],
             'membership_notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -200,9 +251,7 @@ class CooperativeController extends Controller
             'parish' => $validated['parish'] ?? null,
             'village' => $validated['village'] ?? null,
             'address' => $validated['address'] ?? null,
-            'membership_date' => $validated['cooperative_joined_at'],
             'membership_category' => $validated['membership_category'],
-            'membership_status' => $validated['membership_status'],
             'notes' => $validated['membership_notes'] ?? null,
         ], $request->user());
 
@@ -216,9 +265,7 @@ class CooperativeController extends Controller
         Gate::authorize('update', $farmer);
 
         $validated = $request->validate([
-            'cooperative_joined_at' => ['required', 'date', 'before_or_equal:today'],
             'membership_category' => ['required', 'string', 'max:100'],
-            'membership_status' => ['required', 'string', 'in:active,pending,inactive'],
             'membership_notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -239,9 +286,7 @@ class CooperativeController extends Controller
             'subcounty' => $farmer->subcounty,
             'parish' => $farmer->parish,
             'village' => $farmer->village,
-            'membership_date' => $validated['cooperative_joined_at'],
             'membership_category' => $validated['membership_category'],
-            'membership_status' => $validated['membership_status'],
             'notes' => $validated['membership_notes'] ?? null,
         ], $request->user());
 

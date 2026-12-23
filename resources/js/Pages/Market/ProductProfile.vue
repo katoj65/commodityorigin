@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
+import { ElMessage } from 'element-plus';
 import {
     CircleCheck, Sunny, Pouring, Coin, Aim, Star, DataAnalysis, LocationFilled,
     TopRight, Document, Notebook, Setting, Stamp, Download, Lightning, Box,
@@ -17,6 +18,11 @@ const props = defineProps({
     item: { type: Object, default: () => ({}) },
 });
 const item = props.item ?? {};
+const enquiryOpen = ref(false);
+const enquiryForm = useForm({
+    submission_token: '', market_id: item.id, crop_type: item.type || 'Robusta',
+    quantity: '', unit: item.unit || 'kg', notes: '',
+});
 const specs = item.specs ?? {};
 const cupping = item.cupping ?? null;
 const primaryFarm = item.farm ?? item.contributing_farms?.[0] ?? null;
@@ -25,6 +31,31 @@ const has = (v) => v !== null && v !== undefined && v !== '';
 const titleCase = (s) => s.replace(/[_-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const fmtNum = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const findStage = (label) => item.supply_chain?.find((s) => s.label === label) ?? null;
+
+function openListingEnquiry() {
+    enquiryForm.reset();
+    enquiryForm.market_id = item.id;
+    const coffeeType = String(item.type || 'Robusta').toLowerCase();
+    enquiryForm.crop_type = coffeeType.charAt(0).toUpperCase() + coffeeType.slice(1);
+    enquiryForm.unit = item.unit || 'kg';
+    enquiryForm.quantity = item.minimum_order_quantity || '';
+    enquiryForm.submission_token = window.crypto?.randomUUID?.()
+        || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+            const random = Math.random() * 16 | 0;
+            return (char === 'x' ? random : (random & 0x3 | 0x8)).toString(16);
+        });
+    enquiryOpen.value = true;
+}
+
+function submitListingEnquiry() {
+    enquiryForm.post(route('buyer-requests.store'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            enquiryOpen.value = false;
+            ElMessage.success('Listing enquiry sent to the seller.');
+        },
+    });
+}
 
 const batch = {
     status: has(item.status) ? titleCase(item.status) : 'Contract Ready',
@@ -545,6 +576,7 @@ const orderCardRef = ref(null);
                                 <button type="button" class="mp-btn mp-btn--high">Make Offer</button>
                                 <button type="button" class="mp-btn mp-btn--secondary">Request CIF Quote</button>
                             </div>
+                            <button v-if="item.status === 'live' && Number(item.available_quantity) > 0" type="button" class="mp-btn mp-btn--high mp-btn--block" @click="openListingEnquiry">Enquire about this listing</button>
                         </div>
 
                         <div class="mp-trust-row">
@@ -620,6 +652,24 @@ const orderCardRef = ref(null);
             </div>
 
         </div>
+        <el-dialog v-model="enquiryOpen" title="Enquire about this coffee listing" width="min(480px, 94vw)" append-to-body>
+            <el-form label-position="top" @submit.prevent="submitListingEnquiry">
+                <el-form-item label="Quantity (listing unit)" :error="enquiryForm.errors.quantity">
+                    <el-input v-model="enquiryForm.quantity" type="number" min="0.01" :max="item.available_quantity" step="0.01" />
+                </el-form-item>
+                <el-form-item label="Message to seller" :error="enquiryForm.errors.notes">
+                    <el-input v-model="enquiryForm.notes" type="textarea" :rows="3" maxlength="3000" show-word-limit placeholder="Share delivery or inspection requirements" />
+                </el-form-item>
+                <div class="mp-enquiry-context">
+                    <strong>{{ item.name }}</strong>
+                    <span>{{ fmtNum(item.available_quantity || 0) }} {{ item.unit || 'kg' }} available · {{ item.currency || 'USD' }} {{ item.price_per_kg || 0 }}/{{ item.unit || 'kg' }}</span>
+                </div>
+            </el-form>
+            <template #footer>
+                <el-button @click="enquiryOpen = false">Cancel</el-button>
+                <el-button type="primary" :loading="enquiryForm.processing" @click="submitListingEnquiry">Send enquiry</el-button>
+            </template>
+        </el-dialog>
     </MainLayout>
 </template>
 
@@ -861,6 +911,8 @@ const orderCardRef = ref(null);
 
 /* ── Sidebar: ordering console ───────────────────────────────────────── */
 .mp-order-card { gap: 18px; }
+.mp-enquiry-context { display:flex; flex-direction:column; gap:4px; padding:10px 12px; border:1px solid var(--card-border); border-radius:8px; color:var(--dp-on-surface); font-size:.8125rem; }
+.mp-enquiry-context span { color:var(--dp-on-surface-variant); font-size:.75rem; }
 .mp-order-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .mp-price-chip { padding: 5px 10px; border-radius: 7px; background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); font-family: var(--dp-font-mono); font-size: .75rem; font-weight: 700; flex-shrink: 0; }
 .mp-qty-block { display: flex; flex-direction: column; gap: 8px; }

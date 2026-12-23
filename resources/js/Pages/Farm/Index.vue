@@ -398,6 +398,16 @@ function clearSearch() {
     line-height: 1.4;
 }
 
+.farm-search__input-wrap input[type="search"]:focus,
+.farm-search__input-wrap input[type="search"]:focus-visible {
+    border-color: transparent !important;
+    outline: none !important;
+    box-shadow: none !important;
+    --tw-ring-color: transparent !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+    --tw-ring-offset-shadow: 0 0 #0000 !important;
+}
+
 .farm-search__input-wrap input::placeholder {
     color: var(--dp-on-surface-variant);
     opacity: .78;

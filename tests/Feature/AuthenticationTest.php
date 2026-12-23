@@ -41,4 +41,19 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
     }
+
+    public function test_logout_invalidates_the_session_and_protected_pages_are_not_cached(): void
+    {
+        $user = User::factory()->create();
+
+        $protectedPage = $this->actingAs($user)->get(route('dashboard'))->assertOk();
+        $cacheControl = (string) $protectedPage->headers->get('Cache-Control');
+        self::assertStringContainsString('no-store', $cacheControl);
+        self::assertStringContainsString('private', $cacheControl);
+
+        $this->post(route('logout'))->assertRedirect('/');
+        $this->assertGuest();
+
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
+    }
 }

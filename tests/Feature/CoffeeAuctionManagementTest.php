@@ -27,7 +27,7 @@ class CoffeeAuctionManagementTest extends TestCase
         $this->withoutMiddleware(EnsureProfileIsComplete::class);
     }
 
-    public function test_auction_creation_validates_only_current_fields_and_derives_seller_from_lot_owner(): void
+    public function test_auction_creation_records_the_auction_poster_as_seller(): void
     {
         $this->seed([
             \Database\Seeders\CurrencySeeder::class,
@@ -47,11 +47,12 @@ class CoffeeAuctionManagementTest extends TestCase
 
         $auction = Auction::query()->where('lot_id', $lot->id)->firstOrFail();
         $response->assertSessionHasNoErrors()->assertRedirect(route('auction.manage.show', $auction));
-        self::assertSame((int) $owner->id, (int) $auction->seller_user_id);
+        self::assertSame((int) $admin->id, (int) $auction->seller_user_id);
+        self::assertSame((int) $admin->id, (int) $auction->user_id);
         self::assertDatabaseHas('auction_authorizations', [
             'auction_id' => $auction->id,
             'owner_user_id' => $owner->id,
-            'relationship' => 'Owner and seller are the same party',
+            'relationship' => 'Authorized agent',
             'authorization_type' => 'Proof of ownership',
         ]);
         self::assertFalse(Schema::hasColumn('auction_authorizations', 'seller_user_id'));
@@ -248,7 +249,7 @@ class CoffeeAuctionManagementTest extends TestCase
         self::assertSame($order->id, $again->id);
         self::assertSame(1, Order::query()->where('auction_id', $auction->id)->count());
         self::assertSame($buyer->id, $order->buyer_id);
-        self::assertSame($owner->id, $order->seller_id);
+        self::assertSame($admin->id, $order->seller_id);
         self::assertSame('4.00', $order->quantity);
         self::assertSame('3.0000', $order->unit_price);
         self::assertSame('awarded', $auction->fresh()->status);
@@ -646,7 +647,7 @@ class CoffeeAuctionManagementTest extends TestCase
         $open = now('Africa/Kampala')->addMinutes(1);
         return array_replace([
             'lot_id' => $lot->id,
-            'relationship' => 'Owner and seller are the same party',
+            'relationship' => 'Authorized agent',
             'authorization_type' => 'Proof of ownership',
             'quantity' => '4.00',
             'starting_price' => '2.00',

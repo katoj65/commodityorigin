@@ -22,6 +22,8 @@ use App\Http\Controllers\Currency\CurrencyController;
 use App\Http\Controllers\Documentation\DocumentationController;
 use App\Http\Controllers\Escrow\EscrowController;
 use App\Http\Controllers\Exchange\ExchangeController;
+use App\Http\Controllers\Exchange\NegotiationConversationController;
+use App\Http\Controllers\Exchange\OfferProposalController;
 use App\Http\Controllers\Exchange\SampleRequestController;
 use App\Http\Controllers\Exchange\ExchangeTradeController;
 use App\Http\Controllers\Exchange\ExchangeSnapshotController;
@@ -108,7 +110,7 @@ Route::middleware([
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
 
     // Exporter workspace.
-    Route::prefix('exporters')->name('exporters.')->middleware('role:exporter')->group(function () {
+    Route::prefix('exporters')->name('exporters.')->middleware('role:exporter,seller')->group(function () {
         Route::get('/', [ExporterController::class, 'index'])->name('index');
     });
 
@@ -126,6 +128,16 @@ Route::middleware([
     Route::get('/market-offers/{market}', [OffersController::class, 'show'])->whereNumber('market')->name('market-offers.show');
     Route::post('/offers/{market}/withdraw', [OffersController::class, 'withdraw'])->whereNumber('market')->name('offers.withdraw');
     Route::get('/offers/{offer}', [ExchangeController::class, 'offerProfile'])->whereNumber('offer')->name('offers.show');
+    Route::post('/offers/{offer}/express-interest', [NegotiationConversationController::class, 'expressInterest'])->whereNumber('offer')->name('offers.express-interest');
+    Route::post('/offers/{offer}/proposals', [OfferProposalController::class, 'store'])->whereNumber('offer')->name('offers.proposals.store');
+    Route::prefix('negotiation-conversations')->name('negotiation-conversations.')->controller(NegotiationConversationController::class)->group(function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::prefix('{conversation}')->group(function (): void {
+            Route::get('/', 'show')->name('show');
+            Route::post('/messages', 'message')->name('messages.store');
+            Route::delete('/messages/{chat}', 'deleteMessage')->name('messages.destroy');
+        });
+    });
 
     // Exchange — institutional trading floor terminal, dedicated route prefix.
     Route::prefix('exchange')->name('exchange.')->group(function () {

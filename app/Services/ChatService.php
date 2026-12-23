@@ -28,6 +28,7 @@ class ChatService
     {
         return Chat::query()
             ->where('user_id', $userId)
+            ->whereNull('negotiation_conversation_id')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(self::SHARED_MESSAGE_LIMIT)
@@ -77,7 +78,7 @@ class ChatService
      */
     public function updateMessage(Chat $chat, string $message): Chat
     {
-        if ($chat->role !== 'user') {
+        if ($chat->role !== 'user' || $chat->negotiation_conversation_id !== null) {
             throw ValidationException::withMessages([
                 'message' => 'Only your own messages can be edited.',
             ]);
@@ -93,6 +94,12 @@ class ChatService
      */
     public function destroy(Chat $chat): void
     {
+        if ($chat->negotiation_conversation_id !== null) {
+            throw ValidationException::withMessages([
+                'message' => 'Negotiation messages are preserved as part of the conversation history.',
+            ]);
+        }
+
         $chat->delete();
     }
 
@@ -101,7 +108,7 @@ class ChatService
      */
     public function clearForUser(int $userId): void
     {
-        Chat::query()->where('user_id', $userId)->delete();
+        Chat::query()->where('user_id', $userId)->whereNull('negotiation_conversation_id')->delete();
     }
 
     /**

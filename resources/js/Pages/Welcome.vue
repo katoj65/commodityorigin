@@ -9,6 +9,47 @@ const props = defineProps({
         type: String,
         default: 'https://images.unsplash.com/photo-1511537190424-bbbab87ac5eb?auto=format&fit=crop&w=1800&q=82',
     },
+    featuredLots: {
+        type: Array,
+        default: () => [
+            {
+                id: 'LOT-UG-8821',
+                title: 'Uganda Fine Robusta Screen 18',
+                origin: 'Mukono · Central Region',
+                process: 'Natural / Sun-Dried',
+                cqi: 84.5,
+                priceKg: 4.2,
+                corridor: 'FOB Mombasa',
+                volumeMt: 120,
+                eudr: true,
+                href: '/exchange/lots/LOT-UG-8821',
+            },
+            {
+                id: 'LOT-UG-9014',
+                title: 'Bugisu AA Washed Arabica',
+                origin: 'Mbale · Mt. Elgon (1,890m)',
+                process: 'Fully Washed',
+                cqi: 87.25,
+                priceKg: 6.85,
+                corridor: 'CIF Jebel Ali',
+                volumeMt: 60,
+                eudr: true,
+                href: '/exchange/lots/LOT-UG-9014',
+            },
+            {
+                id: 'LOT-UG-8742',
+                title: 'Rwenzori SL28 Micro-Lot',
+                origin: 'Kasese · 1,750m ASL',
+                process: 'Honey Process',
+                cqi: 88.0,
+                priceKg: 7.4,
+                corridor: 'FOB Mombasa',
+                volumeMt: 18,
+                eudr: true,
+                href: '/exchange/lots/LOT-UG-8742',
+            },
+        ],
+    },
 });
 
 const page = usePage();
@@ -33,7 +74,7 @@ const marketplaceHref = computed(() =>
 );
 
 const primaryCtaLabel = computed(() =>
-    isAuthenticated.value ? 'Open Trading Floor' : 'Explore Marketplace'
+    isAuthenticated.value ? 'Open Marketplace' : 'Browse Coffee'
 );
 
 const joinHref = computed(() =>
@@ -43,11 +84,28 @@ const joinHref = computed(() =>
 );
 
 const secondaryCtaLabel = computed(() =>
-    isAuthenticated.value ? 'Open Workspace' : 'Join Bean Origin'
+    isAuthenticated.value ? 'Go to Dashboard' : 'Create an Account'
 );
 
-/* ── 1. Origin Exchange Floor (Responsive, Zero-Overflow Desk) ────── */
-const expandedLotCode = ref('UG-ELG-AA01');
+/* ── Live Ticker & Corridor Filtering ─────────────────────────────── */
+const tickers = [
+    { symbol: 'KC ARABICA', value: '224.45', delta: '+1.8%', positive: true },
+    { symbol: 'ROBUSTA RC', value: '4,120', delta: '-0.4%', positive: false },
+    { symbol: 'UG ROBUSTA SCR 18', value: '$4.20/kg', delta: '+2.4%', positive: true },
+    { symbol: 'BUGISU AA FOB', value: '$6.85/kg', delta: '+1.1%', positive: true },
+    { symbol: 'EUDR POLY VERIFIED', value: '99.4%', delta: 'LIVE', positive: true },
+];
+
+const activeCorridorFilter = ref('All Corridors');
+const corridors = ['All Corridors', 'FOB Mombasa', 'CIF Jebel Ali', 'CIF Rotterdam'];
+
+const filteredFeaturedLots = computed(() => {
+    if (activeCorridorFilter.value === 'All Corridors') return props.featuredLots;
+    return props.featuredLots.filter((lot) => lot.corridor === activeCorridorFilter.value);
+});
+
+/* ── Marketplace sample information ───────────────────────────────── */
+const expandedLotCode = ref(null);
 
 const exchangeRows = [
     {
@@ -131,21 +189,20 @@ function toggleExpandRow(lotCode) {
     expandedLotCode.value = expandedLotCode.value === lotCode ? null : lotCode;
 }
 
-/* ── 2. Core Platform Sections (Verifiable Trade & Ethical Sourcing) ─ */
+/* ── 2. Bean Origin features ──────────────────────────────────────── */
 const platformPillars = [
     {
         id: 'marketplace',
         icon: 'market',
         eyebrow: 'Marketplace',
-        title: 'Verified Coffee Marketplace',
-        subtitle: 'Graded lots, direct offers, and buyer RFQs backed by lot records.',
+        title: 'Coffee marketplace',
+        subtitle: 'Browse lots and compare the details that matter.',
         description:
-            'List or source Ugandan Arabica and Robusta with screen size, moisture %, cupping notes, and origin verification on every offer, instead of relying on unverified broker claims.',
+            'Find Arabica and Robusta listings with the quality, origin and commercial information available for each lot.',
         capabilities: [
-            'Browse washed and natural Arabica and Robusta lots with clear specs',
-            'Inspect screen grades, moisture %, defect counts, and cupping notes',
-            'Compare exporter offers or post a Request for Quotation (RFQ)',
-            'Transact directly with verified cooperatives, exporters, and buyers',
+            'Review grade and processing details',
+            'Compare seller prices and delivery terms',
+            'Send an enquiry or request a sample',
         ],
         ctaLabel: 'Explore Marketplace',
         href: marketplaceHref.value,
@@ -154,172 +211,119 @@ const platformPillars = [
         id: 'origins',
         icon: 'origin',
         eyebrow: 'Origins',
-        title: 'Coffee Origins & Producer Groups',
-        subtitle: 'See the district, washing station, and cooperative behind every bag.',
+        title: 'Coffee origins and producers',
+        subtitle: 'Learn about the places and people behind the coffee.',
         description:
-            'Explore Uganda’s coffee-growing regions, from Mount Elgon and the Rwenzori slopes to the Lake Victoria basin, and review the producer groups behind each harvest.',
+            'Explore coffee-growing areas and the farms, collection points and producer groups recorded in Bean Origin.',
         capabilities: [
-            'Browse producing districts by elevation, varietal, and harvest season',
-            'Discover vetted farmer cooperatives and washing stations',
-            'Review local agronomy practices and wet-mill infrastructure',
-            'Check seasonal lot availability directly at origin',
+            'Explore regions and districts',
+            'View producer and cooperative profiles',
+            'Follow recorded harvest and collection details',
         ],
-        ctaLabel: 'Explore Origins',
+        ctaLabel: 'Explore origins',
         href: safeRoute('origin.index', {}, '/origins'),
     },
     {
         id: 'intelligence',
         icon: 'desk',
-        eyebrow: 'Market Desk',
-        title: 'Market Intelligence',
-        subtitle: 'Reference pricing, harvest conditions, and export corridor tracking.',
+        eyebrow: 'Market updates',
+        title: 'Prices and market updates',
+        subtitle: 'Keep up with prices and conditions that affect coffee trade.',
         description:
-            'Support fair, well-timed contracting with transparent benchmark tracking, regional weather outlooks, and Kampala to Mombasa transit updates.',
+            'Review market information and updates that can help with buying, selling and delivery.',
         capabilities: [
-            'Follow global Arabica and Robusta reference prices and origin differentials',
-            'Track harvest progression, rainfall patterns, and regional supply',
-            'Monitor inland transit and port conditions along East African corridors',
-            'Give origin sellers and international buyers shared market context',
+            'Check Arabica and Robusta reference prices',
+            'Follow harvest and weather updates',
+            'Review transport and export updates',
         ],
-        ctaLabel: 'View Market Intelligence',
+        ctaLabel: 'View market updates',
         href: safeRoute('market-intelligence.index', {}, '/market-intelligence'),
     },
     {
         id: 'traceability',
         icon: 'shield',
-        eyebrow: 'Ethical Sourcing',
-        title: 'Traceability & Compliance',
-        subtitle: 'Audit-ready farm-to-container custody for ethical import standards.',
+        eyebrow: 'Origin records',
+        title: 'Traceability',
+        subtitle: 'Keep origin, batch and lot records connected.',
         description:
-            'Prove where coffee was grown, who delivered the cherry, and how each batch was processed. Records are structured for EUDR due diligence and roaster sourcing commitments.',
+            'Follow the records available for a coffee from farm and collection through processing, grading and lot creation.',
         capabilities: [
-            'Persistent batch and lot numbers from cherry intake to export',
-            'Farm GPS polygons demonstrating deforestation-free origin boundaries',
-            'Scannable QR lot passports for roasters, importers, and auditors',
-            'Digital fermentation, drying moisture, and quality lab records',
+            'Link batches and lots to their source records',
+            'Keep farm location details with the coffee',
+            'Review recorded quality and supporting documents',
         ],
-        ctaLabel: 'See How Traceability Works',
+        ctaLabel: 'How it works',
         href: safeRoute('how-it-works.index', {}, '/how-it-works'),
     },
 ];
 
-/* ── 3. HOW IT WORKS (Clear 5-Step Verifiable Custody Walkthrough) ──── */
-const activeStageIndex = ref(0);
-
-const valueChainStages = [
+/* ── 3. Coffee trade stages ───────────────────────────────────────── */
+const coffeeJourneyCards = [
     {
-        step: '01',
-        icon: 'farm',
-        title: 'Farm',
-        shortRole: 'Plot Mapping',
-        actor: 'Smallholder & Estate Growers',
-        headline: 'Every coffee plot is mapped before harvest begins.',
-        whatHappens:
-            'Field officers or cooperatives register the farm plot with GPS perimeter coordinates, elevation, and tree varietals. This establishes clear land-use history and ties coffee to a real farm rather than an anonymous middleman.',
-        proofRecorded: 'Farm Plot ID · GPS Polygon Boundary · Varietal & Elevation',
-        ethicalCheck: 'Verifies deforestation-free land boundaries and direct grower registration.',
-        nextHandoff: 'Mapped plots are cleared to deliver ripe cherry at harvest.',
+        number: '01',
+        icon: 'origin',
+        title: 'Farm and harvest',
+        summary: 'Record where the coffee comes from and who produced it.',
+        information: ['Producer', 'Farm', 'Harvest details'],
     },
     {
-        step: '02',
-        icon: 'harvest',
-        title: 'Harvest',
-        shortRole: 'Cherry Intake',
-        actor: 'Producers & Collection Centers',
-        headline: 'Cherry deliveries are weighed and credited to the grower.',
-        whatHappens:
-            'When farmers deliver ripe cherry to a collection point or washing station, the weight, date, and grower ID are logged immediately, creating an auditable record of origin volume and farm-gate participation.',
-        proofRecorded: 'Digital Intake Receipt · Cherry Weight (kg) · Grower ID',
-        ethicalCheck: 'Preserves transparent grower attribution and prevents unverified bulk mixing.',
-        nextHandoff: 'Recorded intake lots enter wet or dry processing under a batch code.',
-    },
-    {
-        step: '03',
+        number: '02',
         icon: 'processing',
-        title: 'Processing',
-        shortRole: 'Batch & Grading',
-        actor: 'Washing Stations & Cooperatives',
-        headline: 'Pulping, drying, and hulling stay linked to one batch ID.',
-        whatHappens:
-            'As coffee moves through fermentation tanks, raised drying beds, hulling, and screen grading, moisture readings, defect counts, and cupping scores are logged under a single batch and export lot number.',
-        proofRecorded: 'Batch & Lot Code · Drying Moisture % · Screen & Cupping Sheet',
-        ethicalCheck: 'Ensures physical lot integrity and documented quality standards at origin.',
-        nextHandoff: 'Graded green coffee lots move to export preparation.',
+        title: 'Collection and processing',
+        summary: 'Track received coffee and keep its batch and processing details together.',
+        information: ['Delivery weight', 'Batch', 'Processing method'],
     },
     {
-        step: '04',
-        icon: 'export',
-        title: 'Export',
-        shortRole: 'Lot Verification',
-        actor: 'Licensed Exporters & Quality Labs',
-        headline: 'Export lots go live with a QR passport and EUDR file.',
-        whatHappens:
-            'Before a lot is offered on Bean Origin, pre-shipment quality checks, export certificates, and farm geolocation polygons are bundled into a scannable QR lot passport.',
-        proofRecorded: 'QR Lot Passport · Pre-Shipment Lab Sheet · EUDR Polygon Pack',
-        ethicalCheck: 'Delivers complete, audit-ready due-diligence documentation before shipment.',
-        nextHandoff: 'Verified export offers are open for buyer inspection and RFQs.',
+        number: '03',
+        icon: 'lot',
+        title: 'Lot and offer',
+        summary: 'Prepare a physical lot with the quality and commercial details buyers need.',
+        information: ['Lot reference', 'Available quantity', 'Price and delivery terms'],
     },
     {
-        step: '05',
-        icon: 'buyer',
-        title: 'International Buyer',
-        shortRole: 'Direct Trade',
-        actor: 'Importers & Global Roasters',
-        headline: 'Buyers verify provenance, sample the lot, and contract.',
-        whatHappens:
-            'Roasters and importers inspect full lot provenance online, request green samples or issue RFQs, and execute contracts with complete chain-of-custody records ready for customs and customer reporting.',
-        proofRecorded: 'Signed Contract / RFQ · Shipment Docs · Full Custody Trail',
-        ethicalCheck: 'Connects roasters directly to accountable origin partners with verifiable proof.',
-        nextHandoff: 'Container ships with end-to-end digital custody intact.',
+        number: '04',
+        icon: 'trade',
+        title: 'Buyer and trade',
+        summary: 'Buyers review coffee, request a sample or enquiry, and agree terms with the seller.',
+        information: ['Sample or enquiry', 'Quotation', 'Agreement'],
     },
 ];
 
-const currentStage = computed(() => valueChainStages[activeStageIndex.value]);
-
-function prevStage() {
-    activeStageIndex.value =
-        (activeStageIndex.value - 1 + valueChainStages.length) % valueChainStages.length;
-}
-
-function nextStage() {
-    activeStageIndex.value = (activeStageIndex.value + 1) % valueChainStages.length;
-}
-
-/* ── 4. Global Market Trade Corridors (Uganda -> World) ────────────── */
+/* ── 4. Example destination markets ───────────────────────────────── */
 const activeCorridorId = ref('europe');
 
 const tradeCorridors = [
     {
         id: 'europe',
-        label: 'Europe (EUDR Ready)',
+        label: 'Europe',
         hubs: 'Hamburg · Antwerp · Rotterdam · Trieste',
-        focus: 'Polygon-mapped washed Arabica and clean Robusta lots structured for European importer due diligence.',
-        path: 'M 556 266 Q 515 170 486 112',
-        dest: { x: 486, y: 112, tag: 'Europe' },
+        focus: 'An example of the destinations buyers may arrange for coffee shipments.',
+        path: 'M 565 240 Q 579 217 588 240 Q 554 145 492 102',
+        dest: { x: 492, y: 102, tag: 'Europe' },
     },
     {
         id: 'gulf',
         label: 'Middle East & GCC',
         hubs: 'Dubai · Jebel Ali · Jeddah · Riyadh',
-        focus: 'Direct specialty and commercial green coffee sourcing for roasteries and trade houses across the Gulf.',
-        path: 'M 556 266 Q 582 224 606 188',
-        dest: { x: 606, y: 188, tag: 'GCC' },
+        focus: 'An example regional market for green coffee buyers and roasters.',
+        path: 'M 565 240 Q 579 217 588 240 Q 608 195 627 174',
+        dest: { x: 627, y: 174, tag: 'GCC' },
     },
     {
         id: 'asia',
         label: 'East Asia',
         hubs: 'Tokyo · Busan · Singapore',
-        focus: 'Single-origin lots backed by cupping sheets, moisture logs, and container-level dispatch tracking.',
-        path: 'M 556 266 Q 685 245 796 168',
-        dest: { x: 796, y: 168, tag: 'East Asia' },
+        focus: 'Buyers can discuss coffee specifications and delivery terms with sellers.',
+        path: 'M 565 240 Q 579 217 588 240 Q 723 127 853 146',
+        dest: { x: 853, y: 146, tag: 'East Asia' },
     },
     {
         id: 'americas',
         label: 'North America',
         hubs: 'New York · Houston · Oakland',
-        focus: 'Seasonal contracting and RFQ discovery connecting Ugandan exporters with North American green buyers.',
-        path: 'M 556 266 Q 385 165 248 138',
-        dest: { x: 248, y: 138, tag: 'North America' },
+        focus: 'An example destination market for Ugandan coffee.',
+        path: 'M 565 240 Q 579 217 588 240 Q 438 79 283 133',
+        dest: { x: 283, y: 133, tag: 'North America' },
     },
 ];
 
@@ -329,54 +333,12 @@ const selectedCorridor = computed(
 
 /* ── 5. Six Onboarding Pathways ────────────────────────────────────── */
 const onboardingRoles = [
-    {
-        role: 'producer',
-        title: 'Producer',
-        badge: 'Origin Grower',
-        description:
-            'Map your coffee plots, record harvest deliveries, and connect your crop with verified buyers.',
-        action: 'Register as Producer',
-    },
-    {
-        role: 'cooperative',
-        title: 'Cooperative',
-        badge: 'Producer Organization',
-        description:
-            'Maintain member farmer registries, combine traceable batches, and offer collective lots to export buyers.',
-        action: 'Onboard Cooperative',
-    },
-    {
-        role: 'exporter',
-        title: 'Exporter',
-        badge: 'Licensed Origin Trade',
-        description:
-            'Publish graded export offers, respond to international RFQs, and share EUDR-ready lot files.',
-        action: 'Register as Exporter',
-    },
-    {
-        role: 'importer',
-        title: 'Importer',
-        badge: 'Green Coffee Trade',
-        description:
-            'Source verified origin lots, run structured RFQs across exporters, and manage import documentation.',
-        action: 'Register as Importer',
-    },
-    {
-        role: 'roaster',
-        title: 'Roaster',
-        badge: 'Specialty & Commercial',
-        description:
-            'Find traceable Ugandan Arabica and Robusta with cupping data and QR origin records for your roastery.',
-        action: 'Register as Roaster',
-    },
-    {
-        role: 'buyer',
-        title: 'Other Buyer',
-        badge: 'Institutional & Trade',
-        description:
-            'Follow origin availability, check market intelligence, and connect with vetted coffee suppliers.',
-        action: 'Create Buyer Account',
-    },
+    { role: 'producer', title: 'Producer', badge: 'Grower', description: 'Keep farm and harvest details together and share your coffee with buyers.', action: 'Register' },
+    { role: 'cooperative', title: 'Cooperative', badge: 'Producer group', description: 'Manage member and collection records, then offer group lots to buyers.', action: 'Register' },
+    { role: 'exporter', title: 'Exporter', badge: 'Coffee seller', description: 'List coffee, respond to enquiries and keep track of your offers.', action: 'Register' },
+    { role: 'importer', title: 'Importer', badge: 'Coffee buyer', description: 'Find coffee, contact sellers and manage your purchase requests.', action: 'Register' },
+    { role: 'roaster', title: 'Roaster', badge: 'Coffee buyer', description: 'Compare coffee and review the origin and quality details available for each lot.', action: 'Register' },
+    { role: 'buyer', title: 'Other Buyer', badge: 'Coffee buyer', description: 'Browse listings and get in touch with sellers about the coffee you need.', action: 'Register' },
 ];
 
 function onboardingHref(role) {
@@ -385,12 +347,48 @@ function onboardingHref(role) {
     }
     return safeRoute('register', { role }, `/register?role=${role}`);
 }
+
 </script>
 
 <template>
-    <Head title="Bean Origin · Verifiable Coffee Trade & Ethical Sourcing" />
+    <Head title="Bean Origin | Coffee Marketplace" />
 
     <div class="bo-page">
+        <!-- Live Market Ticker Ribbon -->
+        <div class="bo-ticker-bar">
+            <div class="bo-container bo-ticker-bar__inner">
+                <div class="bo-ticker-bar__items">
+                    <span class="bo-ticker-live">
+                        <span class="bo-ticker-dot" />
+                        SAMPLE DATA
+                    </span>
+                    <div v-for="t in tickers" :key="t.symbol" class="bo-ticker-item">
+                        <span class="bo-ticker-sym">{{ t.symbol }}</span>
+                        <span class="bo-ticker-val bo-mono">{{ t.value }}</span>
+                        <span :class="t.positive ? 'is-pos' : 'is-neg'" class="bo-mono">
+                            <svg v-if="t.delta !== 'LIVE'" class="bo-ico-micro" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                <path
+                                    :d="t.positive ? 'M6 9.5V2.5M6 2.5L2.8 5.7M6 2.5L9.2 5.7' : 'M6 2.5V9.5M6 9.5L2.8 6.3M6 9.5L9.2 6.3'"
+                                    stroke="currentColor"
+                                    stroke-width="1.5"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                />
+                            </svg>
+                            {{ t.delta }}
+                        </span>
+                    </div>
+                </div>
+                <span class="bo-ticker-corridors">
+                    <svg class="bo-ico-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4"/>
+                        <path d="M2 8H14M8 2C9.8 3.8 10.7 5.8 10.7 8C10.7 10.2 9.8 12.2 8 14C6.2 12.2 5.3 10.2 5.3 8C5.3 5.8 6.2 3.8 8 2Z" stroke="currentColor" stroke-width="1.2"/>
+                    </svg>
+                    Kampala · Mombasa · Jebel Ali · Rotterdam
+                </span>
+            </div>
+        </div>
+
         <!-- INSTITUTIONAL TOP BAR -->
         <header class="bo-nav">
             <div class="bo-container bo-nav__inner">
@@ -405,12 +403,11 @@ function onboardingHref(role) {
                 </Link>
 
                 <nav class="bo-nav__links" aria-label="Primary navigation">
-                    <a href="#exchange-board" class="bo-nav__link">Exchange Floor</a>
-                    <a href="#marketplace" class="bo-nav__link">Marketplace</a>
+                    <a href="#featured-lots" class="bo-nav__link">Spot Lots</a>
+                    <a href="#exchange-board" class="bo-nav__link">Exchange Board</a>
                     <a href="#how-it-works" class="bo-nav__link">How It Works</a>
                     <a href="#origins" class="bo-nav__link">Origins</a>
-                    <a href="#traceability" class="bo-nav__link">Ethical Sourcing</a>
-                    <a href="#onboarding" class="bo-nav__link">Participants</a>
+                    <a href="#onboarding" class="bo-nav__link">Join</a>
                 </nav>
 
                 <div class="bo-nav__actions">
@@ -431,11 +428,10 @@ function onboardingHref(role) {
                             Sign In
                         </Link>
                         <Link
-                            v-if="canRegister"
                             :href="safeRoute('register', {}, '/register')"
                             class="bo-btn bo-btn--primary bo-btn--sm"
                         >
-                            <span>Join Bean Origin</span>
+                            <span>Sign Up</span>
                         </Link>
                     </template>
 
@@ -458,12 +454,11 @@ function onboardingHref(role) {
 
             <!-- Mobile Navigation Drawer -->
             <div v-if="mobileNavOpen" class="bo-mobile-menu">
-                <a href="#exchange-board" class="bo-mobile-menu__link" @click="mobileNavOpen = false">Exchange Floor</a>
-                <a href="#marketplace" class="bo-mobile-menu__link" @click="mobileNavOpen = false">Coffee Marketplace</a>
+                <a href="#featured-lots" class="bo-mobile-menu__link" @click="mobileNavOpen = false">Spot Lots</a>
+                <a href="#exchange-board" class="bo-mobile-menu__link" @click="mobileNavOpen = false">Exchange Board</a>
                 <a href="#how-it-works" class="bo-mobile-menu__link" @click="mobileNavOpen = false">How It Works</a>
                 <a href="#origins" class="bo-mobile-menu__link" @click="mobileNavOpen = false">Coffee Origins</a>
-                <a href="#traceability" class="bo-mobile-menu__link" @click="mobileNavOpen = false">Ethical Sourcing</a>
-                <a href="#onboarding" class="bo-mobile-menu__link" @click="mobileNavOpen = false">Registration Paths</a>
+                <a href="#onboarding" class="bo-mobile-menu__link" @click="mobileNavOpen = false">Join</a>
                 <div class="bo-mobile-menu__ctas">
                     <Link
                         v-if="!isAuthenticated && canLogin"
@@ -496,38 +491,54 @@ function onboardingHref(role) {
                     <div class="bo-hero__grid">
                         <div class="bo-hero__copy">
                             <h1 class="bo-hero__title">
-                                Direct, Verifiable Coffee Trade From Origin to Roastery.
+                                Coffee trade, from farm to market.
                             </h1>
 
                             <p class="bo-hero__subtitle">
-                                Source graded Arabica and Robusta backed by documented farm plots, grower cherry intake logs, and EUDR-ready provenance. Connect Ugandan producers and exporters directly with international buyers.
+                                Bean Origin brings coffee listings, farm collection and batch records, quality dossiers, and trade conversations together for producers, exporters, and buyers.
                             </p>
 
                             <div class="bo-hero__ctas">
-                                <Link :href="marketplaceHref" class="bo-btn bo-btn--gold bo-btn--lg">
+                                <Link :href="marketplaceHref" class="bo-btn bo-btn--accent bo-btn--lg">
                                     <span>{{ primaryCtaLabel }}</span>
                                     <svg class="bo-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                         <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
                                     </svg>
                                 </Link>
-                                <Link :href="joinHref" class="bo-btn bo-btn--glass bo-btn--lg">
-                                    <span>{{ secondaryCtaLabel }}</span>
-                                </Link>
+                                <a href="#how-it-works" class="bo-btn bo-btn--glass bo-btn--lg">
+                                    <svg class="bo-ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                        <path d="M2.5 8H13.5M9.5 4L13.5 8L9.5 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                    <span>See How It Works</span>
+                                </a>
                             </div>
 
                             <!-- Coffee Journey Strip -->
                             <div class="bo-hero-journey" aria-label="Verified coffee supply chain">
-                                <span class="bo-hero-journey__label">VERIFIED CHAIN OF CUSTODY</span>
+                                <span class="bo-hero-journey__label">CUSTODY HIERARCHY</span>
                                 <div class="bo-hero-journey__steps">
-                                    <span>Farm</span>
+                                    <span>Farm Collection</span>
                                     <span class="bo-sep">→</span>
-                                    <span>Harvest</span>
+                                    <span>Processing Batch</span>
                                     <span class="bo-sep">→</span>
-                                    <span>Processing</span>
+                                    <span class="bo-highlight">Export Lot</span>
                                     <span class="bo-sep">→</span>
-                                    <span>Export</span>
-                                    <span class="bo-sep">→</span>
-                                    <span class="bo-highlight">International Buyer</span>
+                                    <span>International Buyer</span>
+                                </div>
+                            </div>
+
+                            <div class="bo-hero-metrics">
+                                <div>
+                                    <span class="bo-hero-metric__val bo-mono">1,420 MT</span>
+                                    <span class="bo-hero-metric__lbl">Bonded liquidity</span>
+                                </div>
+                                <div>
+                                    <span class="bo-hero-metric__val bo-mono">99.4%</span>
+                                    <span class="bo-hero-metric__lbl">EUDR polygon check</span>
+                                </div>
+                                <div>
+                                    <span class="bo-hero-metric__val bo-mono">48 hrs</span>
+                                    <span class="bo-hero-metric__lbl">Escrow-to-release</span>
                                 </div>
                             </div>
                         </div>
@@ -535,38 +546,112 @@ function onboardingHref(role) {
                         <!-- Exchange Desk Overview Card -->
                         <aside class="bo-terminal-card" aria-label="Bean Origin Exchange Overview">
                             <div class="bo-terminal-card__head">
-                                <span class="bo-terminal-card__title">BEAN ORIGIN · EXCHANGE DESK</span>
-                                <span class="bo-terminal-status">UGANDA → GLOBAL</span>
+                                <div class="bo-terminal-card__identity">
+                                    <span class="bo-terminal-card__eyebrow">FEATURED LOT</span>
+                                    <span class="bo-terminal-card__title bo-mono">LOT-UG-8821</span>
+                                </div>
+                                <span class="bo-terminal-status">SAMPLE</span>
                             </div>
 
                             <div class="bo-terminal-card__body">
-                                <div class="bo-terminal-row">
-                                    <span class="bo-terminal-row__key">Origin Coverage</span>
-                                    <span class="bo-terminal-row__val">Uganda · Washed Arabica & Screen Robusta</span>
+                                <div class="bo-terminal-product">
+                                    <h2 class="bo-terminal-product__title">Uganda Fine Robusta Screen 18</h2>
+                                    <span class="bo-terminal-product__quantity">120 MT offered</span>
                                 </div>
                                 <div class="bo-terminal-row">
-                                    <span class="bo-terminal-row__key">Trading Formats</span>
-                                    <span class="bo-terminal-row__val">Graded Exporter Offers & Buyer RFQs</span>
+                                    <span class="bo-terminal-row__key">Origin</span>
+                                    <span class="bo-terminal-row__val">Mukono · Central Region</span>
                                 </div>
                                 <div class="bo-terminal-row">
-                                    <span class="bo-terminal-row__key">Ethical & Legal Proof</span>
-                                    <span class="bo-terminal-row__val">Grower Intake Logs, GPS Polygons & QR Passports</span>
+                                    <span class="bo-terminal-row__key">Quality</span>
+                                    <span class="bo-terminal-row__val">CQI 84.5 · Moisture 11.2%</span>
                                 </div>
                                 <div class="bo-terminal-row">
-                                    <span class="bo-terminal-row__key">Market Desk</span>
-                                    <span class="bo-terminal-row__val">Reference Prices, Weather & Corridor Updates</span>
+                                    <span class="bo-terminal-row__key">Offer terms</span>
+                                    <span class="bo-terminal-row__val bo-mono">$4.20 / kg · FOB Mombasa</span>
                                 </div>
                             </div>
 
                             <div class="bo-terminal-card__foot">
-                                <a href="#exchange-board" class="bo-terminal-link">
-                                    <span>View Origin Exchange Floor</span>
+                                <Link href="/exchange/lots/LOT-UG-8821" class="bo-terminal-link">
+                                    <span>View lot details</span>
                                     <svg class="bo-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                         <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                                     </svg>
-                                </a>
+                                </Link>
                             </div>
                         </aside>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 1B. FEATURED SPOT LOTS WITH CORRIDOR FILTER -->
+            <section id="featured-lots" class="bo-featured-section" aria-labelledby="featured-lots-heading">
+                <div class="bo-container">
+                    <div class="bo-featured-head">
+                        <div>
+                            <span class="bo-section-kicker">SPOT &amp; FORWARD ALLOCATIONS</span>
+                            <h2 id="featured-lots-heading" class="bo-board-title">Featured export lots</h2>
+                            <p class="bo-featured-description">Compare sample listings by origin, quality, volume and delivery terms.</p>
+                        </div>
+                        <div class="bo-filter-pills" role="tablist" aria-label="Filter featured lots by corridor">
+                            <button
+                                v-for="corridor in corridors"
+                                :key="corridor"
+                                type="button"
+                                role="tab"
+                                :aria-selected="activeCorridorFilter === corridor"
+                                class="bo-filter-pill"
+                                :class="{ 'is-active': activeCorridorFilter === corridor }"
+                                @click="activeCorridorFilter = corridor"
+                            >
+                                <svg v-if="corridor !== 'All Corridors'" class="bo-ico-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                    <path d="M2.5 11.5L13.5 4.5M13.5 4.5H9.5M13.5 4.5V8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                <span>{{ corridor }}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bo-featured-grid">
+                        <article v-for="lot in filteredFeaturedLots" :key="lot.id" class="bo-lot-card">
+                            <div class="bo-lot-card__top">
+                                <span class="bo-lot-code bo-mono">{{ lot.id }}</span>
+                                <span class="bo-lot-cqi">CQI {{ lot.cqi }}</span>
+                            </div>
+                            <h3 class="bo-lot-card__title">{{ lot.title }}</h3>
+                            <p class="bo-lot-card__meta">
+                                <svg class="bo-ico-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                    <path d="M8 2C5.5 2 3.5 4 3.5 6.5C3.5 9.9 8 14 8 14C8 14 12.5 9.9 12.5 6.5C12.5 4 10.5 2 8 2Z" stroke="currentColor" stroke-width="1.4"/>
+                                    <circle cx="8" cy="6.5" r="1.6" stroke="currentColor" stroke-width="1.4"/>
+                                </svg>
+                                <span>{{ lot.origin }} · {{ lot.process }}</span>
+                            </p>
+                            <div class="bo-lot-card__stats">
+                                <div>
+                                    <span class="bo-drawer-key">Asking price</span>
+                                    <span class="bo-lot-card__price bo-mono">${{ lot.priceKg.toFixed(2) }}/kg</span>
+                                </div>
+                                <div>
+                                    <span class="bo-drawer-key">Offered volume</span>
+                                    <span class="bo-lot-card__vol bo-mono">{{ lot.volumeMt }} MT</span>
+                                </div>
+                            </div>
+                            <div class="bo-lot-card__foot">
+                                <span class="bo-lot-corridor">
+                                    <svg class="bo-ico-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                        <path d="M2.5 8H13.5M9.5 4L13.5 8L9.5 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                    <span>{{ lot.corridor }}</span>
+                                </span>
+                                <Link :href="lot.href" class="bo-text-cta">
+                                    <span>View Lot</span>
+                                    <svg class="bo-ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                        <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </Link>
+                            </div>
+                        </article>
                     </div>
                 </div>
             </section>
@@ -576,31 +661,25 @@ function onboardingHref(role) {
                 <div class="bo-container">
                     <div class="bo-board-header">
                         <div class="bo-board-header__copy">
-                            <div class="bo-board-kicker-row">
-                                <span class="bo-section-kicker">ORIGIN EXCHANGE FLOOR</span>
-                                <span class="bo-board-pill">VERIFIED LOT SPECS</span>
-                            </div>
                             <h2 id="board-heading" class="bo-board-title">
-                                Green Coffee Lot & RFQ Specifications
+                                Coffee listings and buyer requests
                             </h2>
                             <p class="bo-board-subtitle">
-                                Standard Ugandan Arabica, Robusta, and buyer RFQ formats listed on the desk. Select any row to inspect packaging, varietal, and origin verification terms.
+                                Browse coffee listings and buyer requests. Open a row’s details to review origin, grade and delivery terms.
                             </p>
                         </div>
                     </div>
 
                     <div class="bo-floor-frame" role="region" aria-label="Origin Exchange Floor Lot Board">
-                        <!-- Desktop Column Header -->
                         <div class="bo-floor-head" aria-hidden="true">
-                            <span>Lot / Ref ID</span>
-                            <span>Origin & Elevation</span>
-                            <span>Grade & Process</span>
-                            <span>Cup & Physical Profile</span>
-                            <span>Provenance & Delivery</span>
-                            <span class="bo-align-right">Desk Action</span>
+                            <span>Lot and offer</span>
+                            <span>Origin</span>
+                            <span>Grade and quality</span>
+                            <span>Cup profile</span>
+                            <span>Origin records and terms</span>
+                            <span class="bo-align-right">Actions</span>
                         </div>
 
-                        <!-- Responsive Lot Rows -->
                         <div class="bo-floor-body">
                             <div
                                 v-for="row in exchangeRows"
@@ -608,7 +687,7 @@ function onboardingHref(role) {
                                 class="bo-floor-item"
                                 :class="{ 'is-expanded': expandedLotCode === row.lotCode }"
                             >
-                                <div class="bo-floor-row" @click="toggleExpandRow(row.lotCode)">
+                                <div class="bo-floor-row">
                                     <div class="bo-floor-cell bo-floor-cell--lot">
                                         <span class="bo-lot-code">{{ row.lotCode }}</span>
                                         <span
@@ -620,13 +699,13 @@ function onboardingHref(role) {
                                     </div>
 
                                     <div class="bo-floor-cell">
-                                        <span class="bo-mobile-label">Origin & Elevation</span>
+                                        <span class="bo-mobile-label">Origin</span>
                                         <div class="bo-cell-primary">{{ row.origin }}</div>
                                         <div class="bo-cell-secondary bo-mono">{{ row.altitude }}</div>
                                     </div>
 
                                     <div class="bo-floor-cell">
-                                        <span class="bo-mobile-label">Grade & Process</span>
+                                        <span class="bo-mobile-label">Grade and quality</span>
                                         <div class="bo-cell-primary">{{ row.grade }}</div>
                                         <div class="bo-cell-secondary">{{ row.quality }}</div>
                                     </div>
@@ -637,7 +716,7 @@ function onboardingHref(role) {
                                     </div>
 
                                     <div class="bo-floor-cell">
-                                        <span class="bo-mobile-label">Provenance & Terms</span>
+                                        <span class="bo-mobile-label">Origin records and terms</span>
                                         <div class="bo-cell-primary bo-provenance-inline">
                                             <svg class="bo-ico-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                                 <path d="M8 1.8L13 4V7.8C13 11.1 10.9 13.9 8 14.8C5.1 13.9 3 11.1 3 7.8V4L8 1.8Z" stroke="currentColor" stroke-width="1.5"/>
@@ -653,9 +732,10 @@ function onboardingHref(role) {
                                             type="button"
                                             class="bo-spec-toggle"
                                             :aria-expanded="expandedLotCode === row.lotCode"
+                                            :aria-label="`${expandedLotCode === row.lotCode ? 'Hide' : 'Show'} details for ${row.lotCode}`"
                                             @click="toggleExpandRow(row.lotCode)"
                                         >
-                                            {{ expandedLotCode === row.lotCode ? 'Hide Specs' : 'Specs' }}
+                                            {{ expandedLotCode === row.lotCode ? 'Hide details' : 'View details' }}
                                         </button>
                                         <Link :href="marketplaceHref" class="bo-table-action">
                                             <span>{{ row.category === 'rfq' ? 'Quote RFQ' : 'Inspect Lot' }}</span>
@@ -666,7 +746,6 @@ function onboardingHref(role) {
                                     </div>
                                 </div>
 
-                                <!-- Expandable Contract & Quality Dossier -->
                                 <div v-if="expandedLotCode === row.lotCode" class="bo-floor-drawer">
                                     <div class="bo-drawer-grid">
                                         <div class="bo-drawer-item">
@@ -678,7 +757,7 @@ function onboardingHref(role) {
                                             <span class="bo-drawer-val">{{ row.packing }}</span>
                                         </div>
                                         <div class="bo-drawer-item">
-                                            <span class="bo-drawer-key">Verification & Lab Proof</span>
+                                            <span class="bo-drawer-key">Verification &amp; Lab Proof</span>
                                             <span class="bo-drawer-val">{{ row.inspection }}</span>
                                         </div>
                                     </div>
@@ -696,7 +775,7 @@ function onboardingHref(role) {
 
                         <div class="bo-table-footer">
                             <span class="bo-table-note">
-                                Live offers, lot quantities, and verified counterparty identities are available to registered participants.
+                                These are examples only. Sign in to see current listings.
                             </span>
                             <Link :href="safeRoute('exchange-snapshot.index', {}, '/exchange-snapshot')" class="bo-table-footer-link">
                                 Open Exchange Snapshot →
@@ -710,169 +789,81 @@ function onboardingHref(role) {
             <section class="bo-thesis">
                 <div class="bo-container bo-thesis__inner">
                     <div class="bo-thesis__lead">
-                        <span class="bo-section-kicker">BY COFFEE PULSE</span>
                         <h2 class="bo-thesis__title">
-                            Ethical sourcing only works when every handoff can be checked.
+                            Origin records that stay with the coffee.
                         </h2>
                     </div>
-                    <p class="bo-thesis__text">
-                        Responsible coffee buying breaks down when farm origin, grower deliveries, and quality sheets are lost between middlemen. Bean Origin keeps plot coordinates, cherry intake weights, batch grading, and export documents connected on one desk. This helps Ugandan producers get recognized for quality and buyers prove ethical compliance.
-                    </p>
+                    <div class="bo-thesis__copy">
+                        <p class="bo-thesis__text">
+                            Follow farm collections, processing batches and export lots alongside the buyer enquiries and trade details that move each coffee toward market.
+                        </p>
+                        <a href="#how-it-works" class="bo-thesis__link">
+                            <span>See how it works</span>
+                            <svg class="bo-ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </a>
+                    </div>
                 </div>
             </section>
 
-            <!-- 4. HOW IT WORKS (VISUAL, STEP-BY-STEP CUSTODY WALKTHROUGH) -->
+            <!-- 4. HOW IT WORKS -->
             <section id="how-it-works" class="bo-section" aria-labelledby="journey-heading">
                 <div class="bo-container">
-                    <div class="bo-hiw-header">
-                        <div class="bo-hiw-header__copy">
-                            <span class="bo-section-kicker">HOW IT WORKS</span>
-                            <h2 id="journey-heading" class="bo-section-title">
-                                How every lot stays verifiable from farm to buyer
-                            </h2>
-                            <p class="bo-section-desc">
-                                Follow a coffee lot across five stages. At each handoff, physical movement and ethical sourcing records are locked to the same lot ID.
-                            </p>
-                        </div>
-
-                        <div class="bo-hiw-stepper-nav" aria-label="Step through supply chain stages">
-                            <span class="bo-hiw-counter bo-mono">
-                                STEP {{ currentStage.step }} OF 05
-                            </span>
-                            <div class="bo-hiw-arrows">
-                                <button
-                                    type="button"
-                                    class="bo-hiw-arrow-btn"
-                                    aria-label="Previous stage"
-                                    @click="prevStage"
-                                >
-                                    <svg class="bo-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                        <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                                    </svg>
-                                </button>
-                                <button
-                                    type="button"
-                                    class="bo-hiw-arrow-btn"
-                                    aria-label="Next stage"
-                                    @click="nextStage"
-                                >
-                                    <svg class="bo-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                        <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
+                    <div class="bo-section-head">
+                        <span class="bo-section-kicker">HOW IT WORKS</span>
+                        <h2 id="journey-heading" class="bo-section-title">From farm records to coffee trade</h2>
+                        <p class="bo-section-desc">Four steps show the key information carried from origin through to buyer.</p>
                     </div>
 
-                    <!-- 5-Stage Visual Custody Track -->
-                    <div class="bo-hiw-track" role="tablist" aria-label="Coffee chain of custody stages">
-                        <button
-                            v-for="(stage, idx) in valueChainStages"
-                            :key="stage.step"
-                            type="button"
-                            role="tab"
-                            :aria-selected="activeStageIndex === idx"
-                            class="bo-hiw-step"
-                            :class="{
-                                'is-active': activeStageIndex === idx,
-                                'is-complete': idx < activeStageIndex,
-                            }"
-                            @click="activeStageIndex = idx"
-                        >
-                            <div class="bo-hiw-step__top">
-                                <span class="bo-hiw-step__icon" aria-hidden="true">
-                                    <!-- Farm Icon -->
-                                    <svg v-if="stage.icon === 'farm'" class="bo-ico" viewBox="0 0 20 20" fill="none">
+                    <div class="bo-hiw-grid">
+                        <article v-for="card in coffeeJourneyCards" :key="card.number" class="bo-hiw-card">
+                            <div class="bo-hiw-card__top">
+                                <span class="bo-hiw-card__icon" aria-hidden="true">
+                                    <svg v-if="card.icon === 'origin'" class="bo-ico" viewBox="0 0 20 20" fill="none">
                                         <path d="M10 2.8C6.9 2.8 4.4 5.3 4.4 8.4C4.4 12.5 10 17.2 10 17.2C10 17.2 15.6 12.5 15.6 8.4C15.6 5.3 13.1 2.8 10 2.8Z" stroke="currentColor" stroke-width="1.6"/>
                                         <circle cx="10" cy="8.4" r="2.1" stroke="currentColor" stroke-width="1.6"/>
                                     </svg>
-                                    <!-- Harvest Icon -->
-                                    <svg v-else-if="stage.icon === 'harvest'" class="bo-ico" viewBox="0 0 20 20" fill="none">
-                                        <path d="M4 8.5H16L14.8 16.2H5.2L4 8.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-                                        <path d="M7.2 8.5V6.2C7.2 4.7 8.4 3.5 10 3.5C11.6 3.5 12.8 4.7 12.8 6.2V8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-                                    </svg>
-                                    <!-- Processing Icon -->
-                                    <svg v-else-if="stage.icon === 'processing'" class="bo-ico" viewBox="0 0 20 20" fill="none">
+                                    <svg v-else-if="card.icon === 'processing'" class="bo-ico" viewBox="0 0 20 20" fill="none">
                                         <path d="M4 5.5H16M6.5 10H13.5M8.5 14.5H11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
                                         <rect x="2.8" y="3" width="14.4" height="14" rx="2.5" stroke="currentColor" stroke-width="1.5"/>
                                     </svg>
-                                    <!-- Export Icon -->
-                                    <svg v-else-if="stage.icon === 'export'" class="bo-ico" viewBox="0 0 20 20" fill="none">
+                                    <svg v-else-if="card.icon === 'lot'" class="bo-ico" viewBox="0 0 20 20" fill="none">
                                         <path d="M10 2.5L16.5 6.2V13.8L10 17.5L3.5 13.8V6.2L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
                                         <path d="M10 10V17.5M10 10L16.5 6.2M10 10L3.5 6.2" stroke="currentColor" stroke-width="1.4"/>
                                     </svg>
-                                    <!-- International Buyer Icon -->
                                     <svg v-else class="bo-ico" viewBox="0 0 20 20" fill="none">
                                         <circle cx="10" cy="10" r="7.2" stroke="currentColor" stroke-width="1.6"/>
                                         <path d="M2.8 10H17.2M10 2.8C11.9 4.7 13 7.3 13 10C13 12.7 11.9 15.3 10 17.2C8.1 15.3 7 12.7 7 10C7 7.3 8.1 4.7 10 2.8Z" stroke="currentColor" stroke-width="1.4"/>
                                     </svg>
                                 </span>
-                                <span class="bo-hiw-step__badge">{{ stage.step }}</span>
+                                <span class="bo-hiw-card__number bo-mono">{{ card.number }}</span>
                             </div>
 
-                            <div class="bo-hiw-step__title">{{ stage.title }}</div>
-                            <div class="bo-hiw-step__sub">{{ stage.shortRole }}</div>
-                        </button>
-                    </div>
+                            <h3 class="bo-hiw-card__title">{{ card.title }}</h3>
+                            <p class="bo-hiw-card__summary">{{ card.summary }}</p>
 
-                    <!-- Detailed Stage Breakdown Card -->
-                    <div class="bo-hiw-detail" role="tabpanel">
-                        <div class="bo-hiw-detail__left">
-                            <div class="bo-hiw-detail__meta">
-                                <span class="bo-hiw-pill">STAGE {{ currentStage.step }} · {{ currentStage.title.toUpperCase() }}</span>
-                                <span class="bo-hiw-actor">{{ currentStage.actor }}</span>
-                            </div>
-
-                            <h3 class="bo-hiw-detail__headline">{{ currentStage.headline }}</h3>
-                            <p class="bo-hiw-detail__body">{{ currentStage.whatHappens }}</p>
-
-                            <div class="bo-hiw-handoff">
-                                <svg class="bo-ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                    <path d="M3 8H13M13 8L9 4M13 8L9 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                                <span><strong>Next handoff:</strong> {{ currentStage.nextHandoff }}</span>
-                            </div>
-                        </div>
-
-                        <div class="bo-hiw-detail__right">
-                            <!-- Card A: Digital Custody Record -->
-                            <div class="bo-proof-box">
-                                <div class="bo-proof-box__head">
-                                    <svg class="bo-ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                        <rect x="2.5" y="2" width="11" height="12" rx="1.8" stroke="currentColor" stroke-width="1.5"/>
-                                        <path d="M5.2 5.5H10.8M5.2 8H10.8M5.2 10.5H8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-                                    </svg>
-                                    <span>WHAT GETS RECORDED</span>
+                            <div class="bo-hiw-card__information">
+                                <span class="bo-hiw-card__label">Includes</span>
+                                <div class="bo-hiw-card__tags">
+                                    <span v-for="item in card.information" :key="item" class="bo-hiw-card__tag">{{ item }}</span>
                                 </div>
-                                <div class="bo-proof-box__value">{{ currentStage.proofRecorded }}</div>
                             </div>
-
-                            <!-- Card B: Ethical Sourcing Check -->
-                            <div class="bo-proof-box bo-proof-box--ethical">
-                                <div class="bo-proof-box__head">
-                                    <svg class="bo-ico-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                        <path d="M8 1.8L13 4V7.8C13 11.1 10.9 13.9 8 14.8C5.1 13.9 3 11.1 3 7.8V4L8 1.8Z" stroke="currentColor" stroke-width="1.5"/>
-                                        <path d="M5.8 8.2L7.3 9.7L10.4 6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                                    </svg>
-                                    <span>ETHICAL & COMPLIANCE CHECK</span>
-                                </div>
-                                <p class="bo-proof-box__text">{{ currentStage.ethicalCheck }}</p>
-                            </div>
-                        </div>
+                        </article>
                     </div>
                 </div>
             </section>
 
             <!-- 5. CORE PLATFORM SECTIONS -->
-            <section class="bo-section bo-section--tinted" aria-labelledby="features-heading">
+            <section class="bo-section bo-section--surface" aria-labelledby="features-heading">
                 <div class="bo-container">
                     <div class="bo-section-head">
                         <span class="bo-section-kicker">THE PLATFORM</span>
                         <h2 id="features-heading" class="bo-section-title">
-                            Built for transparent, accountable coffee trade
+                            The tools behind a coffee trade
                         </h2>
                         <p class="bo-section-desc">
-                            Everything cooperatives, exporters, importers, and roasters need to verify origin provenance, evaluate lot quality, and contract directly.
+                            Explore coffee, keep origin and inventory records, and manage conversations with buyers and sellers.
                         </p>
                     </div>
 
@@ -883,51 +874,48 @@ function onboardingHref(role) {
                             :key="pillar.title"
                             class="bo-pillar-card"
                         >
-                            <div class="bo-pillar-card__top">
-                                <span class="bo-pillar-code">{{ pillar.eyebrow }}</span>
-                                <span class="bo-pillar-icon" aria-hidden="true">
-                                    <!-- Marketplace Icon -->
-                                    <svg v-if="pillar.icon === 'market'" class="bo-ico" viewBox="0 0 20 20" fill="none">
-                                        <path d="M3 6.5H17M3 10.5H17M3 14.5H11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-                                        <circle cx="15" cy="14.5" r="2.2" stroke="currentColor" stroke-width="1.6"/>
-                                    </svg>
-                                    <!-- Origins Icon -->
-                                    <svg v-else-if="pillar.icon === 'origin'" class="bo-ico" viewBox="0 0 20 20" fill="none">
-                                        <path d="M2.5 15.5L7.8 7.5L11.5 12.5L14.2 9L17.5 15.5H2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-                                    </svg>
-                                    <!-- Market Intelligence Icon -->
-                                    <svg v-else-if="pillar.icon === 'desk'" class="bo-ico" viewBox="0 0 20 20" fill="none">
-                                        <path d="M3.5 14.5L7.8 10.2L11 12.8L16.5 6.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                                        <path d="M13 6.5H16.5V10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-                                    </svg>
-                                    <!-- Ethical Sourcing / Shield Icon -->
-                                    <svg v-else class="bo-ico" viewBox="0 0 20 20" fill="none">
-                                        <path d="M10 2.5L16 5.2V9.8C16 13.8 13.5 17.1 10 18.2C6.5 17.1 4 13.8 4 9.8V5.2L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-                                        <path d="M7.4 10.2L9.2 12L12.8 8.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                                    </svg>
-                                </span>
-                            </div>
+                            <span class="bo-pillar-icon" aria-hidden="true">
+                                <svg v-if="pillar.icon === 'market'" class="bo-ico" viewBox="0 0 20 20" fill="none">
+                                    <path d="M3 6.5H17M3 10.5H17M3 14.5H11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                                    <circle cx="15" cy="14.5" r="2.2" stroke="currentColor" stroke-width="1.6"/>
+                                </svg>
+                                <svg v-else-if="pillar.icon === 'origin'" class="bo-ico" viewBox="0 0 20 20" fill="none">
+                                    <path d="M2.5 15.5L7.8 7.5L11.5 12.5L14.2 9L17.5 15.5H2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                                </svg>
+                                <svg v-else-if="pillar.icon === 'desk'" class="bo-ico" viewBox="0 0 20 20" fill="none">
+                                    <path d="M3.5 14.5L7.8 10.2L11 12.8L16.5 6.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <path d="M13 6.5H16.5V10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                <svg v-else class="bo-ico" viewBox="0 0 20 20" fill="none">
+                                    <path d="M10 2.5L16 5.2V9.8C16 13.8 13.5 17.1 10 18.2C6.5 17.1 4 13.8 4 9.8V5.2L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                                    <path d="M7.4 10.2L9.2 12L12.8 8.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </span>
 
-                            <h3 class="bo-pillar-title">{{ pillar.title }}</h3>
-                            <p class="bo-pillar-subtitle">{{ pillar.subtitle }}</p>
-                            <p class="bo-pillar-desc">{{ pillar.description }}</p>
+                            <div class="bo-pillar-content">
+                                <div class="bo-pillar-card__top">
+                                    <span class="bo-pillar-code">{{ pillar.eyebrow }}</span>
+                                </div>
+                                <h3 class="bo-pillar-title">{{ pillar.title }}</h3>
+                                <p class="bo-pillar-subtitle">{{ pillar.subtitle }}</p>
 
-                            <ul class="bo-pillar-list">
-                                <li v-for="item in pillar.capabilities" :key="item">
-                                    <svg class="bo-check-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                        <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                                    </svg>
-                                    <span>{{ item }}</span>
-                                </li>
-                            </ul>
+                                <ul class="bo-pillar-list">
+                                    <li v-for="cap in pillar.capabilities" :key="cap">
+                                        <svg class="bo-check-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                            <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                        <span>{{ cap }}</span>
+                                    </li>
+                                </ul>
 
-                            <div class="bo-pillar-card__foot">
-                                <Link :href="pillar.href" class="bo-text-cta">
-                                    <span>{{ pillar.ctaLabel }}</span>
-                                    <svg class="bo-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                                        <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                                    </svg>
-                                </Link>
+                                <div class="bo-pillar-card__foot">
+                                    <Link :href="pillar.href" class="bo-text-cta">
+                                        <span>{{ pillar.ctaLabel }}</span>
+                                        <svg class="bo-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                            <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </Link>
+                                </div>
                             </div>
                         </article>
                     </div>
@@ -935,16 +923,16 @@ function onboardingHref(role) {
             </section>
 
             <!-- 6. GLOBAL MARKET SECTION -->
-            <section class="bo-section" aria-labelledby="global-heading">
+            <section id="origins" class="bo-section" aria-labelledby="global-heading">
                 <div class="bo-container">
                     <div class="bo-global-grid">
                         <div class="bo-global-copy">
-                            <span class="bo-section-kicker">GLOBAL MARKET ACCESS</span>
+                            <span class="bo-section-kicker">UGANDAN COFFEE</span>
                             <h2 id="global-heading" class="bo-section-title">
-                                Starting in Uganda, connecting origins with international buyers.
+                                Ugandan coffee, connected from origin to market.
                             </h2>
                             <p class="bo-section-desc">
-                                Uganda cultivates both high-altitude washed Arabica and screen-graded Robusta. Bean Origin links Ugandan exporters and cooperatives directly with roasters and importers in Europe, the Gulf, Asia, and North America.
+                                Bean Origin brings origin information and commercial listings together, helping producers, cooperatives and exporters present Arabica and Robusta coffee to roasters, importers and other buyers.
                             </p>
 
                             <div class="bo-global-points">
@@ -955,8 +943,8 @@ function onboardingHref(role) {
                                         </svg>
                                     </span>
                                     <div>
-                                        <strong>For Ugandan Exporters & Cooperatives</strong>
-                                        <p>Present graded lots, cupping notes, and verified grower files directly to international buyers.</p>
+                                        <strong>For coffee sellers</strong>
+                                        <p>Present available lots with origin, quality and delivery details.</p>
                                     </div>
                                 </div>
                                 <div class="bo-global-point">
@@ -967,8 +955,8 @@ function onboardingHref(role) {
                                         </svg>
                                     </span>
                                     <div>
-                                        <strong>For Roasters & Importers in Europe, GCC & Beyond</strong>
-                                        <p>Check origin availability, submit RFQs, and review EUDR polygon and batch provenance before contracting.</p>
+                                        <strong>For buyers</strong>
+                                        <p>Browse coffee, review lot information and contact sellers.</p>
                                     </div>
                                 </div>
                             </div>
@@ -983,60 +971,53 @@ function onboardingHref(role) {
                             </div>
                         </div>
 
-                        <!-- Interactive Global Trade Corridor Map -->
                         <div class="bo-map-shell">
+                            <div class="bo-map-heading">
+                                <div>
+                                    <span class="bo-map-heading__eyebrow">TRADE ROUTES</span>
+                                    <h3>From origin to destination</h3>
+                                </div>
+                                <p>Natural Earth map · Routes are illustrative and depend on agreed delivery terms.</p>
+                            </div>
                             <div
                                 class="bo-map-canvas"
                                 role="img"
-                                aria-label="Coffee trade corridors originating from Uganda to international markets"
+                                aria-label="Illustrative coffee trade routes from Uganda"
                             >
-                                <svg viewBox="0 0 960 420" class="bo-map-svg" preserveAspectRatio="xMidYMid meet">
+                                <svg viewBox="63 31 834 418" class="bo-map-svg" preserveAspectRatio="xMidYMid meet">
                                     <defs>
                                         <pattern id="bo-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-                                            <path
-                                                d="M 32 0 L 0 0 0 32"
-                                                fill="none"
-                                                stroke="rgba(255, 255, 255, 0.045)"
-                                                stroke-width="1"
-                                            />
+                                            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(255, 255, 255, 0.05)" stroke-width="1" />
                                         </pattern>
                                         <radialGradient id="uganda-pulse" cx="50%" cy="50%" r="50%">
-                                            <stop offset="0%" stop-color="#D4AF63" stop-opacity="0.55" />
-                                            <stop offset="100%" stop-color="#D4AF63" stop-opacity="0" />
+                                            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.35" />
+                                            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
                                         </radialGradient>
                                     </defs>
 
-                                    <rect width="960" height="420" fill="url(#bo-grid)" />
+                                    <rect width="960" height="480" fill="url(#bo-grid)" />
+                                    <image href="/maps/world-countries.svg" x="0" y="0" width="960" height="480" />
+                                    <g class="bo-map-graticule" aria-hidden="true">
+                                        <path d="M0 120H960M0 240H960M0 360H960" />
+                                        <path d="M240 0V480M480 0V480M720 0V480" />
+                                    </g>
+                                    <path d="M0 240H960" class="bo-map-equator" />
+                                    <text x="18" y="232" class="bo-map-coordinate">EQUATOR · 0°</text>
 
-                                    <line
-                                        x1="0"
-                                        y1="262"
-                                        x2="960"
-                                        y2="262"
-                                        stroke="rgba(212, 175, 99, 0.14)"
-                                        stroke-dasharray="4 6"
-                                    />
-                                    <text x="20" y="256" fill="rgba(246, 243, 236, 0.35)" font-size="9" font-family="monospace">
-                                        EQUATOR · 0°00′N
-                                    </text>
-
-                                    <!-- Minimalist Continental Silhouettes -->
-                                    <g fill="rgba(255, 255, 255, 0.055)" stroke="rgba(255, 255, 255, 0.10)" stroke-width="1">
-                                        <path d="M 110 85 L 265 78 L 295 130 L 250 185 L 195 198 L 165 162 L 118 135 Z" />
-                                        <path d="M 272 232 L 335 248 L 352 308 L 312 378 L 282 365 L 268 290 Z" />
-                                        <path d="M 442 75 L 545 68 L 562 118 L 512 138 L 455 132 L 438 105 Z" />
-                                        <path d="M 448 158 L 538 155 L 585 215 L 568 298 L 525 358 L 492 342 L 480 265 L 438 228 Z" />
-                                        <path d="M 565 148 L 635 152 L 642 195 L 585 202 Z" />
-                                        <path d="M 575 72 L 825 75 L 855 155 L 788 212 L 685 218 L 645 165 L 575 135 Z" />
-                                        <path d="M 745 288 L 828 285 L 840 342 L 762 348 Z" />
+                                    <g class="bo-map-labels" aria-hidden="true">
+                                        <text x="197" y="177">NORTH AMERICA</text>
+                                        <text x="320" y="319">SOUTH AMERICA</text>
+                                        <text x="515" y="116">EUROPE</text>
+                                        <text x="510" y="284">AFRICA</text>
+                                        <text x="744" y="163">ASIA</text>
+                                        <text x="836" y="339">AUSTRALIA</text>
                                     </g>
 
-                                    <!-- Trade Corridor Arcs -->
                                     <g v-for="corridor in tradeCorridors" :key="corridor.id">
                                         <path
                                             :d="corridor.path"
                                             fill="none"
-                                            :stroke="activeCorridorId === corridor.id ? '#D4AF63' : 'rgba(246, 243, 236, 0.22)'"
+                                            :stroke="activeCorridorId === corridor.id ? '#FFFFFF' : 'rgba(248, 250, 252, 0.22)'"
                                             :stroke-width="activeCorridorId === corridor.id ? 2.2 : 1.2"
                                             :stroke-dasharray="activeCorridorId === corridor.id ? 'none' : '4 5'"
                                             class="bo-corridor-path"
@@ -1052,15 +1033,15 @@ function onboardingHref(role) {
                                                 :cx="corridor.dest.x"
                                                 :cy="corridor.dest.y"
                                                 :r="activeCorridorId === corridor.id ? 7 : 4.5"
-                                                :fill="activeCorridorId === corridor.id ? '#D4AF63' : '#18382C'"
-                                                stroke="#F6F3EC"
-                                                stroke-width="1.5"
+                                                :fill="activeCorridorId === corridor.id ? '#ead8c5' : '#52655e'"
+                                                stroke="#e8eeeb"
+                                                stroke-width="1.4"
                                             />
                                             <text
                                                 :x="corridor.dest.x"
                                                 :y="corridor.dest.y - 12"
                                                 text-anchor="middle"
-                                                :fill="activeCorridorId === corridor.id ? '#F6F3EC' : 'rgba(246, 243, 236, 0.62)'"
+                                                :fill="activeCorridorId === corridor.id ? '#f5e5d3' : 'rgba(248, 250, 252, 0.72)'"
                                                 font-size="10.5"
                                                 font-weight="600"
                                             >
@@ -1069,31 +1050,14 @@ function onboardingHref(role) {
                                         </g>
                                     </g>
 
-                                    <!-- Origin Anchor: Uganda -->
-                                    <g>
-                                        <circle cx="556" cy="266" r="24" fill="url(#uganda-pulse)" />
-                                        <circle cx="556" cy="266" r="6.5" fill="#D4AF63" stroke="#112A21" stroke-width="2" />
-                                        <rect
-                                            x="512"
-                                            y="278"
-                                            width="88"
-                                            height="22"
-                                            rx="4"
-                                            fill="#112A21"
-                                            stroke="rgba(212, 175, 99, 0.55)"
-                                            stroke-width="1"
-                                        />
-                                        <text
-                                            x="556"
-                                            y="292"
-                                            text-anchor="middle"
-                                            fill="#F6F3EC"
-                                            font-size="10"
-                                            font-weight="700"
-                                            letter-spacing="0.06em"
-                                        >
-                                            UGANDA · ORIGIN
-                                        </text>
+                                    <g class="bo-map-origin">
+                                        <circle cx="565" cy="240" r="22" fill="url(#uganda-pulse)" />
+                                        <circle cx="565" cy="240" r="6.5" />
+                                        <text x="539" y="268" text-anchor="middle">UGANDA</text>
+                                    </g>
+                                    <g class="bo-map-port">
+                                        <circle cx="588" cy="240" r="4" />
+                                        <text x="603" y="258">MOMBASA</text>
                                     </g>
                                 </svg>
                             </div>
@@ -1116,13 +1080,11 @@ function onboardingHref(role) {
 
                                 <div class="bo-corridor-detail">
                                     <div class="bo-corridor-detail__hubs">
-                                        <span class="bo-gold-dot" />
-                                        <span class="bo-corridor-detail__label">Destination Ports & Hubs:</span>
+                                        <span class="bo-status-dot" />
+                                        <span class="bo-corridor-detail__label">Destination Ports &amp; Hubs:</span>
                                         <strong>{{ selectedCorridor.hubs }}</strong>
                                     </div>
-                                    <p class="bo-corridor-detail__desc">
-                                        {{ selectedCorridor.focus }}
-                                    </p>
+                                    <p class="bo-corridor-detail__desc">{{ selectedCorridor.focus }}</p>
                                 </div>
                             </div>
                         </div>
@@ -1131,44 +1093,40 @@ function onboardingHref(role) {
             </section>
 
             <!-- 7. REGISTRATION EXPERIENCE (6 ROLE PATHWAYS) -->
-            <section id="onboarding" class="bo-section bo-section--dark" aria-labelledby="onboarding-heading">
+            <section id="onboarding" class="bo-section bo-section--surface" aria-labelledby="onboarding-heading">
                 <div class="bo-container">
-                    <div class="bo-section-head bo-section-head--light">
-                        <span class="bo-section-kicker bo-section-kicker--gold">GET STARTED</span>
-                        <h2 id="onboarding-heading" class="bo-section-title bo-section-title--light">
-                            Create an account for your role in the trade
+                    <div class="bo-section-head">
+                        <span class="bo-section-kicker">GET STARTED</span>
+                        <h2 id="onboarding-heading" class="bo-section-title">
+                            Choose the account that fits your coffee business
                         </h2>
-                        <p class="bo-section-desc bo-section-desc--light">
-                            Select how you participate in the coffee supply chain to open a workspace built around your daily operations.
+                        <p class="bo-section-desc">
+                            Set up an account to manage coffee, keep records or connect with buyers and sellers.
                         </p>
                     </div>
 
                     <div class="bo-roles-grid">
-                        <article
-                            v-for="item in onboardingRoles"
-                            :key="item.role"
-                            class="bo-role-card"
-                        >
+                        <article v-for="roleItem in onboardingRoles" :key="roleItem.role" class="bo-role-card">
                             <div class="bo-role-card__top">
-                                <span class="bo-role-badge">{{ item.badge }}</span>
+                                <span class="bo-role-badge">{{ roleItem.badge }}</span>
                                 <span class="bo-role-icon" aria-hidden="true">
-                                    <svg v-if="item.role === 'producer'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
+                                    <svg v-if="roleItem.role === 'producer'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
                                         <path d="M8 14V7M8 7C8 4.8 9.8 3 12 3C12 5.2 10.2 7 8 7ZM8 8.5C8 6.6 6.4 5 4.5 5C4.5 6.9 6.1 8.5 8 8.5Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
                                     </svg>
-                                    <svg v-else-if="item.role === 'cooperative'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
+                                    <svg v-else-if="roleItem.role === 'cooperative'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
                                         <circle cx="5.5" cy="5.5" r="2.2" stroke="currentColor" stroke-width="1.4"/>
                                         <circle cx="10.8" cy="6" r="1.8" stroke="currentColor" stroke-width="1.4"/>
                                         <path d="M2.2 13C2.2 11 3.7 9.5 5.5 9.5C7.3 9.5 8.8 11 8.8 13M9.5 13C9.5 11.4 10.6 10.2 12 10.2C13.2 10.2 14.1 11.2 14.1 12.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
                                     </svg>
-                                    <svg v-else-if="item.role === 'exporter'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
+                                    <svg v-else-if="roleItem.role === 'exporter'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
                                         <path d="M8 2L13.5 5V11L8 14L2.5 11V5L8 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
                                         <path d="M8 8V14M8 8L13.5 5M8 8L2.5 5" stroke="currentColor" stroke-width="1.3"/>
                                     </svg>
-                                    <svg v-else-if="item.role === 'importer'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
+                                    <svg v-else-if="roleItem.role === 'importer'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
                                         <circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.4"/>
                                         <path d="M2.2 8H13.8M8 2.2C9.5 3.7 10.4 5.8 10.4 8C10.4 10.2 9.5 12.3 8 13.8C6.5 12.3 5.6 10.2 5.6 8C5.6 5.8 6.5 3.7 8 2.2Z" stroke="currentColor" stroke-width="1.3"/>
                                     </svg>
-                                    <svg v-else-if="item.role === 'roaster'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
+                                    <svg v-else-if="roleItem.role === 'roaster'" class="bo-ico-sm" viewBox="0 0 16 16" fill="none">
                                         <path d="M3 6.5H11.5V10.2C11.5 12.1 10 13.5 8.2 13.5H6.3C4.5 13.5 3 12.1 3 10.2V6.5Z" stroke="currentColor" stroke-width="1.4"/>
                                         <path d="M11.5 7.5H12.8C13.6 7.5 14.2 8.1 14.2 8.9C14.2 9.7 13.6 10.3 12.8 10.3H11.5" stroke="currentColor" stroke-width="1.4"/>
                                         <path d="M5.5 3.2V4.6M8.5 3.2V4.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
@@ -1179,11 +1137,11 @@ function onboardingHref(role) {
                                     </svg>
                                 </span>
                             </div>
-                            <h3 class="bo-role-title">{{ item.title }}</h3>
-                            <p class="bo-role-desc">{{ item.description }}</p>
+                            <h3 class="bo-role-title">{{ roleItem.title }}</h3>
+                            <p class="bo-role-desc">{{ roleItem.description }}</p>
                             <div class="bo-role-card__foot">
-                                <Link :href="onboardingHref(item.role)" class="bo-role-cta">
-                                    <span>{{ item.action }}</span>
+                                <Link :href="onboardingHref(roleItem.role)" class="bo-role-cta">
+                                    <span>{{ roleItem.action }}</span>
                                     <svg class="bo-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                         <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                                     </svg>
@@ -1206,11 +1164,11 @@ function onboardingHref(role) {
                             </span>
                             <span class="bo-brand__text">
                                 <span class="bo-brand__name">Bean Origin</span>
-                                <span class="bo-brand__by">Verifiable Coffee Trade & Ethical Sourcing</span>
+                                <span class="bo-brand__by">Coffee trade and origin records</span>
                             </span>
                         </div>
                         <p class="bo-footer__mission">
-                            Digital coffee trading, farm-to-lot traceability, and market intelligence connecting coffee-producing origins with international buyers.
+                            Bean Origin brings coffee listings, origin records and trade activity together.
                         </p>
                     </div>
 
@@ -1218,33 +1176,19 @@ function onboardingHref(role) {
                         <div class="bo-footer-col">
                             <h3 class="bo-footer-col__title">Platform</h3>
                             <ul>
-                                <li>
-                                    <Link :href="safeRoute('about.index', {}, '/about')">About Bean Origin</Link>
-                                </li>
-                                <li>
-                                    <Link :href="marketplaceHref">Coffee Marketplace</Link>
-                                </li>
-                                <li>
-                                    <Link :href="safeRoute('market-intelligence.index', {}, '/market-intelligence')">Market Intelligence</Link>
-                                </li>
-                                <li>
-                                    <Link :href="safeRoute('how-it-works.index', {}, '/how-it-works')">Traceability</Link>
-                                </li>
+                                <li><Link :href="safeRoute('about.index', {}, '/about')">About Bean Origin</Link></li>
+                                <li><Link :href="marketplaceHref">Coffee Marketplace</Link></li>
+                                <li><Link :href="safeRoute('market-intelligence.index', {}, '/market-intelligence')">Market Intelligence</Link></li>
+                                <li><Link :href="safeRoute('how-it-works.index', {}, '/how-it-works')">Traceability</Link></li>
                             </ul>
                         </div>
 
                         <div class="bo-footer-col">
-                            <h3 class="bo-footer-col__title">Governance & Support</h3>
+                            <h3 class="bo-footer-col__title">Help &amp; policies</h3>
                             <ul>
-                                <li>
-                                    <Link :href="safeRoute('contact.index', {}, '/contact')">Contact</Link>
-                                </li>
-                                <li>
-                                    <a href="/privacy-policy">Privacy Policy</a>
-                                </li>
-                                <li>
-                                    <a href="/terms-of-service">Terms of Service</a>
-                                </li>
+                                <li><Link :href="safeRoute('contact.index', {}, '/contact')">Contact</Link></li>
+                                <li><a href="/privacy-policy">Privacy Policy</a></li>
+                                <li><a href="/terms-of-service">Terms of Service</a></li>
                             </ul>
                         </div>
                     </div>
@@ -1252,7 +1196,7 @@ function onboardingHref(role) {
 
                 <div class="bo-footer__bottom">
                     <p class="bo-footer__attribution">
-                        Bean Origin is a digital coffee trading platform by <strong>Coffee Pulse</strong>.
+                        Bean Origin is a coffee trading platform by <strong>Coffee Pulse</strong>.
                     </p>
                     <p class="bo-footer__copy">
                         © {{ new Date().getFullYear() }} Coffee Pulse. All rights reserved.
@@ -1264,26 +1208,31 @@ function onboardingHref(role) {
 </template>
 
 <style scoped>
-/* ── Palette: Deep Forest Green, Roasted Brown, Muted Gold, Cream ─── */
+/* Disciplined modern editorial palette: crisp white, slate hairlines, deep forest primary, restrained emerald/amber signals */
 .bo-page {
-    --bo-forest-950: #091813;
-    --bo-forest-900: #10261f;
-    --bo-forest-800: #18382c;
-    --bo-forest-700: #234d3d;
-    --bo-coffee-800: #4a2e20;
-    --bo-gold-500: #b68d40;
-    --bo-gold-400: #d4af63;
-    --bo-cream-50: #faf8f4;
-    --bo-cream-100: #f3efe8;
-    --bo-cream-200: #e3dcd0;
-    --bo-ink-900: #131c18;
-    --bo-ink-600: #4a554f;
-    --bo-ink-500: #66706a;
+    --ink: #0f172a;
+    --ink-muted: #475569;
+    --ink-subtle: #64748b;
+    --surface: #ffffff;
+    --surface-subtle: #f8fafc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --brand: #112a21;
+    --brand-hover: #1b3f32;
+    --accent: #14532d;
+    --accent-soft: #ecfdf5;
+    --signal-pos: #15803d;
+    --signal-neg: #b45309;
+    --radius-card: 12px;
+    --radius-control: 8px;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    --shadow-card-hover: 0 12px 28px -12px rgba(15, 23, 42, 0.14);
 
     min-height: 100vh;
-    background: var(--bo-cream-50);
-    color: var(--bo-ink-900);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-sans, 'Inter', system-ui, -apple-system, sans-serif);
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
 }
@@ -1294,29 +1243,11 @@ function onboardingHref(role) {
     box-sizing: border-box;
 }
 
-.bo-ico {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-}
-
-.bo-ico-sm {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-}
-
-.bo-ico-xs {
-    width: 13px;
-    height: 13px;
-    flex-shrink: 0;
-    color: var(--bo-forest-700);
-}
-
-.bo-ico-lg {
-    width: 20px;
-    height: 20px;
-}
+.bo-ico { width: 16px; height: 16px; flex-shrink: 0; }
+.bo-ico-sm { width: 14px; height: 14px; flex-shrink: 0; }
+.bo-ico-xs { width: 13px; height: 13px; flex-shrink: 0; }
+.bo-ico-micro { width: 10px; height: 10px; display: inline-block; vertical-align: -1px; margin-right: 1px; }
+.bo-ico-lg { width: 20px; height: 20px; }
 
 .bo-mono {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -1325,28 +1256,86 @@ function onboardingHref(role) {
 
 .bo-container {
     width: 100%;
-    max-width: 1220px;
+    max-width: 1280px;
     margin: 0 auto;
     padding: 0 20px;
 }
 
 @media (min-width: 768px) {
-    .bo-container {
-        padding: 0 28px;
-    }
+    .bo-container { padding: 0 28px; }
 }
 
-/* ── Navigation ──────────────────────────────────────────────────── */
+/* Live Ticker Bar */
+.bo-ticker-bar {
+    background: #0b1310;
+    color: #e2e8f0;
+    font-size: 11px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bo-ticker-bar__inner {
+    padding-top: 7px;
+    padding-bottom: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    overflow-x: auto;
+}
+
+.bo-ticker-bar__items {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    white-space: nowrap;
+}
+
+.bo-ticker-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #86efac;
+}
+
+.bo-ticker-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #22c55e;
+}
+
+.bo-ticker-item { display: inline-flex; align-items: center; gap: 6px; }
+.bo-ticker-sym { color: #94a3b8; }
+.bo-ticker-val { color: #ffffff; font-weight: 600; }
+.bo-ticker-item .is-pos { color: #86efac; display: inline-flex; align-items: center; }
+.bo-ticker-item .is-neg { color: #fcd34d; display: inline-flex; align-items: center; }
+
+.bo-ticker-corridors {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    color: #94a3b8;
+    white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+    .bo-ticker-corridors { display: inline-flex; }
+}
+
+/* Navigation */
 .bo-nav {
     position: sticky;
     top: 0;
     z-index: 40;
-    background: rgba(250, 248, 244, 0.94);
+    background: rgba(255, 255, 255, 0.9);
+    border-bottom: 1px solid var(--border);
     backdrop-filter: blur(12px);
 }
 
 .bo-nav__inner {
-    height: 66px;
+    height: 64px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1365,7 +1354,7 @@ function onboardingHref(role) {
     width: 34px;
     height: 34px;
     border-radius: 9px;
-    background: var(--bo-forest-900);
+    background: var(--brand);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1376,7 +1365,7 @@ function onboardingHref(role) {
     width: 12px;
     height: 17px;
     border-radius: 50%;
-    border: 2px solid var(--bo-gold-400);
+    border: 2px solid #f8fafc;
     transform: rotate(-22deg);
     position: relative;
 }
@@ -1388,72 +1377,29 @@ function onboardingHref(role) {
     bottom: 2px;
     left: 50%;
     width: 1.5px;
-    background: var(--bo-gold-400);
+    background: #f8fafc;
     transform: translateX(-50%);
 }
 
-.bo-brand__text {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.15;
-}
+.bo-brand__text { display: flex; flex-direction: column; line-height: 1.15; }
+.bo-brand__name { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.bo-brand__by { font-size: 11px; font-weight: 500; color: var(--ink-subtle); }
 
-.bo-brand__name {
-    font-size: 16px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: var(--bo-forest-900);
-}
-
-.bo-brand__by {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--bo-coffee-800);
-}
-
-.bo-nav__links {
-    display: none;
-    align-items: center;
-    gap: 22px;
-}
-
-@media (min-width: 1024px) {
-    .bo-nav__links {
-        display: flex;
-    }
-}
+.bo-nav__links { display: none; align-items: center; gap: 24px; }
+@media (min-width: 1024px) { .bo-nav__links { display: flex; } }
 
 .bo-nav__link {
     font-size: 13px;
     font-weight: 600;
-    color: var(--bo-ink-600);
+    color: var(--ink-muted);
     text-decoration: none;
     transition: color 0.15s ease;
 }
+.bo-nav__link:hover { color: var(--ink); }
 
-.bo-nav__link:hover {
-    color: var(--bo-forest-900);
-}
-
-.bo-nav__actions {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-}
-
-.bo-nav__signin {
-    display: none;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--bo-forest-900);
-    text-decoration: none;
-}
-
-@media (min-width: 640px) {
-    .bo-nav__signin {
-        display: inline-block;
-    }
-}
+.bo-nav__actions { display: flex; align-items: center; gap: 14px; }
+.bo-nav__signin { display: none; font-size: 13px; font-weight: 600; color: var(--ink); text-decoration: none; }
+@media (min-width: 640px) { .bo-nav__signin { display: inline-block; } }
 
 .bo-mobile-toggle {
     display: inline-flex;
@@ -1461,370 +1407,266 @@ function onboardingHref(role) {
     justify-content: center;
     width: 36px;
     height: 36px;
-    border-radius: 8px;
-    border: none;
-    background: var(--bo-cream-100);
-    color: var(--bo-forest-900);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
     cursor: pointer;
 }
-
-@media (min-width: 1024px) {
-    .bo-mobile-toggle {
-        display: none;
-    }
-}
+@media (min-width: 1024px) { .bo-mobile-toggle { display: none; } }
 
 .bo-mobile-menu {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 14px 20px 20px;
-    background: var(--bo-cream-50);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
 }
+.bo-mobile-menu__link { padding: 10px 6px; font-size: 14px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.bo-mobile-menu__ctas { display: flex; gap: 10px; margin-top: 12px; }
 
-.bo-mobile-menu__link {
-    padding: 10px 6px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--bo-ink-900);
-    text-decoration: none;
-}
-
-.bo-mobile-menu__ctas {
-    display: flex;
-    gap: 10px;
-    margin-top: 12px;
-}
-
-/* ── Buttons ─────────────────────────────────────────────────────── */
+/* Buttons */
 .bo-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    border-radius: 9px;
+    border-radius: var(--radius-control);
     font-size: 13px;
     font-weight: 700;
     text-decoration: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
     border: 1px solid transparent;
     white-space: nowrap;
 }
-
-.bo-btn--sm {
-    padding: 8px 14px;
-    font-size: 12.5px;
-}
-
-.bo-btn--lg {
-    padding: 12px 20px;
-    font-size: 13.5px;
-}
-
-.bo-btn--primary {
-    background: var(--bo-forest-900);
-    color: #faf8f4;
-    padding: 10px 18px;
-}
-
-.bo-btn--primary:hover {
-    background: var(--bo-forest-800);
-}
-
-.bo-btn--gold {
-    background: var(--bo-gold-400);
-    color: var(--bo-forest-950);
-}
-
-.bo-btn--gold:hover {
-    background: #dfc07d;
-}
-
+.bo-btn--sm { padding: 8px 14px; font-size: 12.5px; }
+.bo-btn--lg { padding: 12px 20px; font-size: 13.5px; }
+.bo-btn--primary { background: var(--brand); color: #ffffff; padding: 10px 18px; }
+.bo-btn--primary:hover { background: var(--brand-hover); }
+.bo-btn--accent { background: #ffffff; color: var(--brand); }
+.bo-btn--accent:hover { background: #f1f5f9; }
 .bo-btn--glass {
-    background: rgba(255, 255, 255, 0.1);
-    color: #faf8f4;
-    backdrop-filter: blur(8px);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
 }
+.bo-btn--glass:hover { background: rgba(255, 255, 255, 0.16); }
+.bo-btn--outline { background: var(--surface); border-color: var(--border); color: var(--ink); padding: 10px 16px; }
 
-.bo-btn--glass:hover {
-    background: rgba(255, 255, 255, 0.18);
-}
-
-.bo-btn--outline {
-    background: #ffffff;
-    border-color: var(--bo-cream-200);
-    color: var(--bo-forest-900);
-    padding: 10px 16px;
-}
-
-/* ── Hero Section ────────────────────────────────────────────────── */
-.bo-hero {
-    position: relative;
-    background: var(--bo-forest-950);
-    color: #faf8f4;
-    overflow: hidden;
-}
-
-.bo-hero__media {
-    position: absolute;
-    inset: 0;
-}
-
-.bo-hero__img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center;
-    opacity: 0.32;
-}
-
+/* Hero */
+.bo-hero { position: relative; background: #0b1310; color: #ffffff; overflow: hidden; }
+.bo-hero__media { position: absolute; inset: 0; }
+.bo-hero__img { width: 100%; height: 100%; object-fit: cover; opacity: 0.26; }
 .bo-hero__overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-        105deg,
-        rgba(9, 24, 19, 0.95) 0%,
-        rgba(16, 38, 31, 0.88) 54%,
-        rgba(16, 38, 31, 0.72) 100%
-    );
+    background: linear-gradient(105deg, rgba(11, 19, 16, 0.96) 0%, rgba(11, 19, 16, 0.88) 58%, rgba(11, 19, 16, 0.76) 100%);
 }
+.bo-hero__content { position: relative; z-index: 2; padding-top: 56px; padding-bottom: 64px; }
+@media (min-width: 1024px) { .bo-hero__content { padding-top: 72px; padding-bottom: 76px; } }
 
-.bo-hero__content {
-    position: relative;
-    z-index: 2;
-    padding-top: 56px;
-    padding-bottom: 62px;
-}
-
-@media (min-width: 1024px) {
-    .bo-hero__content {
-        padding-top: 72px;
-        padding-bottom: 76px;
-    }
-}
-
-.bo-hero__grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 32px;
-    align-items: center;
-}
-
-@media (min-width: 1024px) {
-    .bo-hero__grid {
-        grid-template-columns: 1.3fr 0.9fr;
-    }
-}
+.bo-hero__grid { display: grid; grid-template-columns: 1fr; gap: 36px; align-items: center; }
+@media (min-width: 1024px) { .bo-hero__grid { grid-template-columns: 1.22fr 0.95fr; } }
 
 .bo-eyebrow-pill {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     padding: 5px 12px;
     border-radius: 999px;
-    background: rgba(212, 175, 99, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.06);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
-    color: var(--bo-gold-400);
+    color: #e2e8f0;
     margin-bottom: 16px;
 }
 
-.bo-hero__title {
-    margin: 0 0 14px;
-    font-size: clamp(30px, 4.2vw, 48px);
-    font-weight: 800;
-    line-height: 1.09;
-    letter-spacing: -0.025em;
-    color: #faf8f4;
-}
+.bo-hero__title { margin: 0 0 14px; font-size: clamp(32px, 4.3vw, 50px); font-weight: 800; line-height: 1.08; letter-spacing: -0.03em; color: #ffffff; }
+.bo-hero__subtitle { margin: 0 0 24px; max-width: 580px; font-size: 16px; line-height: 1.62; color: #cbd5e1; }
+.bo-hero__ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 26px; }
 
-.bo-hero__subtitle {
-    margin: 0 0 24px;
-    max-width: 590px;
-    font-size: 16px;
-    line-height: 1.6;
-    color: rgba(250, 248, 244, 0.82);
-}
+.bo-hero-journey { display: flex; flex-direction: column; gap: 6px; }
+.bo-hero-journey__label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; color: #94a3b8; }
+.bo-hero-journey__steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #e2e8f0; }
+.bo-sep { color: #64748b; }
+.bo-highlight { color: #86efac; }
 
-.bo-hero__ctas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 28px;
+.bo-hero-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    max-width: 520px;
 }
+.bo-hero-metric__val { display: block; font-size: 20px; font-weight: 800; color: #ffffff; }
+.bo-hero-metric__lbl { display: block; font-size: 11.5px; color: #94a3b8; }
 
-.bo-hero-journey {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.bo-hero-journey__label {
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.09em;
-    color: rgba(250, 248, 244, 0.56);
-}
-
-.bo-hero-journey__steps {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    color: rgba(250, 248, 244, 0.88);
-}
-
-.bo-sep {
-    color: var(--bo-gold-400);
-}
-
-.bo-highlight {
-    color: var(--bo-gold-400);
-}
-
-/* Hero Exchange Desk Card */
+/* Hero Contract Card */
 .bo-terminal-card {
-    background: rgba(16, 38, 31, 0.9);
-    border-radius: 14px;
-    backdrop-filter: blur(12px);
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.45);
     overflow: hidden;
-    box-shadow: 0 28px 50px -24px rgba(0, 0, 0, 0.6);
 }
-
 .bo-terminal-card__head {
-    padding: 13px 18px;
-    background: rgba(9, 24, 19, 0.82);
+    padding: 14px 20px;
+    background: var(--surface-subtle);
+    border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
 }
-
-.bo-terminal-card__title {
+.bo-terminal-card__title { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.bo-terminal-status {
     font-size: 10.5px;
     font-weight: 700;
-    letter-spacing: 0.08em;
-    color: rgba(250, 248, 244, 0.78);
-}
-
-.bo-terminal-status {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     padding: 3px 8px;
-    border-radius: 5px;
-    background: rgba(212, 175, 99, 0.18);
-    color: var(--bo-gold-400);
+    border-radius: 6px;
+    background: var(--accent-soft);
+    color: var(--accent);
 }
-
-.bo-terminal-card__body {
-    padding: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 13px;
-}
-
-.bo-terminal-row {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.bo-terminal-row__key {
-    font-size: 11px;
-    color: rgba(250, 248, 244, 0.58);
-}
-
-.bo-terminal-row__val {
-    font-size: 13px;
-    font-weight: 600;
-    color: #faf8f4;
-}
-
+.bo-terminal-card__body { padding: 20px; display: flex; flex-direction: column; gap: 13px; }
+.bo-terminal-row { display: flex; flex-direction: column; gap: 2px; }
+.bo-terminal-row__key { font-size: 11px; font-weight: 600; color: var(--ink-subtle); }
+.bo-terminal-row__val { font-size: 13px; font-weight: 600; color: var(--ink); }
 .bo-terminal-card__foot {
-    padding: 12px 18px;
-    background: rgba(9, 24, 19, 0.68);
+    padding: 13px 20px;
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
 }
+.bo-terminal-link { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--brand); text-decoration: none; }
+.bo-terminal-link:hover { text-decoration: underline; }
 
-.bo-terminal-link {
+/* Featured Spot Lots */
+.bo-featured-section {
+    padding: 52px 0 18px;
+    background: var(--surface);
+}
+.bo-featured-head {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 22px;
+}
+@media (min-width: 768px) {
+    .bo-featured-head { flex-direction: row; align-items: flex-end; justify-content: space-between; }
+}
+.bo-filter-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.bo-filter-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 12.5px;
+    padding: 7px 13px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-muted);
+    font-size: 12px;
     font-weight: 700;
-    color: var(--bo-gold-400);
-    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
+.bo-filter-pill:hover { border-color: var(--border-strong); color: var(--ink); }
+.bo-filter-pill.is-active { background: var(--brand); color: #ffffff; border-color: var(--brand); }
 
-.bo-terminal-link:hover {
-    text-decoration: underline;
+.bo-featured-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
 }
-
-/* ── ORIGIN EXCHANGE FLOOR ───────────────────────────────────────── */
-.bo-exchange-section {
-    background: #ffffff;
-    padding: 60px 0;
+@media (min-width: 768px) {
+    .bo-featured-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-
-.bo-board-header {
-    margin-bottom: 22px;
+.bo-lot-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
-
-.bo-board-header__copy {
-    max-width: 680px;
+.bo-lot-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+    border-color: var(--border-strong);
 }
-
-.bo-board-kicker-row {
+.bo-lot-card__top { display: flex; align-items: center; justify-content: space-between; }
+.bo-lot-cqi { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+.bo-lot-card__title { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.bo-lot-card__meta {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+    color: var(--ink-muted);
+}
+.bo-lot-card__stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+.bo-lot-card__price { font-size: 15.5px; font-weight: 800; color: var(--accent); }
+.bo-lot-card__vol { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.bo-lot-card__foot {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
+    justify-content: space-between;
+}
+.bo-lot-eudr {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--accent);
 }
 
-.bo-board-kicker-row .bo-section-kicker {
-    margin-bottom: 0;
-}
-
+/* Exchange Floor */
+.bo-exchange-section { background: var(--surface); padding: 52px 0; }
+.bo-board-header { margin-bottom: 22px; }
+.bo-board-header__copy { max-width: 680px; }
+.bo-board-kicker-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.bo-board-kicker-row .bo-section-kicker { margin-bottom: 0; }
 .bo-board-pill {
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.07em;
-    padding: 2px 8px;
-    border-radius: 4px;
-    background: var(--bo-forest-900);
-    color: var(--bo-gold-400);
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--ink);
 }
-
-.bo-board-title {
-    margin: 0 0 6px;
-    font-size: clamp(21px, 2.5vw, 28px);
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: var(--bo-forest-900);
-}
-
-.bo-board-subtitle {
-    margin: 0;
-    font-size: 13.5px;
-    line-height: 1.55;
-    color: var(--bo-ink-600);
-}
+.bo-board-title { margin: 0 0 6px; font-size: clamp(22px, 2.5vw, 29px); font-weight: 800; letter-spacing: -0.025em; color: var(--ink); line-height: 1.22; }
+.bo-board-subtitle { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-muted); }
 
 .bo-floor-frame {
-    border-radius: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
     overflow: hidden;
-    background: #ffffff;
-    box-shadow: 0 18px 42px -24px rgba(16, 38, 31, 0.22);
+    background: var(--surface);
 }
-
-.bo-floor-head {
-    display: none;
-}
-
+.bo-floor-head { display: none; }
 @media (min-width: 1024px) {
     .bo-floor-head {
         display: grid;
@@ -1832,1142 +1674,1481 @@ function onboardingHref(role) {
         gap: 14px;
         align-items: center;
         padding: 13px 18px;
-        background: var(--bo-forest-950);
-        color: rgba(250, 248, 244, 0.85);
+        background: #0b1310;
+        color: #e2e8f0;
         font-size: 10.5px;
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
     }
 }
-
-.bo-align-right {
-    text-align: right;
-}
+.bo-align-right { text-align: right; }
 
 .bo-floor-item {
-    background: #ffffff;
-    transition: background 0.15s ease;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    transition: background-color 0.15s ease;
 }
+.bo-floor-item:first-child { border-top: 0; }
+.bo-floor-item:hover, .bo-floor-item.is-expanded { background: var(--surface-subtle); }
 
-.bo-floor-item:nth-child(even) {
-    background: #fbf9f5;
-}
+.bo-floor-row { display: grid; grid-template-columns: 1fr; gap: 12px; padding: 16px 18px; cursor: pointer; }
+@media (min-width: 640px) and (max-width: 1023px) { .bo-floor-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } }
+@media (min-width: 1024px) { .bo-floor-row { grid-template-columns: 1.05fr 1.2fr 1.2fr 1.5fr 1.25fr 158px; gap: 14px; align-items: center; padding: 15px 18px; } }
 
-.bo-floor-item:hover {
-    background: #f5f1e8;
-}
+.bo-floor-cell { min-width: 0; }
+.bo-floor-cell--lot { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+@media (min-width: 640px) { .bo-floor-cell--lot { flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; } }
 
-.bo-floor-item.is-expanded {
-    background: #f5f1e8;
-}
+.bo-mobile-label { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-subtle); margin-bottom: 3px; }
+@media (min-width: 1024px) { .bo-mobile-label { display: none; } }
 
-.bo-floor-row {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 12px;
-    padding: 16px 18px;
-    cursor: pointer;
-}
+.bo-lot-code { font-size: 13px; font-weight: 700; color: var(--ink); }
+.bo-lot-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 5px; }
+.bo-lot-badge.is-offer { background: var(--accent-soft); color: var(--accent); }
+.bo-lot-badge.is-rfq { background: #fef3c7; color: #92400e; }
 
-@media (min-width: 640px) and (max-width: 1023px) {
-    .bo-floor-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
-    }
-}
+.bo-cell-primary { font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.35; }
+.bo-provenance-inline { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
+.bo-cell-secondary { margin-top: 2px; font-size: 11.5px; color: var(--ink-subtle); line-height: 1.35; }
+.bo-cell-notes { font-size: 12.5px; line-height: 1.45; color: var(--ink-muted); }
 
-@media (min-width: 1024px) {
-    .bo-floor-row {
-        grid-template-columns: 1.05fr 1.2fr 1.2fr 1.5fr 1.25fr 158px;
-        gap: 14px;
-        align-items: center;
-        padding: 15px 18px;
-    }
-}
-
-.bo-floor-cell {
-    min-width: 0;
-}
-
-.bo-floor-cell--lot {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-@media (min-width: 640px) {
-    .bo-floor-cell--lot {
-        flex-direction: column;
-        align-items: flex-start;
-        justify-content: center;
-        gap: 5px;
-    }
-}
-
-.bo-mobile-label {
-    display: block;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    color: var(--bo-ink-500);
-    margin-bottom: 3px;
-}
-
-@media (min-width: 1024px) {
-    .bo-mobile-label {
-        display: none;
-    }
-}
-
-.bo-lot-code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--bo-forest-900);
-}
-
-.bo-lot-badge {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    padding: 2px 7px;
-    border-radius: 4px;
-}
-
-.bo-lot-badge.is-offer {
-    background: rgba(24, 56, 44, 0.09);
-    color: var(--bo-forest-800);
-}
-
-.bo-lot-badge.is-rfq {
-    background: rgba(182, 141, 64, 0.16);
-    color: #7c5c1e;
-}
-
-.bo-cell-primary {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--bo-ink-900);
-    line-height: 1.35;
-}
-
-.bo-provenance-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.bo-cell-secondary {
-    margin-top: 2px;
-    font-size: 11.5px;
-    color: var(--bo-ink-500);
-    line-height: 1.35;
-}
-
-.bo-cell-notes {
-    font-size: 12.5px;
-    line-height: 1.45;
-    color: var(--bo-ink-600);
-}
-
-.bo-floor-cell--action {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 6px;
-}
-
-@media (min-width: 1024px) {
-    .bo-floor-cell--action {
-        justify-content: flex-end;
-    }
-}
+.bo-floor-cell--action { display: flex; align-items: center; justify-content: flex-start; gap: 6px; }
+@media (min-width: 1024px) { .bo-floor-cell--action { justify-content: flex-end; } }
 
 .bo-spec-toggle {
     padding: 6px 9px;
-    border-radius: 7px;
-    border: none;
-    background: var(--bo-cream-100);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border);
+    background: var(--surface);
     font-size: 11.5px;
     font-weight: 600;
-    color: var(--bo-ink-600);
+    color: var(--ink-muted);
     cursor: pointer;
-    transition: all 0.15s ease;
     white-space: nowrap;
 }
-
-.bo-spec-toggle:hover {
-    background: var(--bo-cream-200);
-    color: var(--bo-forest-900);
-}
+.bo-spec-toggle:hover { border-color: var(--border-strong); color: var(--ink); }
 
 .bo-table-action {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     padding: 6px 10px;
-    border-radius: 7px;
-    background: var(--bo-forest-900);
+    border-radius: var(--radius-control);
+    background: var(--brand);
     font-size: 11.5px;
     font-weight: 700;
-    color: #faf8f4;
+    color: #ffffff;
     text-decoration: none;
     white-space: nowrap;
-    transition: all 0.15s ease;
 }
+.bo-table-action:hover { background: var(--brand-hover); }
 
-.bo-table-action:hover {
-    background: var(--bo-forest-800);
-}
-
-/* Expandable Lot Dossier Drawer */
 .bo-floor-drawer {
-    padding: 14px 18px 16px;
-    background: var(--bo-cream-100);
+    padding: 16px 18px 18px;
+    background: var(--surface-subtle);
+    border-top: 1px dashed var(--border);
     display: flex;
     flex-direction: column;
     gap: 12px;
 }
+@media (min-width: 900px) { .bo-floor-drawer { flex-direction: row; align-items: center; justify-content: space-between; } }
 
-@media (min-width: 900px) {
-    .bo-floor-drawer {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-    }
-}
+.bo-drawer-grid { display: grid; grid-template-columns: 1fr; gap: 10px; flex: 1; }
+@media (min-width: 640px) { .bo-drawer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
 
-.bo-drawer-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-    flex: 1;
-}
-
-@media (min-width: 640px) {
-    .bo-drawer-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 16px;
-    }
-}
-
-.bo-drawer-item {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.bo-drawer-key {
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--bo-ink-500);
-}
-
-.bo-drawer-val {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--bo-forest-900);
-}
-
-.bo-drawer-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--bo-coffee-800);
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.bo-drawer-cta:hover {
-    text-decoration: underline;
-}
+.bo-drawer-item { display: flex; flex-direction: column; gap: 2px; }
+.bo-drawer-key { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-subtle); }
+.bo-drawer-val { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.bo-drawer-cta { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--brand); text-decoration: none; white-space: nowrap; }
+.bo-drawer-cta:hover { text-decoration: underline; }
 
 .bo-table-footer {
     padding: 13px 18px;
-    background: var(--bo-cream-100);
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     gap: 8px;
     font-size: 12.5px;
 }
+@media (min-width: 768px) { .bo-table-footer { flex-direction: row; align-items: center; justify-content: space-between; } }
+.bo-table-note { color: var(--ink-subtle); }
+.bo-table-footer-link { font-weight: 700; color: var(--ink); text-decoration: none; }
+.bo-table-footer-link:hover { text-decoration: underline; }
 
-@media (min-width: 768px) {
-    .bo-table-footer {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-    }
+/* Thesis */
+.bo-thesis {
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 52px 0;
+}
+.bo-thesis__inner { display: grid; grid-template-columns: 1fr; gap: 18px; align-items: center; }
+@media (min-width: 900px) { .bo-thesis__inner { grid-template-columns: 1.1fr 1fr; gap: 44px; } }
+.bo-thesis__title { margin: 6px 0 0; font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; color: var(--ink); }
+.bo-thesis__text { margin: 0; font-size: 14px; line-height: 1.68; color: var(--ink-muted); }
+
+/* Sections */
+.bo-section { padding: 60px 0; background: var(--surface); }
+@media (min-width: 1024px) { .bo-section { padding: 68px 0; } }
+.bo-section--surface {
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
 }
 
-.bo-table-note {
-    color: var(--bo-ink-500);
+.bo-section-head { max-width: 660px; margin-bottom: 28px; }
+.bo-section-kicker { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+.bo-section-title { margin: 0 0 12px; font-size: clamp(24px, 3vw, 34px); font-weight: 800; line-height: 1.2; letter-spacing: -0.025em; color: var(--ink); }
+.bo-section-desc { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--ink-muted); }
+
+/* Pillars */
+.bo-pillars-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+@media (min-width: 900px) { .bo-pillars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bo-pillar-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    padding: 26px 28px;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.bo-pillar-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-card-hover); }
+.bo-pillar-card__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.bo-pillar-code { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.bo-pillar-icon { width: 34px; height: 34px; border-radius: 9px; background: var(--surface-subtle); border: 1px solid var(--border); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }
+.bo-pillar-title { margin: 0 0 5px; font-size: 20px; font-weight: 700; color: var(--ink); }
+.bo-pillar-subtitle { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--ink-muted); }
+.bo-pillar-desc { margin: 0 0 16px; font-size: 13.5px; line-height: 1.62; color: var(--ink-muted); }
+.bo-pillar-list { list-style: none; padding: 4px 0 0; margin: 0 0 20px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
+.bo-pillar-list li { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; line-height: 1.48; color: var(--ink); }
+.bo-check-icon { width: 15px; height: 15px; color: var(--accent); margin-top: 2px; flex-shrink: 0; }
+.bo-text-cta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--brand); text-decoration: none; }
+.bo-text-cta:hover { text-decoration: underline; }
+
+/* Global Map */
+.bo-global-grid { display: grid; grid-template-columns: 1fr; gap: 32px; align-items: center; }
+@media (min-width: 1024px) { .bo-global-grid { grid-template-columns: 0.92fr 1.18fr; gap: 40px; } }
+.bo-global-note { margin: 8px 0 0; color: var(--ink-subtle); font-size: 12px; }
+.bo-global-points { margin: 20px 0 24px; display: flex; flex-direction: column; gap: 14px; }
+.bo-global-point { display: flex; align-items: flex-start; gap: 12px; }
+.bo-global-point__icon { width: 28px; height: 28px; border-radius: 7px; background: var(--surface-subtle); border: 1px solid var(--border); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; flex-shrink: 0; }
+.bo-global-point strong { display: block; font-size: 14px; color: var(--ink); margin-bottom: 2px; }
+.bo-global-point p { margin: 0; font-size: 13.5px; line-height: 1.58; color: var(--ink-muted); }
+
+.bo-map-shell { background: #0f172a; border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.bo-map-canvas { width: 100%; padding: 12px 12px 0; }
+.bo-map-svg { width: 100%; height: auto; display: block; }
+.bo-corridor-path { transition: stroke 0.25s ease, stroke-width 0.25s ease; }
+.bo-dest-node { cursor: pointer; outline: none; }
+.bo-map-footer { background: rgba(2, 6, 23, 0.72); padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.bo-corridor-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.bo-corridor-tab { padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: #cbd5e1; font-size: 12px; font-weight: 600; cursor: pointer; }
+.bo-corridor-tab.is-active { background: #ffffff; color: #0f172a; border-color: #ffffff; }
+.bo-corridor-detail__hubs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: #f8fafc; }
+.bo-corridor-detail__label { color: #94a3b8; }
+.bo-status-dot { width: 7px; height: 7px; border-radius: 999px; background: #22c55e; }
+.bo-corridor-detail__desc { margin: 4px 0 0; font-size: 13px; line-height: 1.55; color: #94a3b8; }
+
+/* Roles */
+.bo-roles-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 640px) { .bo-roles-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .bo-roles-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.bo-role-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.bo-role-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+.bo-role-card__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.bo-role-badge { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 6px; background: var(--surface-subtle); border: 1px solid var(--border); color: var(--ink-muted); }
+.bo-role-icon { width: 28px; height: 28px; border-radius: 7px; background: var(--surface-subtle); border: 1px solid var(--border); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; }
+.bo-role-title { margin: 0 0 8px; font-size: 18.5px; font-weight: 700; color: var(--ink); }
+.bo-role-desc { margin: 0 0 18px; font-size: 13.5px; line-height: 1.58; color: var(--ink-muted); flex: 1; }
+.bo-role-cta { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--brand); text-decoration: none; }
+.bo-role-cta:hover { text-decoration: underline; }
+
+/* Footer */
+.bo-footer { background: #0b1310; color: #cbd5e1; padding: 52px 0 34px; border-top: 1px solid var(--border); }
+.bo-footer__top { display: grid; grid-template-columns: 1fr; gap: 32px; padding-bottom: 32px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+@media (min-width: 900px) { .bo-footer__top { grid-template-columns: 1.2fr 1fr; } }
+.bo-footer .bo-brand__name { color: #ffffff; }
+.bo-footer .bo-brand__by { color: #94a3b8; }
+.bo-footer__mission { margin: 12px 0 0; max-width: 440px; font-size: 13.5px; line-height: 1.62; color: #94a3b8; }
+.bo-footer__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.bo-footer-col__title { margin: 0 0 12px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #ffffff; }
+.bo-footer-col ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 9px; }
+.bo-footer-col a { font-size: 13.5px; color: #cbd5e1; text-decoration: none; }
+.bo-footer-col a:hover { color: #ffffff; text-decoration: underline; }
+.bo-footer__bottom { padding-top: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+@media (min-width: 768px) { .bo-footer__bottom { flex-direction: row; align-items: center; justify-content: space-between; } }
+.bo-footer__attribution { margin: 0; color: #e2e8f0; }
+.bo-footer__attribution strong { color: #ffffff; }
+.bo-footer__copy { margin: 0; color: #64748b; }
+
+.bo-btn:focus-visible,
+.bo-nav__link:focus-visible,
+.bo-mobile-menu__link:focus-visible,
+.bo-text-cta:focus-visible,
+.bo-role-cta:focus-visible,
+.bo-table-action:focus-visible,
+.bo-spec-toggle:focus-visible,
+.bo-filter-pill:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 3px;
 }
 
-.bo-table-footer-link {
+@media (max-width: 639px) {
+    .bo-nav__inner { height: 60px; }
+    .bo-hero__content { padding-top: 40px; padding-bottom: 42px; }
+    .bo-hero__title { font-size: clamp(29px, 8vw, 38px); }
+    .bo-section { padding: 44px 0; }
+}
+
+/* Bean Origin system styling: neutral surfaces, compact bordered panels,
+   charcoal actions and restrained coffee accents. */
+.bo-page {
+    --ink: var(--text-main, #121516);
+    --ink-muted: var(--text-muted, #4b5457);
+    --ink-subtle: #6f7677;
+    --surface: #fff;
+    --surface-subtle: var(--surface-container-low, #f2f4f6);
+    --border: var(--card-border, #e5e7eb);
+    --border-strong: #cbd0d4;
+    --brand: var(--brand-primary, #000);
+    --brand-hover: var(--brand-primary-container, #262626);
+    --accent: var(--brand-secondary, #79573f);
+    --accent-soft: #f4eee8;
+    --signal-pos: #39764d;
+    --signal-neg: #9b592e;
+    --radius-card: 6px;
+    --radius-control: 6px;
+    --shadow-card: none;
+    --shadow-card-hover: none;
+    background: var(--el-bg-color-page, #f7f9fb);
+    color: var(--text-main, #121516);
+    font-family: var(--font-sans, Inter, system-ui, sans-serif);
+}
+
+.bo-container {
+    max-width: 1320px;
+}
+
+.bo-ticker-bar {
+    background: var(--brand-primary-container, #262626);
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.bo-ticker-live {
+    color: #f1f2f3;
+}
+
+.bo-ticker-dot {
+    background: var(--brand-secondary, #79573f);
+}
+
+.bo-nav {
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom-color: var(--card-border, #e5e7eb);
+    backdrop-filter: blur(8px);
+}
+
+.bo-brand__mark {
+    background: var(--brand-primary, #000);
+    border-radius: 6px;
+}
+
+.bo-nav__link:hover,
+.bo-nav__link.is-active,
+.bo-nav__signin:hover {
+    color: var(--brand-secondary, #79573f);
+}
+
+.bo-btn,
+.bo-mobile-toggle,
+.bo-filter-pill,
+.bo-spec-toggle,
+.bo-table-action,
+.bo-corridor-tab {
+    border-radius: var(--radius-control, 6px);
+}
+
+.bo-btn--primary {
+    background: var(--brand-primary, #000);
+    color: #fff;
+}
+
+.bo-btn--primary:hover {
+    background: var(--brand-primary-container, #262626);
+}
+
+.bo-btn--accent {
+    color: var(--brand-primary, #000);
+}
+
+.bo-hero {
+    background: var(--brand-primary-container, #262626);
+}
+
+.bo-hero__overlay {
+    background: linear-gradient(105deg, rgba(18, 21, 22, 0.97) 0%, rgba(18, 21, 22, 0.9) 58%, rgba(18, 21, 22, 0.78) 100%);
+}
+
+.bo-highlight {
+    color: #fff;
+}
+
+.bo-terminal-card,
+.bo-lot-card,
+.bo-floor-frame,
+.bo-hiw-card,
+.bo-pillar-card,
+.bo-role-card {
+    border-color: var(--card-border, #e5e7eb);
+    border-radius: var(--radius-card, 6px);
+    box-shadow: none;
+}
+
+.bo-terminal-card__head,
+.bo-terminal-card__foot,
+.bo-table-footer {
+    background: var(--surface-container-low, #f2f4f6);
+}
+
+.bo-terminal-card__head {
+    padding: 12px 16px;
+}
+
+.bo-terminal-card__identity {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.bo-terminal-card__eyebrow {
+    color: var(--text-muted, #6f7677);
+    font-size: 10px;
     font-weight: 700;
-    color: var(--bo-forest-900);
+    letter-spacing: 0.07em;
+}
+
+.bo-terminal-card__title {
+    color: var(--text-main, #121516);
+    font-size: 13px;
+}
+
+.bo-terminal-status {
+    border: 1px solid var(--card-border, #e5e7eb);
+    border-radius: 4px;
+    font-size: 10px;
+}
+
+.bo-terminal-card__body {
+    padding: 16px;
+    gap: 10px;
+}
+
+.bo-terminal-product {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--card-border, #e5e7eb);
+}
+
+.bo-terminal-product__title {
+    margin: 0;
+    color: var(--text-main, #121516);
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.35;
+}
+
+.bo-terminal-product__quantity {
+    flex-shrink: 0;
+    color: var(--text-main, #121516);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.bo-terminal-row {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+}
+
+.bo-terminal-row__key {
+    font-size: 11px;
+}
+
+.bo-terminal-row__val {
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.bo-terminal-card__foot {
+    padding: 11px 16px;
+}
+
+.bo-featured-section {
+    background: var(--el-bg-color-page, #f7f9fb);
+}
+
+.bo-featured-section {
+    padding-top: 40px;
+    padding-bottom: 40px;
+}
+
+.bo-featured-grid {
+    gap: 12px;
+}
+
+.bo-featured-description {
+    margin: 5px 0 0;
+    color: var(--text-muted, #6f7677);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.bo-lot-card {
+    padding: 16px;
+    gap: 9px;
+    min-width: 0;
+    height: 100%;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.bo-lot-card:hover,
+.bo-pillar-card:hover {
+    transform: none;
+    border-color: var(--text-muted, #6f7677);
+    box-shadow: none;
+}
+
+.bo-lot-cqi,
+.bo-terminal-status,
+.bo-lot-badge.is-offer,
+.bo-role-badge {
+    background: var(--surface-container-low, #f2f4f6);
+    color: var(--text-main, #121516);
+}
+
+.bo-lot-card__price,
+.bo-lot-eudr,
+.bo-pillar-code,
+.bo-section-kicker {
+    color: var(--brand-secondary, #79573f);
+}
+
+.bo-lot-card__title {
+    min-height: 2.6em;
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+.bo-lot-card__meta {
+    min-height: 34px;
+    align-items: flex-start;
+    line-height: 1.45;
+}
+
+.bo-lot-card__stats {
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--card-border, #e5e7eb);
+    border-radius: var(--radius-control, 6px);
+    background: var(--surface-container-low, #f2f4f6);
+}
+
+.bo-lot-card__stats > div {
+    min-width: 0;
+}
+
+.bo-lot-card__stats .bo-drawer-key {
+    display: block;
+    margin-bottom: 3px;
+    letter-spacing: 0.04em;
+}
+
+.bo-lot-card__price,
+.bo-lot-card__vol {
+    display: block;
+    font-size: 14px;
+    line-height: 1.35;
+}
+
+.bo-lot-card__foot {
+    min-height: 40px;
+    padding-top: 10px;
+}
+
+.bo-lot-corridor {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    color: var(--text-muted, #6f7677);
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.bo-lot-card .bo-text-cta {
+    flex-shrink: 0;
+    padding: 6px 9px;
+    border: 1px solid var(--brand-primary, #000);
+    border-radius: var(--radius-control, 6px);
+    background: var(--brand-primary, #000);
+    color: #fff;
+    font-size: 11px;
     text-decoration: none;
 }
 
-.bo-table-footer-link:hover {
-    text-decoration: underline;
+.bo-lot-card .bo-text-cta:hover {
+    background: var(--brand-primary-container, #262626);
+    text-decoration: none;
 }
 
-/* ── Brand Positioning Strip ─────────────────────────────────────── */
+.bo-exchange-section {
+    padding: 48px 0;
+    background: var(--surface, #fff);
+}
+
+.bo-board-header {
+    margin-bottom: 18px;
+}
+
+.bo-board-header__copy {
+    max-width: 720px;
+}
+
+.bo-board-kicker-row {
+    margin-bottom: 8px;
+}
+
+.bo-board-pill {
+    border-radius: 4px;
+    background: var(--surface-container-low, #f2f4f6);
+    border-color: var(--card-border, #e5e7eb);
+    color: var(--text-muted, #6f7677);
+}
+
+.bo-board-title {
+    margin-bottom: 7px;
+    font-size: clamp(22px, 2.2vw, 28px);
+    font-weight: 650;
+}
+
+.bo-board-subtitle {
+    max-width: 640px;
+    font-size: 13px;
+}
+
+.bo-floor-frame {
+    border: 1px solid var(--card-border, #e5e7eb);
+    border-radius: var(--radius-card, 6px);
+    background: var(--surface, #fff);
+}
+
+.bo-floor-head {
+    background: var(--surface-container-low, #f2f4f6);
+    color: var(--text-muted, #4b5457);
+    border-bottom: 1px solid var(--card-border, #e5e7eb);
+    font-size: 10px;
+    letter-spacing: 0.045em;
+    padding: 11px 14px;
+    gap: 12px;
+}
+
+.bo-floor-row {
+    gap: 12px;
+    padding: 13px 14px;
+    cursor: default;
+}
+
+.bo-floor-item {
+    border-top-color: var(--card-border, #e5e7eb);
+}
+
+.bo-floor-item:hover,
+.bo-floor-item.is-expanded {
+    background: #faf9f7;
+}
+
+.bo-floor-cell--lot {
+    gap: 5px;
+}
+
+.bo-lot-code {
+    font-size: 12px;
+}
+
+.bo-lot-badge {
+    border: 1px solid var(--card-border, #e5e7eb);
+    border-radius: 4px;
+    background: var(--surface-container-low, #f2f4f6);
+    color: var(--text-muted, #4b5457);
+}
+
+.bo-lot-badge.is-offer,
+.bo-lot-badge.is-rfq {
+    background: var(--surface-container-low, #f2f4f6);
+    color: var(--text-main, #121516);
+}
+
+.bo-cell-primary {
+    font-size: 12px;
+}
+
+.bo-cell-secondary {
+    font-size: 11px;
+}
+
+.bo-cell-notes {
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.bo-mobile-label {
+    color: var(--text-muted, #6f7677);
+    font-size: 9px;
+    letter-spacing: 0.045em;
+}
+
+.bo-provenance-inline {
+    color: var(--brand-secondary, #79573f);
+    font-size: 12px;
+}
+
+.bo-floor-cell--action {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.bo-spec-toggle {
+    min-height: 30px;
+    padding: 5px 8px;
+    border-color: var(--card-border, #e5e7eb);
+    border-radius: var(--radius-control, 6px);
+    color: var(--text-main, #121516);
+    font-size: 11px;
+}
+
+.bo-spec-toggle:hover {
+    background: var(--surface-container-low, #f2f4f6);
+    border-color: var(--text-muted, #6f7677);
+}
+
+.bo-floor-drawer {
+    padding: 12px 14px;
+    background: var(--surface-container-low, #f2f4f6);
+    border-top: 1px solid var(--card-border, #e5e7eb);
+}
+
+.bo-drawer-item {
+    padding: 10px;
+    border: 1px solid var(--card-border, #e5e7eb);
+    border-radius: var(--radius-control, 6px);
+    background: var(--surface, #fff);
+}
+
+.bo-drawer-key {
+    font-size: 9px;
+    letter-spacing: 0.045em;
+}
+
+.bo-drawer-val {
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.bo-drawer-cta {
+    color: var(--brand-primary, #000);
+    font-size: 12px;
+}
+
+.bo-table-footer {
+    padding: 11px 14px;
+    font-size: 11.5px;
+}
+
+.bo-table-footer-link {
+    color: var(--brand-primary, #000);
+}
+
+.bo-thesis,
+.bo-section--surface {
+    background: var(--surface-container-low, #f2f4f6);
+    border-color: var(--card-border, #e5e7eb);
+}
+
 .bo-thesis {
-    background: var(--bo-cream-100);
-    padding: 52px 0;
+    padding: 44px 0;
+    background: var(--brand-primary, #000);
+    border: 0;
+    color: #fff;
 }
 
 .bo-thesis__inner {
-    display: grid;
     grid-template-columns: 1fr;
     gap: 18px;
+    align-items: start;
+}
+
+.bo-thesis__title {
+    max-width: 460px;
+    margin: 0;
+    color: #fff;
+    font-size: clamp(26px, 3vw, 36px);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+}
+
+.bo-thesis__copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.bo-thesis__text {
+    max-width: 650px;
+    margin: 0;
+    color: #e0e3e5;
+    font-size: 15px;
+    line-height: 1.72;
+}
+
+.bo-thesis__link {
+    display: inline-flex;
     align-items: center;
+    gap: 7px;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.bo-thesis__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.bo-thesis__link:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 4px;
+    border-radius: 2px;
 }
 
 @media (min-width: 900px) {
     .bo-thesis__inner {
-        grid-template-columns: 1.1fr 1fr;
-        gap: 44px;
+        grid-template-columns: 0.9fr 1.1fr;
+        gap: 56px;
+        align-items: center;
+    }
+
+    .bo-thesis__copy {
+        padding: 4px 0 4px 36px;
+        border-top: 0;
+        border-left: 1px solid rgba(255, 255, 255, 0.2);
     }
 }
 
-.bo-thesis__title {
-    margin: 6px 0 0;
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.3;
-    letter-spacing: -0.02em;
-    color: var(--bo-forest-900);
-}
-
-.bo-thesis__text {
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.68;
-    color: var(--bo-ink-600);
-}
-
-/* ── Shared Section Framing ──────────────────────────────────────── */
 .bo-section {
-    padding: 72px 0;
-    background: var(--bo-cream-50);
+    padding: 52px 0;
 }
 
-@media (min-width: 1024px) {
-    .bo-section {
-        padding: 84px 0;
-    }
+.bo-section-title,
+.bo-board-title,
+.bo-pillar-title,
+.bo-role-title {
+    color: var(--text-main, #121516);
+    letter-spacing: -0.02em;
 }
 
-.bo-section--tinted {
-    background: var(--bo-cream-100);
-}
-
-.bo-section--dark {
-    background: var(--bo-forest-900);
-    color: #faf8f4;
-}
-
-.bo-section-head {
-    max-width: 660px;
-    margin-bottom: 36px;
-}
-
-.bo-section-kicker {
-    display: inline-block;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    color: var(--bo-coffee-800);
-    margin-bottom: 8px;
-}
-
-.bo-section-kicker--gold {
-    color: var(--bo-gold-400);
-}
-
-.bo-section-title {
-    margin: 0 0 10px;
-    font-size: clamp(24px, 3vw, 34px);
-    font-weight: 800;
-    line-height: 1.18;
-    letter-spacing: -0.022em;
-    color: var(--bo-forest-900);
-}
-
-.bo-section-title--light {
-    color: #faf8f4;
-}
-
-.bo-section-desc {
-    margin: 0;
-    font-size: 14.5px;
-    line-height: 1.62;
-    color: var(--bo-ink-600);
-}
-
-.bo-section-desc--light {
-    color: rgba(250, 248, 244, 0.76);
-}
-
-/* ── HOW IT WORKS (Visual Custody Walkthrough) ───────────────────── */
-.bo-hiw-header {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    margin-bottom: 28px;
-}
-
-@media (min-width: 900px) {
-    .bo-hiw-header {
-        flex-direction: row;
-        align-items: flex-end;
-        justify-content: space-between;
-    }
-}
-
-.bo-hiw-header__copy {
-    max-width: 650px;
-}
-
-.bo-hiw-stepper-nav {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.bo-hiw-counter {
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    color: var(--bo-forest-800);
-}
-
-.bo-hiw-arrows {
-    display: inline-flex;
-    gap: 6px;
-}
-
-.bo-hiw-arrow-btn {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    border: none;
-    background: #ffffff;
-    color: var(--bo-forest-900);
-    box-shadow: 0 2px 6px rgba(16, 38, 31, 0.08);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-
-.bo-hiw-arrow-btn:hover {
-    background: var(--bo-forest-900);
-    color: #faf8f4;
-}
-
-.bo-hiw-track {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-    margin-bottom: 18px;
-}
-
-@media (min-width: 640px) {
-    .bo-hiw-track {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (min-width: 1024px) {
-    .bo-hiw-track {
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
-}
-
-.bo-hiw-step {
-    background: #ffffff;
-    border: none;
-    border-radius: 13px;
-    padding: 16px;
-    text-align: left;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    box-shadow: 0 4px 14px -8px rgba(16, 38, 31, 0.14);
-}
-
-.bo-hiw-step:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 10px 22px -12px rgba(16, 38, 31, 0.24);
-}
-
-.bo-hiw-step.is-active {
-    background: var(--bo-forest-900);
-    color: #faf8f4;
-    box-shadow: 0 14px 28px -16px rgba(16, 38, 31, 0.6);
-}
-
-.bo-hiw-step__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 4px;
-}
-
-.bo-hiw-step__icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    background: var(--bo-cream-100);
-    color: var(--bo-forest-900);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.bo-hiw-step.is-active .bo-hiw-step__icon {
-    background: rgba(212, 175, 99, 0.18);
-    color: var(--bo-gold-400);
-}
-
-.bo-hiw-step__badge {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 11px;
-    font-weight: 700;
-    padding: 3px 7px;
-    border-radius: 5px;
-    background: var(--bo-cream-100);
-    color: var(--bo-coffee-800);
-}
-
-.bo-hiw-step.is-active .bo-hiw-step__badge {
-    background: var(--bo-gold-400);
-    color: var(--bo-forest-950);
-}
-
-.bo-hiw-step__title {
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--bo-forest-900);
-}
-
-.bo-hiw-step.is-active .bo-hiw-step__title {
-    color: #faf8f4;
-}
-
-.bo-hiw-step__sub {
-    font-size: 12px;
-    color: var(--bo-ink-500);
-}
-
-.bo-hiw-step.is-active .bo-hiw-step__sub {
-    color: rgba(250, 248, 244, 0.74);
-}
-
-/* Detailed Stage Panel */
-.bo-hiw-detail {
-    background: #ffffff;
-    border-radius: 16px;
-    padding: 26px 28px;
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 24px;
-    align-items: start;
-    box-shadow: 0 12px 32px -18px rgba(16, 38, 31, 0.18);
-}
-
-@media (min-width: 960px) {
-    .bo-hiw-detail {
-        grid-template-columns: 1.35fr 1fr;
-        gap: 32px;
-    }
-}
-
-.bo-hiw-detail__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 10px;
-}
-
-.bo-hiw-pill {
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    padding: 4px 9px;
-    border-radius: 5px;
-    background: var(--bo-forest-900);
-    color: var(--bo-gold-400);
-}
-
-.bo-hiw-actor {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--bo-coffee-800);
-}
-
-.bo-hiw-detail__headline {
-    margin: 0 0 10px;
-    font-size: 21px;
-    font-weight: 700;
-    line-height: 1.28;
-    color: var(--bo-forest-900);
-}
-
-.bo-hiw-detail__body {
-    margin: 0 0 16px;
-    font-size: 14px;
-    line-height: 1.65;
-    color: var(--bo-ink-600);
-}
-
-.bo-hiw-handoff {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: var(--bo-cream-100);
-    font-size: 12.5px;
-    color: var(--bo-ink-900);
-}
-
-.bo-hiw-handoff svg {
-    color: var(--bo-forest-800);
-}
-
-.bo-hiw-detail__right {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.bo-proof-box {
-    background: var(--bo-cream-100);
-    border-radius: 11px;
-    padding: 15px 17px;
-}
-
-.bo-proof-box--ethical {
-    background: #eef4f0;
-}
-
-.bo-proof-box__head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--bo-ink-500);
-    margin-bottom: 6px;
-}
-
-.bo-proof-box--ethical .bo-proof-box__head {
-    color: var(--bo-forest-800);
-}
-
-.bo-proof-box__value {
-    font-size: 13.5px;
-    font-weight: 700;
-    line-height: 1.48;
-    color: var(--bo-forest-900);
-}
-
-.bo-proof-box__text {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.55;
-    color: var(--bo-ink-900);
-}
-
-/* ── 4 Core Platform Sections ────────────────────────────────────── */
-.bo-pillars-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 20px;
-}
-
-@media (min-width: 900px) {
-    .bo-pillars-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-.bo-pillar-card {
-    background: #ffffff;
-    border-radius: 16px;
-    padding: 26px 28px;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 12px 30px -20px rgba(16, 38, 31, 0.2);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.bo-pillar-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 20px 38px -22px rgba(16, 38, 31, 0.3);
-}
-
-.bo-pillar-card__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
-}
-
-.bo-pillar-code {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--bo-gold-500);
-}
-
-.bo-pillar-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    background: var(--bo-cream-100);
-    color: var(--bo-forest-900);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.bo-pillar-title {
-    margin: 0 0 5px;
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--bo-forest-900);
-}
-
-.bo-pillar-subtitle {
-    margin: 0 0 10px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--bo-coffee-800);
-}
-
-.bo-pillar-desc {
-    margin: 0 0 16px;
-    font-size: 13.5px;
-    line-height: 1.62;
-    color: var(--bo-ink-600);
-}
-
-.bo-pillar-list {
-    list-style: none;
-    padding: 4px 0 0;
-    margin: 0 0 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-    flex: 1;
-}
-
-.bo-pillar-list li {
-    display: flex;
-    align-items: flex-start;
-    gap: 9px;
-    font-size: 13px;
-    line-height: 1.48;
-    color: var(--bo-ink-900);
-}
-
-.bo-check-icon {
-    width: 15px;
-    height: 15px;
-    color: var(--bo-forest-800);
-    margin-top: 2px;
-    flex-shrink: 0;
-}
-
-.bo-pillar-card__foot {
-    padding-top: 4px;
-}
-
-.bo-text-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--bo-forest-900);
-    text-decoration: none;
-}
-
-.bo-text-cta:hover {
-    color: var(--bo-coffee-800);
-    text-decoration: underline;
-}
-
-/* ── Global Market Section & Interactive Map ─────────────────────── */
-.bo-global-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 32px;
-    align-items: center;
-}
-
-@media (min-width: 1024px) {
-    .bo-global-grid {
-        grid-template-columns: 0.92fr 1.18fr;
-        gap: 40px;
-    }
-}
-
-.bo-global-points {
-    margin: 20px 0 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.bo-global-point {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-}
-
-.bo-global-point__icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--bo-cream-100);
-    color: var(--bo-forest-900);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 2px;
-    flex-shrink: 0;
-}
-
-.bo-global-point strong {
-    display: block;
-    font-size: 14px;
-    color: var(--bo-forest-900);
-    margin-bottom: 2px;
-}
-
+.bo-section-desc,
+.bo-board-subtitle,
+.bo-thesis__text,
+.bo-pillar-desc,
+.bo-role-desc,
 .bo-global-point p {
-    margin: 0;
-    font-size: 13.5px;
-    line-height: 1.58;
-    color: var(--bo-ink-600);
+    color: var(--text-muted, #4b5457);
+}
+
+.bo-table-action {
+    background: var(--brand-primary, #000);
+    border-color: var(--brand-primary, #000);
+}
+
+.bo-table-action:hover {
+    background: var(--brand-primary-container, #262626);
+}
+
+.bo-global-point__icon,
+.bo-role-badge,
+.bo-role-icon {
+    border-radius: var(--radius-control, 6px);
 }
 
 .bo-map-shell {
-    background: var(--bo-forest-900);
-    border-radius: 16px;
-    overflow: hidden;
-    box-shadow: 0 24px 48px -24px rgba(16, 38, 31, 0.45);
-}
-
-.bo-map-canvas {
-    width: 100%;
-    padding: 12px 12px 0;
-}
-
-.bo-map-svg {
-    width: 100%;
-    height: auto;
-    display: block;
-}
-
-.bo-corridor-path {
-    transition: stroke 0.25s ease, stroke-width 0.25s ease;
-}
-
-.bo-dest-node {
-    cursor: pointer;
-    outline: none;
+    background: var(--brand-primary-container, #262626);
+    border-color: var(--card-border, #e5e7eb);
+    border-radius: var(--radius-card, 6px);
 }
 
 .bo-map-footer {
-    background: rgba(9, 24, 19, 0.68);
-    padding: 16px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.bo-corridor-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.bo-corridor-tab {
-    padding: 6px 13px;
-    border-radius: 999px;
-    border: none;
-    background: rgba(255, 255, 255, 0.08);
-    color: rgba(246, 243, 236, 0.78);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-
-.bo-corridor-tab:hover {
-    background: rgba(255, 255, 255, 0.14);
-    color: #f6f3ec;
+    background: rgba(18, 21, 22, 0.9);
 }
 
 .bo-corridor-tab.is-active {
-    background: var(--bo-gold-400);
-    color: var(--bo-forest-900);
+    background: #fff;
+    color: var(--brand-primary, #000);
+    border-color: #fff;
 }
 
-.bo-corridor-detail {
+.bo-footer {
+    background: var(--brand-primary-container, #262626);
+    border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.bo-btn:focus-visible,
+.bo-nav__link:focus-visible,
+.bo-mobile-menu__link:focus-visible,
+.bo-text-cta:focus-visible,
+.bo-role-cta:focus-visible,
+.bo-table-action:focus-visible,
+.bo-spec-toggle:focus-visible,
+.bo-filter-pill:focus-visible {
+    outline-color: var(--brand-secondary, #79573f);
+}
+
+@media (max-width: 767px) {
+    .bo-container {
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+
+    .bo-ticker-bar__items {
+        gap: 12px;
+    }
+
+    .bo-hero__grid {
+        gap: 24px;
+    }
+
+    .bo-hero-metrics {
+        gap: 10px;
+    }
+
+    .bo-hero-metric__val {
+        font-size: 17px;
+    }
+
+    .bo-terminal-card__head,
+    .bo-terminal-card__body,
+    .bo-terminal-card__foot {
+        padding-right: 14px;
+        padding-left: 14px;
+    }
+
+    .bo-terminal-product {
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .bo-lot-card__stats {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .bo-section,
+    .bo-exchange-section {
+        padding-top: 40px;
+        padding-bottom: 40px;
+    }
+
+    .bo-floor-row {
+        gap: 10px;
+        padding: 14px;
+    }
+
+    .bo-floor-cell--action {
+        padding-top: 2px;
+    }
+
+    .bo-floor-cell--action .bo-table-action {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .bo-floor-drawer {
+        padding: 10px 14px 14px;
+    }
+
+    .bo-pillar-card,
+    .bo-role-card {
+        padding: 18px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bo-page *,
+    .bo-page *::before,
+    .bo-page *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+#how-it-works {
+    background: var(--el-bg-color-page, #f7f9fb);
+}
+
+.bo-hiw-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    align-items: stretch;
+}
+
+.bo-hiw-card {
+    min-width: 0;
+    min-height: 204px;
+    padding: 16px 17px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    background: var(--surface, #fff);
+    border: 1px solid var(--card-border, #e5e7eb);
+    border-radius: var(--radius-card, 6px);
+    transition: border-color 160ms ease, background-color 160ms ease;
 }
 
-.bo-corridor-detail__hubs {
+.bo-hiw-card:hover {
+    border-color: var(--border-strong, #cbd0d4);
+    background: #fdfdfd;
+}
+
+.bo-hiw-card__top {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.bo-hiw-card__icon {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--brand-secondary, #79573f);
+    background: var(--surface-container-low, #f2f4f6);
+    border: 1px solid var(--card-border, #e5e7eb);
+    border-radius: var(--radius-control, 6px);
+}
+
+.bo-hiw-card__icon .bo-ico {
+    width: 18px;
+    height: 18px;
+}
+
+.bo-hiw-card__number {
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #5f4634;
+    background: #f3ece5;
+    border: 1px solid #e6d9cd;
+    border-radius: 50%;
     font-size: 13px;
-    color: #f6f3ec;
+    font-weight: 600;
 }
 
-.bo-corridor-detail__label {
-    color: rgba(246, 243, 236, 0.65);
+.bo-hiw-card:nth-child(2) .bo-hiw-card__number {
+    color: #42604a;
+    background: #edf3ee;
+    border-color: #d7e4d9;
 }
 
-.bo-gold-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--bo-gold-400);
-    flex-shrink: 0;
+.bo-hiw-card:nth-child(3) .bo-hiw-card__number {
+    color: #775d34;
+    background: #f5f1e7;
+    border-color: #e8dfc9;
 }
 
-.bo-corridor-detail__desc {
+.bo-hiw-card:nth-child(4) .bo-hiw-card__number {
+    color: #50575a;
+    background: #eef0f1;
+    border-color: #dce0e2;
+}
+
+.bo-hiw-card__title {
+    margin: 0 0 6px;
+    color: var(--text-main, #121516);
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+}
+
+.bo-hiw-card__summary {
     margin: 0;
-    font-size: 13px;
-    line-height: 1.55;
-    color: rgba(246, 243, 236, 0.74);
+    color: var(--text-muted, #4b5457);
+    font-size: 14px;
+    line-height: 1.5;
 }
 
-/* ── Registration Pathways ───────────────────────────────────────── */
-.bo-roles-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 16px;
+.bo-hiw-card__information {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--card-border, #e5e7eb);
 }
 
-@media (min-width: 640px) {
-    .bo-roles-grid {
+.bo-hiw-card__label {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--text-muted, #6f7677);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.055em;
+    text-transform: uppercase;
+}
+
+.bo-hiw-card__tags {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0;
+    row-gap: 3px;
+}
+
+.bo-hiw-card__tag {
+    color: var(--text-main, #121516);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.bo-hiw-card__tag + .bo-hiw-card__tag::before {
+    content: '·';
+    margin: 0 6px;
+    color: var(--text-muted, #6f7677);
+}
+
+@media (max-width: 1100px) {
+    .bo-hiw-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (min-width: 1024px) {
-    .bo-roles-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+@media (max-width: 639px) {
+    .bo-hiw-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .bo-hiw-card {
+        min-height: 0;
+        padding: 15px;
+    }
+
+    .bo-hiw-card__top {
+        margin-bottom: 12px;
+    }
+
+    .bo-hiw-card__information {
+        margin-top: 12px;
+        padding-top: 10px;
     }
 }
 
-.bo-role-card {
-    background: rgba(255, 255, 255, 0.05);
-    border-radius: 14px;
-    padding: 24px;
+/* Small color cues help users scan the other card groups without changing
+   the page's neutral surfaces or coffee-brown brand accents. */
+.bo-lot-card:nth-child(4n + 1) .bo-lot-cqi,
+.bo-pillar-card:nth-child(4n + 1) .bo-pillar-icon {
+    color: #674b37;
+    background: #f3ece5;
+    border-color: #e6d9cd;
+}
+
+.bo-lot-card:nth-child(4n + 2) .bo-lot-cqi,
+.bo-pillar-card:nth-child(4n + 2) .bo-pillar-icon {
+    color: #42604a;
+    background: #edf3ee;
+    border-color: #d7e4d9;
+}
+
+.bo-lot-card:nth-child(4n + 3) .bo-lot-cqi,
+.bo-pillar-card:nth-child(4n + 3) .bo-pillar-icon {
+    color: #775d34;
+    background: #f5f1e7;
+    border-color: #e8dfc9;
+}
+
+.bo-lot-card:nth-child(4n) .bo-lot-cqi,
+.bo-pillar-card:nth-child(4n) .bo-pillar-icon {
+    color: #50575a;
+    background: #eef0f1;
+    border-color: #dce0e2;
+}
+
+.bo-lot-cqi {
+    border: 1px solid transparent;
+}
+
+.bo-role-card:nth-child(6n + 1) .bo-role-icon,
+.bo-global-point:first-child .bo-global-point__icon {
+    color: #674b37;
+    background: #f3ece5;
+    border-color: #e6d9cd;
+}
+
+.bo-role-card:nth-child(6n + 2) .bo-role-icon,
+.bo-global-point:nth-child(2) .bo-global-point__icon {
+    color: #42604a;
+    background: #edf3ee;
+    border-color: #d7e4d9;
+}
+
+.bo-role-card:nth-child(6n + 3) .bo-role-icon {
+    color: #775d34;
+    background: #f5f1e7;
+    border-color: #e8dfc9;
+}
+
+.bo-role-card:nth-child(6n + 4) .bo-role-icon {
+    color: #50575a;
+    background: #eef0f1;
+    border-color: #dce0e2;
+}
+
+.bo-role-card:nth-child(6n + 5) .bo-role-icon {
+    color: #5b526c;
+    background: #f0eef4;
+    border-color: #ded9e8;
+}
+
+.bo-role-card:nth-child(6n) .bo-role-icon {
+    color: #6b5551;
+    background: #f4eeed;
+    border-color: #e6d9d6;
+}
+
+/* THE PLATFORM uses open feature rows instead of another set of cards. */
+.bo-section--surface[aria-labelledby="features-heading"] {
+    background: #f7f8f8;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-section-head {
+    margin-bottom: 22px;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-section-title {
+    font-size: clamp(27px, 3vw, 36px);
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-section-desc {
+    color: #394245;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillars-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: start;
+    column-gap: 13px;
+    padding: 16px 0;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--card-border, #e5e7eb);
+    border-radius: 0;
+    box-shadow: none;
+    transition: none;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card:hover {
+    transform: none;
+    box-shadow: none;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card:last-child {
+    border-bottom: 0;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card__top {
+    justify-content: flex-start;
+    gap: 0;
+    margin-bottom: 5px;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    margin-top: 2px;
+}
+
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-content {
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    transition: background 0.2s ease, transform 0.2s ease;
 }
 
-.bo-role-card:hover {
-    background: rgba(255, 255, 255, 0.085);
-    transform: translateY(-2px);
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-code {
+    color: #684a34;
+    font-size: 11px;
 }
 
-.bo-role-card__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 12px;
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-title {
+    margin-bottom: 4px;
+    font-size: 20px;
+    line-height: 1.35;
 }
 
-.bo-role-badge {
-    display: inline-block;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    padding: 4px 9px;
-    border-radius: 6px;
-    background: rgba(212, 175, 99, 0.16);
-    color: var(--bo-gold-400);
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-subtitle {
+    margin-bottom: 8px;
+    color: #3f494c;
+    font-size: 14px;
+    line-height: 1.55;
 }
 
-.bo-role-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--bo-gold-400);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-list {
+    gap: 5px;
+    margin-bottom: 8px;
+    padding-top: 0;
 }
 
-.bo-role-title {
-    margin: 0 0 8px;
-    font-size: 18.5px;
-    font-weight: 700;
-    color: #faf8f4;
-}
-
-.bo-role-desc {
-    margin: 0 0 18px;
-    font-size: 13.5px;
-    line-height: 1.58;
-    color: rgba(250, 248, 244, 0.74);
-    flex: 1;
-}
-
-.bo-role-card__foot {
-    padding-top: 4px;
-}
-
-.bo-role-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-list li {
+    gap: 7px;
+    color: #293235;
     font-size: 13px;
-    font-weight: 700;
-    color: var(--bo-gold-400);
-    text-decoration: none;
+    line-height: 1.45;
 }
 
-.bo-role-cta:hover {
-    color: #ebd091;
-    text-decoration: underline;
+.bo-section--surface[aria-labelledby="features-heading"] .bo-check-icon {
+    color: #42604a;
 }
 
-/* ── Footer ──────────────────────────────────────────────────────── */
-.bo-footer {
-    background: var(--bo-forest-950);
-    color: rgba(250, 248, 244, 0.78);
-    padding: 52px 0 34px;
+.bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card__foot {
+    margin-top: 4px;
 }
 
-.bo-footer__top {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 32px;
-    padding-bottom: 32px;
+.bo-section--surface[aria-labelledby="features-heading"] .bo-text-cta {
+    font-size: 13.5px;
 }
 
 @media (min-width: 900px) {
-    .bo-footer__top {
-        grid-template-columns: 1.2fr 1fr;
+    .bo-section--surface[aria-labelledby="features-heading"] .bo-pillars-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card {
+        padding: 18px 22px;
+    }
+
+    .bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card:nth-child(odd) {
+        padding-left: 0;
+        border-right: 1px solid var(--card-border, #e5e7eb);
+    }
+
+    .bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card:nth-child(even) {
+        padding-right: 0;
+    }
+
+    .bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card:nth-last-child(-n + 2) {
+        border-bottom: 0;
     }
 }
 
-.bo-footer .bo-brand__name {
-    color: #faf8f4;
+@media (max-width: 639px) {
+    .bo-section--surface[aria-labelledby="features-heading"] .bo-pillar-card {
+        padding: 16px 0;
+    }
 }
 
-.bo-footer .bo-brand__by {
-    color: var(--bo-gold-400);
+#origins .bo-global-grid {
+    gap: 26px;
 }
 
-.bo-footer__mission {
-    margin: 12px 0 0;
-    max-width: 440px;
+#origins .bo-global-copy .bo-section-title {
+    max-width: 520px;
+    margin-bottom: 14px;
+    font-size: clamp(28px, 3.2vw, 40px);
+    line-height: 1.15;
+}
+
+#origins .bo-global-copy .bo-section-desc {
+    max-width: 560px;
+    color: #3f494c;
+    font-size: 15px;
+    line-height: 1.65;
+}
+
+#origins .bo-global-points {
+    margin: 20px 0 22px;
+    gap: 12px;
+}
+
+#origins .bo-global-point {
+    gap: 11px;
+}
+
+#origins .bo-global-point__icon {
+    width: 32px;
+    height: 32px;
+    margin-top: 0;
+}
+
+#origins .bo-global-point strong {
+    margin-bottom: 3px;
+    font-size: 14px;
+}
+
+#origins .bo-global-point p {
+    color: #465154;
     font-size: 13.5px;
-    line-height: 1.62;
-    color: rgba(250, 248, 244, 0.66);
+    line-height: 1.5;
 }
 
-.bo-footer__cols {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
+#origins .bo-map-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 15px 18px 12px;
+    background: #1b2724;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.bo-footer-col__title {
-    margin: 0 0 12px;
-    font-size: 11.5px;
+#origins .bo-map-heading__eyebrow {
+    display: block;
+    margin-bottom: 3px;
+    color: #c9b39c;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+}
+
+#origins .bo-map-heading h3 {
+    margin: 0;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.35;
+}
+
+#origins .bo-map-heading p {
+    max-width: 255px;
+    margin: 0;
+    color: #c2cbca;
+    font-size: 11px;
+    line-height: 1.45;
+    text-align: right;
+}
+
+#origins .bo-map-svg > image {
+    pointer-events: none;
+}
+
+#origins .bo-map-graticule path {
+    fill: none;
+    stroke: rgba(228, 236, 232, 0.1);
+    stroke-width: 0.8;
+}
+
+#origins .bo-map-equator {
+    fill: none;
+    stroke: rgba(211, 185, 157, 0.28);
+    stroke-width: 1;
+    stroke-dasharray: 4 6;
+}
+
+#origins .bo-map-coordinate {
+    fill: rgba(229, 235, 232, 0.55);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+}
+
+#origins .bo-map-labels text {
+    fill: rgba(235, 240, 237, 0.48);
+    font-family: var(--font-sans, Inter, system-ui, sans-serif);
+    font-size: 8px;
+    font-weight: 650;
+    letter-spacing: 0.12em;
+    text-anchor: middle;
+}
+
+#origins .bo-corridor-path {
+    stroke: rgba(227, 207, 185, 0.28);
+    stroke-linecap: round;
+}
+
+#origins .bo-map-origin circle:last-of-type {
+    fill: #f1dfcb;
+    stroke: #26352f;
+    stroke-width: 2;
+}
+
+#origins .bo-map-origin text,
+#origins .bo-map-port text {
+    fill: #f4e5d5;
+    font-family: var(--font-sans, Inter, system-ui, sans-serif);
+    font-size: 8px;
     font-weight: 700;
     letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: #faf8f4;
 }
 
-.bo-footer-col ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
+#origins .bo-map-port circle {
+    fill: #d0a77e;
+    stroke: #26352f;
+    stroke-width: 1.5;
 }
 
-.bo-footer-col a {
-    font-size: 13.5px;
-    color: rgba(250, 248, 244, 0.72);
-    text-decoration: none;
-    transition: color 0.15s ease;
-}
-
-.bo-footer-col a:hover {
-    color: var(--bo-gold-400);
-}
-
-.bo-footer__bottom {
-    padding-top: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 12.5px;
-}
-
-@media (min-width: 768px) {
-    .bo-footer__bottom {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
+@media (min-width: 1024px) {
+    #origins .bo-global-grid {
+        grid-template-columns: 0.9fr 1.1fr;
+        gap: 48px;
     }
 }
 
-.bo-footer__attribution {
-    margin: 0;
-    color: rgba(250, 248, 244, 0.85);
-}
+@media (max-width: 639px) {
+    #origins .bo-map-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 5px;
+        padding: 14px;
+    }
 
-.bo-footer__attribution strong {
-    color: var(--bo-gold-400);
-}
+    #origins .bo-map-heading p {
+        max-width: none;
+        text-align: left;
+    }
 
-.bo-footer__copy {
-    margin: 0;
-    color: rgba(250, 248, 244, 0.52);
+    #origins .bo-map-labels text {
+        font-size: 7px;
+    }
 }
 </style>

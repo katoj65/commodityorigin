@@ -70,16 +70,10 @@ class BuyController extends Controller
 
         $summary = $this->markets->exchangeInspectionSummary($market);
         $lot = $market->lot;
-        $available = $this->markets->availableListingQuantity($market);
+        $eligibility = $this->markets->purchaseEligibility($market, (int) $request->user()->id);
+        $available = $eligibility['available_quantity'];
         $minimum = (float) ($market->minimum_order_quantity ?? 0);
-        $sellerId = (int) $market->user_id;
-        $linkedPhysicalLot = $lot !== null && (int) $lot->user_id === $sellerId;
-        $unitSupported = in_array(strtolower((string) ($market->unit ?: 'kg')), ['kg', 'mt', 'bag', 'bags'], true);
-        $canSubmit = $linkedPhysicalLot
-            && $sellerId !== (int) $request->user()->id
-            && $available > 0
-            && $available >= $minimum
-            && $unitSupported;
+        $canSubmit = $eligibility['can_buy'];
 
         $cropTypes = CropVarietyMetadata::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name')->all();
         $grades = CoffeeGrade::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name')->all();
@@ -89,14 +83,7 @@ class BuyController extends Controller
         $grade = collect($grades)->first(fn (string $value): bool => strcasecmp($value, (string) ($lot?->grade ?? '')) === 0) ?? '';
         $processingMethod = collect($processingMethods)->first(fn (string $value): bool => strcasecmp($value, (string) ($market->process ?: $lot?->process ?? '')) === 0) ?? '';
 
-        $unavailableReason = match (true) {
-            ! $linkedPhysicalLot => 'This listing is not linked to a verified physical lot and cannot accept a purchase request.',
-            $sellerId === (int) $request->user()->id => 'You cannot submit a purchase request to your own listing.',
-            $available <= 0 => 'This listing currently has no available quantity.',
-            $available < $minimum => 'The available quantity is below the listing minimum order.',
-            ! $unitSupported => 'This listing uses a quantity unit that is not supported by the purchase request workflow.',
-            default => null,
-        };
+        $unavailableReason = $eligibility['reason'];
 
         return Inertia::render('Buy/BuyerPage', [
             'listing' => [
