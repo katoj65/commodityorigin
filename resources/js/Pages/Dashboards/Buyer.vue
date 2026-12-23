@@ -224,7 +224,7 @@ function formatNewsDate(value) {
             <nav class="inv-category-nav" aria-label="Buyer navigation">
                 <div class="inv-category-tabs" role="group">
                     <a href="#needs-attention" class="inv-category-tab" :class="{ 'is-active': route().current('dashboard') }">
-                        <i class="bi bi-bell" aria-hidden="true"></i><span>Attention</span>
+                        <i class="bi bi-bell" aria-hidden="true"></i><span>Notifications</span>
                         <span class="inv-tab-count">{{ attentionNotificationCount }}</span>
                     </a>
                     <Link :href="route('inventory.index')" class="inv-category-tab" :class="{ 'is-active': route().current('inventory.*') }">
@@ -278,7 +278,7 @@ function formatNewsDate(value) {
                 <section id="needs-attention" class="inv-card inv-activity-board" aria-label="Buyer activity notifications">
                     <div class="inv-record-toolbar">
                         <div class="inv-record-heading">
-                            <h2><i class="bi bi-bell" aria-hidden="true"></i> Needs your attention</h2>
+                            <h2><i class="bi bi-bell" aria-hidden="true"></i> Notifications</h2>
                         </div>
                         <div class="inv-notification-summary">
                             <span class="inv-notification-summary__count">
@@ -761,8 +761,9 @@ function formatNewsDate(value) {
 .inv-notification-summary { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; }
 .inv-notification-summary__count { display: inline-flex; align-items: center; gap: 3px; color: var(--dp-primary); font-size: .72rem; font-weight: 750; white-space: nowrap; }
 .inv-notification-summary__count i { font-size: 18px; line-height: 1; }
-.inv-notification-list { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; }
-.inv-notification { display: flex; align-items: flex-start; gap: 9px; min-width: 0; padding: 9px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--dp-surface-container-lowest); transition: background-color .16s ease, border-color .16s ease; }
+.inv-notification-list { display: flex; flex-direction: column; gap: 0; padding: 0; }
+.inv-notification { display: flex; width: 100%; box-sizing: border-box; align-items: flex-start; gap: 9px; min-width: 0; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--dp-outline-variant); border-radius: 0; background: var(--dp-surface-container-lowest); transition: background-color .16s ease, border-color .16s ease; }
+.inv-notification:last-child { border-bottom: 0; }
 .inv-notification:hover { background: var(--dp-surface-container-low); }
 .inv-notification.is-action-needed { border-left: 3px solid var(--dp-primary); background: var(--dp-surface-container-low); }
 .inv-notification__icon { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border-radius: 8px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: 13px; }
@@ -943,7 +944,6 @@ function formatNewsDate(value) {
 }
 @media (max-width: 640px) {
     .inv-stats, .inv-tab-summary { grid-template-columns: 1fr; }
-    .inv-notification-list { padding: 0 10px; }
     .inv-notification { gap: 8px; }
     .inv-notification__meta { flex-wrap: wrap; }
     .inv-payment__amount-row { align-items: flex-start; flex-direction: column; gap: 2px; }
