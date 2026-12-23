@@ -24,25 +24,9 @@ class ExchangeController extends Controller
     }
 
     /** Display available public coffee listings on the Coffee Exchange. */
-    public function index(Request $request): Response
+    public function index(): Response
     {
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
-            'origin' => ['nullable', 'string', 'max:100'],
-            'type' => ['nullable', 'string', 'max:100'],
-            'process' => ['nullable', 'string', 'max:100'],
-            'page' => ['nullable', 'integer', 'min:1'],
-        ]);
-
-        return Inertia::render('Exchange/Index', [
-            'lots' => $this->market->exchangeListing(12, $filters),
-            'listingStats' => $this->market->exchangeListingStats(),
-            'physicalBenchmarks' => $this->market->exchangePhysicalBenchmarks(),
-            'exchangeActivities' => $this->market->exchangeActivityFeed(),
-            'filterOptions' => $this->market->filterOptions(),
-            'filters' => $filters,
-            'openOffersCount' => $this->offers->countOpen(),
-        ]);
+        return Inertia::render('Exchange/Index');
     }
 
     public function trades(Request $request): Response
