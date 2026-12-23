@@ -175,7 +175,7 @@ const workspaceSections = computed(() => {
 </script>
 
 <template>
-    <MainLayout title="Dashboard" :show-search="false">
+    <MainLayout title="Dashboard">
         <main class="gd-page">
             <header class="gd-hero">
                 <div>

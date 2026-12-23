@@ -417,7 +417,7 @@ function tagType(tone) {
 </script>
 
 <template>
-    <MainLayout title="Coffee Exchange" :show-search="false">
+    <MainLayout title="Coffee Exchange">
         <div class="inv-page">
             <header class="inv-hero">
                 <div class="inv-hero__top">

@@ -9,7 +9,6 @@ import GlobalSearch from '@/Components/GlobalSearch.vue';
 
 defineProps({
     title: { type: String, default: 'Bean Origin' },
-    showSearch: { type: Boolean, default: true },
     /* Opt-in: drops the sticky top header's shadow/border line. Default
        (false) keeps every existing page's look unchanged. */
     flushHeader: { type: Boolean, default: false },
@@ -93,7 +92,7 @@ function markAllNotificationsRead() {
                     <el-icon :size="20"><Menu /></el-icon>
                 </el-button>
 
-                <GlobalSearch v-if="showSearch" />
+                <GlobalSearch />
 
                 <div class="dp-header__actions">
                     <el-button class="dp-ask-ai-btn" round @click="router.visit(route('chat.index'))">

@@ -196,7 +196,7 @@ function tagType(tone) {
 </script>
 
 <template>
-    <MainLayout title="Seller Workspace" :show-search="false">
+    <MainLayout title="Seller Workspace">
         <div class="inv-page">
             <header class="inv-hero">
                 <div class="inv-hero__top">
