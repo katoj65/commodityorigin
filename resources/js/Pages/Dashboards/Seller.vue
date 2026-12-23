@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
-const activeTab = ref('notifications');
 
 const corridor = ref({
     badge: 'Coffee Seller',
@@ -226,38 +225,26 @@ function tagType(tone) {
                 </article>
             </section>
 
-            <nav class="inv-category-nav" aria-label="Exchange sections and omni command">
-                <div class="inv-category-tabs" role="group">
-                    <button
-                        type="button"
-                        class="inv-category-tab"
-                        :class="{ 'is-active': activeTab === 'notifications' }"
-                        @click="activeTab = 'notifications'"
-                    >
-                        <i class="bi bi-bell" aria-hidden="true"></i>
-                        <span>Notifications</span>
-                        <span class="inv-tab-count">{{ notificationItems.length }}</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="inv-category-tab"
-                        :class="{ 'is-active': activeTab === 'lots' }"
-                        @click="activeTab = 'lots'"
-                    >
-                        <i class="bi bi-archive" aria-hidden="true"></i>
-                        <span>Export-Ready Lots</span>
-                        <span class="inv-tab-count">{{ exportLots.length }}</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="inv-category-tab"
-                        :class="{ 'is-active': activeTab === 'trades' }"
-                        @click="activeTab = 'trades'"
-                    >
-                        <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
-                        <span>Active Trades</span>
-                        <span class="inv-tab-count">{{ activeTrades.length }}</span>
-                    </button>
+            <nav class="inv-category-nav" aria-label="Seller workspace sections">
+                <div class="inv-category-tabs">
+                    <a class="inv-category-tab" href="/inventory">
+                        <i class="bi bi-box-seam" aria-hidden="true"></i><span>My Inventory</span>
+                    </a>
+                    <a class="inv-category-tab" href="/offers/mine">
+                        <i class="bi bi-tag" aria-hidden="true"></i><span>My Offers</span>
+                    </a>
+                    <a class="inv-category-tab" href="/buyer-requests">
+                        <i class="bi bi-inbox" aria-hidden="true"></i><span>Buyer Requests</span>
+                    </a>
+                    <a class="inv-category-tab" href="/negotiation-conversations">
+                        <i class="bi bi-chat-square-text" aria-hidden="true"></i><span>Negotiations</span>
+                    </a>
+                    <a class="inv-category-tab" href="/exchange/trades">
+                        <i class="bi bi-currency-exchange" aria-hidden="true"></i><span>My Sales</span>
+                    </a>
+                    <a class="inv-category-tab" href="/orders">
+                        <i class="bi bi-truck" aria-hidden="true"></i><span>Orders &amp; Shipments</span>
+                    </a>
                 </div>
 
                 <div class="inv-category-actions">
@@ -657,7 +644,7 @@ function tagType(tone) {
 .inv-category-nav { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
 .inv-category-tabs { display: flex; flex: 0 1 auto; min-width: 0; gap: 3px; overflow-x: auto; scrollbar-width: none; }
 .inv-category-tabs::-webkit-scrollbar { display: none; }
-.inv-category-tab { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--dp-on-surface-variant); font: 700 .78125rem/1.2 var(--dp-font-sans); cursor: pointer; white-space: nowrap; }
+.inv-category-tab { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--dp-on-surface-variant); font: 700 .78125rem/1.2 var(--dp-font-sans); cursor: pointer; text-decoration: none; white-space: nowrap; }
 .inv-category-tab:hover:not(.is-active) { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
 .inv-category-tab.is-active { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
 .inv-tab-count { display: inline-flex; min-width: 20px; padding: 2px 6px; border-radius: 999px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font: 700 .65625rem/1 var(--dp-font-mono); }
