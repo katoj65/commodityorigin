@@ -204,8 +204,8 @@ class FarmerController extends Controller
                 [
                     'step' => '1. Farm',
                     'value' => "{$activeFarmCount} Active",
-                    'sub' => "{$cultivatedAreaHa} ha verified",
-                    'tag' => "GPS Polygons ({$gpsMappedFarmCount})",
+                    'sub' => "{$cultivatedAreaHa} ha recorded",
+                    'tag' => "GPS coordinates ({$gpsMappedFarmCount})",
                 ],
                 [
                     'step' => '2. Collection',
