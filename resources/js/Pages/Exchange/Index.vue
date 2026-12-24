@@ -1,10 +1,12 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip } from 'chart.js';
+import { Bar, Line } from 'vue-chartjs';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
-const activeTab = ref('arbitrage');
-const aiQuery = ref('');
-const aiResponse = ref(null);
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip);
+
+const activeTab = ref('market-overview');
 
 const corridor = ref({
     badge: 'East Africa Corridor Active',
@@ -56,48 +58,171 @@ const quickActions = ref([
     },
 ]);
 
-const kpis = ref([
-    {
-        label: 'Coffee Available',
-        delta: '+8.4%',
-        deltaTone: 'success',
-        value: '1,284',
-        unit: 'MT',
-        meta: 'Physical corridor liquidity',
-        icon: 'bi-speedometer2',
-        highlight: false,
+const benchmarkChartData = {
+    labels: ['18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec', '23 Dec'],
+    datasets: [
+        {
+            label: 'Arabica',
+            data: [5.02, 5.08, 5.04, 5.16, 5.12, 5.2],
+            borderColor: '#0d5946',
+            backgroundColor: '#0d5946',
+            borderWidth: 2,
+            pointRadius: 2,
+            pointHoverRadius: 3,
+            tension: 0.35,
+        },
+        {
+            label: 'Robusta',
+            data: [4.12, 4.16, 4.1, 4.18, 4.22, 4.2],
+            borderColor: '#9a6d48',
+            backgroundColor: '#9a6d48',
+            borderWidth: 2,
+            pointRadius: 2,
+            pointHoverRadius: 3,
+            tension: 0.35,
+        },
+    ],
+};
+
+const benchmarkChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { display: false } },
+    scales: {
+        x: {
+            grid: { display: false },
+            ticks: { color: '#697271', maxRotation: 0, autoSkip: true, maxTicksLimit: 4, font: { size: 9 } },
+            border: { display: false },
+        },
+        y: {
+            min: 3.5,
+            max: 5.8,
+            ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 9 }, callback: (value) => `$${Number(value).toFixed(1)}` },
+            grid: { color: 'rgba(105, 114, 113, 0.12)' },
+            border: { display: false },
+        },
     },
-    {
-        label: 'Active Lots',
-        delta: '12 newly listed',
-        deltaTone: 'warning',
-        value: '86',
-        unit: 'Lots',
-        meta: 'UCDA & CQI laboratory certified',
-        icon: 'bi-archive',
-        highlight: true,
+};
+
+const supplyDemandChartData = {
+    labels: ['Arabica', 'Robusta'],
+    datasets: [
+        {
+            label: 'Supply',
+            data: [820, 1560],
+            backgroundColor: '#0d5946',
+            borderRadius: 3,
+            barThickness: 7,
+        },
+        {
+            label: 'Demand',
+            data: [640, 1320],
+            backgroundColor: '#9a6d48',
+            borderRadius: 3,
+            barThickness: 7,
+        },
+    ],
+};
+
+const supplyDemandChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    indexAxis: 'y',
+    plugins: { legend: { display: false } },
+    scales: {
+        x: {
+            min: 0,
+            max: 1800,
+            ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 8 }, callback: (value) => `${Number(value).toLocaleString()} MT` },
+            grid: { color: 'rgba(105, 114, 113, 0.12)' },
+            border: { display: false },
+        },
+        y: {
+            grid: { display: false },
+            ticks: { color: '#697271', font: { size: 9 } },
+            border: { display: false },
+        },
     },
-    {
-        label: 'Open Offers',
-        delta: '7 action req.',
-        deltaTone: 'danger',
-        value: '24',
-        unit: 'Offers',
-        meta: 'Valued at $1.84M gross settlement',
-        icon: 'bi-tag',
-        highlight: false,
+};
+
+const tradingVolumeChartData = {
+    labels: ['18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec', '23 Dec'],
+    datasets: [
+        {
+            label: 'Arabica',
+            data: [420, 510, 390, 620, 560, 710],
+            backgroundColor: '#0d5946',
+            borderRadius: 3,
+            barThickness: 7,
+        },
+        {
+            label: 'Robusta',
+            data: [680, 740, 610, 820, 790, 930],
+            backgroundColor: '#9a6d48',
+            borderRadius: 3,
+            barThickness: 7,
+        },
+    ],
+};
+
+const tradingVolumeChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    plugins: { legend: { display: false } },
+    scales: {
+        x: {
+            grid: { display: false },
+            ticks: { color: '#697271', maxRotation: 0, autoSkip: true, maxTicksLimit: 4, font: { size: 8 } },
+            border: { display: false },
+        },
+        y: {
+            min: 0,
+            max: 1000,
+            ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 8 }, callback: (value) => `${Number(value)} MT` },
+            grid: { color: 'rgba(105, 114, 113, 0.12)' },
+            border: { display: false },
+        },
     },
-    {
-        label: 'Active RFQs',
-        delta: '5 matched',
-        deltaTone: 'info',
-        value: '18',
-        unit: 'RFQs',
-        meta: 'Active institutional demand',
-        icon: 'bi-file-earmark-text',
-        highlight: false,
+};
+
+const originDistributionChartData = {
+    labels: ['Mount Elgon', 'Central Uganda', 'Western Uganda'],
+    datasets: [
+        {
+            label: 'Available volume',
+            data: [640, 480, 350],
+            backgroundColor: '#0d5946',
+            borderRadius: 3,
+            barThickness: 7,
+        },
+    ],
+};
+
+const originDistributionChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    indexAxis: 'y',
+    plugins: { legend: { display: false } },
+    scales: {
+        x: {
+            min: 0,
+            max: 800,
+            ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 8 }, callback: (value) => `${Number(value)} MT` },
+            grid: { color: 'rgba(105, 114, 113, 0.12)' },
+            border: { display: false },
+        },
+        y: {
+            grid: { display: false },
+            ticks: { color: '#697271', font: { size: 8 } },
+            border: { display: false },
+        },
     },
-]);
+};
 
 const physicalOffers = ref([
     {
@@ -280,115 +405,80 @@ const exportLots = ref([
     },
 ]);
 
-const lifecycleSteps = ref([
-    { step: '01', title: 'Farm Collection', volume: '85 MT', meta: '24 primary buying centres · Central Uganda', icon: 'bi-check2-all', tone: 'primary' },
-    { step: '02', title: 'Processing Batch', volume: '80 MT', meta: '12 active dry mill batches · Namanve Industrial', icon: 'bi-arrow-repeat', tone: 'primary' },
-    { step: '03', title: 'Master Lots', volume: '72 MT', meta: '8 export-graded certified warehouse lots', icon: 'bi-patch-check', tone: 'primary' },
-    { step: '04', title: 'Tokenised RWA', volume: '25 MT', meta: '3 lots on exchange order books (Stanbic Custody)', icon: 'bi-layers', tone: 'secondary' },
+const bidOfferRows = ref([
+    { id: 1, reference: 'OFR-2026-0042', coffee: 'Fine Robusta Screen 18', lot: 'LOT-UG-8821', kind: 'Offer', participant: 'Mukono Farmers Co-op', quantity: '120 MT', price: 'USD 4.20 / kg', term: 'FOB Mombasa', status: 'Open', updated: 'Today, 09:40' },
+    { id: 2, reference: 'BID-2026-0118', coffee: 'Fine Robusta Screen 18', lot: 'LOT-UG-8821', kind: 'Bid', participant: 'Eastgate Roasters', quantity: '40 MT', price: 'USD 4.05 / kg', term: 'FOB Mombasa', status: 'Awaiting seller', updated: 'Today, 09:12' },
+    { id: 3, reference: 'OFR-2026-0038', coffee: 'Bugisu Arabica AA Washed', lot: 'LOT-UG-9042', kind: 'Offer', participant: 'Mt. Elgon Organic Estate', quantity: '45 MT', price: 'USD 5.10 / kg', term: 'FOB Mombasa', status: 'Open', updated: 'Yesterday, 16:20' },
+    { id: 4, reference: 'BID-2026-0112', coffee: 'Bugisu Arabica AA Washed', lot: 'LOT-UG-9042', kind: 'Bid', participant: 'Northline Coffee Group', quantity: '15 MT', price: 'USD 4.95 / kg', term: 'CIF Jebel Ali', status: 'Under review', updated: 'Yesterday, 15:48' },
+    { id: 5, reference: 'OFR-2026-0027', coffee: 'Rwenzori Natural Drugar', lot: 'LOT-RW-3021', kind: 'Offer', participant: 'Kasese Highlands Union', quantity: '60 MT', price: 'USD 4.65 / kg', term: 'FOB Mombasa', status: 'Open', updated: '22 Dec, 11:06' },
+    { id: 6, reference: 'BID-2026-0106', coffee: 'Rwenzori Natural Drugar', lot: 'LOT-RW-3021', kind: 'Bid', participant: 'Harbour Coffee Trading', quantity: '25 MT', price: 'USD 4.50 / kg', term: 'FOT Kampala', status: 'Countered', updated: '22 Dec, 10:31' },
 ]);
 
-const activeTrades = ref([
+const tradeActivity = ref([
+    { id: 1, reference: 'TRD-2026-086', coffee: 'Robusta Screen 18', origin: 'Central Uganda', quantity: '20 MT', price: 'USD 4.20 / kg', activity: 'Spot purchase', date: '23 Dec 2026' },
+    { id: 2, reference: 'TRD-2026-081', coffee: 'Bugisu Arabica AA', origin: 'Mount Elgon', quantity: '15 MT', price: 'USD 5.10 / kg', activity: 'Export sale', date: '22 Dec 2026' },
+    { id: 3, reference: 'TRD-2026-076', coffee: 'Rwenzori Natural Drugar', origin: 'Western Uganda', quantity: '25 MT', price: 'USD 4.65 / kg', activity: 'Spot purchase', date: '20 Dec 2026' },
+]);
+
+const auctionRows = ref([
     {
         id: 1,
-        code: 'TRD-2026-089',
-        custody: 'Stanbic Escrow',
-        grade: 'Uganda Robusta 18',
-        side: 'BUY',
-        volume: '20 MT',
-        grossValue: '$84,000',
-        milestone: 'Funds Deposited',
-        milestoneSub: 'Buyer awaiting release',
-        icon: 'bi-lock',
-        tone: 'primary',
+        reference: 'AUC-2026-023',
+        coffee: 'Uganda Robusta Screen 18',
+        lot: 'LOT-UG-8821',
+        quantity: '120 MT',
+        startingPrice: 'USD 4.00 / kg',
+        highestBid: 'USD 4.25 / kg',
+        bidders: 6,
+        status: 'Live',
+        closes: '24 Dec · 16:00',
     },
     {
         id: 2,
-        code: 'TRD-2026-084',
-        custody: 'HSBC Export L/C',
-        grade: 'Bugisu Arabica AA',
-        side: 'SELL',
-        volume: '15 MT',
-        grossValue: '$76,500',
-        milestone: 'Customs Clearance',
-        milestoneSub: 'Malaba border post transit',
-        icon: 'bi-file-text',
-        tone: 'secondary',
+        reference: 'AUC-2026-021',
+        coffee: 'Bugisu Arabica AA Washed',
+        lot: 'LOT-UG-9042',
+        quantity: '45 MT',
+        startingPrice: 'USD 4.80 / kg',
+        highestBid: 'USD 5.05 / kg',
+        bidders: 4,
+        status: 'Closing soon',
+        closes: '24 Dec · 14:30',
     },
     {
         id: 3,
-        code: 'TRD-2026-078',
-        custody: 'Smart Contract Escrow',
-        grade: 'Rwenzori Natural',
-        side: 'BUY',
-        volume: '25 MT',
-        grossValue: '$116,250',
-        milestone: 'Vessel Stuffing',
-        milestoneSub: 'Mombasa Berth 5',
-        icon: 'bi-truck',
-        tone: 'neutral',
-    },
-]);
-
-const actionItems = ref([
-    {
-        id: 1,
-        priority: 'High',
-        tone: 'danger',
-        title: 'Confirm escrow release for Order #TRD-2026-089',
-        detail: 'Buyer (Zurich Coffee GmbH) deposited $84,000 USD into Stanbic Custody. Warehouse receipt verified.',
-        cta: 'Review & Confirm',
-        primary: true,
-    },
-    {
-        id: 2,
-        priority: 'Medium',
-        tone: 'warning',
-        title: 'Review 3 new seller quotations for RFQ #RFQ-2026-0042',
-        detail: 'Dubai Roaster Tender: 40 MT Bugisu AA. Quotations start at $5.05/kg FOB Mombasa.',
-        cta: 'Open RFQ',
-        primary: false,
-    },
-    {
-        id: 3,
-        priority: 'Normal',
-        tone: 'info',
-        title: 'Upload EUDR Satellite Geolocation Polygons',
-        detail: 'Mukono Lot #LOT-000124 missing GPS boundary shapefile for 8 contributing smallholder plots.',
-        cta: 'Upload Polygon',
-        primary: false,
+        reference: 'AUC-2026-019',
+        coffee: 'Rwenzori Natural Drugar',
+        lot: 'LOT-RW-3021',
+        quantity: '60 MT',
+        startingPrice: 'USD 4.35 / kg',
+        highestBid: 'No bids yet',
+        bidders: 0,
+        status: 'Scheduled',
+        closes: '26 Dec · 15:00',
     },
 ]);
 
 const tabSummaryStats = computed(() => [
     { label: 'Markets tracked', value: marketOverview.value.length, detail: 'Origins and coffee grades', icon: 'bi-geo-alt' },
-    { label: 'Active trades', value: activeTrades.value.length, detail: 'Transactions in progress', icon: 'bi-arrow-left-right' },
-    { label: 'Action items', value: actionItems.value.length, detail: 'Records awaiting attention', icon: 'bi-list-check' },
+    { label: 'Auctions', value: auctionRows.value.length, detail: 'Live and scheduled auctions', icon: 'bi-hammer' },
+    { label: 'Open bids', value: bidOfferRows.value.filter((row) => row.kind === 'Bid').length, detail: 'Buyer bids on current offers', icon: 'bi-cash-coin' },
     { label: 'Export-ready lots', value: exportLots.value.length, detail: 'Lots available to review', icon: 'bi-archive' },
 ]);
 
-const calendarEvents = ref([
-    { month: 'SEP', day: '18', tone: 'primary', title: 'UCDA Spot Floor Coffee Auction', meta: 'Kampala Coffee House Desk · 42 lots cataloged for bidding' },
-    { month: 'SEP', day: '20', tone: 'secondary', title: 'RFQ Submission Deadline (Middle East)', meta: 'Jebel Ali Specialty Coffee consortium 100 MT Arabica tender' },
-    { month: 'SEP', day: '23', tone: 'tertiary', title: 'Maersk Vessel Cut-Off (Mombasa → Jebel Ali)', meta: 'Final container gate-in at Kilindini Harbour for MV Safmarine' },
-]);
-
-const promptChips = ref([
-    { label: 'Review 40 MT Arabica AA', icon: 'bi-cup-hot', query: 'Review a 40 MT Arabica AA washed offer ready for FOB Mombasa under $5.10/kg' },
-    { label: 'Simulate Freight to Jebel Ali', icon: 'bi-calculator', query: 'Simulate ocean freight & insurance from Mombasa to Jebel Ali for 2x20ft containers' },
-    { label: 'Check Farmgate Arbitrage', icon: 'bi-diagram-3', query: 'Check current farmgate arbitrage spread for Masaka Robusta Screen 18 vs FOB' },
-    { label: 'EUDR Compliance Scan', icon: 'bi-geo-alt', query: 'Run EUDR compliance pre-validation scan on Mukono Farmers Co-op polygon shapefiles' },
-]);
-
-const lotPage = ref(1);
-const lotPageSize = 10;
+const boardPage = ref(1);
+const boardPageSize = 5;
+const boardKindFilter = ref('all');
 const marketPage = ref(1);
 const marketPageSize = 4;
 
-const filteredLots = computed(() => exportLots.value);
+const filteredBidOfferRows = computed(() => boardKindFilter.value === 'all'
+    ? bidOfferRows.value
+    : bidOfferRows.value.filter((row) => row.kind === boardKindFilter.value));
 
-const pagedLots = computed(() => {
-    const start = (lotPage.value - 1) * lotPageSize;
-    return filteredLots.value.slice(start, start + lotPageSize);
+const pagedBidOfferRows = computed(() => {
+    const start = (boardPage.value - 1) * boardPageSize;
+    return filteredBidOfferRows.value.slice(start, start + boardPageSize);
 });
 
 const pagedMarketOverview = computed(() => {
@@ -396,23 +486,18 @@ const pagedMarketOverview = computed(() => {
     return marketOverview.value.slice(start, start + marketPageSize);
 });
 
-function runAiQuery(queryText) {
-    const q = (queryText ?? aiQuery.value).trim();
-    const resolved = q || 'Review current market arbitrage across Uganda corridors';
-    aiQuery.value = resolved;
-    aiResponse.value = {
-        query: resolved,
-        corridor: 'Kampala → Malaba Inland Transit → Mombasa Terminal 2.',
-        clearance: '48 hours via Stanbic Digital Bill of Lading.',
-        margin: '+$1.42/kg (+44.8% over current farmgate procurement).',
-    };
-}
-
 function tagType(tone) {
     if (tone === 'success' || tone === 'primary') return 'success';
     if (tone === 'warning' || tone === 'secondary') return 'warning';
     if (tone === 'danger') return 'danger';
     return 'info';
+}
+
+function selectWorkspaceTab(tab, targetId) {
+    activeTab.value = tab;
+    boardKindFilter.value = tab === 'buy-orders' ? 'Bid' : tab === 'sell-offers' ? 'Offer' : 'all';
+    boardPage.value = 1;
+    document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 </script>
 
@@ -449,48 +534,79 @@ function tagType(tone) {
                 </article>
             </section>
 
-            <nav class="inv-category-nav" aria-label="Exchange sections and omni command">
+            <nav class="inv-category-nav" aria-label="Exchange sections">
                 <div class="inv-category-tabs" role="group">
                     <button
                         type="button"
                         class="inv-category-tab"
-                        :class="{ 'is-active': activeTab === 'arbitrage' }"
-                        @click="activeTab = 'arbitrage'"
+                        :class="{ 'is-active': activeTab === 'market-overview' }"
+                        @click="selectWorkspaceTab('market-overview', 'market-overview-section')"
                     >
-                        <i class="bi bi-graph-up" aria-hidden="true"></i>
-                        <span>Arbitrage &amp; Logistics</span>
+                        <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+                        <span>Market Overview</span>
+                        <span class="inv-tab-count">{{ marketOverview.length }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'trading-board' }"
+                        @click="selectWorkspaceTab('trading-board', 'trading-board-section')"
+                    >
+                        <i class="bi bi-cup-hot" aria-hidden="true"></i>
+                        <span>Trading Board</span>
                         <span class="inv-tab-count">{{ physicalOffers.length }}</span>
                     </button>
                     <button
                         type="button"
                         class="inv-category-tab"
-                        :class="{ 'is-active': activeTab === 'lots' }"
-                        @click="activeTab = 'lots'"
+                        :class="{ 'is-active': activeTab === 'buy-orders' }"
+                        @click="selectWorkspaceTab('buy-orders', 'bids-offers-section')"
                     >
-                        <i class="bi bi-archive" aria-hidden="true"></i>
-                        <span>Export-Ready Lots</span>
-                        <span class="inv-tab-count">{{ exportLots.length }}</span>
+                        <i class="bi bi-cart-check" aria-hidden="true"></i>
+                        <span>Buy Orders</span>
+                        <span class="inv-tab-count">{{ bidOfferRows.filter((row) => row.kind === 'Bid').length }}</span>
                     </button>
                     <button
                         type="button"
                         class="inv-category-tab"
-                        :class="{ 'is-active': activeTab === 'trades' }"
-                        @click="activeTab = 'trades'"
+                        :class="{ 'is-active': activeTab === 'sell-offers' }"
+                        @click="selectWorkspaceTab('sell-offers', 'bids-offers-section')"
+                    >
+                        <i class="bi bi-tag" aria-hidden="true"></i>
+                        <span>Sell Offers</span>
+                        <span class="inv-tab-count">{{ bidOfferRows.filter((row) => row.kind === 'Offer').length }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'auctions' }"
+                        @click="selectWorkspaceTab('auctions', 'auctions-section')"
+                    >
+                        <i class="bi bi-hammer" aria-hidden="true"></i>
+                        <span>Auctions</span>
+                        <span class="inv-tab-count">{{ auctionRows.length }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'my-trades' }"
+                        @click="selectWorkspaceTab('my-trades', 'trade-activity-section')"
                     >
                         <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
-                        <span>Active Trades</span>
-                        <span class="inv-tab-count">{{ activeTrades.length }}</span>
+                        <span>My Trades</span>
+                        <span class="inv-tab-count">{{ tradeActivity.length }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'market-activity' }"
+                        @click="selectWorkspaceTab('market-activity', 'market-overview-section')"
+                    >
+                        <i class="bi bi-activity" aria-hidden="true"></i>
+                        <span>Market Activity</span>
                     </button>
                 </div>
 
-                <div class="inv-category-actions">
-                    <el-button type="primary" class="inv-action-button inv-action-button--primary" @click="runAiQuery()">
-                        <i class="bi bi-robot" aria-hidden="true"></i><span>Ask Bean Origin AI</span>
-                    </el-button>
-                    <el-button class="inv-action-button">
-                        <i class="bi bi-bar-chart-line" aria-hidden="true"></i><span>Explore Exchange</span>
-                    </el-button>
-                </div>
             </nav>
 
             <section class="inv-dispatch-grid" aria-label="Quick action dispatch hub">
@@ -513,26 +629,65 @@ function tagType(tone) {
             </section>
 
             <section class="inv-stats" aria-label="Core business KPIs">
-                <article
-                    v-for="kpi in kpis"
-                    :key="kpi.label"
-                    class="inv-card inv-stat"
-                    :class="{ 'inv-stat--highlight': kpi.highlight }"
-                >
+                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Coffee benchmark price trends, illustrative data">
                     <div class="inv-stat__top">
-                        <span class="inv-stat__label">{{ kpi.label }}</span>
-                        <span class="inv-stat__icon"><i class="bi" :class="kpi.icon" aria-hidden="true"></i></span>
+                        <span class="inv-stat__label">Coffee Benchmark Price Trends</span>
+                        <span class="inv-stat__icon"><i class="bi bi-graph-up" aria-hidden="true"></i></span>
                     </div>
-                    <strong class="inv-stat__value">{{ kpi.value }} <small>{{ kpi.unit }}</small></strong>
-                    <div class="inv-stat__meta">
-                        <span>{{ kpi.meta }}</span>
-                        <el-tag :type="tagType(kpi.deltaTone)" size="small" effect="plain" round>{{ kpi.delta }}</el-tag>
+                    <div class="inv-benchmark-stat__chart">
+                        <Line :data="benchmarkChartData" :options="benchmarkChartOptions" aria-label="Illustrative Arabica and Robusta benchmark price trends in US dollars per kilogram" role="img" />
+                    </div>
+                    <div class="inv-benchmark-stat__legend">
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--arabica"></i>Arabica</span>
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--robusta"></i>Robusta</span>
+                        <small>Illustrative · USD/kg</small>
+                    </div>
+                </article>
+                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Coffee supply and demand, illustrative data">
+                    <div class="inv-stat__top">
+                        <span class="inv-stat__label">Coffee Supply &amp; Demand</span>
+                        <span class="inv-stat__icon"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></span>
+                    </div>
+                    <div class="inv-benchmark-stat__chart">
+                        <Bar :data="supplyDemandChartData" :options="supplyDemandChartOptions" aria-label="Illustrative Arabica and Robusta supply and demand in metric tonnes" role="img" />
+                    </div>
+                    <div class="inv-benchmark-stat__legend">
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--supply"></i>Supply</span>
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--demand"></i>Demand</span>
+                        <small>Illustrative · MT</small>
+                    </div>
+                </article>
+                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Coffee trading volumes, illustrative data">
+                    <div class="inv-stat__top">
+                        <span class="inv-stat__label">Trading Volumes</span>
+                        <span class="inv-stat__icon"><i class="bi bi-bar-chart" aria-hidden="true"></i></span>
+                    </div>
+                    <div class="inv-benchmark-stat__chart">
+                        <Bar :data="tradingVolumeChartData" :options="tradingVolumeChartOptions" aria-label="Illustrative daily Arabica and Robusta trading volumes in metric tonnes" role="img" />
+                    </div>
+                    <div class="inv-benchmark-stat__legend">
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--arabica"></i>Arabica</span>
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--robusta"></i>Robusta</span>
+                        <small>Illustrative · MT</small>
+                    </div>
+                </article>
+                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Coffee origin market distribution, illustrative data">
+                    <div class="inv-stat__top">
+                        <span class="inv-stat__label">Origin Market Distribution</span>
+                        <span class="inv-stat__icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
+                    </div>
+                    <div class="inv-benchmark-stat__chart">
+                        <Bar :data="originDistributionChartData" :options="originDistributionChartOptions" aria-label="Illustrative available coffee volume by origin in metric tonnes" role="img" />
+                    </div>
+                    <div class="inv-benchmark-stat__legend">
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--origin"></i>Available volume</span>
+                        <small>Illustrative · MT</small>
                     </div>
                 </article>
             </section>
 
             <div class="inv-split-grid">
-                <section class="inv-card inv-split-grid__left inv-records" aria-label="Available physical coffee offers">
+                <section id="trading-board-section" class="inv-card inv-split-grid__left inv-records inv-workspace-anchor" aria-label="Available physical coffee offers">
                     <div class="inv-record-toolbar">
                         <div class="inv-record-heading">
                             <h2>Live Trading Board</h2>
@@ -575,7 +730,7 @@ function tagType(tone) {
                     </div>
                 </section>
 
-                <section class="inv-card inv-records inv-split-grid__right inv-market-overview" aria-label="Market overview">
+                <section id="market-overview-section" class="inv-card inv-records inv-split-grid__right inv-market-overview inv-workspace-anchor" aria-label="Market overview">
                 <div class="inv-record-toolbar">
                     <div class="inv-record-heading">
                         <h2>Market Overview</h2>
@@ -642,292 +797,212 @@ function tagType(tone) {
                 </section>
             </div>
 
-            <section class="inv-records inv-card" aria-label="Export-ready lots discovered">
+            <section id="bids-offers-section" class="inv-records inv-card inv-workspace-anchor" aria-label="Bids and offers">
                 <div class="inv-record-toolbar">
                     <div class="inv-record-heading">
-                        <h2>Export-Ready Lots Discovered</h2>
-                        <p>Direct physical inventory verified in licenced dry mills with lab certificates and polygon traceability</p>
+                        <h2>Bids and Offers</h2>
+                        <p>Current buyer bids and seller offers for physical coffee lots.</p>
                     </div>
-                    <div class="inv-category-actions">
-                        <span class="inv-chip inv-chip--fixed">Auto-Matched</span>
-                        <el-button type="primary" class="inv-action-button inv-action-button--primary">View All 86 Lots</el-button>
-                    </div>
+                    <span class="inv-chip inv-chip--fixed">{{ filteredBidOfferRows.length }} records</span>
                 </div>
 
                 <div class="inv-table-frame">
-                    <el-table :data="pagedLots" row-key="id" stripe class="inv-el-table">
-                        <el-table-column label="Lot ID & Grade" min-width="195">
+                    <el-table :data="pagedBidOfferRows" row-key="id" stripe class="inv-el-table" table-layout="fixed" style="width: 100%">
+                        <el-table-column min-width="160">
+                            <template #header>
+                                <span class="inv-bids-header-label"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Reference / coffee</span>
+                            </template>
                             <template #default="{ row }">
-                                <strong class="inv-mono inv-tone-text">{{ row.code }}</strong>
-                                <small class="inv-row-secondary">{{ row.grade }}</small>
+                                <strong class="inv-mono inv-tone-text">{{ row.reference }}</strong>
+                                <small class="inv-row-secondary">{{ row.coffee }} · {{ row.lot }}</small>
                             </template>
                         </el-table-column>
-                        <el-table-column label="Origin / Producer" min-width="175">
+                        <el-table-column min-width="140">
+                            <template #header>
+                                <span class="inv-bids-header-label"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Type / participant</span>
+                            </template>
                             <template #default="{ row }">
-                                <strong class="inv-row-primary">{{ row.producer }}</strong>
-                                <small class="inv-row-secondary">{{ row.originMeta }}</small>
+                                <el-tag :type="row.kind === 'Offer' ? 'success' : 'warning'" effect="plain" size="small" round>
+                                    <i class="bi" :class="row.kind === 'Offer' ? 'bi-tag' : 'bi-cart-check'" aria-hidden="true"></i>
+                                    {{ row.kind }}
+                                </el-tag>
+                                <small class="inv-row-secondary">{{ row.participant }}</small>
                             </template>
                         </el-table-column>
-                        <el-table-column label="Volume" min-width="115" align="right">
+                        <el-table-column min-width="75" align="right">
+                            <template #header>
+                                <span class="inv-bids-header-label"><i class="bi bi-box-seam" aria-hidden="true"></i> Quantity</span>
+                            </template>
                             <template #default="{ row }">
-                                <span class="inv-mono inv-strong">{{ row.volume }}</span>
-                                <small class="inv-row-secondary">{{ row.fcl }}</small>
+                                <span class="inv-cell-with-icon"><i class="bi bi-box-seam" aria-hidden="true"></i>{{ row.quantity }}</span>
                             </template>
                         </el-table-column>
-                        <el-table-column label="Contract Price" min-width="125" align="right">
+                        <el-table-column min-width="130" align="right">
+                            <template #header>
+                                <span class="inv-bids-header-label"><i class="bi bi-currency-dollar" aria-hidden="true"></i> Price / delivery</span>
+                            </template>
                             <template #default="{ row }">
-                                <strong class="inv-mono inv-tone-text">{{ row.pricePerKg }} <small>/kg</small></strong>
-                                <small class="inv-row-secondary">{{ row.totalValue }}</small>
+                                <strong class="inv-mono inv-strong inv-cell-with-icon"><i class="bi bi-currency-dollar" aria-hidden="true"></i>{{ row.price }}</strong>
+                                <small class="inv-row-secondary inv-cell-with-icon"><i class="bi bi-truck" aria-hidden="true"></i>{{ row.term }}</small>
                             </template>
                         </el-table-column>
-                        <el-table-column label="Certifications & Quality" min-width="210">
-                            <template #default="{ row }">
-                                <div class="inv-tag-row">
-                                    <span v-for="b in row.badges" :key="b" class="inv-chip inv-chip--tone">{{ b }}</span>
-                                </div>
-                                <small class="inv-row-secondary">{{ row.qualityNote }}</small>
+                        <el-table-column min-width="115">
+                            <template #header>
+                                <span class="inv-bids-header-label"><i class="bi bi-clock-history" aria-hidden="true"></i> Status / updated</span>
                             </template>
-                        </el-table-column>
-                        <el-table-column label="Delivery Term" min-width="135">
                             <template #default="{ row }">
-                                <strong class="inv-row-primary">{{ row.term }}</strong>
-                                <small class="inv-row-secondary">{{ row.dispatchNote }}</small>
-                            </template>
-                        </el-table-column>
-                        <el-table-column label="" width="150" align="right" fixed="right">
-                            <template #default>
-                                <el-button link type="primary">View Lot</el-button>
-                                <el-button type="primary" size="small">Bid / Buy</el-button>
+                                <el-tag :type="row.status === 'Open' ? 'success' : 'info'" effect="plain" size="small" round>
+                                    <i class="bi" :class="row.status === 'Open' ? 'bi-check2-circle' : 'bi-hourglass-split'" aria-hidden="true"></i>
+                                    {{ row.status }}
+                                </el-tag>
+                                <small class="inv-row-secondary inv-cell-with-icon"><i class="bi bi-clock-history" aria-hidden="true"></i>{{ row.updated }}</small>
                             </template>
                         </el-table-column>
                     </el-table>
                 </div>
 
                 <div class="inv-mobile-records">
-                    <article v-for="row in pagedLots" :key="row.id" class="inv-mobile-record">
+                    <article v-for="row in pagedBidOfferRows" :key="row.id" class="inv-mobile-record">
                         <div class="inv-mobile-record__head">
                             <div>
-                                <strong>{{ row.code }}</strong>
-                                <small>{{ row.grade }} · {{ row.producer }}</small>
+                                <strong>{{ row.reference }} · {{ row.kind }}</strong>
+                                <small>{{ row.coffee }} · {{ row.lot }}</small>
                             </div>
-                            <span class="inv-chip inv-chip--fixed">{{ row.pricePerKg }}/kg</span>
+                            <el-tag :type="row.status === 'Open' ? 'success' : 'info'" effect="plain" size="small" round>{{ row.status }}</el-tag>
                         </div>
                         <div class="inv-mobile-record__grid">
-                            <div><small>Volume</small><strong>{{ row.volume }} {{ row.fcl }}</strong></div>
-                            <div><small>Total</small><strong>{{ row.totalValue }}</strong></div>
-                            <div><small>Term</small><strong>{{ row.term }}</strong></div>
-                            <div><small>Quality</small><strong>{{ row.qualityNote }}</strong></div>
+                            <div><small>Participant</small><strong>{{ row.participant }}</strong></div>
+                            <div><small>Quantity</small><strong>{{ row.quantity }}</strong></div>
+                            <div><small>Price</small><strong>{{ row.price }}</strong></div>
+                            <div><small>Delivery</small><strong>{{ row.term }}</strong></div>
                         </div>
                     </article>
                 </div>
 
                 <div class="inv-table-pagination">
-                    <span class="inv-table-result-count">Showing {{ filteredLots.length }} export-ready lots</span>
+                    <span class="inv-table-result-count">Showing {{ pagedBidOfferRows.length }} of {{ filteredBidOfferRows.length }} bids and offers</span>
                     <el-pagination
-                        :current-page="lotPage"
-                        :page-size="lotPageSize"
-                        :total="filteredLots.length"
+                        :current-page="boardPage"
+                        :page-size="boardPageSize"
+                        :total="filteredBidOfferRows.length"
                         layout="prev, pager, next"
                         background
                         :hide-on-single-page="true"
-                        @current-change="(p) => (lotPage = p)"
+                        @current-change="(page) => (boardPage = page)"
                     />
                 </div>
             </section>
 
             <div class="inv-split-grid">
-                <section class="inv-card inv-split-grid__left" aria-label="My coffee lifecycle">
-                    <div class="inv-card__head">
-                        <div class="inv-card__title-plain">My Coffee Lifecycle</div>
-                        <span class="inv-chip inv-chip--fixed">262 MT Managed</span>
-                    </div>
-                    <p class="inv-subtitle">Real-time inventory transformation across your supply chain</p>
-
-                    <div class="inv-audit-list inv-audit-list--flat">
-                        <div v-for="step in lifecycleSteps" :key="step.step" class="inv-audit-row">
-                            <div class="inv-audit-row__left">
-                                <span class="inv-custody-node__badge">{{ step.step }}</span>
-                                <div>
-                                    <strong class="inv-strong">{{ step.title }}</strong>
-                                    <small class="inv-row-secondary">{{ step.meta }}</small>
-                                </div>
-                            </div>
-                            <div class="inv-audit-row__right">
-                                <strong class="inv-mono inv-tone-text">{{ step.volume }}</strong>
-                                <i class="bi" :class="step.icon" aria-hidden="true"></i>
-                            </div>
-                        </div>
-                    </div>
-
-                    <el-button class="inv-action-button inv-btn--block">
-                        <i class="bi bi-archive" aria-hidden="true"></i><span>Manage My Coffee Operations</span>
-                    </el-button>
-                </section>
-
-                <section class="inv-card inv-split-grid__right inv-records" aria-label="Active commercial trades">
+                <section id="trade-activity-section" class="inv-card inv-records inv-split-grid__left inv-trade-activity inv-workspace-anchor" aria-label="Trade activity">
                     <div class="inv-record-toolbar">
                         <div class="inv-record-heading">
-                            <h2>Active Commercial Trades</h2>
-                            <p>Settlement escrow and customs status for current contract commitments</p>
+                            <h2>Trade Activity</h2>
                         </div>
-                        <span class="inv-chip">3 Active Executions</span>
+                        <span class="inv-chip inv-chip--fixed">{{ tradeActivity.length }} concluded</span>
                     </div>
 
                     <div class="inv-table-frame">
-                        <el-table :data="activeTrades" row-key="id" stripe class="inv-el-table">
-                            <el-table-column label="Trade ID" min-width="135">
+                        <el-table :data="tradeActivity" row-key="id" stripe class="inv-el-table" table-layout="fixed" style="width: 100%">
+                            <el-table-column label="Trade / coffee" min-width="150">
                                 <template #default="{ row }">
-                                    <strong class="inv-mono inv-tone-text">{{ row.code }}</strong>
-                                    <small class="inv-row-secondary">{{ row.custody }}</small>
+                                    <strong class="inv-mono inv-tone-text">{{ row.reference }}</strong>
+                                    <small class="inv-row-secondary">{{ row.coffee }} · {{ row.origin }}</small>
                                 </template>
                             </el-table-column>
-                            <el-table-column label="Grade & Position" min-width="150">
+                            <el-table-column label="Activity / date" min-width="100">
                                 <template #default="{ row }">
-                                    <strong class="inv-row-primary">{{ row.grade }}</strong>
-                                    <span class="inv-chip" :class="row.side === 'BUY' ? 'inv-chip--fixed' : 'inv-chip--tone'">{{ row.side }}</span>
+                                    <strong class="inv-row-primary">{{ row.activity }}</strong>
+                                    <small class="inv-row-secondary">{{ row.date }}</small>
                                 </template>
                             </el-table-column>
-                            <el-table-column prop="volume" label="Volume" min-width="85" align="right" />
-                            <el-table-column prop="grossValue" label="Gross Value" min-width="105" align="right" />
-                            <el-table-column label="Escrow / Milestone" min-width="165">
+                            <el-table-column label="Quantity / price" min-width="115" align="right">
                                 <template #default="{ row }">
-                                    <strong class="inv-row-primary"><i class="bi" :class="row.icon" aria-hidden="true"></i> {{ row.milestone }}</strong>
-                                    <small class="inv-row-secondary">{{ row.milestoneSub }}</small>
-                                </template>
-                            </el-table-column>
-                            <el-table-column label="" width="110" align="right">
-                                <template #default>
-                                    <el-button link type="primary">View Trade</el-button>
+                                    <strong class="inv-mono inv-strong">{{ row.quantity }}</strong>
+                                    <small class="inv-row-secondary">{{ row.price }}</small>
                                 </template>
                             </el-table-column>
                         </el-table>
                     </div>
 
-                    <div class="inv-compliance-strip">
-                        <span>Total active physical trades volume: <strong class="inv-mono">60 MT ($276,750 USD)</strong></span>
-                        <a class="inv-link" href="#">Complete Trade Ledger →</a>
-                    </div>
-                </section>
-            </div>
-
-            <div class="inv-split-grid">
-                <section class="inv-card inv-split-grid__right" aria-label="Action required checklist">
-                    <div class="inv-card__head">
-                        <div class="inv-card__head-label">
-                            <i class="bi bi-exclamation-triangle text-danger" aria-hidden="true"></i>
-                            <span>Action Required</span>
-                        </div>
-                        <el-tag type="danger" effect="plain" round>3 Pending Compliance &amp; Approvals</el-tag>
-                    </div>
-                    <p class="inv-subtitle">Immediate operational tasks to clear corridor cargo holds and escrow releases</p>
-
-                    <div class="inv-audit-list inv-audit-list--flat">
-                        <div v-for="item in actionItems" :key="item.id" class="inv-audit-row">
-                            <div class="inv-audit-row__left">
-                                <el-tag :type="tagType(item.tone)" effect="dark" size="small">{{ item.priority }}</el-tag>
+                    <div class="inv-mobile-records">
+                        <article v-for="trade in tradeActivity" :key="trade.id" class="inv-mobile-record">
+                            <div class="inv-mobile-record__head">
                                 <div>
-                                    <strong class="inv-strong">{{ item.title }}</strong>
-                                    <small class="inv-row-secondary">{{ item.detail }}</small>
+                                    <strong>{{ trade.reference }} · {{ trade.coffee }}</strong>
+                                    <small>{{ trade.origin }} · {{ trade.activity }} · {{ trade.date }}</small>
                                 </div>
                             </div>
-                            <el-button
-                                :type="item.primary ? 'primary' : 'default'"
-                                class="inv-action-button"
-                                :class="{ 'inv-action-button--primary': item.primary }"
-                            >
-                                {{ item.cta }}
-                            </el-button>
-                        </div>
+                            <div class="inv-mobile-record__grid">
+                                <div><small>Quantity</small><strong>{{ trade.quantity }}</strong></div>
+                                <div><small>Transaction price</small><strong>{{ trade.price }}</strong></div>
+                            </div>
+                        </article>
                     </div>
                 </section>
 
-                <section class="inv-card inv-split-grid__left" aria-label="Trading calendar">
-                    <div class="inv-card__head">
-                        <div class="inv-card__head-label">
-                            <i class="bi bi-calendar-event inv-tone-text--secondary" aria-hidden="true"></i>
-                            <span>Trading Calendar</span>
+                <section id="auctions-section" class="inv-card inv-split-grid__right inv-records inv-workspace-anchor" aria-label="Auctions">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-record-heading">
+                            <h2>Auctions</h2>
+                            <p>Live and scheduled auctions for physical coffee lots.</p>
                         </div>
-                        <a class="inv-link" href="#">Full Calendar</a>
+                        <span class="inv-chip inv-chip--fixed">{{ auctionRows.length }} auctions</span>
                     </div>
-                    <p class="inv-subtitle">Official floor auctions, shipping schedules, and tender deadlines</p>
 
-                    <div class="inv-audit-list inv-audit-list--flat">
-                        <div v-for="ev in calendarEvents" :key="ev.day + ev.title" class="inv-audit-row">
-                            <div class="inv-calendar-date">
-                                <small>{{ ev.month }}</small>
-                                <strong>{{ ev.day }}</strong>
+                    <div class="inv-table-frame">
+                        <el-table :data="auctionRows" row-key="id" stripe class="inv-el-table" table-layout="fixed" style="width: 100%">
+                            <el-table-column label="Auction / coffee" min-width="155">
+                                <template #default="{ row }">
+                                    <strong class="inv-mono inv-tone-text">{{ row.reference }}</strong>
+                                    <small class="inv-row-secondary">{{ row.coffee }} · {{ row.lot }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Quantity / start" min-width="115" align="right">
+                                <template #default="{ row }">
+                                    <strong class="inv-mono inv-strong">{{ row.quantity }}</strong>
+                                    <small class="inv-row-secondary">{{ row.startingPrice }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Highest bid" min-width="120" align="right">
+                                <template #default="{ row }">
+                                    <strong class="inv-mono inv-strong">{{ row.highestBid }}</strong>
+                                    <small class="inv-row-secondary">{{ row.bidders }} bidders</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Status / closes" min-width="130">
+                                <template #default="{ row }">
+                                    <el-tag :type="row.status === 'Live' ? 'success' : 'info'" effect="plain" size="small" round>{{ row.status }}</el-tag>
+                                    <small class="inv-row-secondary">{{ row.closes }}</small>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+
+                    <div class="inv-mobile-records">
+                        <article v-for="auction in auctionRows" :key="auction.id" class="inv-mobile-record">
+                            <div class="inv-mobile-record__head">
+                                <div>
+                                    <strong>{{ auction.reference }}</strong>
+                                    <small>{{ auction.coffee }} · {{ auction.lot }}</small>
+                                </div>
+                                <el-tag :type="auction.status === 'Live' ? 'success' : 'info'" effect="plain" size="small" round>{{ auction.status }}</el-tag>
                             </div>
-                            <div>
-                                <strong class="inv-strong">{{ ev.title }}</strong>
-                                <small class="inv-row-secondary">{{ ev.meta }}</small>
+                            <div class="inv-mobile-record__grid">
+                                <div><small>Quantity</small><strong>{{ auction.quantity }}</strong></div>
+                                <div><small>Starting price</small><strong>{{ auction.startingPrice }}</strong></div>
+                                <div><small>Highest bid</small><strong>{{ auction.highestBid }}</strong></div>
+                                <div><small>Closes</small><strong>{{ auction.closes }}</strong></div>
                             </div>
-                        </div>
+                        </article>
                     </div>
 
                     <div class="inv-compliance-strip">
-                        <span>Sync to Outlook / Google Calendar</span>
-                        <a class="inv-link" href="#">Subscribe Feed (.ics)</a>
+                        <span>Bidder activity across <strong class="inv-mono">{{ auctionRows.length }} sample auctions</strong></span>
                     </div>
                 </section>
             </div>
 
-            <section class="inv-card" aria-label="Bean Origin AI commerce advisory">
-                <div class="inv-card__head">
-                    <div class="inv-audit-row__left">
-                        <span class="inv-stat__icon"><i class="bi bi-robot" aria-hidden="true"></i></span>
-                        <div>
-                            <div class="inv-title-row">
-                                <h2 class="inv-record-heading-title">Bean Origin AI Commerce Advisory</h2>
-                                <span class="inv-chip inv-chip--fixed">Llama-3 Commodity Model</span>
-                            </div>
-                            <p class="inv-subtitle">Synthesizing real-time farmgate pricing, freight rates, customs regulations, and tokenised custody</p>
-                        </div>
-                    </div>
-                    <span class="inv-small inv-muted">Human-in-the-loop validation enforced for contract minting</span>
-                </div>
-
-                <div class="inv-tag-row">
-                    <span class="inv-eyebrow-sm">Suggested Prompts:</span>
-                    <button
-                        v-for="chip in promptChips"
-                        :key="chip.label"
-                        type="button"
-                        class="inv-chip inv-chip--interactive"
-                        @click="runAiQuery(chip.query)"
-                    >
-                        <i class="bi" :class="chip.icon" aria-hidden="true"></i>
-                        <span>{{ chip.label }}</span>
-                    </button>
-                </div>
-
-                <div class="inv-ai-bar">
-                    <el-input
-                        v-model="aiQuery"
-                        clearable
-                        placeholder="Ask anything: 'What is the current FOB export parity for Bugisu AA?' or 'Draft an RFQ for 60 MT Robusta'..."
-                        @keyup.enter="runAiQuery()"
-                    >
-                        <template #prefix><i class="bi bi-terminal" aria-hidden="true"></i></template>
-                    </el-input>
-                    <el-button type="primary" class="inv-action-button inv-action-button--primary" @click="runAiQuery()">
-                        <span>Execute Query</span>
-                        <i class="bi bi-send" aria-hidden="true"></i>
-                    </el-button>
-                </div>
-
-                <div v-if="aiResponse" class="inv-ai-response">
-                    <div class="inv-card__head">
-                        <strong class="inv-tone-text"><i class="bi bi-cpu" aria-hidden="true"></i> Bean Origin AI Response</strong>
-                        <el-button link size="small" @click="aiResponse = null">Dismiss</el-button>
-                    </div>
-                    <p class="inv-subtitle"><strong>Synthesizing query:</strong> "{{ aiResponse.query }}"</p>
-                    <ul class="inv-ai-list">
-                        <li><strong>Optimal Corridor:</strong> {{ aiResponse.corridor }}</li>
-                        <li><strong>Estimated Clearance:</strong> {{ aiResponse.clearance }}</li>
-                        <li><strong>Calculated Gross Margin:</strong> {{ aiResponse.margin }}</li>
-                    </ul>
-                </div>
-            </section>
         </div>
     </MainLayout>
 </template>
@@ -997,6 +1072,16 @@ function tagType(tone) {
 .inv-stat__value small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 600; }
 .inv-stat__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--dp-on-surface-variant); font-size: .75rem; }
 .inv-stat__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 14px; }
+.inv-benchmark-stat { min-height: 150px; }
+.inv-benchmark-stat .inv-stat__label { line-height: 1.2; }
+.inv-benchmark-stat__chart { height: 78px; min-width: 0; margin-top: 2px; }
+.inv-benchmark-stat__chart :deep(canvas) { max-width: 100%; }
+.inv-benchmark-stat__legend { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; color: var(--dp-on-surface-variant); font-size: .6875rem; line-height: 1.2; }
+.inv-benchmark-stat__legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.inv-benchmark-stat__legend small { margin-left: auto; font-size: inherit; }
+.inv-benchmark-stat__swatch { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; }
+.inv-benchmark-stat__swatch--arabica, .inv-benchmark-stat__swatch--supply, .inv-benchmark-stat__swatch--origin { background: #0d5946; }
+.inv-benchmark-stat__swatch--robusta, .inv-benchmark-stat__swatch--demand { background: #9a6d48; }
 .inv-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--dp-surface-container-high); overflow: hidden; margin: 6px 0; }
 .inv-bar__fill { height: 100%; border-radius: 999px; background: var(--dp-primary); }
 .inv-bar__fill.is-secondary { background: var(--dp-secondary); }
@@ -1004,6 +1089,7 @@ function tagType(tone) {
 .inv-split-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; }
 .inv-split-grid__left { grid-column: span 5; }
 .inv-split-grid__right { grid-column: span 7; }
+.inv-workspace-anchor { scroll-margin-top: 88px; }
 
 .inv-dossier__panel { background: var(--dp-surface-container-low); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .inv-dwell-list { display: flex; flex-direction: column; gap: 8px; }
@@ -1022,7 +1108,6 @@ function tagType(tone) {
 .inv-record-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border-bottom: 1px solid var(--dp-outline-variant); flex-wrap: wrap; }
 .inv-record-heading h2 { margin: 0; font-size: 1rem; font-weight: 750; color: var(--dp-on-surface); }
 .inv-record-heading p { margin: 3px 0 0; font-size: .8125rem; color: var(--dp-on-surface-variant); }
-.inv-record-heading-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--dp-on-surface); }
 .inv-inventory-filter-form { grid-template-columns: minmax(0, 1fr) max-content max-content; }
 
 .inv-table-frame { width: 100%; overflow: hidden; background: var(--dp-surface-container-lowest); }
@@ -1030,22 +1115,18 @@ function tagType(tone) {
 .inv-market-overview-table :deep(.el-table), .inv-market-overview-table :deep(.el-table__inner-wrapper) { width: 100%; max-width: 100%; }
 .inv-market-overview-table :deep(.el-table__header-wrapper th), .inv-market-overview-table :deep(.el-table__body-wrapper td) { white-space: normal; overflow-wrap: anywhere; }
 .inv-market-overview__coffee, .inv-market-overview__quantity { overflow-wrap: anywhere; }
+.inv-bids-header-label { display: inline-flex; align-items: center; gap: 5px; }
+.inv-bids-header-label i { flex: 0 0 auto; color: var(--dp-primary); }
 .inv-market-overview__pagination { flex-wrap: wrap; }
 .inv-row-primary { color: var(--dp-on-surface); font-weight: 700; }
 .inv-row-secondary { display: block; margin-top: 2px; color: var(--dp-on-surface-variant); font-size: .75rem; }
+.inv-cell-with-icon { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.inv-cell-with-icon i { flex: 0 0 auto; color: var(--dp-on-surface-variant); font-size: .75rem; }
 :deep(.inv-el-table) { --el-table-border-color: var(--dp-outline-variant); --el-table-header-bg-color: var(--dp-surface-container-low); --el-table-row-hover-bg-color: var(--dp-surface-container-low); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .875rem; }
 :deep(.inv-el-table td.el-table__cell) { height: 58px; }
 :deep(.inv-el-table .el-button.is-link) { color: var(--dp-primary); font-weight: 700; }
 
-.inv-audit-list { display: flex; flex-direction: column; gap: 8px; }
-.inv-audit-list--flat { padding: 0; }
-.inv-audit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
-.inv-audit-row__left { display: flex; align-items: flex-start; gap: 10px; }
-.inv-audit-row__right { display: flex; align-items: center; gap: 10px; }
-.inv-custody-node__badge { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 999px; background: var(--dp-primary); color: var(--dp-on-primary); font-size: 12px; font-weight: 800; flex: 0 0 30px; }
-.inv-calendar-date { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 44px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--card-border); background: var(--dp-surface-container-lowest); }
-.inv-calendar-date small { font-size: 10px; font-weight: 800; color: var(--dp-primary); }
-.inv-calendar-date strong { font-family: var(--dp-font-mono); font-size: 15px; }
+.inv-trade-activity :deep(.inv-el-table td.el-table__cell) { height: 50px; }
 
 .inv-table-pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 9px 12px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-lowest); }
 .inv-table-result-count { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 550; }
@@ -1057,10 +1138,6 @@ function tagType(tone) {
 .inv-mobile-record__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .inv-mobile-record__grid > div { display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--card-border); border-radius: 6px; }
 .inv-mobile-record__grid small { color: var(--dp-on-surface-variant); font-size: .6875rem; text-transform: uppercase; }
-
-.inv-ai-bar { display: flex; gap: 8px; align-items: center; }
-.inv-ai-response { padding: 12px; border: 1px solid var(--dp-primary); border-radius: 8px; background: var(--dp-surface-container-low); display: flex; flex-direction: column; gap: 6px; }
-.inv-ai-list { margin: 0; padding-left: 18px; font-size: .8125rem; color: var(--dp-on-surface); display: flex; flex-direction: column; gap: 4px; }
 
 @media (max-width: 1100px) {
     .inv-dispatch-grid, .inv-stats, .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1074,6 +1151,5 @@ function tagType(tone) {
 }
 @media (max-width: 640px) {
     .inv-dispatch-grid, .inv-stats, .inv-tab-summary { grid-template-columns: 1fr; }
-    .inv-ai-bar { flex-direction: column; align-items: stretch; }
 }
 </style>
