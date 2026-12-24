@@ -54,6 +54,7 @@ use App\Http\Controllers\Search\SearchController;
 use App\Http\Controllers\Season\SeasonController;
 use App\Http\Controllers\Sell\SellController;
 use App\Http\Controllers\Settings\SettingsController;
+use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Controllers\Store\StoreController;
 use App\Http\Controllers\Task\TaskController;
 use App\Http\Controllers\Wallet\WalletController;
@@ -174,8 +175,26 @@ Route::middleware([
 
     // System settings.
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
-    Route::post('/settings/price-indexes', [SettingsController::class, 'storePriceIndex'])->name('settings.price-indexes.store');
-    Route::delete('/settings/price-indexes/{priceIndex}', [SettingsController::class, 'destroyPriceIndex'])->name('settings.price-indexes.destroy');
+    Route::post('/settings/price-indexes', [SettingsController::class, 'storePriceIndex'])
+        ->middleware('role:admin')
+        ->name('settings.price-indexes.store');
+    Route::delete('/settings/price-indexes/{priceIndex}', [SettingsController::class, 'destroyPriceIndex'])
+        ->middleware('role:admin')
+        ->name('settings.price-indexes.destroy');
+    Route::get('/system-settings', [SystemSettingsController::class, 'index'])
+        ->middleware('role:admin')
+        ->name('system-settings.index');
+    Route::post('/system-settings/presets/{group}/{item}', [SystemSettingsController::class, 'storePreset'])
+        ->middleware('role:admin')
+        ->name('system-settings.presets.store');
+    Route::patch('/system-settings/presets/{group}/{item}/{record}', [SystemSettingsController::class, 'updatePreset'])
+        ->whereNumber('record')
+        ->middleware('role:admin')
+        ->name('system-settings.presets.update');
+    Route::delete('/system-settings/presets/{group}/{item}/{record}', [SystemSettingsController::class, 'deactivatePreset'])
+        ->whereNumber('record')
+        ->middleware('role:admin')
+        ->name('system-settings.presets.deactivate');
 
     // Request for Quote (RFQ).
     Route::prefix('rfq')->name('rfq.')->middleware('role:admin')->group(function () {
@@ -276,9 +295,9 @@ Route::middleware([
     // Countries directory.
     Route::prefix('country')->name('country.')->group(function () {
         Route::get('/', [CountryController::class, 'index'])->name('index');
-        Route::post('/', [CountryController::class, 'store'])->name('store');
-        Route::patch('/{country}', [CountryController::class, 'update'])->name('update');
-        Route::delete('/{country}', [CountryController::class, 'destroy'])->name('destroy');
+        Route::post('/', [CountryController::class, 'store'])->middleware('role:admin')->name('store');
+        Route::patch('/{country}', [CountryController::class, 'update'])->middleware('role:admin')->name('update');
+        Route::delete('/{country}', [CountryController::class, 'destroy'])->middleware('role:admin')->name('destroy');
     });
 
     // User profile routes. GET /user/profile intentionally reuses Jetstream's

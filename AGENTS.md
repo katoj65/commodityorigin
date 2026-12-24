@@ -646,3 +646,18 @@ requiring the user to specify every visual detail.
   `--dp-card-content-padding` tokens defined by `MainLayout.vue`. Dense
   tables and compact controls may use less internal spacing where needed,
   but keep the page-level rhythm consistent.
+
+------------------------------------------------------------------------
+
+## 22. Reusable CRUD dialog pattern
+
+When a dialog needs both a record list and a create/edit form, keep those
+views separate. Show the list and its add action first; opening Add or Edit
+should switch the dialog to a focused form view with a clear Back to list
+action. Do not crowd the table and full form into one dialog view.
+
+Use `resources/js/Components/Templates/ManagerDialog.vue` for this pattern.
+Supply feature-specific tables, fields, validation, and save actions through
+its `list` and `form` slots. Keep business rules and authorization in the
+owning feature; the template only standardizes the dialog shell and view
+switching. See `resources/js/Components/Templates/README.md` for usage.
