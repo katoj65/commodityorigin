@@ -26,7 +26,9 @@ class ExchangeController extends Controller
     /** Display available public coffee listings on the Coffee Exchange. */
     public function index(): Response
     {
-        return Inertia::render('Exchange/Index');
+        return Inertia::render('Exchange/Index', [
+            'dashboardCharts' => $this->market->exchangeDashboardCharts(),
+        ]);
     }
 
     public function trades(Request $request): Response

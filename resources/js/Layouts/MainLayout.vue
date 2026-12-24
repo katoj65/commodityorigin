@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
-    Bell, Document, Grid, MagicStick, Menu, Message, Odometer, Setting, ShoppingCart, SwitchButton, User,
+    Bell, Document, Grid, MagicStick, Menu, Message, Odometer, Setting, ShoppingCart, SwitchButton, Tools, User,
 } from '@element-plus/icons-vue';
 import AppAside from '@/Components/Aside/AppAside.vue';
 import GlobalSearch from '@/Components/GlobalSearch.vue';
@@ -25,13 +25,16 @@ const cartActiveCount = computed(() => page.props.cartActiveCount ?? 0);
 
 const user = computed(() => page.props.auth?.user ?? null);
 
-const accountMenuItems = [
+const accountMenuItems = computed(() => [
     { label: 'Profile Settings', icon: User, href: route('profile.show') },
     { label: 'Overview', icon: Odometer, href: route('dashboard') },
     { label: 'Apps', icon: Grid, href: route('apps.index') },
     { label: 'Settings', icon: Setting, href: route('settings.index') },
+    ...(user.value?.role === 'admin'
+        ? [{ label: 'System Settings', icon: Tools, href: route('system-settings.index') }]
+        : []),
     { label: 'Documentation', icon: Document, href: route('documentation.index') },
-];
+]);
 
 function signOut() {
     router.post(route('logout'));

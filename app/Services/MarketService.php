@@ -410,6 +410,172 @@ class MarketService
     }
 
     /**
+     * Aggregate the public exchange records used by the Coffee Exchange
+     * overview graphs. Quantities are normalized to metric tonnes, while
+     * prices stay grouped by their recorded currency and unit.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function exchangeDashboardCharts(): array
+    {
+        $listings = $this->eligibleExchangeListingsQuery()
+            ->with('lot:id,user_id,status')
+            ->get([
+                'id', 'lot_id', 'user_id', 'metadata', 'quantity', 'available_quantity',
+                'reserved_quantity', 'unit', 'currency', 'price_per_unit', 'pricing_type',
+            ]);
+
+        $supplyByType = [];
+        $supplyByOrigin = [];
+        $priceGroups = [];
+
+        foreach ($listings as $listing) {
+            $type = $this->chartLabel($listing->type);
+            $origin = trim((string) $listing->origin);
+            $available = $this->availableListingQuantity($listing);
+            $metricTonnes = $this->metricTonnes($available, $listing->unit);
+
+            if ($metricTonnes !== null && $metricTonnes > 0) {
+                if ($type !== null) {
+                    $supplyByType[$type] = ($supplyByType[$type] ?? 0) + $metricTonnes;
+                }
+                if ($origin !== '') {
+                    $supplyByOrigin[$origin] = ($supplyByOrigin[$origin] ?? 0) + $metricTonnes;
+                }
+            }
+
+            $price = (float) $listing->price_per_unit;
+            $currency = strtoupper(trim((string) $listing->currency));
+            $unit = strtolower(trim((string) $listing->unit));
+            if ($type !== null && $listing->pricing_type !== 'auction' && $price > 0 && $currency !== '' && $unit !== '') {
+                $basis = $currency.' / '.$unit;
+                $priceGroups[$basis][$type][] = $price;
+            }
+        }
+
+        $publicBuyOrders = Order::query()
+            ->where('type', 'request')
+            ->whereIn('status', ['open', 'pending'])
+            ->get(['crop_type', 'quantity', 'unit']);
+
+        $demandByType = [];
+        foreach ($publicBuyOrders as $order) {
+            $type = $this->chartLabel($order->crop_type);
+            $metricTonnes = $this->metricTonnes($order->quantity, $order->unit);
+            if ($type !== null && $metricTonnes !== null && $metricTonnes > 0) {
+                $demandByType[$type] = ($demandByType[$type] ?? 0) + $metricTonnes;
+            }
+        }
+
+        $types = collect(array_unique([...array_keys($supplyByType), ...array_keys($demandByType)]))
+            ->sort()
+            ->values();
+
+        $recentOrders = Order::query()
+            ->whereIn('type', ['request', 'offer'])
+            ->whereIn('status', ['open', 'pending'])
+            ->where('created_at', '>=', now()->startOfDay()->subDays(6))
+            ->get(['type', 'quantity', 'unit', 'created_at']);
+
+        $volumeDates = collect(range(6, 0))
+            ->map(fn (int $daysAgo) => now()->startOfDay()->subDays($daysAgo));
+        $volumeByDate = [];
+        foreach ($recentOrders as $order) {
+            $metricTonnes = $this->metricTonnes($order->quantity, $order->unit);
+            if ($metricTonnes === null || $metricTonnes <= 0) {
+                continue;
+            }
+            $date = $order->created_at?->toDateString();
+            if ($date === null) {
+                continue;
+            }
+
+            $series = $order->type === 'request' ? 'buy' : 'sell';
+            $volumeByDate[$date][$series] = ($volumeByDate[$date][$series] ?? 0) + $metricTonnes;
+        }
+
+        $priceBasis = collect($priceGroups)
+            ->sortByDesc(fn (array $groups): int => array_sum(array_map('count', $groups)))
+            ->keys()
+            ->first();
+        $priceRows = $priceBasis === null ? collect() : collect($priceGroups[$priceBasis])
+            ->map(fn (array $prices, string $type): array => [
+                'label' => $type,
+                'average' => round(array_sum($prices) / count($prices), 4),
+                'low' => round(min($prices), 4),
+                'high' => round(max($prices), 4),
+                'listings' => count($prices),
+            ])
+            ->sortBy('label')
+            ->take(4)
+            ->values();
+
+        $originRows = collect($supplyByOrigin)
+            ->map(fn (float $quantity, string $origin): array => ['label' => $origin, 'quantity' => round($quantity, 2)])
+            ->sortByDesc('quantity')
+            ->take(3)
+            ->values();
+
+        $volumeRows = $volumeDates->map(function ($date) use ($volumeByDate): array {
+            $values = $volumeByDate[$date->toDateString()] ?? [];
+
+            return [
+                'label' => $date->format('j M'),
+                'buy' => round((float) ($values['buy'] ?? 0), 2),
+                'sell' => round((float) ($values['sell'] ?? 0), 2),
+            ];
+        });
+
+        return [
+            'price_benchmarks' => [
+                'basis' => $priceBasis,
+                'labels' => $priceRows->pluck('label')->all(),
+                'values' => $priceRows->pluck('average')->all(),
+                'ranges' => $priceRows->map(fn (array $row): array => [
+                    'low' => $row['low'], 'high' => $row['high'], 'listings' => $row['listings'],
+                ])->all(),
+            ],
+            'supply_demand' => [
+                'labels' => $types->all(),
+                'supply' => $types->map(fn (string $type): float => round((float) ($supplyByType[$type] ?? 0), 2))->all(),
+                'demand' => $types->map(fn (string $type): float => round((float) ($demandByType[$type] ?? 0), 2))->all(),
+            ],
+            'order_volumes' => [
+                'labels' => $volumeRows->pluck('label')->all(),
+                'buy' => $volumeRows->pluck('buy')->all(),
+                'sell' => $volumeRows->pluck('sell')->all(),
+            ],
+            'origin_distribution' => [
+                'labels' => $originRows->pluck('label')->all(),
+                'volumes' => $originRows->pluck('quantity')->all(),
+            ],
+        ];
+    }
+
+    private function chartLabel(?string $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : ucwords(strtolower($value));
+    }
+
+    private function metricTonnes(mixed $quantity, ?string $unit): ?float
+    {
+        if (! is_numeric($quantity)) {
+            return null;
+        }
+
+        $normalizedUnit = strtolower(trim((string) $unit));
+        $value = (float) $quantity;
+
+        return match ($normalizedUnit) {
+            'kg', 'kgs', 'kilogram', 'kilograms' => $value / 1000,
+            'mt', 'tonne', 'tonnes', 'metric ton', 'metric tons', 'metric tonne', 'metric tonnes' => $value,
+            default => null,
+        };
+    }
+
+    /**
      * Latest public, available physical lots listed on the Exchange.
      * Only listing events are shown here; private offer and trade activity
      * is intentionally excluded from this shared sidebar feed.

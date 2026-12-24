@@ -1,16 +1,20 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip } from 'chart.js';
-import { Bar, Line } from 'vue-chartjs';
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip } from 'chart.js';
+import { Bar } from 'vue-chartjs';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Tooltip);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
+
+const props = defineProps({
+    dashboardCharts: { type: Object, default: () => ({}) },
+});
 
 const activeTab = ref('market-overview');
 
 const corridor = ref({
-    badge: 'East Africa Corridor Active',
-    sessionId: 'STAN-UG-9982',
+    badge: 'East Africa Coffee Market',
+    snapshot: 'Daily market snapshot',
     greeting: 'Good morning, Moses',
     subtitle: 'Here is what is happening across your physical coffee corridors, inventory, and trades today.',
 });
@@ -58,73 +62,56 @@ const quickActions = ref([
     },
 ]);
 
-const benchmarkChartData = {
-    labels: ['18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec', '23 Dec'],
-    datasets: [
-        {
-            label: 'Arabica',
-            data: [5.02, 5.08, 5.04, 5.16, 5.12, 5.2],
-            borderColor: '#0d5946',
-            backgroundColor: '#0d5946',
-            borderWidth: 2,
-            pointRadius: 2,
-            pointHoverRadius: 3,
-            tension: 0.35,
-        },
-        {
-            label: 'Robusta',
-            data: [4.12, 4.16, 4.1, 4.18, 4.22, 4.2],
-            borderColor: '#9a6d48',
-            backgroundColor: '#9a6d48',
-            borderWidth: 2,
-            pointRadius: 2,
-            pointHoverRadius: 3,
-            tension: 0.35,
-        },
-    ],
-};
+const benchmarkChartData = computed(() => ({
+    labels: props.dashboardCharts.price_benchmarks?.labels ?? [],
+    datasets: [{
+        label: 'Average asking price',
+        data: props.dashboardCharts.price_benchmarks?.values ?? [],
+        backgroundColor: '#0d5946',
+        borderRadius: 3,
+        barThickness: 9,
+    }],
+}));
 
-const benchmarkChartOptions = {
+const benchmarkChartOptions = computed(() => ({
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
-    interaction: { mode: 'index', intersect: false },
-    plugins: { legend: { display: false } },
+    indexAxis: 'y',
+    plugins: {
+        legend: { display: false },
+        tooltip: {
+            callbacks: {
+                afterLabel: (context) => {
+                    const range = props.dashboardCharts.price_benchmarks?.ranges?.[context.dataIndex];
+                    const basis = props.dashboardCharts.price_benchmarks?.basis ?? '';
+                    return range ? `${basis} · range ${range.low}–${range.high} across ${range.listings} listings` : basis;
+                },
+            },
+        },
+    },
     scales: {
         x: {
-            grid: { display: false },
-            ticks: { color: '#697271', maxRotation: 0, autoSkip: true, maxTicksLimit: 4, font: { size: 9 } },
-            border: { display: false },
-        },
-        y: {
-            min: 3.5,
-            max: 5.8,
-            ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 9 }, callback: (value) => `$${Number(value).toFixed(1)}` },
+            min: 0,
+            ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 8 } },
             grid: { color: 'rgba(105, 114, 113, 0.12)' },
             border: { display: false },
         },
+        y: {
+            grid: { display: false },
+            ticks: { color: '#697271', font: { size: 9 } },
+            border: { display: false },
+        },
     },
-};
+}));
 
-const supplyDemandChartData = {
-    labels: ['Arabica', 'Robusta'],
+const supplyDemandChartData = computed(() => ({
+    labels: props.dashboardCharts.supply_demand?.labels ?? [],
     datasets: [
-        {
-            label: 'Supply',
-            data: [820, 1560],
-            backgroundColor: '#0d5946',
-            borderRadius: 3,
-            barThickness: 7,
-        },
-        {
-            label: 'Demand',
-            data: [640, 1320],
-            backgroundColor: '#9a6d48',
-            borderRadius: 3,
-            barThickness: 7,
-        },
+        { label: 'Supply', data: props.dashboardCharts.supply_demand?.supply ?? [], backgroundColor: '#0d5946', borderRadius: 3, barThickness: 7 },
+        { label: 'Demand', data: props.dashboardCharts.supply_demand?.demand ?? [], backgroundColor: '#9a6d48', borderRadius: 3, barThickness: 7 },
     ],
-};
+}));
 
 const supplyDemandChartOptions = {
     responsive: true,
@@ -135,7 +122,6 @@ const supplyDemandChartOptions = {
     scales: {
         x: {
             min: 0,
-            max: 1800,
             ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 8 }, callback: (value) => `${Number(value).toLocaleString()} MT` },
             grid: { color: 'rgba(105, 114, 113, 0.12)' },
             border: { display: false },
@@ -148,25 +134,13 @@ const supplyDemandChartOptions = {
     },
 };
 
-const tradingVolumeChartData = {
-    labels: ['18 Dec', '19 Dec', '20 Dec', '21 Dec', '22 Dec', '23 Dec'],
+const tradingVolumeChartData = computed(() => ({
+    labels: props.dashboardCharts.order_volumes?.labels ?? [],
     datasets: [
-        {
-            label: 'Arabica',
-            data: [420, 510, 390, 620, 560, 710],
-            backgroundColor: '#0d5946',
-            borderRadius: 3,
-            barThickness: 7,
-        },
-        {
-            label: 'Robusta',
-            data: [680, 740, 610, 820, 790, 930],
-            backgroundColor: '#9a6d48',
-            borderRadius: 3,
-            barThickness: 7,
-        },
+        { label: 'Buy orders', data: props.dashboardCharts.order_volumes?.buy ?? [], backgroundColor: '#0d5946', borderRadius: 3, barThickness: 7 },
+        { label: 'Sell offers', data: props.dashboardCharts.order_volumes?.sell ?? [], backgroundColor: '#9a6d48', borderRadius: 3, barThickness: 7 },
     ],
-};
+}));
 
 const tradingVolumeChartOptions = {
     responsive: true,
@@ -181,7 +155,6 @@ const tradingVolumeChartOptions = {
         },
         y: {
             min: 0,
-            max: 1000,
             ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 8 }, callback: (value) => `${Number(value)} MT` },
             grid: { color: 'rgba(105, 114, 113, 0.12)' },
             border: { display: false },
@@ -189,18 +162,13 @@ const tradingVolumeChartOptions = {
     },
 };
 
-const originDistributionChartData = {
-    labels: ['Mount Elgon', 'Central Uganda', 'Western Uganda'],
-    datasets: [
-        {
-            label: 'Available volume',
-            data: [640, 480, 350],
-            backgroundColor: '#0d5946',
-            borderRadius: 3,
-            barThickness: 7,
-        },
-    ],
-};
+const hasTradingVolume = computed(() => tradingVolumeChartData.value.datasets
+    .some((dataset) => dataset.data.some((value) => Number(value) > 0)));
+
+const originDistributionChartData = computed(() => ({
+    labels: props.dashboardCharts.origin_distribution?.labels ?? [],
+    datasets: [{ label: 'Available volume', data: props.dashboardCharts.origin_distribution?.volumes ?? [], backgroundColor: '#0d5946', borderRadius: 3, barThickness: 7 }],
+}));
 
 const originDistributionChartOptions = {
     responsive: true,
@@ -211,7 +179,6 @@ const originDistributionChartOptions = {
     scales: {
         x: {
             min: 0,
-            max: 800,
             ticks: { color: '#697271', maxTicksLimit: 3, font: { size: 8 }, callback: (value) => `${Number(value)} MT` },
             grid: { color: 'rgba(105, 114, 113, 0.12)' },
             border: { display: false },
@@ -515,7 +482,7 @@ function selectWorkspaceTab(tab, targetId) {
                             <el-tag type="success" effect="dark" round>
                                 <i class="bi bi-broadcast" aria-hidden="true"></i> {{ corridor.badge }}
                             </el-tag>
-                            <span class="inv-chip inv-chip--tone">Session: {{ corridor.sessionId }}</span>
+                            <span class="inv-chip inv-chip--tone">{{ corridor.snapshot }}</span>
                         </div>
                         <p class="dp-body-md inv-subtitle">{{ corridor.subtitle }}</p>
                     </div>
@@ -629,59 +596,62 @@ function selectWorkspaceTab(tab, targetId) {
             </section>
 
             <section class="inv-stats" aria-label="Core business KPIs">
-                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Coffee benchmark price trends, illustrative data">
+                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Current asking price benchmarks from public listings">
                     <div class="inv-stat__top">
-                        <span class="inv-stat__label">Coffee Benchmark Price Trends</span>
+                        <span class="inv-stat__label">Live Asking Price Benchmarks</span>
                         <span class="inv-stat__icon"><i class="bi bi-graph-up" aria-hidden="true"></i></span>
                     </div>
-                    <div class="inv-benchmark-stat__chart">
-                        <Line :data="benchmarkChartData" :options="benchmarkChartOptions" aria-label="Illustrative Arabica and Robusta benchmark price trends in US dollars per kilogram" role="img" />
+                    <div v-if="benchmarkChartData.labels.length" class="inv-benchmark-stat__chart">
+                        <Bar :data="benchmarkChartData" :options="benchmarkChartOptions" aria-label="Average current asking prices by coffee type from eligible public listings" role="img" />
                     </div>
+                    <div v-else class="inv-benchmark-stat__empty">No eligible public asking prices yet.</div>
                     <div class="inv-benchmark-stat__legend">
-                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--arabica"></i>Arabica</span>
-                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--robusta"></i>Robusta</span>
-                        <small>Illustrative · USD/kg</small>
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--arabica"></i>Average ask</span>
+                        <small>{{ dashboardCharts.price_benchmarks?.basis || 'Basis varies' }}</small>
                     </div>
                 </article>
-                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Coffee supply and demand, illustrative data">
+                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Current listed supply and public buy order demand">
                     <div class="inv-stat__top">
                         <span class="inv-stat__label">Coffee Supply &amp; Demand</span>
                         <span class="inv-stat__icon"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></span>
                     </div>
-                    <div class="inv-benchmark-stat__chart">
-                        <Bar :data="supplyDemandChartData" :options="supplyDemandChartOptions" aria-label="Illustrative Arabica and Robusta supply and demand in metric tonnes" role="img" />
+                    <div v-if="supplyDemandChartData.labels.length" class="inv-benchmark-stat__chart">
+                        <Bar :data="supplyDemandChartData" :options="supplyDemandChartOptions" aria-label="Eligible public listing supply and open buyer order demand by coffee type in metric tonnes" role="img" />
                     </div>
+                    <div v-else class="inv-benchmark-stat__empty">No public supply or buy orders recorded.</div>
                     <div class="inv-benchmark-stat__legend">
                         <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--supply"></i>Supply</span>
                         <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--demand"></i>Demand</span>
-                        <small>Illustrative · MT</small>
+                        <small>MT</small>
                     </div>
                 </article>
-                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Coffee trading volumes, illustrative data">
+                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Recent public buy and sell order volumes">
                     <div class="inv-stat__top">
-                        <span class="inv-stat__label">Trading Volumes</span>
+                        <span class="inv-stat__label">Public Order Volumes</span>
                         <span class="inv-stat__icon"><i class="bi bi-bar-chart" aria-hidden="true"></i></span>
                     </div>
-                    <div class="inv-benchmark-stat__chart">
-                        <Bar :data="tradingVolumeChartData" :options="tradingVolumeChartOptions" aria-label="Illustrative daily Arabica and Robusta trading volumes in metric tonnes" role="img" />
+                    <div v-if="hasTradingVolume" class="inv-benchmark-stat__chart">
+                        <Bar :data="tradingVolumeChartData" :options="tradingVolumeChartOptions" aria-label="Public buy request and sell offer volumes by day for the last seven days in metric tonnes" role="img" />
                     </div>
+                    <div v-else class="inv-benchmark-stat__empty">No public order activity in the last seven days.</div>
                     <div class="inv-benchmark-stat__legend">
-                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--arabica"></i>Arabica</span>
-                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--robusta"></i>Robusta</span>
-                        <small>Illustrative · MT</small>
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--supply"></i>Buy requests</span>
+                        <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--demand"></i>Sell offers</span>
+                        <small>Last 7 days · MT</small>
                     </div>
                 </article>
-                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Coffee origin market distribution, illustrative data">
+                <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Available public coffee volume by recorded origin">
                     <div class="inv-stat__top">
                         <span class="inv-stat__label">Origin Market Distribution</span>
                         <span class="inv-stat__icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
                     </div>
-                    <div class="inv-benchmark-stat__chart">
-                        <Bar :data="originDistributionChartData" :options="originDistributionChartOptions" aria-label="Illustrative available coffee volume by origin in metric tonnes" role="img" />
+                    <div v-if="originDistributionChartData.labels.length" class="inv-benchmark-stat__chart">
+                        <Bar :data="originDistributionChartData" :options="originDistributionChartOptions" aria-label="Available quantity from eligible public listings by recorded origin in metric tonnes" role="img" />
                     </div>
+                    <div v-else class="inv-benchmark-stat__empty">No public listings have a recorded origin.</div>
                     <div class="inv-benchmark-stat__legend">
                         <span><i class="inv-benchmark-stat__swatch inv-benchmark-stat__swatch--origin"></i>Available volume</span>
-                        <small>Illustrative · MT</small>
+                        <small>MT</small>
                     </div>
                 </article>
             </section>
@@ -1076,6 +1046,7 @@ function selectWorkspaceTab(tab, targetId) {
 .inv-benchmark-stat .inv-stat__label { line-height: 1.2; }
 .inv-benchmark-stat__chart { height: 78px; min-width: 0; margin-top: 2px; }
 .inv-benchmark-stat__chart :deep(canvas) { max-width: 100%; }
+.inv-benchmark-stat__empty { display: grid; min-height: 78px; place-items: center; color: var(--dp-on-surface-variant); font-size: .75rem; line-height: 1.35; text-align: center; }
 .inv-benchmark-stat__legend { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; color: var(--dp-on-surface-variant); font-size: .6875rem; line-height: 1.2; }
 .inv-benchmark-stat__legend > span { display: inline-flex; align-items: center; gap: 4px; }
 .inv-benchmark-stat__legend small { margin-left: auto; font-size: inherit; }

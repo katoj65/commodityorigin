@@ -12,6 +12,7 @@ use App\Models\IncotermMetadata;
 use App\Models\Lot;
 use App\Models\LotBatch;
 use App\Models\Market;
+use App\Models\Order;
 use App\Models\User;
 use App\Models\UserFarmOwnership;
 use App\Services\CartService;
@@ -242,6 +243,75 @@ class MarketRestructureTest extends TestCase
         $this->assertSame('Uganda', $listing[0]['origin']);
         $this->assertSame('Robusta', $listing[0]['type']);
         $this->assertTrue($listing[0]['is_featured']);
+    }
+
+    public function test_exchange_dashboard_charts_aggregate_public_market_and_order_data(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $lot = Lot::query()->create([
+            'user_id' => $seller->id,
+            'lot_number' => 'LOT-CHART-'.strtoupper(Str::random(6)),
+            'process' => 'Washed',
+            'grade' => 'A1',
+            'quantity_bags' => 100,
+            'bag_weight_kg' => 60,
+            'status' => 'listing_ready',
+        ]);
+
+        Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $seller->id,
+            'title' => 'Chart test Arabica',
+            'quantity' => 5000,
+            'available_quantity' => 4500,
+            'reserved_quantity' => 500,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 6.25,
+            'pricing_type' => 'fixed',
+            'status' => 'live',
+            'is_public' => true,
+            'metadata' => ['type' => 'Arabica', 'origin' => 'Mount Elgon'],
+        ]);
+
+        Order::query()->create([
+            'order_number' => 'ORD-CHART-BUY-'.strtoupper(Str::random(6)),
+            'type' => 'request',
+            'buyer_id' => $buyer->id,
+            'crop_type' => 'Arabica',
+            'quantity' => 2000,
+            'unit' => 'kg',
+            'unit_price' => 6.00,
+            'total_amount' => 12000,
+            'currency' => 'USD',
+            'status' => 'open',
+        ]);
+        Order::query()->create([
+            'order_number' => 'ORD-CHART-SELL-'.strtoupper(Str::random(6)),
+            'type' => 'offer',
+            'seller_id' => $seller->id,
+            'crop_type' => 'Arabica',
+            'quantity' => 3000,
+            'unit' => 'kg',
+            'unit_price' => 6.50,
+            'total_amount' => 19500,
+            'currency' => 'USD',
+            'status' => 'open',
+        ]);
+
+        $charts = app(MarketService::class)->exchangeDashboardCharts();
+
+        $this->assertSame(['Arabica'], $charts['price_benchmarks']['labels']);
+        $this->assertSame('USD / kg', $charts['price_benchmarks']['basis']);
+        $this->assertSame([6.25], $charts['price_benchmarks']['values']);
+        $this->assertSame(['Arabica'], $charts['supply_demand']['labels']);
+        $this->assertSame([4.5], $charts['supply_demand']['supply']);
+        $this->assertSame([2.0], $charts['supply_demand']['demand']);
+        $this->assertSame(['Mount Elgon'], $charts['origin_distribution']['labels']);
+        $this->assertSame([4.5], $charts['origin_distribution']['volumes']);
+        $this->assertSame(2.0, $charts['order_volumes']['buy'][6]);
+        $this->assertSame(3.0, $charts['order_volumes']['sell'][6]);
     }
 
     public function test_show_joins_the_farm_chain_for_a_lot_backed_listing(): void
