@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import { Close, Loading } from '@element-plus/icons-vue';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
 
@@ -90,7 +90,7 @@ function submit() {
     form.post(route('logistics.quote-requests.store'), {
         preserveScroll: true,
         onSuccess: () => {
-            ElMessage.success('Quote request submitted.');
+            ElNotification({ title: 'Quote request submitted', message: 'Your freight quote request was sent.', type: 'success' });
             emit('saved');
             dialogVisible.value = false;
         },

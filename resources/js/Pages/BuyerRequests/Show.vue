@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
+import { ElMessageBox, ElNotification } from 'element-plus';
 import {
     ArrowRight, Box, Calendar, CircleCheck, CircleClose, Clock, Coin, Close, WarningFilled,
     ChatLineRound, CoffeeCup, CollectionTag, EditPen, Files, Grid,
@@ -72,10 +72,10 @@ function submitQuote() {
 }
 function review(quote) {
     ElMessageBox.confirm(`Accept quotation version ${quote.current_version} in principle? The seller must confirm the same terms before an agreement is activated for signing.`, 'Accept quotation in principle', { confirmButtonText: 'Accept in principle', cancelButtonText: 'Continue review', type: 'success' }).then(() => {
-        router.post(route('buyer-requests.quotes.approve', [props.buyerRequest.id, quote.id]), { version: quote.current_version }, { preserveScroll: true, onSuccess: () => ElMessage.success('Quotation accepted in principle; awaiting the seller’s confirmation of terms.') });
+        router.post(route('buyer-requests.quotes.approve', [props.buyerRequest.id, quote.id]), { version: quote.current_version }, { preserveScroll: true, onSuccess: () => ElNotification({ title: 'Quotation accepted', message: 'Accepted in principle; awaiting the seller’s confirmation of terms.', type: 'success' }) });
     }).catch(() => {});
 }
-function requestChanges(quote) { changeForm.reset(); ElMessageBox.prompt('Explain the changes required from the seller.', 'Request quotation changes', { inputType: 'textarea', inputValidator: (value) => value?.trim().length >= 5 || 'Enter at least 5 characters.' }).then(({ value }) => { router.post(route('buyer-requests.quotes.request-changes', [props.buyerRequest.id, quote.id]), { message: value }, { preserveScroll: true, onSuccess: () => ElMessage.success('Change request sent.') }); }).catch(() => {}); }
+function requestChanges(quote) { changeForm.reset(); ElMessageBox.prompt('Explain the changes required from the seller.', 'Request quotation changes', { inputType: 'textarea', inputValidator: (value) => value?.trim().length >= 5 || 'Enter at least 5 characters.' }).then(({ value }) => { router.post(route('buyer-requests.quotes.request-changes', [props.buyerRequest.id, quote.id]), { message: value }, { preserveScroll: true, onSuccess: () => ElNotification({ title: 'Change request sent', message: 'The seller has been notified of the requested changes.', type: 'success' }) }); }).catch(() => {}); }
 function closeRequest(status) { requestedRequestStatus.value = status; requestStatusDialogOpen.value = true; }
 function confirmRequestStatusChange() {
     if (!requestedRequestStatus.value || requestStatusProcessing.value) return;

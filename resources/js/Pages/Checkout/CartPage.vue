@@ -96,7 +96,7 @@ function confirmClear() {
     pendingId.value = 'all';
     router.delete(route('checkout.clear'), {
         preserveScroll: true,
-        onSuccess: () => { clearOpen.value = false; ElMessage.success('Cart cleared.'); },
+        onSuccess: () => { clearOpen.value = false; ElNotification({ title: 'Cart cleared', message: 'All items were removed from your cart.', type: 'success' }); },
         onFinish: () => { pendingId.value = null; },
         onError: () => ElMessage.error('Could not clear the cart.'),
     });

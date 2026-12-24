@@ -1,7 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
 import { CircleCheck, Clock, Files, Search, Warning } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
@@ -36,7 +36,7 @@ async function record(row) {
             reason: form.reason,
             proposed_allocation_kg: form.decision === 'correction_approved' ? form.proposed_allocation_kg : null,
             confirmed: true,
-        }, { preserveScroll: true, onSuccess: () => ElMessage.success('Review decision recorded. Allocation history remains unchanged.') });
+        }, { preserveScroll: true, onSuccess: () => ElNotification({ title: 'Review decision recorded', message: 'The allocation history remains unchanged.', type: 'success' }) });
     } catch (_) { /* Administrator cancelled the confirmation dialog. */ }
 }
 function decisionLabel(value) {

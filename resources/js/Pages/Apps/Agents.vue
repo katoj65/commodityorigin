@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import {
-    CircleCheck, Close, Connection, Download, Plus, Setting, StarFilled,
+    CircleCheck, Close, Connection, Download, Grid, Plus, Setting, StarFilled,
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import { resolveIcon } from '@/utils/icon';
@@ -14,32 +14,72 @@ const props = defineProps({
     canCreateAgent: { type: Boolean, default: false },
 });
 
-function notify(message) {
-    ElNotification({ message, type: 'success', duration: 2800, offset: 84 });
+function notify(title, message) {
+    ElNotification({ title, message, type: 'success', duration: 3200, offset: 84 });
 }
 
 const isSubscribed = (agentId) => props.subscribedAgentIds.includes(agentId);
 
-/* Icon "tone" is purely a display accent with no backing field on Agent —
-   rotated deterministically by id so tiles stay visually varied, same as
-   the mockup's own arbitrary per-card tones. */
-const tones = ['emerald', 'blue', 'green', 'amber', 'indigo'];
-const toneFor = (agentId) => tones[(agentId ?? 0) % tones.length];
+const toneFor = () => 'emerald';
 
 function formatType(type) {
     if (!type) return 'General';
     return String(type).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function formatCategory(type) {
+    return formatType(type).replace(/\s+Agent$/i, '');
+}
+
 /* ── My Apps table (real subscriptions) ───────────────────────────────── */
 const myApps = computed(() => props.agents.filter((a) => isSubscribed(a.id)));
+const activeView = ref('discover');
+const availableApps = computed(() => props.agents.length - myApps.value.length);
+const categoryTabs = computed(() => {
+    const categories = new Map();
+    for (const app of props.agents) {
+        if (!app.agent_type) continue;
+        categories.set(app.agent_type, (categories.get(app.agent_type) || 0) + 1);
+    }
+    return [...categories.entries()]
+        .sort(([first], [second]) => first.localeCompare(second))
+        .map(([type, count]) => ({ type, label: formatCategory(type), count, key: `category:${type}` }));
+});
+const visibleApps = computed(() => {
+    if (activeView.value === 'available') return props.agents.filter((app) => !isSubscribed(app.id));
+    if (activeView.value.startsWith('category:')) {
+        const type = activeView.value.slice('category:'.length);
+        return props.agents.filter((app) => app.agent_type === type);
+    }
+    return props.agents;
+});
+const viewTitle = computed(() => {
+    if (activeView.value === 'available') return 'Available to add';
+    if (activeView.value.startsWith('category:')) return formatCategory(activeView.value.slice('category:'.length));
+    return 'All Apps & Modules';
+});
+const categoryCount = computed(() => new Set(props.agents.map((app) => app.agent_type).filter(Boolean)).size);
+const functionCount = computed(() => props.agents.reduce((count, app) => count + (app.functions?.length || 0), 0));
+const summaryStats = computed(() => [
+    { label: 'Apps in directory', value: props.agents.length, detail: 'Available Bean Origin tools', icon: Grid },
+    { label: 'My apps', value: myApps.value.length, detail: 'Added to your workspace', icon: StarFilled },
+    { label: 'Available to add', value: availableApps.value, detail: 'Not yet in your workspace', icon: Download },
+    { label: 'App functions', value: functionCount.value, detail: `${categoryCount.value} app categories`, icon: Setting },
+]);
 
 /* ── Subscribe / unsubscribe (real) ────────────────────────────────────── */
 const subscribing = ref(null);
 
 function toggleSubscription(agent) {
     subscribing.value = agent.id;
-    const options = { preserveScroll: true, onFinish: () => { subscribing.value = null; } };
+    const wasSubscribed = isSubscribed(agent.id);
+    const options = {
+        preserveScroll: true,
+        onSuccess: () => notify(wasSubscribed ? 'App removed' : 'App added', wasSubscribed
+            ? `${agent.name} was removed from your workspace.`
+            : `${agent.name} was added to your workspace.`),
+        onFinish: () => { subscribing.value = null; },
+    };
 
     if (isSubscribed(agent.id)) {
         router.delete(route('agent.unsubscribe', agent.id), options);
@@ -92,7 +132,6 @@ function openInstall(app) {
 function confirmInstall() {
     toggleSubscription(installApp.value);
     installOpen.value = false;
-    notify(`${installApp.value?.name} added to your workspace.`);
 }
 
 /* ── Create Agent modal (admin only, real) ────────────────────────────── */
@@ -111,7 +150,10 @@ function openCreateDialog() {
 function submitCreateAgent() {
     createForm.post(route('apps.store'), {
         preserveScroll: true,
-        onSuccess: () => { createDialogOpen.value = false; },
+        onSuccess: () => {
+            createDialogOpen.value = false;
+            notify('Agent created', 'The new agent is available in the Apps directory.');
+        },
     });
 }
 </script>
@@ -127,21 +169,48 @@ function submitCreateAgent() {
                     <h1 class="ap-title">Apps</h1>
                     <p class="ap-subtitle">Extend your Bean Origin workspace with specialized tools for coffee trading, operations, intelligence, and business management.</p>
                 </div>
-                <div class="ap-header__actions">
-                    <a href="#my-apps" class="ap-btn ap-btn--outline"><el-icon><CircleCheck /></el-icon> My Apps ({{ myApps.length }})</a>
-                    <button v-if="canCreateAgent" type="button" class="ap-btn ap-btn--primary" @click="openCreateDialog">
-                        <el-icon><Plus /></el-icon> New Agent
-                    </button>
-                </div>
             </div>
 
-            <!-- ── All Apps & Modules ──────────────────────────────────── -->
-            <section class="ap-section">
-                <div class="ap-section__head">
-                    <h2 class="ap-section__title">All Apps &amp; Modules <span class="ap-section__badge">{{ agents.length }} APPS</span></h2>
+            <nav class="ap-tabs" aria-label="Apps workspace views" role="tablist">
+                <div class="ap-tabs__links">
+                    <button type="button" role="tab" :aria-selected="activeView === 'discover'" class="ap-tab" :class="{ 'is-active': activeView === 'discover' }" @click="activeView = 'discover'">
+                        <el-icon><Connection /></el-icon> Discover <span>{{ agents.length }}</span>
+                    </button>
+                    <button type="button" role="tab" :aria-selected="activeView === 'mine'" class="ap-tab" :class="{ 'is-active': activeView === 'mine' }" @click="activeView = 'mine'">
+                        <el-icon><StarFilled /></el-icon> My Apps <span>{{ myApps.length }}</span>
+                    </button>
+                    <button type="button" role="tab" :aria-selected="activeView === 'available'" class="ap-tab" :class="{ 'is-active': activeView === 'available' }" @click="activeView = 'available'">
+                        <el-icon><Download /></el-icon> Available <span>{{ availableApps }}</span>
+                    </button>
+                    <button v-for="category in categoryTabs" :key="category.key" type="button" role="tab" :aria-selected="activeView === category.key" class="ap-tab" :class="{ 'is-active': activeView === category.key }" @click="activeView = category.key">
+                        <el-icon><Grid /></el-icon> {{ category.label }} <span>{{ category.count }}</span>
+                    </button>
                 </div>
-                <div v-if="agents.length" class="ap-grid">
-                    <div v-for="app in agents" :key="app.id" class="ap-tile" @click="handleAppClick(app)">
+                <el-button v-if="canCreateAgent" size="small" type="primary" class="ap-tabs__action" @click="openCreateDialog">
+                    <el-icon><Plus /></el-icon> New
+                </el-button>
+            </nav>
+
+            <section class="ap-stats" aria-label="Apps summary">
+                <article v-for="stat in summaryStats" :key="stat.label" class="ap-stat">
+                    <span class="ap-stat__icon"><el-icon><component :is="stat.icon" /></el-icon></span>
+                    <div class="ap-stat__content">
+                        <div class="ap-stat__main">
+                            <span class="ap-stat__label">{{ stat.label }}</span>
+                            <strong>{{ stat.value }}</strong>
+                        </div>
+                        <small>{{ stat.detail }}</small>
+                    </div>
+                </article>
+            </section>
+
+            <!-- ── All Apps & Modules ──────────────────────────────────── -->
+            <section v-if="activeView !== 'mine'" class="ap-section">
+                <div class="ap-section__head">
+                    <h2 class="ap-section__title">{{ viewTitle }} <span class="ap-section__badge">{{ visibleApps.length }} APPS</span></h2>
+                </div>
+                <div v-if="visibleApps.length" class="ap-grid">
+                    <div v-for="app in visibleApps" :key="app.id" class="ap-tile" @click="handleAppClick(app)">
                         <div class="ap-tile__top">
                             <div class="ap-app-icon" :class="`ap-app-icon--${toneFor(app.id)}`"><el-icon><component :is="resolveIcon(app.icon)" /></el-icon></div>
                             <div class="ap-tile__id">
@@ -159,11 +228,11 @@ function submitCreateAgent() {
                         </div>
                     </div>
                 </div>
-                <p v-else class="ap-no-results">No apps available yet.</p>
+                <p v-else class="ap-no-results">{{ activeView === 'available' ? 'All listed apps are already in your workspace.' : 'No apps available yet.' }}</p>
             </section>
 
             <!-- ── My Apps ─────────────────────────────────────────────── -->
-            <section id="my-apps" class="ap-section">
+            <section v-else id="my-apps" class="ap-section">
                 <div class="ap-section__head">
                     <h2 class="ap-section__title">My Apps <span class="ap-section__badge">{{ myApps.length }} ACTIVE IN WORKSPACE</span></h2>
                 </div>
@@ -199,6 +268,28 @@ function submitCreateAgent() {
                             </tr>
                         </tbody>
                     </table>
+                </div>
+                <div v-if="myApps.length" class="ap-mobile-apps">
+                    <article v-for="app in myApps" :key="app.id" class="ap-mobile-app">
+                        <div class="ap-mobile-app__top">
+                            <div class="ap-app-icon ap-app-icon--sm" :class="`ap-app-icon--${toneFor(app.id)}`"><el-icon><component :is="resolveIcon(app.icon)" /></el-icon></div>
+                            <div class="ap-mobile-app__identity">
+                                <strong>{{ app.name }}</strong>
+                                <small>{{ formatType(app.agent_type) }}</small>
+                            </div>
+                            <span class="ap-badge ap-badge--active">Active</span>
+                        </div>
+                        <p class="ap-mobile-app__description">{{ app.description || 'No description provided yet.' }}</p>
+                        <div class="ap-mobile-app__footer">
+                            <span>{{ app.functions?.length || 0 }} function{{ app.functions?.length === 1 ? '' : 's' }}</span>
+                            <div>
+                                <button type="button" class="ap-btn ap-btn--outline ap-btn--sm" @click="openDetails(app)">Details</button>
+                                <button type="button" class="ap-btn ap-btn--outline ap-btn--sm" :disabled="subscribing === app.id" @click="toggleSubscription(app)">
+                                    {{ subscribing === app.id ? 'Removing…' : 'Remove' }}
+                                </button>
+                            </div>
+                        </div>
+                    </article>
                 </div>
                 <div v-else class="ap-empty">
                     <el-icon :size="22"><StarFilled /></el-icon>
@@ -367,7 +458,7 @@ function submitCreateAgent() {
                     <span v-if="createForm.errors.description" class="ap-field__error">{{ createForm.errors.description }}</span>
                 </div>
 
-                <div class="ap-modal__footer">
+                <div class="ap-create-footer">
                     <button type="submit" class="ap-btn ap-btn--primary" :disabled="createForm.processing">
                         <el-icon v-if="!createForm.processing"><Plus /></el-icon>
                         {{ createForm.processing ? 'Creating…' : 'Create Agent' }}
@@ -379,17 +470,34 @@ function submitCreateAgent() {
 </template>
 
 <style scoped>
-.ap-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 24px; }
+.ap-page { min-width: 0; font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: var(--dp-page-section-gap, 16px); }
 
 /* ── Header ──────────────────────────────────────────────────────────── */
 .ap-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .ap-header__text { min-width: 0; }
-.ap-title { font-size: 1.5rem; line-height: 30px; font-weight: 800; letter-spacing: -0.015em; color: var(--dp-on-surface); margin: 0 0 6px; }
-.ap-subtitle { font-size: 13.5px; line-height: 20px; color: var(--dp-on-surface-variant); margin: 0; max-width: 62ch; }
-.ap-header__actions { display: flex; gap: 10px; flex-shrink: 0; }
+.ap-title { font-size: 1.625rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.015em; color: var(--dp-on-surface); margin: 0 0 5px; }
+.ap-subtitle { font-size: .875rem; line-height: 1.45; color: var(--dp-on-surface-variant); margin: 0; max-width: 62ch; }
+
+/* ── Workspace tabs and summary ──────────────────────────────────────── */
+.ap-tabs { display: flex; min-height: 48px; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 8px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius, 10px); background: var(--dp-surface-container-low); }
+.ap-tabs__links { display: flex; min-width: 0; flex: 1; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+.ap-tabs__links::-webkit-scrollbar { display: none; }
+.ap-tab { display: inline-flex; min-width: max-content; min-height: 34px; flex: 0 0 auto; align-items: center; justify-content: flex-start; gap: 6px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--dp-on-surface-variant); font: 650 .75rem var(--dp-font-sans); white-space: nowrap; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.ap-tab:hover { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
+.ap-tab.is-active { background: var(--dp-primary); color: var(--dp-on-primary); }
+.ap-tab span { min-width: 20px; padding: 2px 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 12%, transparent); font-family: var(--dp-font-mono); font-size: .6875rem; text-align: center; }
+.ap-tabs__action { flex: 0 0 auto; }
+.ap-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--dp-card-gap, 12px); padding-bottom: 14px; border-bottom: 1px solid var(--dp-outline-variant); }
+.ap-stat { min-width: 0; display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius, 10px); background: var(--dp-surface-container-lowest); }
+.ap-stat__icon { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: .875rem; }
+.ap-stat__content { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ap-stat__main { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ap-stat__label { min-width: 0; color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 650; line-height: 1.2; }
+.ap-stat__main strong { flex: 0 0 auto; color: var(--dp-on-surface); font-size: 1.0625rem; font-weight: 800; line-height: 1; }
+.ap-stat__content small { color: var(--dp-on-surface-variant); font-size: .625rem; line-height: 1.3; }
 
 /* ── Sections ────────────────────────────────────────────────────────── */
-.ap-section { display: flex; flex-direction: column; gap: 16px; }
+.ap-section { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
 .ap-section__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ap-section__title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: var(--dp-on-surface); letter-spacing: -0.2px; margin: 0; }
 .ap-section__badge { font-family: var(--dp-font-mono); font-size: 10px; font-weight: 600; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); padding: 2px 7px; border-radius: 12px; }
@@ -402,11 +510,6 @@ function submitCreateAgent() {
 .ap-app-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
 .ap-app-icon--sm { width: 34px; height: 34px; font-size: 16px; border-radius: 9px; }
 .ap-app-icon--emerald { background: var(--dp-secondary-container); color: var(--dp-on-secondary-container); }
-.ap-app-icon--blue { background: #EFF6FF; color: #2563EB; }
-.ap-app-icon--green { background: #F0FDF4; color: #16A34A; }
-.ap-app-icon--amber { background: #FFFBEB; color: #D97706; }
-.ap-app-icon--indigo { background: #EEF2FF; color: #4F46E5; }
-.ap-app-icon--slate { background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); border: 1px solid var(--dp-outline-variant); }
 
 /* ── Badges ──────────────────────────────────────────────────────────── */
 .ap-badge { display: inline-flex; align-items: center; gap: 6px; font-family: var(--dp-font-mono); font-size: 10.5px; font-weight: 600; padding: 3px 8px; border-radius: 4px; }
@@ -464,6 +567,7 @@ function submitCreateAgent() {
 .ap-table__app-desc { font-size: 11px; color: var(--dp-on-surface-variant); margin-top: 1px; }
 .ap-table__muted { font-size: 12px; color: var(--dp-on-surface-variant); }
 .ap-table__scopes { font-size: 11.5px; color: var(--dp-primary); font-family: var(--dp-font-mono); }
+.ap-mobile-apps { display: none; }
 
 /* ── Empty state ─────────────────────────────────────────────────────── */
 .ap-empty {
@@ -530,6 +634,7 @@ function submitCreateAgent() {
 .ap-install__note .el-icon { color: #065F46; }
 
 .ap-create-form { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; max-height: 65vh; overflow-y: auto; }
+.ap-create-footer { position: sticky; bottom: -20px; z-index: 1; display: flex; justify-content: flex-end; margin: 0 -24px -20px; padding: 14px 24px; background: #fff; border-top: 1px solid #E5E7EB; }
 .ap-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .ap-field { display: flex; flex-direction: column; gap: 5px; }
 .ap-field__label { font-size: 12px; font-weight: 600; color: #121516; }
@@ -550,7 +655,29 @@ function submitCreateAgent() {
 @media (max-width: 767.98px) {
     .ap-field-row { grid-template-columns: 1fr; }
     .ap-header { flex-direction: column; align-items: stretch; }
+    .ap-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ap-table-card { display: none; }
+    .ap-mobile-apps { display: grid; gap: 10px; }
+    .ap-mobile-app { min-width: 0; padding: 12px; border: 1px solid var(--dp-outline-variant); border-radius: 9px; background: var(--dp-surface-container-lowest); }
+    .ap-mobile-app__top { display: flex; min-width: 0; align-items: center; gap: 9px; }
+    .ap-mobile-app__identity { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+    .ap-mobile-app__identity strong { overflow: hidden; color: var(--dp-on-surface); font-size: .8125rem; text-overflow: ellipsis; white-space: nowrap; }
+    .ap-mobile-app__identity small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-mono); font-size: .625rem; }
+    .ap-mobile-app__description { margin: 10px 0; color: var(--dp-on-surface-variant); font-size: .75rem; line-height: 1.4; }
+    .ap-mobile-app__footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 9px; border-top: 1px solid var(--dp-outline-variant); }
+    .ap-mobile-app__footer > span { color: var(--dp-on-surface-variant); font-size: .6875rem; }
+    .ap-mobile-app__footer > div { display: flex; gap: 5px; }
     .ap-details__foot { flex-direction: column; }
     :deep(.el-dialog.ap-modal) { width: 92vw !important; }
+}
+@media (max-width: 520px) {
+    .ap-tabs { align-items: stretch; flex-direction: column; }
+    .ap-tabs__links { width: 100%; }
+    .ap-tabs__action { width: 100%; }
+    .ap-stat { padding: 9px 10px; }
+    .ap-mobile-app__footer { align-items: flex-start; flex-direction: column; }
+    .ap-mobile-app__footer > div { width: 100%; }
+    .ap-mobile-app__footer .ap-btn { flex: 1; }
+    .ap-tabs__links { scrollbar-width: thin; }
 }
 </style>

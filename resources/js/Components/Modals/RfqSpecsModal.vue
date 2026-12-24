@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import { Close, Loading } from '@element-plus/icons-vue';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
 
@@ -103,7 +103,7 @@ function submit() {
     const options = {
         preserveScroll: true,
         onSuccess: () => {
-            ElMessage.success(isEdit.value ? 'Specification updated.' : 'Specification saved.');
+            ElNotification({ title: isEdit.value ? 'Specification updated' : 'Specification saved', message: 'The RFQ specification was saved.', type: 'success' });
             emit('saved');
             dialogVisible.value = false;
         },

@@ -535,6 +535,11 @@ before running it.
     data.
 -   Ensure tables, forms, dialogs, and navigation are keyboard
     accessible and usable with assistive technologies.
+-   Use Element Plus `ElNotification` for successful CRUD operations and
+    other completed user actions. Include a clear title and message with
+    `type: 'success'`; do not use `ElMessage.success` for success
+    confirmations. Keep validation, warning, and error feedback aligned
+    with their appropriate Element Plus message types.
 
 ------------------------------------------------------------------------
 

@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import { Box, Check, Clock, Coin, Files, Trophy, User } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElNotification } from 'element-plus';
 
 const props = defineProps({
     lots: { type: Array, default: () => [] },
@@ -69,7 +69,7 @@ function submit() {
     form.clearErrors();
     form.post(route('auction.manage.store'), {
         preserveScroll: true,
-        onSuccess: () => ElMessage.success('Auction saved and sent for ownership and seller authorization verification.'),
+        onSuccess: () => ElNotification({ title: 'Auction saved', message: 'Sent for ownership and seller authorization verification.', type: 'success' }),
         onError: (errors) => {
             const firstError = Object.values(errors).flat().find(Boolean);
             ElMessage.error(firstError || 'Please correct the highlighted fields and submit again.');

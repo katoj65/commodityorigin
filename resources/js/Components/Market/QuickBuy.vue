@@ -8,7 +8,7 @@
    both resolve to the same selection and hide the lookup field. */
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElNotification } from 'element-plus';
 
 const props = defineProps({
     modelValue: { type: Object, default: null },
@@ -94,7 +94,7 @@ function confirmBuy() {
     }, {
         preserveScroll: true,
         onSuccess: () => {
-            ElMessage.success(`Added ${quantity.value} kg of "${props.modelValue.name}" to your cart.`);
+            ElNotification({ title: 'Added to cart', message: `${quantity.value} kg of "${props.modelValue.name}" was added to your cart.`, type: 'success' });
             confirmDialogVisible.value = false;
         },
         onError: (errors) => {

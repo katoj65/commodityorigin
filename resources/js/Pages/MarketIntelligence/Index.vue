@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElNotification } from 'element-plus';
 import { Line } from 'vue-chartjs';
 import {
     Chart as ChartJS, CategoryScale, LinearScale, PointElement,
@@ -256,7 +256,7 @@ function sendChat() {
 
 function saveAlert() {
     alertOpen.value = false;
-    ElMessage.success('Market alert created (dummy preview) — notifications route to your Activity Inbox and email.');
+    ElNotification({ title: 'Alert preview only', message: 'This preview does not save an alert or send notifications.', type: 'info' });
 }
 </script>
 

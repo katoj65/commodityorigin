@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import { useForm } from '@inertiajs/vue3';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
 import InputError from '@/Components/InputError.vue';
@@ -43,7 +43,7 @@ const submitRole = () => {
         preserveScroll: true,
         preserveState: true,
         onSuccess: () => {
-            ElMessage.success('Role selected successfully.');
+            ElNotification({ title: 'Trading activity saved', message: 'Your trading activity was updated.', type: 'success' });
             dialogVisible.value = false;
         },
         onError: () => {

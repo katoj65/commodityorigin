@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
 import { ArrowLeft, Box, Calendar, CircleCheck, DocumentChecked, Van } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 
@@ -49,7 +49,7 @@ function recordShipment() {
         onSuccess: () => {
             shipmentForm.reset('tracking_number', 'tracking_url', 'location', 'notes');
             shipmentForm.status = shipmentChoices.value[0] || '';
-            ElMessage.success('Shipment update recorded.');
+            ElNotification({ title: 'Shipment update recorded', message: 'The trade shipment history has been updated.', type: 'success' });
         },
     });
 }

@@ -13,7 +13,7 @@
    or fully inert rather than faking a result. ── */
 import { ref, computed, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
@@ -305,7 +305,7 @@ function publishRfq() {
             onSuccess: () => {
                 createRfqOpen.value = false;
                 rfqForm.reset();
-                ElMessage.success('Request for quote published to the sourcing desk.');
+                ElNotification({ title: 'RFQ published', message: 'The request for quote was published to the sourcing desk.', type: 'success' });
             },
         });
 }

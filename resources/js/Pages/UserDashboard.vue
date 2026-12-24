@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, usePage, useForm } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import { User, Crop, ShoppingCart, Van, TrendCharts, Setting } from '@element-plus/icons-vue';
 import ApplicationMark from '@/Components/ApplicationMark.vue';
 import Dropdown from '@/Components/Dropdown.vue';
@@ -128,7 +128,7 @@ const submitRoleForm = () => {
         preserveScroll: true,
         preserveState:  true,
         onSuccess: () => {
-            ElMessage.success('Role selected successfully.');
+            ElNotification({ title: 'Trading activity saved', message: 'Your trading activity was updated.', type: 'success' });
             showRoleDialog.value = false;
         },
         onError: () => {
@@ -174,7 +174,7 @@ const submitProfileForm = () => {
         preserveScroll: true,
         preserveState:  true,
         onSuccess: () => {
-            ElMessage.success('Profile saved successfully.');
+            ElNotification({ title: 'Profile saved', message: 'Your profile details were saved successfully.', type: 'success' });
             showProfileDialog.value = false;
             hydrateProfileForm();
             if (!props.hasRole) showRoleDialog.value = true;

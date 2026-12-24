@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import {
     CircleCheck, Sunny, Pouring, Coin, Aim, Star, DataAnalysis, LocationFilled,
     TopRight, Document, Notebook, Setting, Stamp, Download, Lightning, Box,
@@ -52,7 +52,7 @@ function submitListingEnquiry() {
         preserveScroll: true,
         onSuccess: () => {
             enquiryOpen.value = false;
-            ElMessage.success('Listing enquiry sent to the seller.');
+            ElNotification({ title: 'Enquiry sent', message: 'Your listing enquiry was sent to the seller.', type: 'success' });
         },
     });
 }

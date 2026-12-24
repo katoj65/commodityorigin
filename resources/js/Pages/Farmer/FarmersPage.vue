@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import {
     Refresh, Position, User, UploadFilled,
     CircleCheckFilled, Warning, OfficeBuilding, Location,
@@ -69,7 +69,7 @@ function refreshFarmers() {
     isRefreshing.value = true;
     router.reload({
         only: ['farmers', 'farmerPagination'],
-        onSuccess: () => ElMessage.success('Farmer registry refreshed.'),
+        onSuccess: () => ElNotification({ title: 'Registry refreshed', message: 'The farmer list is up to date.', type: 'success' }),
         onFinish: () => {
             isRefreshing.value = false;
         },
