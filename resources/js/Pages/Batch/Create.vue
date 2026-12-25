@@ -1,7 +1,7 @@
 <script setup>
 import { computed, watch } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { Box, Close, Document, Location, OfficeBuilding } from '@element-plus/icons-vue';
+import { Box, Close, DataLine, Document, Location, OfficeBuilding, Remove, TrendCharts } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import InputError from '@/Components/InputError.vue';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
@@ -108,8 +108,8 @@ const submit = () => {
 
             <section class="grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_320px]">
                 <div class="rounded-xl border border-[#EEF2F0] bg-white px-4 py-4 sm:px-5 sm:py-5">
-                    <form class="batch-create-form space-y-5" @submit.prevent="submit">
-                        <div class="grid gap-4 md:grid-cols-2">
+                    <form class="batch-create-form space-y-4" @submit.prevent="submit">
+                        <div class="grid gap-3 md:grid-cols-2">
                             <div class="md:col-span-2">
                                 <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Farm collections <span class="text-red-500">*</span></label>
                                 <el-select v-model="form.farm_collection_ids" multiple filterable clearable collapse-tags :max-collapse-tags="3" placeholder="Search by collection number or farm" class="!w-full">
@@ -122,37 +122,55 @@ const submit = () => {
                                 </el-select>
                                 <InputError class="batch-create-input-error" :message="form.errors.farm_collection_ids" />
                                 <p v-if="!availableFarmCollections.length" class="mt-1.5 text-[11px] text-[#6B7280]">No pending, unassigned collections are available.</p>
-                                <div v-if="selectedFarmCollections.length" class="mt-2 grid gap-1.5">
-                                    <div v-for="collection in selectedFarmCollections" :key="collection.id" class="flex min-w-0 items-center justify-between gap-3 rounded-md border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2">
-                                        <div class="flex min-w-0 flex-col">
-                                            <strong class="text-[11px] font-bold text-[#145C42]">{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
-                                            <span class="truncate text-[10px] text-[#6B7280]">{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.available_quantity ?? collection.quantity ?? 0).toLocaleString() }} {{ collection.unit || '' }} available</span>
+                                <div v-if="selectedFarmCollections.length" class="mt-2 grid gap-2 rounded-md border border-[#E5E7EB] bg-[#F8FAFC] p-2">
+                                    <div v-for="collection in selectedFarmCollections" :key="collection.id" class="flex min-w-0 items-center justify-between gap-3 border-b border-[#E5E7EB] px-1 py-1.5 last:border-0">
+                                        <div class="flex min-w-0 items-center gap-2">
+                                            <el-icon class="shrink-0 text-[#145C42]" :size="14"><Box /></el-icon>
+                                            <span class="flex min-w-0 flex-col items-start text-left">
+                                                <strong class="text-[11px] font-bold text-[#145C42]">{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
+                                                <span class="truncate text-[10px] text-[#6B7280]">{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.available_quantity ?? collection.quantity ?? 0).toLocaleString() }} {{ collection.unit || '' }} available</span>
+                                            </span>
                                         </div>
-                                        <el-input-number v-model="form.allocation_quantities[collection.id]" :min="0.001" :max="Number(collection.available_quantity ?? collection.quantity ?? 0)" :precision="3" controls-position="right" />
-                                        <span class="text-[10px] text-[#4B5457]">{{ collection.unit }}</span>
-                                        <template v-if="needsMeasuredWeight(collection)"><el-input-number v-model="form.allocation_measured_kg[collection.id]" :min="0.001" :precision="3" controls-position="right" placeholder="Measured kg" /></template>
                                         <el-button text circle aria-label="Remove collection" @click="removeFarmCollection(collection.id)"><el-icon><Close /></el-icon></el-button>
                                     </div>
-                                    <p class="text-[11px] text-[#4B5457]">Measured input {{ measuredInputKg === null ? 'incomplete' : `${measuredInputKg.toFixed(3)} kg` }}<template v-if="measuredInputKg !== null"> · processing loss {{ Math.max(measuredInputKg - Number(form.net_weight_kg || 0), 0).toFixed(3) }} kg · yield {{ measuredInputKg ? ((Number(form.net_weight_kg || 0) / measuredInputKg) * 100).toFixed(2) : '0.00' }}%</template></p>
-                                    <InputError :message="allocationError" />
+                                    <div class="grid grid-cols-1 gap-x-4 gap-y-1.5 border-t border-[#E5E7EB] pt-2 sm:grid-cols-3">
+                                        <div class="flex min-w-0 flex-col items-start gap-0.5 text-[#145C42]"><span class="flex items-center gap-1.5"><el-icon :size="13"><DataLine /></el-icon><span class="text-[10px] text-[#6B7280]">Measured input</span></span><strong class="text-[11px] font-semibold text-[#111827]">{{ measuredInputKg === null ? 'Incomplete' : `${measuredInputKg.toFixed(3)} kg` }}</strong></div>
+                                        <div v-if="measuredInputKg !== null && Number(form.net_weight_kg || 0) <= measuredInputKg" class="flex min-w-0 flex-col items-start gap-0.5 text-[#8A5B32]"><span class="flex items-center gap-1.5"><el-icon :size="13"><Remove /></el-icon><span class="text-[10px] text-[#6B7280]">Processing loss</span></span><strong class="text-[11px] font-semibold text-[#111827]">{{ Math.max(measuredInputKg - Number(form.net_weight_kg || 0), 0).toFixed(3) }} kg</strong></div>
+                                        <div v-if="measuredInputKg !== null && Number(form.net_weight_kg || 0) <= measuredInputKg" class="flex min-w-0 flex-col items-start gap-0.5 text-[#806B2E]"><span class="flex items-center gap-1.5"><el-icon :size="13"><TrendCharts /></el-icon><span class="text-[10px] text-[#6B7280]">Yield</span></span><strong class="text-[11px] font-semibold text-[#111827]">{{ measuredInputKg ? ((Number(form.net_weight_kg || 0) / measuredInputKg) * 100).toFixed(2) : '0.00' }}%</strong></div>
+                                        <span v-else-if="outputExceedsInput" class="col-span-full text-[11px] text-[#8A4B08]">Output exceeds measured input; add a reason below.</span>
+                                        <InputError class="col-span-full" :message="allocationError" />
+                                    </div>
                                 </div>
                             </div>
-                            <div class="md:col-span-2">
-                                <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Variety <span class="text-red-500">*</span></label>
-                                <el-input v-model="form.variety" placeholder="e.g. Bourbon, Geisha, SL-28" />
-                                <InputError class="batch-create-input-error" :message="form.errors.variety" />
+                            <template v-for="(collection, index) in selectedFarmCollections" :key="'allocation-' + collection.id">
+                                <div class="md:col-span-2">
+                                    <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Input quantity · {{ collection.collection_code || ('Collection #' + collection.id) }} ({{ collection.unit || 'unit not recorded' }})</label>
+                                    <el-input-number v-model="form.allocation_quantities[collection.id]" :min="0.001" :max="Number(collection.available_quantity ?? collection.quantity ?? 0)" :precision="3" controls-position="right" class="!w-full" />
+                                    <InputError class="batch-create-input-error" :message="form.errors['collection_allocations.' + index + '.input_quantity']" />
+                                </div>
+                                <div v-if="needsMeasuredWeight(collection)">
+                                    <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Measured input weight · {{ collection.collection_code || ('Collection #' + collection.id) }}</label>
+                                    <el-input-number v-model="form.allocation_measured_kg[collection.id]" :min="0.001" :precision="3" controls-position="right" placeholder="Measured total kg" class="!w-full" />
+                                    <InputError class="batch-create-input-error" :message="form.errors['collection_allocations.' + index + '.input_weight_kg']" />
+                                </div>
+                            </template>
+                            <div class="grid gap-3 md:col-span-2 md:grid-cols-2">
+                                <div>
+                                    <label class="mb-1.5 block text-[11px] font-semibold text-[#374151]">Variety <span class="text-red-500">*</span></label>
+                                    <el-input v-model="form.variety" placeholder="e.g. Bourbon, Geisha, SL-28" />
+                                    <InputError class="batch-create-input-error" :message="form.errors.variety" />
+                                </div>
+                                <div>
+                                    <label class="mb-1.5 block text-[11px] font-semibold text-[#374151]">Quantity (bags)</label>
+                                    <el-input v-model="form.quantity_bags" type="number" min="1" placeholder="e.g. 12" />
+                                    <InputError class="batch-create-input-error" :message="form.errors.quantity_bags" />
+                                </div>
                             </div>
 
                             <div class="md:col-span-2">
                                 <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Warehouse location</label>
                                 <el-input v-model="form.warehouse_location" placeholder="Warehouse or collection point" />
                                 <InputError class="batch-create-input-error" :message="form.errors.warehouse_location" />
-                            </div>
-
-                            <div>
-                                <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Quantity (bags)</label>
-                                <el-input v-model="form.quantity_bags" type="number" min="1" placeholder="e.g. 12" />
-                                <InputError class="batch-create-input-error" :message="form.errors.quantity_bags" />
                             </div>
 
                             <div>
@@ -182,7 +200,7 @@ const submit = () => {
                                 </p>
                             </div>
 
-                            <div class="grid gap-4 md:grid-cols-2">
+                            <div class="grid gap-3 md:grid-cols-2">
                                 <div class="batch-create-field">
                                     <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Processing date <span class="text-red-500">*</span></label>
                                     <div class="batch-create-control-row">
@@ -386,14 +404,44 @@ const submit = () => {
     width: 100%;
 }
 
+.batch-create-form label {
+    margin-bottom: 6px;
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.batch-create-form :deep(.el-input__wrapper),
+.batch-create-form :deep(.el-select__wrapper) {
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 6px;
+}
+
+.batch-create-form :deep(.el-input__inner) {
+    height: 34px;
+    font-size: 13px;
+}
+
+.batch-create-form :deep(.el-input-number) {
+    width: 100%;
+}
+
+.batch-create-form :deep(.el-textarea__inner) {
+    min-height: 72px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
 .batch-create-input-error {
     display: block;
-    margin-top: 15px;
+    margin-top: 4px;
+    font-size: 11px;
     line-height: 1.35;
 }
 
 .batch-create-date-error-slot {
-    margin-top: 30px;
+    margin-top: 4px;
     line-height: 1.35;
 }
 

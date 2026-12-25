@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
-import { Box, Close } from '@element-plus/icons-vue';
+import { Box, Close, DataLine, Remove, TrendCharts } from '@element-plus/icons-vue';
 
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
@@ -184,46 +184,65 @@ function submit() {
                     <span v-else-if="!availableFarmCollections.length" class="abm-field__hint">There are no collections with available quantity.</span>
                     <div v-if="selectedFarmCollections.length" class="abm-selected-collections">
                         <div v-for="collection in selectedFarmCollections" :key="collection.id" class="abm-selected-collection">
+                            <el-icon class="abm-selected-collection__icon" :size="14"><Box /></el-icon>
                             <div class="abm-selected-collection__identity">
                                 <strong>{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
                                 <span>{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.available_quantity ?? collection.quantity ?? 0).toLocaleString() }} {{ collection.unit || '' }} available</span>
-                            </div>
-                            <div class="abm-allocation-input">
-                                <el-input-number v-model="form.allocation_quantities[collection.id]" :min="0.001" :max="Number(collection.available_quantity ?? collection.quantity ?? 0)" :precision="3" controls-position="right" />
-                                <span>{{ collection.unit }}</span>
-                            </div>
-                            <div v-if="needsMeasuredWeight(collection)" class="abm-allocation-input abm-allocation-input--kg">
-                                <el-input-number v-model="form.allocation_measured_kg[collection.id]" :min="0.001" :precision="3" controls-position="right" placeholder="Measured total kg" />
-                                <span>kg measured</span>
                             </div>
                             <button type="button" :aria-label="`Remove ${collection.collection_code || 'collection'}`" @click="removeFarmCollection(collection.id)">
                                 <el-icon :size="14"><Close /></el-icon>
                             </button>
                         </div>
-                    </div>
-                    <span v-if="allocationError" class="abm-field__error">{{ allocationError }}</span>
-                    <div v-if="selectedFarmCollections.length" class="abm-yield-summary">
-                        <span>Measured input <strong>{{ measuredInputKg === null ? 'Incomplete measurement' : `${measuredInputKg.toFixed(3)} kg` }}</strong></span>
-                        <span v-if="measuredInputKg !== null && Number(form.net_weight_kg || 0) <= measuredInputKg">Processing loss <strong>{{ Math.max(measuredInputKg - Number(form.net_weight_kg || 0), 0).toFixed(3) }} kg</strong> · Yield <strong>{{ measuredInputKg ? ((Number(form.net_weight_kg || 0) / measuredInputKg) * 100).toFixed(2) : '0.00' }}%</strong></span>
-                        <span v-else-if="outputExceedsInput">Output exceeds measured input; add a reason below.</span>
+                        <div class="abm-yield-summary">
+                            <div class="abm-yield-summary__item">
+                                <div class="abm-yield-summary__heading"><el-icon><DataLine /></el-icon><span>Measured input</span></div>
+                                <strong>{{ measuredInputKg === null ? 'Incomplete' : measuredInputKg.toFixed(3) + ' kg' }}</strong>
+                            </div>
+                            <div v-if="measuredInputKg !== null && Number(form.net_weight_kg || 0) <= measuredInputKg" class="abm-yield-summary__item">
+                                <div class="abm-yield-summary__heading"><el-icon><Remove /></el-icon><span>Processing loss</span></div>
+                                <strong>{{ Math.max(measuredInputKg - Number(form.net_weight_kg || 0), 0).toFixed(3) }} kg</strong>
+                            </div>
+                            <div v-if="measuredInputKg !== null && Number(form.net_weight_kg || 0) <= measuredInputKg" class="abm-yield-summary__item">
+                                <div class="abm-yield-summary__heading"><el-icon><TrendCharts /></el-icon><span>Yield</span></div>
+                                <strong>{{ measuredInputKg ? ((Number(form.net_weight_kg || 0) / measuredInputKg) * 100).toFixed(2) : '0.00' }}%</strong>
+                            </div>
+                            <span v-else-if="outputExceedsInput" class="abm-yield-summary__notice">Output exceeds measured input; add a reason below.</span>
+                            <span v-if="allocationError" class="abm-field__error">{{ allocationError }}</span>
+                        </div>
                     </div>
                 </div>
+                <template v-for="(collection, index) in selectedFarmCollections" :key="'allocation-' + collection.id">
+                    <div class="abm-field abm-field--span2">
+                        <label class="abm-field__label">Input quantity <small>· {{ collection.collection_code || `Collection #${collection.id}` }} ({{ collection.unit || 'unit not recorded' }})</small></label>
+                        <el-input-number v-model="form.allocation_quantities[collection.id]" :min="0.001" :max="Number(collection.available_quantity ?? collection.quantity ?? 0)" :precision="3" controls-position="right" class="abm-input w-100" />
+                        <span v-if="form.errors[`collection_allocations.${index}.input_quantity`]" class="abm-field__error">{{ form.errors[`collection_allocations.${index}.input_quantity`] }}</span>
+                    </div>
+                    <div v-if="needsMeasuredWeight(collection)" class="abm-field">
+                        <label class="abm-field__label">Measured input weight <small>· {{ collection.collection_code || `Collection #${collection.id}` }}</small></label>
+                        <el-input-number v-model="form.allocation_measured_kg[collection.id]" :min="0.001" :precision="3" controls-position="right" placeholder="Measured total kg" class="abm-input w-100" />
+                        <span v-if="form.errors[`collection_allocations.${index}.input_weight_kg`]" class="abm-field__error">{{ form.errors[`collection_allocations.${index}.input_weight_kg`] }}</span>
+                    </div>
+                </template>
                 <div class="abm-field abm-field--span2">
-                    <label class="abm-field__label">Variety</label>
-                    <el-select v-model="form.variety" placeholder="Select variety" filterable class="abm-input w-100" :class="{ 'abm-input--error': form.errors.variety }">
-                        <el-option v-for="option in varietyOptions" :key="option" :label="option" :value="option" />
-                    </el-select>
-                    <span v-if="form.errors.variety" class="abm-field__error">{{ form.errors.variety }}</span>
+                    <div class="abm-field-pair">
+                        <div class="abm-field">
+                            <label class="abm-field__label">Variety</label>
+                            <el-select v-model="form.variety" placeholder="Select variety" filterable class="abm-input w-100" :class="{ 'abm-input--error': form.errors.variety }">
+                                <el-option v-for="option in varietyOptions" :key="option" :label="option" :value="option" />
+                            </el-select>
+                            <span v-if="form.errors.variety" class="abm-field__error">{{ form.errors.variety }}</span>
+                        </div>
+                        <div class="abm-field">
+                            <label class="abm-field__label">Quantity (bags)</label>
+                            <el-input-number v-model="form.quantity_bags" :min="1" class="abm-input w-100" :class="{ 'abm-input--error': form.errors.quantity_bags }" />
+                            <span v-if="form.errors.quantity_bags" class="abm-field__error">{{ form.errors.quantity_bags }}</span>
+                        </div>
+                    </div>
                 </div>
                 <div class="abm-field abm-field--span2">
                     <label class="abm-field__label">Warehouse Location</label>
                     <el-input v-model="form.warehouse_location" placeholder="e.g. Kampala Central Warehouse" class="abm-input" :class="{ 'abm-input--error': form.errors.warehouse_location }" />
                     <span v-if="form.errors.warehouse_location" class="abm-field__error">{{ form.errors.warehouse_location }}</span>
-                </div>
-                <div class="abm-field">
-                    <label class="abm-field__label">Quantity (bags)</label>
-                    <el-input-number v-model="form.quantity_bags" :min="1" class="abm-input w-100" :class="{ 'abm-input--error': form.errors.quantity_bags }" />
-                    <span v-if="form.errors.quantity_bags" class="abm-field__error">{{ form.errors.quantity_bags }}</span>
                 </div>
                 <div class="abm-field">
                     <label class="abm-field__label">Net Weight (kg)</label>
@@ -288,7 +307,7 @@ function submit() {
                     <el-input-number v-model="form.defect_count" :min="0" class="abm-input w-100" :class="{ 'abm-input--error': form.errors.defect_count }" />
                     <span v-if="form.errors.defect_count" class="abm-field__error">{{ form.errors.defect_count }}</span>
                 </div>
-                <div class="abm-field abm-field--span2">
+                <div class="abm-field">
                     <label class="abm-field__label">Cup Score <small>(optional)</small></label>
                     <el-input-number v-model="form.cup_score" :min="0" :max="100" :precision="2" class="abm-input w-100" :class="{ 'abm-input--error': form.errors.cup_score }" />
                     <span v-if="form.errors.cup_score" class="abm-field__error">{{ form.errors.cup_score }}</span>
@@ -375,15 +394,16 @@ function submit() {
     transition: background 0.12s;
 }
 .abm-modal__close:hover { background: #E5E7EB; color: #121516; }
-.abm-selected-collections { display: grid; gap: 6px; margin-top: 8px; }
-.abm-selected-collection { display: flex; min-width: 0; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px; padding: 8px 10px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F8FAFC; }
-.abm-selected-collection__identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
-.abm-allocation-input { display: flex; align-items: center; gap: 5px; }
-.abm-allocation-input :deep(.el-input-number) { width: 118px; }
-.abm-allocation-input span { color: #4B5457; font-size: 10px; white-space: nowrap; }
-.abm-allocation-input--kg :deep(.el-input-number) { width: 140px; }
-.abm-yield-summary { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; color: #4B5457; font-size: 11px; background: #F1F2F3; border-radius: 5px; }
-.abm-yield-summary strong { color: #121516; }
+.abm-selected-collections { display: grid; gap: 6px; margin-top: 8px; padding: 8px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F8FAFC; }
+.abm-selected-collection { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 2px; border-bottom: 1px solid #E5E7EB; }
+.abm-selected-collection__icon { flex: 0 0 auto; color: #145C42; }
+.abm-selected-collection__identity { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.abm-yield-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 8px 2px 2px; }
+.abm-yield-summary__item { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 2px; color: #145C42; }
+.abm-yield-summary__heading { display: flex; align-items: center; gap: 5px; }
+.abm-yield-summary__heading span { color: #6F7677; font-size: 10px; line-height: 1.25; }
+.abm-yield-summary__item strong { color: #121516; font-size: 11px; font-weight: 650; line-height: 1.25; }
+.abm-yield-summary__notice { grid-column: 1 / -1; }
 .abm-selected-collection__identity strong { color: #145C42; font-size: 11px; }
 .abm-selected-collection__identity span { overflow: hidden; color: #6B7280; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .abm-selected-collection > button { display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center; border: 0; border-radius: 5px; background: #EEF2F0; color: #4B5563; cursor: pointer; }
@@ -395,18 +415,21 @@ function submit() {
 .abm-loading__spinner { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid #E5E7EB; border-top-color: #121516; animation: abm-spin 0.7s linear infinite; }
 @keyframes abm-spin { to { transform: rotate(360deg); } }
 
-.abm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.abm-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-bottom: 16px; }
+.abm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.abm-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin-bottom: 3px; }
 .abm-field--span2 { grid-column: span 2; }
+.abm-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
-.abm-field__label { font-size: 12px; font-weight: 600; color: #121516; }
+.abm-field__label { font-size: 11px; font-weight: 650; color: #121516; line-height: 1.35; }
 .abm-field__label small { font-weight: 500; color: #6F7677; text-transform: none; }
-.abm-field__error { font-size: 12px; font-weight: 500; color: #F85149; line-height: 1.4; }
+.abm-field__error { font-size: 11px; font-weight: 500; color: #F85149; line-height: 1.35; }
 
 .abm-input { width: 100%; }
 .abm-input :deep(.el-input__wrapper),
-.abm-input :deep(.el-select__wrapper),
-.abm-input :deep(.el-textarea__inner) { border-radius: 6px; }
+.abm-input :deep(.el-select__wrapper) { min-height: 36px; border-radius: 6px; }
+.abm-input :deep(.el-input__wrapper) { min-height: 36px; padding: 0 10px; border-radius: 6px; }
+.abm-input :deep(.el-input__inner) { height: 34px; font-size: 13px; }
+.abm-input :deep(.el-textarea__inner) { padding: 8px 10px; border-radius: 6px; font-size: 13px; }
 .abm-input--error :deep(.el-input__wrapper),
 .abm-input--error :deep(.el-select__wrapper),
 .abm-input--error :deep(.el-textarea__inner) { box-shadow: 0 0 0 1.5px #F85149 inset !important; }
@@ -436,5 +459,8 @@ function submit() {
 
 @media (max-width: 640px) {
     .abm-grid { grid-template-columns: 1fr; }
+    .abm-field--span2 { grid-column: auto; }
+    .abm-field-pair { grid-template-columns: 1fr; gap: 10px; }
+    .abm-yield-summary { grid-template-columns: 1fr; gap: 5px; }
 }
 </style>
