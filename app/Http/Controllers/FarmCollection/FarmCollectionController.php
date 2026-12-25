@@ -41,17 +41,29 @@ class FarmCollectionController extends Controller
     ) {
     }
 
-    /** Display the complete farm-collection workspace for administrators. */
-    public function index(): Response
+    /** Display all collections to administrators and the signed-in seller's records to sellers. */
+    public function index(Request $request): Response
     {
         Gate::authorize('viewAny', FarmCollection::class);
 
+        $user = $request->user();
         $farmCollections = FarmCollection::query()
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('user_id', $user->id))
             ->with(['farm.creator', 'farm.legacyUser', 'farm.farmer', 'batchFarmCollections.batch'])
             ->latest('collection_date')
             ->get();
 
-        $farms = $this->farms->list();
+        $farms = $user->isAdmin()
+            ? $this->farms->list()
+            : \App\Models\Farm::query()
+                ->where(function ($query) use ($user): void {
+                    $query->where('created_by_user_id', $user->id)
+                        ->orWhere('user_id', $user->id)
+                        ->orWhereHas('owners', fn ($owners) => $owners->where('user_id', $user->id));
+                })
+                ->with(['creator', 'legacyUser', 'farmer'])
+                ->latest()
+                ->get();
         $collectionCount = $farmCollections->count();
         $batchedCollectionCount = $farmCollections
             ->filter(fn (FarmCollection $collection): bool => $collection->batchFarmCollections->isNotEmpty())
@@ -176,8 +188,8 @@ class FarmCollectionController extends Controller
     /** Display a collection through a farm-scoped timeline link. */
     public function showForFarm(Farm $farm, FarmCollection $collection): Response
     {
-        Gate::authorize('view', $farm);
         abort_unless((int) $collection->farm_id === (int) $farm->id, 404);
+        Gate::authorize('view', $collection);
 
         return $this->show($collection);
     }
@@ -192,10 +204,12 @@ class FarmCollectionController extends Controller
      */
     private function custodyChain(FarmCollection $collection): array
     {
-        $link = BatchFarmCollection::query()
+        $links = BatchFarmCollection::query()
             ->where('farm_collection_id', $collection->id)
-            ->with('batch')
-            ->first();
+            ->with('batch.lotBatches.lot.blockchain')
+            ->orderBy('id')
+            ->get();
+        $link = $links->first();
         $batch = $link?->batch;
 
         $lotLink = $batch
@@ -208,12 +222,26 @@ class FarmCollectionController extends Controller
            sum of its linked collections, and a ">100%" figure would
            read as broken rather than communicate anything real. ────── */
         $contributionPct = null;
-        if ($batch && $collection->unit === 'kg' && (float) $batch->weight > 0) {
-            $pct = round((float) $collection->quantity / (float) $batch->weight * 100, 1);
+        if ($batch && $link?->input_weight_kg !== null && (float) $batch->weight > 0) {
+            $pct = round((float) $link->input_weight_kg / (float) $batch->weight * 100, 1);
             $contributionPct = ($pct > 0 && $pct <= 100) ? $pct : null;
         }
 
         return [
+            'batches' => $links->map(fn (BatchFarmCollection $allocation): array => [
+                'id' => $allocation->batch?->id,
+                'batch_number' => $allocation->batch?->batch_number,
+                'input_quantity' => $allocation->input_quantity,
+                'input_unit' => $allocation->input_unit,
+                'input_weight_kg' => $allocation->input_weight_kg,
+                'allocation_date' => optional($allocation->allocation_date)?->toDateString(),
+                'lots' => $allocation->batch?->lotBatches->map(fn (LotBatch $lotBatch): ?array => $lotBatch->lot ? [
+                    'id' => $lotBatch->lot->id,
+                    'lot_number' => $lotBatch->lot->lot_number,
+                    'lot_name' => $lotBatch->lot->lot_name,
+                    'allocation_kg' => $lotBatch->allocation_kg,
+                ] : null)->filter()->values()->all() ?? [],
+            ])->values()->all(),
             'batch' => $batch ? [
                 'id' => $batch->id,
                 'batch_number' => $batch->batch_number,

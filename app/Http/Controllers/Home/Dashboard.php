@@ -8,6 +8,8 @@ use App\Models\Market;
 use App\Models\Lot;
 use App\Models\Order;
 use App\Models\Offer;
+use App\Models\Batch;
+use App\Models\FarmCollection;
 use App\Models\RoleMetadata;
 use App\Models\SampleRequest;
 use App\Services\AuctionService;
@@ -208,7 +210,14 @@ class Dashboard extends Controller
 
         return match ($user->tradingRole()) {
             'buyer' => $this->buyerWorkspaceSummary($request),
-            'seller' => Inertia::render('Dashboards/Seller'),
+            'seller' => Inertia::render('Dashboards/Seller', [
+                'workspaceStats' => [
+                    'farm_collections' => FarmCollection::query()->where('user_id', $user->id)->count(),
+                    'batches' => Batch::query()->where('user_id', $user->id)->count(),
+                    'lots' => Lot::query()->where('user_id', $user->id)->count(),
+                    'offers' => Offer::query()->where('user_id', $user->id)->count(),
+                ],
+            ]),
             // Combined and non-trading accounts retain the general dashboard.
             default => $this->generalDashboard($request),
         };

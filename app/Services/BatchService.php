@@ -30,7 +30,7 @@ class BatchService
      * always scoped to their creator — the batch directory shows a user
      * their own batches, not every user's.
      */
-    public function paginate(string $search, int $userId, int $perPage = 10): LengthAwarePaginator
+    public function paginate(string $search, ?int $userId, int $perPage = 10): LengthAwarePaginator
     {
         return $this->search($search, $userId)
             ->latest('created_at')
@@ -46,12 +46,12 @@ class BatchService
      * Matches against batch number, warehouse location, notes, price,
      * quantity, weight, and the associated season's name.
      */
-    public function search(string $term, int $userId): Builder
+    public function search(string $term, ?int $userId): Builder
     {
         $term = trim($term);
 
         return Batch::query()
-            ->where('user_id', $userId)
+            ->when($userId !== null, fn (Builder $query) => $query->where('user_id', $userId))
             ->when($term !== '', function (Builder $query) use ($term): void {
                 $query->where(function (Builder $query) use ($term): void {
                     $query
@@ -71,12 +71,14 @@ class BatchService
      *
      * @return array<string, int|float>
      */
-    public function stats(int $userId): array
+    public function stats(?int $userId): array
     {
+        $query = Batch::query()->when($userId !== null, fn (Builder $query) => $query->where('user_id', $userId));
+
         return [
-            'total_batches' => Batch::query()->where('user_id', $userId)->count(),
-            'received_batches' => Batch::query()->where('user_id', $userId)->where('status', 'received')->count(),
-            'total_weight' => (float) Batch::query()->where('user_id', $userId)->sum('weight'),
+            'total_batches' => (clone $query)->count(),
+            'received_batches' => (clone $query)->where('status', 'received')->count(),
+            'total_weight' => (float) (clone $query)->sum('weight'),
         ];
     }
 
@@ -99,8 +101,9 @@ class BatchService
     public function availableFarmCollections(int $userId, ?int $inventoryId = null, ?Batch $batch = null): EloquentCollection
     {
         $query = FarmCollection::query()
-            ->where('status', 'pending')
-            ->whereDoesntHave('batchFarmCollections')
+            ->whereIn('status', ['pending', 'processing'])
+            ->whereRaw('quantity > COALESCE((SELECT SUM(COALESCE(batch_farm_collection.input_quantity, farm_collections.quantity)) FROM batch_farm_collection WHERE batch_farm_collection.farm_collection_id = farm_collections.id), 0)')
+            ->with('batchFarmCollections')
             ->with('farm')
             ->orderBy('collection_code');
 
@@ -114,11 +117,18 @@ class BatchService
             $query->whereNull('inventory_id')->where('user_id', $userId);
         }
 
-        return $query->get();
+        $collections = $query->get();
+        $collections->each(function (FarmCollection $collection): void {
+            $allocated = (float) $collection->batchFarmCollections->sum(fn (BatchFarmCollection $link): float => $link->input_quantity === null ? (float) $collection->quantity : (float) $link->input_quantity);
+            $collection->setAttribute('allocated_quantity', $allocated);
+            $collection->setAttribute('available_quantity', max((float) $collection->quantity - $allocated, 0));
+        });
+
+        return $collections;
     }
 
     /**
-     * Return unassigned batches that can be connected to a lot in this inventory.
+     * Return batches with remaining unallocated weight for a lot in this inventory.
      *
      * @return EloquentCollection<int, Batch>
      */
@@ -126,7 +136,8 @@ class BatchService
     {
         $query = Batch::query()
             ->eligibleForLot()
-            ->whereDoesntHave('lotBatches')
+            ->whereRaw('COALESCE(weight, 0) > COALESCE((SELECT SUM(lot_batch.allocation_kg) FROM lot_batch WHERE lot_batch.batch_id = batches.id), 0)')
+            ->withSum('lotBatches', 'allocation_kg')
             ->orderBy('batch_number');
 
         if ($inventoryId !== null) {
@@ -146,14 +157,17 @@ class BatchService
     public function create(array $validated, int $userId, ?int $inventoryId = null): Batch
     {
         return DB::transaction(function () use ($validated, $userId, $inventoryId): Batch {
-            $collectionIds = $this->normalizeCollectionIds($validated['farm_collection_ids'] ?? []);
+            $allocationPayloads = $this->allocationPayloads($validated);
+            $collectionIds = collect($allocationPayloads)->pluck('farm_collection_id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
             if ($collectionIds === []) {
                 throw ValidationException::withMessages([
-                    'farm_collection_ids' => 'Select at least one pending farm collection before creating a batch.',
+                    'collection_allocations' => 'Select at least one collection and enter its processing quantity.',
                 ]);
             }
 
             $collections = $this->lockAndValidateCollections($collectionIds, $userId, $inventoryId);
+            $allocations = $this->validateAllocations($allocationPayloads, $collections);
+            $this->validateYield($allocations, (float) $validated['net_weight_kg'], $validated['yield_adjustment_reason'] ?? null);
 
             $batch = Batch::query()->create([
                 'user_id' => $userId,
@@ -175,10 +189,11 @@ class BatchService
                 'defect_count' => $validated['defect_count'] ?? null,
                 'cup_score' => $validated['cup_score'] ?? null,
                 'notes' => $validated['notes'] ?? null,
+                'yield_adjustment_reason' => $validated['yield_adjustment_reason'] ?? null,
                 'status' => 'received',
             ]);
 
-            $this->attachLockedCollections($batch, $collections, $userId);
+            $this->attachLockedCollections($batch, $collections, $userId, $allocations);
 
             return $batch;
         });
@@ -216,6 +231,15 @@ class BatchService
             $newWeightHundredths = WeightMath::toHundredths($validated['net_weight_kg']);
             $allocatedHundredths = WeightMath::toHundredths($allocatedKg);
 
+            $collectionLinks = $lockedBatch->batchFarmCollections()->lockForUpdate()->get();
+            $hasUnmeasuredInput = $collectionLinks->contains(fn (BatchFarmCollection $link): bool => $link->input_weight_kg === null);
+            $measuredInputKg = (float) $collectionLinks->sum('input_weight_kg');
+            if ($collectionLinks->isNotEmpty() && ! $hasUnmeasuredInput && (float) $newWeight > $measuredInputKg + 0.005 && trim((string) ($validated['yield_adjustment_reason'] ?? '')) === '') {
+                throw ValidationException::withMessages([
+                    'yield_adjustment_reason' => 'Explain why output exceeds the measured input weight.',
+                ]);
+            }
+
             if ($hasLotLinks && $newWeightHundredths < $allocatedHundredths) {
                 throw ValidationException::withMessages([
                     'net_weight_kg' => sprintf('Batch weight (%s kg) cannot be less than its %s kg of recorded lot allocations.', WeightMath::fromHundredths($newWeightHundredths), WeightMath::fromHundredths($allocatedHundredths)),
@@ -246,6 +270,7 @@ class BatchService
                 'defect_count' => $validated['defect_count'] ?? null,
                 'cup_score' => $validated['cup_score'] ?? null,
                 'notes' => $validated['notes'] ?? null,
+                'yield_adjustment_reason' => $validated['yield_adjustment_reason'] ?? $lockedBatch->yield_adjustment_reason,
             ]);
 
             return $lockedBatch->refresh();
@@ -305,25 +330,38 @@ class BatchService
      * @param  array<int, int|string>  $collectionIds
      * @return EloquentCollection<int, BatchFarmCollection>
      */
-    public function attachFarmCollections(Batch $batch, array $collectionIds, int $userId): EloquentCollection
+    public function attachFarmCollections(Batch $batch, array $collectionIds, int $userId, ?array $allocationPayloads = null, ?string $yieldAdjustmentReason = null): EloquentCollection
     {
-        return DB::transaction(function () use ($batch, $collectionIds, $userId): EloquentCollection {
+        return DB::transaction(function () use ($batch, $collectionIds, $userId, $allocationPayloads, $yieldAdjustmentReason): EloquentCollection {
             if ($batch->lotBatches()->exists()) {
                 throw ValidationException::withMessages([
                     'farm_collection_ids' => 'Collections cannot be added after this batch has been allocated to a lot.',
                 ]);
             }
 
-            $ids = $this->normalizeCollectionIds($collectionIds);
+            $payloads = $allocationPayloads ?? collect($collectionIds)->map(fn ($id): array => ['farm_collection_id' => (int) $id, 'legacy_remaining' => true])->all();
+            $ids = collect($payloads)->pluck('farm_collection_id')->map(fn ($id) => filter_var($id, FILTER_VALIDATE_INT))
+                ->filter(fn ($id) => $id !== false && $id > 0)->unique()->sort()->values()->all();
             if ($ids === []) {
                 throw ValidationException::withMessages([
-                    'farm_collection_ids' => 'Select at least one pending farm collection.',
+                    'collection_allocations' => 'Select at least one collection allocation.',
                 ]);
             }
 
             $collections = $this->lockAndValidateCollections($ids, $batch->user_id, $batch->inventory_id, $batch);
 
-            return $this->attachLockedCollections($batch, $collections, $userId);
+            $allocations = $this->validateAllocations($payloads, $collections);
+            $existingLinks = $batch->batchFarmCollections()->get();
+            $existingMeasuredInput = (float) $existingLinks->sum('input_weight_kg');
+            if (! $existingLinks->contains(fn (BatchFarmCollection $link): bool => $link->input_weight_kg === null)) {
+                $this->validateYield($allocations + ['existing_input_kg' => $existingMeasuredInput], (float) $batch->weight, $yieldAdjustmentReason ?? $batch->yield_adjustment_reason);
+            }
+
+            if ($yieldAdjustmentReason !== null && trim($yieldAdjustmentReason) !== '') {
+                $batch->update(['yield_adjustment_reason' => $yieldAdjustmentReason]);
+            }
+
+            return $this->attachLockedCollections($batch, $collections, $userId, $allocations);
         });
     }
 
@@ -354,15 +392,16 @@ class BatchService
         }
 
         foreach ($collections as $collection) {
-            if ($collection->status !== 'pending') {
+            if (! in_array($collection->status, ['pending', 'processing'], true)) {
                 throw ValidationException::withMessages([
-                    'farm_collection_ids' => "Collection {$collection->collection_code} is no longer pending.",
+                    'collection_allocations' => "Collection {$collection->collection_code} is not available for processing.",
                 ]);
             }
 
-            if ($collection->batchFarmCollections()->exists()) {
+            $allocated = $this->allocatedCollectionQuantity($collection);
+            if ((float) $collection->quantity - $allocated <= 0) {
                 throw ValidationException::withMessages([
-                    'farm_collection_ids' => "Collection {$collection->collection_code} is already assigned to a batch.",
+                    'collection_allocations' => "Collection {$collection->collection_code} has no remaining quantity.",
                 ]);
             }
 
@@ -390,23 +429,117 @@ class BatchService
      * @param  EloquentCollection<int, FarmCollection>  $collections
      * @return EloquentCollection<int, BatchFarmCollection>
      */
-    private function attachLockedCollections(Batch $batch, EloquentCollection $collections, int $userId): EloquentCollection
+    private function attachLockedCollections(Batch $batch, EloquentCollection $collections, int $userId, array $allocations): EloquentCollection
     {
         $links = new EloquentCollection();
 
         foreach ($collections as $collection) {
+            $allocation = $allocations[(int) $collection->id];
             $links->push(BatchFarmCollection::query()->create([
                 'batch_id' => $batch->id,
                 'farm_collection_id' => $collection->id,
                 'farm_collection_code' => $collection->collection_code,
                 'user_id' => $userId,
                 'status' => 'processing',
+                'input_quantity' => $allocation['input_quantity'],
+                'input_unit' => $allocation['input_unit'],
+                'input_weight_kg' => $allocation['input_weight_kg'],
+                'allocation_date' => $allocation['allocation_date'] ?? now()->toDateString(),
+                'metadata' => $allocation['metadata'] ?? null,
             ]));
 
             $collection->update(['status' => 'processing']);
         }
 
         return $links;
+    }
+
+    /** @param array<string, mixed> $validated @return array<int, array<string, mixed>> */
+    private function allocationPayloads(array $validated): array
+    {
+        if (! empty($validated['collection_allocations'])) {
+            return $validated['collection_allocations'];
+        }
+
+        // Backward compatibility for existing forms and API callers: an
+        // ID-only request allocates the source's remaining recorded amount.
+        return collect($this->normalizeCollectionIds($validated['farm_collection_ids'] ?? []))
+            ->map(fn ($id): array => ['farm_collection_id' => (int) $id, 'legacy_remaining' => true])
+            ->all();
+    }
+
+    /** @param array<int, array<string, mixed>> $payloads @param EloquentCollection<int, FarmCollection> $collections @return array<int, array<string, mixed>> */
+    private function validateAllocations(array $payloads, EloquentCollection $collections): array
+    {
+        $byId = $collections->keyBy(fn (FarmCollection $collection): int => (int) $collection->id);
+        $allocations = [];
+
+        foreach ($payloads as $payload) {
+            $id = (int) ($payload['farm_collection_id'] ?? 0);
+            $collection = $byId->get($id);
+            if (! $collection || isset($allocations[$id])) {
+                throw ValidationException::withMessages(['collection_allocations' => 'Each selected collection must have one allocation entry.']);
+            }
+
+            $unit = strtolower(trim((string) ($payload['input_unit'] ?? $collection->unit ?? '')));
+            if ($unit !== strtolower(trim((string) $collection->unit))) {
+                throw ValidationException::withMessages(['collection_allocations' => "Allocation unit must match {$collection->collection_code}'s recorded unit ({$collection->unit})."]);
+            }
+
+            $alreadyAllocated = $this->allocatedCollectionQuantity($collection);
+            $remaining = max((float) $collection->quantity - $alreadyAllocated, 0);
+            $quantity = ! empty($payload['legacy_remaining']) ? $remaining : (float) ($payload['input_quantity'] ?? 0);
+            if ($quantity <= 0 || $quantity > $remaining + 0.0005) {
+                throw ValidationException::withMessages(['collection_allocations' => "{$collection->collection_code} has {$remaining} {$collection->unit} available for allocation."]);
+            }
+
+            $measuredWeight = $payload['input_weight_kg'] ?? null;
+            $weightKg = match ($unit) {
+                'kg', 'kilogram', 'kilograms' => $quantity,
+                'lbs', 'lb', 'pound', 'pounds' => $quantity * 0.45359237,
+                'mt', 'tonne', 'tonnes', 'metric tonne', 'metric tonnes' => $quantity * 1000,
+                'bags' => is_numeric($measuredWeight) && (float) $measuredWeight > 0 ? (float) $measuredWeight : null,
+                default => is_numeric($measuredWeight) && (float) $measuredWeight > 0 ? (float) $measuredWeight : null,
+            };
+
+            if ($weightKg === null && empty($payload['legacy_remaining'])) {
+                throw ValidationException::withMessages(['collection_allocations' => "A measured input weight in kilograms is required for {$collection->collection_code}; its unit has no recorded conversion factor."]);
+            }
+
+            $allocations[$id] = [
+                'input_quantity' => round($quantity, 3),
+                'input_unit' => $collection->unit,
+                'input_weight_kg' => $weightKg === null ? null : round($weightKg, 3),
+                'allocation_date' => $payload['allocation_date'] ?? now()->toDateString(),
+                'metadata' => $payload['metadata'] ?? null,
+            ];
+        }
+
+        return $allocations;
+    }
+
+    /** @param array<int, array<string, mixed>> $allocations */
+    private function validateYield(array $allocations, float $outputKg, ?string $reason): void
+    {
+        foreach ($allocations as $key => $allocation) {
+            if (is_int($key) && ($allocation['input_weight_kg'] ?? null) === null) {
+                return;
+            }
+        }
+
+        $inputKg = array_sum(array_column($allocations, 'input_weight_kg')) + (float) ($allocations['existing_input_kg'] ?? 0);
+        if ($outputKg > $inputKg + 0.005 && trim((string) $reason) === '') {
+            throw ValidationException::withMessages(['yield_adjustment_reason' => 'Explain why output exceeds the measured input weight.']);
+        }
+    }
+
+    private function allocatedCollectionQuantity(FarmCollection $collection): float
+    {
+        return (float) $collection->batchFarmCollections()->get()->sum(
+            fn (BatchFarmCollection $link): float => $link->input_quantity === null
+                ? (float) $collection->quantity
+                : (float) $link->input_quantity
+        );
     }
 
     /** @param array<int, int|string> $ids @return array<int, int> */

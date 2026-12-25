@@ -35,6 +35,9 @@ const collections = computed(() => collectionLinks.value.map((link) => {
         date: collection.collection_date,
         quantity: collection.quantity,
         unit: collection.unit,
+        inputQuantity: link.input_quantity,
+        inputUnit: link.input_unit,
+        inputWeightKg: link.input_weight_kg,
         moisture: collection.initial_moisture,
         status: collection.status || link.status,
     };
@@ -54,6 +57,10 @@ const batchDetails = computed(() => [
     { label: 'Coffee variety', value: b.value.variety },
     { label: 'Bags', value: b.value.quantity_bags },
     { label: 'Net weight', value: has(b.value.net_weight_kg) ? `${formatNumber(b.value.net_weight_kg)} kg` : null },
+    { label: 'Measured input', value: has(b.value.input_weight_kg) ? `${formatNumber(b.value.input_weight_kg)} kg` : null },
+    { label: 'Processing loss', value: has(b.value.processing_loss_kg) ? `${formatNumber(b.value.processing_loss_kg)} kg` : null },
+    { label: 'Yield adjustment', value: Number(b.value.yield_adjustment_kg || 0) > 0 ? `${formatNumber(b.value.yield_adjustment_kg)} kg · ${b.value.yield_adjustment_reason}` : null },
+    { label: 'Yield', value: has(b.value.yield_percentage) ? `${formatNumber(b.value.yield_percentage)}%` : null },
     { label: 'Processing method', value: b.value.processing_method },
     { label: 'Drying method', value: b.value.drying_method },
     { label: 'Drying duration', value: has(b.value.drying_duration) ? `${b.value.drying_duration} days` : null },
@@ -218,7 +225,8 @@ function deleteActivity() {
                                     <span>{{ item.farm }}<template v-if="item.location"> · {{ item.location }}</template></span>
                                 </div>
                                 <div class="batch-collection-row__facts">
-                                    <span>{{ item.quantity !== null && item.quantity !== undefined ? `${formatNumber(item.quantity)} ${item.unit || ''}`.trim() : 'Quantity not recorded' }}</span>
+                                    <span>Allocated {{ item.inputQuantity !== null && item.inputQuantity !== undefined ? `${formatNumber(item.inputQuantity)} ${item.inputUnit || ''}`.trim() : 'quantity not recorded' }}</span>
+                                    <span v-if="item.inputWeightKg !== null && item.inputWeightKg !== undefined">{{ formatNumber(item.inputWeightKg) }} kg measured</span>
                                     <span v-if="item.date">{{ formatDate(item.date) }}</span>
                                     <span v-if="item.moisture !== null && item.moisture !== undefined">{{ item.moisture }}% moisture</span>
                                     <el-tag v-if="item.status" size="small" effect="plain">{{ titleCase(item.status) }}</el-tag>
@@ -278,7 +286,7 @@ function deleteActivity() {
 
         <UpdateBatchModal v-if="b.can_manage" v-model="editModalOpen" :batch="b" :currency-options="currencyOptions" @success="reloadPage" />
         <ConfirmDialog v-model="deleteDialogOpen" eyebrow="Batch" title="Delete batch" :message="deleteMessage" confirm-text="Delete batch" :auto-close="false" :loading="deleting" @confirm="deleteBatch" />
-        <AttachFarmCollectionModal v-if="b.can_manage && !linkedLots.length" v-model="attachModalOpen" :batch-id="b.id" :available-farm-collections="availableFarmCollections" />
+        <AttachFarmCollectionModal v-if="b.can_manage && !linkedLots.length" v-model="attachModalOpen" :batch-id="b.id" :batch="b" :available-farm-collections="availableFarmCollections" />
         <AddBatchActivityModal v-if="b.can_manage" v-model="addActivityModalOpen" :batch-id="b.id" :activity-options="activityOptions" />
         <AddStorageRecordModal v-if="b.can_manage" v-model="addStorageModalOpen" :batch-id="b.id" :batch-storage="storage" />
         <ConfirmDialog v-model="deleteActivityDialogOpen" eyebrow="Batch activity" title="Remove activity?" :message="deleteActivityMessage" confirm-text="Remove activity" :loading="deletingActivity" :auto-close="false" @confirm="deleteActivity" />

@@ -11,6 +11,9 @@ use App\Models\Market;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Offer;
+use App\Models\Batch;
+use App\Models\FarmCollection;
+use App\Models\Farm;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Illuminate\Support\Str;
@@ -57,6 +60,28 @@ class DashboardRoleRoutingTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Dashboards/Seller'));
+    }
+
+    public function test_seller_dashboard_counts_only_the_logged_in_users_inventory_and_offers(): void
+    {
+        $seller = User::factory()->create(['role' => 'user', 'trade_role' => 'seller']);
+        $other = User::factory()->create(['role' => 'user', 'trade_role' => 'seller']);
+        foreach ([$seller, $other] as $owner) {
+            $farm = Farm::query()->create(['user_id' => $owner->id, 'name' => 'Dashboard Farm']);
+            FarmCollection::query()->create(['user_id' => $owner->id, 'farm_id' => $farm->id, 'collection_code' => 'COL-DASH-'.Str::random(8), 'status' => 'pending', 'collection_date' => now()->toDateString(), 'coffee_type' => 'Arabica', 'quantity' => 100, 'unit' => 'kg']);
+            Batch::query()->create(['user_id' => $owner->id, 'batch_number' => 'BATCH-DASH-'.Str::random(8), 'warehouse_location' => 'Kampala', 'quantity' => 1, 'weight' => 60]);
+            Lot::query()->create(['user_id' => $owner->id, 'lot_number' => 'LOT-DASH-'.Str::random(8), 'process' => 'Washed', 'grade' => 'A1', 'quantity_bags' => 1, 'bag_weight_kg' => 60, 'net_weight_kg' => 60, 'status' => 'draft']);
+            Offer::query()->create(['offer_number' => 'OFR-DASH-'.Str::random(8), 'user_id' => $owner->id, 'crop_type' => 'Arabica', 'quantity' => 60, 'unit_price' => 5, 'total_amount' => 300, 'currency' => 'USD', 'status' => 'pending']);
+        }
+
+        $this->actingAs($seller)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboards/Seller')
+                ->where('workspaceStats.farm_collections', 1)
+                ->where('workspaceStats.batches', 1)
+                ->where('workspaceStats.lots', 1)
+                ->where('workspaceStats.offers', 1));
     }
 
     public function test_combined_trade_role_uses_the_general_dashboard(): void

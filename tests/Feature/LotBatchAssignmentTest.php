@@ -13,6 +13,8 @@ use App\Models\Farmer;
 use App\Models\Inventory;
 use App\Models\Lot;
 use App\Models\LotBatch;
+use App\Models\Market;
+use App\Models\Offer;
 use App\Models\ProcessingMetadata;
 use App\Models\User;
 use App\Models\UserProfile;
@@ -57,11 +59,55 @@ class LotBatchAssignmentTest extends TestCase
         $this->assertSame(2, BatchFarmCollection::query()->whereIn('id', $collectionLinks->pluck('id'))->count());
         $this->assertSame(2, FarmCollection::query()->whereIn('id', $collectionLinks->pluck('farm_collection_id'))->where('status', 'processing')->count());
 
+        $lot->update(['status' => 'listing_ready']);
+        $market = Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $context['user']->id,
+            'title' => 'Inventory lot offer',
+            'type' => 'Arabica',
+            'process' => 'Washed',
+            'quantity' => 600,
+            'available_quantity' => 600,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 8,
+            'status' => 'live',
+            'is_public' => true,
+            'metadata' => [],
+        ]);
+        Offer::query()->create([
+            'offer_number' => 'OFR-INV-STATS-001',
+            'user_id' => User::factory()->create(['trade_role' => 'buyer'])->id,
+            'market_id' => $market->id,
+            'crop_type' => 'Arabica',
+            'quantity' => 100,
+            'unit_price' => 8,
+            'total_amount' => 800,
+            'currency' => 'USD',
+            'status' => 'pending',
+        ]);
+
         $this->actingAs($context['user'])->get(route('inventory.index', ['tab' => 'lots']))
             ->assertInertia(fn ($page) => $page
                 ->component('Inventory/Inventory')
                 ->where('initialTab', 'lots')
-                ->has('lots', 1));
+                ->has('lots', 1)
+                ->has('inventoryStats', 6)
+                ->where('inventoryStats.0.label', 'Collections')
+                ->where('inventoryStats.0.value', '2')
+                ->where('inventoryStats.0.detail', '600.00 kg')
+                ->where('inventoryStats.1.label', 'Batches')
+                ->where('inventoryStats.1.value', '2')
+                ->where('inventoryStats.1.detail', '600.00 kg net weight')
+                ->where('inventoryStats.2.label', 'Lots')
+                ->where('inventoryStats.2.value', '1')
+                ->where('inventoryStats.2.detail', '600.00 kg net weight')
+                ->where('inventoryStats.3.label', 'Published lots')
+                ->where('inventoryStats.3.value', '1')
+                ->where('inventoryStats.4.label', 'Buyer offers')
+                ->where('inventoryStats.4.value', '1')
+                ->where('inventoryStats.5.label', 'Awaiting review')
+                ->where('inventoryStats.5.value', '1'));
     }
 
     public function test_invalid_batch_selection_rolls_back_lot_and_all_batch_changes(): void
@@ -79,6 +125,40 @@ class LotBatchAssignmentTest extends TestCase
         $this->assertDatabaseCount('lot_batch', 0);
         $this->assertDatabaseHas('batches', ['id' => $eligible->id, 'status' => 'received']);
         $this->assertDatabaseHas('batches', ['id' => $ineligible->id, 'status' => 'depleted']);
+    }
+
+    public function test_batch_can_be_split_across_multiple_lots_up_to_its_remaining_weight(): void
+    {
+        $context = $this->context();
+        $batch = $this->batch($context, 'BTH-SPLIT-LOT-001', 600);
+
+        $this->actingAs($context['user'])->post(route('inventory.lots.store'), [
+            ...$this->validLotPayload(),
+            'quantity_bags' => 5,
+            'batch_ids' => [$batch->id],
+        ])->assertSessionHasNoErrors();
+
+        $available = app(\App\Services\BatchService::class)->availableForLot($context['user']->id, $context['inventory']->id);
+        $this->assertCount(1, $available);
+        $this->assertSame(300.0, (float) $available->first()->weight - (float) $available->first()->lot_batches_sum_allocation_kg);
+
+        $this->actingAs($context['user'])->post(route('inventory.lots.store'), [
+            ...$this->validLotPayload(),
+            'lot_number' => 'LOT-SPLIT-LOT-002',
+            'quantity_bags' => 5,
+            'batch_ids' => [$batch->id],
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($context['user'])->post(route('inventory.lots.store'), [
+            ...$this->validLotPayload(),
+            'lot_number' => 'LOT-SPLIT-LOT-003',
+            'quantity_bags' => 5,
+            'batch_ids' => [$batch->id],
+        ])->assertSessionHasErrors('batch_ids');
+
+        $this->assertDatabaseCount('lots', 2);
+        $this->assertSame(600.0, (float) LotBatch::query()->where('batch_id', $batch->id)->sum('allocation_kg'));
+        $this->assertDatabaseHas('batches', ['id' => $batch->id, 'status' => Batch::STATUS_ASSIGNED_TO_LOT]);
     }
 
     public function test_duplicate_or_already_assigned_batches_cannot_be_selected_again(): void
@@ -245,11 +325,11 @@ class LotBatchAssignmentTest extends TestCase
         $this->assertDatabaseHas('lots', ['id' => $lot->id, 'net_weight_kg' => '300.00']);
     }
 
-    public function test_pending_and_received_are_both_eligible_under_the_current_batch_lifecycle(): void
+    public function test_pending_received_and_partially_allocated_batches_are_eligible_for_lot_assignment(): void
     {
         $this->assertTrue(Batch::isEligibleForLot('pending'));
         $this->assertTrue(Batch::isEligibleForLot('received'));
-        $this->assertFalse(Batch::isEligibleForLot('assigned_to_lot'));
+        $this->assertTrue(Batch::isEligibleForLot('assigned_to_lot'));
     }
 
     public function test_reconciliation_decision_is_audited_without_changing_the_allocation(): void
@@ -345,7 +425,7 @@ class LotBatchAssignmentTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         UserProfile::query()->create(['user_id' => $admin->id]);
-        $other = User::factory()->create(['role' => 'user']);
+        $other = User::factory()->create(['role' => 'user', 'trade_role' => 'seller']);
         UserProfile::query()->create(['user_id' => $other->id]);
 
         $this->actingAs($other)->get(route('admin.lot-batch-reconciliation.index'))->assertForbidden();
@@ -457,7 +537,7 @@ class LotBatchAssignmentTest extends TestCase
     /** @return array{user: User, inventory: Inventory, farm: Farm} */
     private function context(): array
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['trade_role' => 'seller']);
         UserProfile::query()->create(['user_id' => $user->id]);
         $inventory = Inventory::query()->create([
             'user_id' => $user->id,

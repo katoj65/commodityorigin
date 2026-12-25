@@ -43,6 +43,7 @@ const form = useForm({
     defect_count: '',
     cup_score: '',
     notes: '',
+    yield_adjustment_reason: '',
 });
 
 const dialogVisible = computed({
@@ -71,6 +72,7 @@ const hydrateForm = () => {
         defect_count: props.batch.defect_count ?? '',
         cup_score: props.batch.cup_score ?? '',
         notes: props.batch.notes ?? '',
+        yield_adjustment_reason: props.batch.yield_adjustment_reason ?? '',
     });
 
     form.reset();
@@ -293,6 +295,11 @@ const submit = () => {
                         <label class="afc-field__label">Notes <small>(optional)</small></label>
                         <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="Add warehouse, quality, or traceability notes" class="afc-input" :class="{ 'afc-input--error': form.errors.notes }" />
                         <span v-if="form.errors.notes" class="afc-field__error">{{ form.errors.notes }}</span>
+                    </div>
+                    <div v-if="props.batch.input_weight_kg !== null && Number(form.net_weight_kg || 0) > Number(props.batch.input_weight_kg || 0) + 0.005" class="afc-field afc-field--span2">
+                        <label class="afc-field__label">Reason output exceeds measured input</label>
+                        <el-input v-model="form.yield_adjustment_reason" type="textarea" :rows="2" placeholder="Explain the measured output difference" />
+                        <span v-if="form.errors.yield_adjustment_reason" class="afc-field__error">{{ form.errors.yield_adjustment_reason }}</span>
                     </div>
                 </div>
             </div>

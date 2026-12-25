@@ -8,20 +8,26 @@ use App\Models\User;
 
 class LotPolicy
 {
+    public function viewAny(User $user): bool
+    {
+        return $user->isAdmin() || $user->canSellCoffee();
+    }
+
     /**
      * Determine whether the user can create a lot.
      *
      * When authorizing against a specific batch (the batch-scoped creation
-     * flow), the batch must be owned by the user. Otherwise — the
-     * standalone lot creation form, where a batch is linked afterward via
-     * the lot_batch pivot rather than at creation time — any authenticated
-     * user may create a lot, since the role:farmer,admin,buyer route
-     * middleware already restricts who reaches it.
+     * flow), the batch must be owned by the user. Standalone lot creation
+     * still requires a selling trading role; batches can be linked afterward.
      */
     public function create(User $user, ?Batch $batch = null): bool
     {
         if ($user->isAdmin()) {
             return true;
+        }
+
+        if (! $user->canSellCoffee()) {
+            return false;
         }
 
         if ($batch) {
@@ -71,6 +77,10 @@ class LotPolicy
     {
         if ($user->isAdmin()) {
             return true;
+        }
+
+        if (! $user->canSellCoffee()) {
+            return false;
         }
 
         return (int) $lot->user_id === (int) $user->id

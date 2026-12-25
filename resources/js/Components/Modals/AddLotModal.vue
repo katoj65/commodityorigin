@@ -67,7 +67,18 @@ function emptyForm() {
 }
 
 const form = useForm(emptyForm());
-const selectedBatches = computed(() => props.availableBatches.filter((batch) => form.batch_ids.includes(batch.id)));
+const selectedBatches = computed(() => form.batch_ids.slice().sort((a, b) => Number(a) - Number(b)).map((id) => props.availableBatches.find((batch) => Number(batch.id) === Number(id))).filter(Boolean));
+const lotWeightKg = computed(() => Number(form.quantity_bags || 0) * Number(form.bag_weight_kg || 0));
+const allocationPlan = computed(() => {
+    let remaining = lotWeightKg.value;
+    return selectedBatches.value.map((batch) => {
+        const available = Number(batch.available_for_lot_kg ?? batch.net_weight_kg ?? 0);
+        const allocation = Math.min(Math.max(remaining, 0), available);
+        remaining -= allocation;
+        return { id: batch.id, allocation, available };
+    });
+});
+const unallocatedLotWeight = computed(() => Math.max(lotWeightKg.value - allocationPlan.value.reduce((sum, item) => sum + item.allocation, 0), 0));
 const batchSelectionError = computed(() => form.errors.batch_ids
     || Object.entries(form.errors).find(([key]) => key.startsWith('batch_ids.'))?.[1]);
 
@@ -161,22 +172,28 @@ function submit() {
                             <el-option
                                 v-for="batch in availableBatches"
                                 :key="batch.id"
-                                :label="`${batch.batch_number} · ${batch.variety || 'Coffee'} · ${Number(batch.net_weight_kg || 0).toLocaleString()} kg`"
+                                :label="`${batch.batch_number} · ${batch.variety || 'Coffee'} · ${Number(batch.available_for_lot_kg ?? batch.net_weight_kg ?? 0).toLocaleString()} kg available`"
                                 :value="batch.id"
                             />
                         </el-select>
                         <span v-if="batchSelectionError" class="alm-field__error">{{ batchSelectionError }}</span>
-                        <span v-else-if="!availableBatches.length" class="alm-field__hint">No eligible, unassigned batches are available in this inventory.</span>
+                        <span v-else-if="!availableBatches.length" class="alm-field__hint">No batches with available weight are in this inventory.</span>
                         <div v-if="selectedBatches.length" class="alm-selected-batches">
                             <div v-for="batch in selectedBatches" :key="batch.id" class="alm-selected-batch">
                                 <div class="alm-selected-batch__identity">
                                     <strong>{{ batch.batch_number }}</strong>
-                                    <span>{{ batch.variety || 'Coffee' }} · {{ Number(batch.net_weight_kg || 0).toLocaleString() }} kg</span>
+                                    <span>{{ batch.variety || 'Coffee' }} · {{ Number(batch.available_for_lot_kg ?? batch.net_weight_kg ?? 0).toLocaleString() }} kg available</span>
                                 </div>
+                                <div class="alm-selected-batch__allocation">Lot allocation <strong>{{ Number(allocationPlan.find((item) => item.id === batch.id)?.allocation || 0).toLocaleString() }} kg</strong></div>
                                 <button type="button" :aria-label="`Remove ${batch.batch_number}`" @click="removeBatch(batch.id)">
                                     <el-icon :size="13"><Close /></el-icon>
                                 </button>
                             </div>
+                        </div>
+                        <div v-if="selectedBatches.length" class="alm-allocation-summary">
+                            <span>Lot quantity {{ lotWeightKg.toLocaleString() }} kg</span>
+                            <span v-if="unallocatedLotWeight > 0">{{ unallocatedLotWeight.toLocaleString() }} kg still needs batch allocation</span>
+                            <span v-else>Selected batches cover the lot quantity</span>
                         </div>
                     </div>
                     <div class="alm-field alm-field--span2">
@@ -424,6 +441,9 @@ function submit() {
 .alm-selected-batch__identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .alm-selected-batch__identity strong { color: #145C42; font-size: 11px; }
 .alm-selected-batch__identity span { color: #6F7677; font-size: 10px; }
+.alm-selected-batch__allocation { color: #6F7677; font-size: 10px; white-space: nowrap; }
+.alm-selected-batch__allocation strong { color: #121516; }
+.alm-allocation-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 10px; padding: 8px 10px; color: #4B5457; font-size: 10px; background: #F1F2F3; border-radius: 5px; }
 .alm-selected-batch button { display: grid; width: 25px; height: 25px; flex: 0 0 25px; place-items: center; border: 0; border-radius: 5px; background: #E9EFEC; color: #41504A; cursor: pointer; }
 
 .alm-input { width: 100%; }

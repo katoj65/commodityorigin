@@ -7,6 +7,16 @@ use App\Models\User;
 
 class BatchPolicy
 {
+    public function viewAny(User $user): bool
+    {
+        return $user->isAdmin() || $user->canSellCoffee();
+    }
+
+    public function create(User $user): bool
+    {
+        return $user->isAdmin() || $user->canSellCoffee();
+    }
+
     /**
      * Determine whether the user can view the batch profile.
      *
@@ -18,6 +28,10 @@ class BatchPolicy
     {
         if ($user->isAdmin()) {
             return true;
+        }
+
+        if (! $user->canSellCoffee()) {
+            return false;
         }
 
         if ($this->ownsBatch($user, $batch)) {
@@ -34,7 +48,7 @@ class BatchPolicy
      */
     public function update(User $user, Batch $batch): bool
     {
-        return $user->isAdmin() || $this->ownsBatch($user, $batch);
+        return $user->isAdmin() || ($user->canSellCoffee() && $this->ownsBatch($user, $batch));
     }
 
     /**
@@ -42,7 +56,7 @@ class BatchPolicy
      */
     public function delete(User $user, Batch $batch): bool
     {
-        return $user->isAdmin() || $this->ownsBatch($user, $batch);
+        return $user->isAdmin() || ($user->canSellCoffee() && $this->ownsBatch($user, $batch));
     }
 
     private function ownsBatch(User $user, Batch $batch): bool

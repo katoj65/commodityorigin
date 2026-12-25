@@ -200,6 +200,11 @@ class LotService
                 'batch_number',
             );
             $lockedBatch = $lockedBatches->firstOrFail();
+            if (LotBatch::query()->where('lot_id', $lockedLot->id)->where('batch_id', $lockedBatch->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'batch_number' => "Batch {$lockedBatch->batch_number} is already linked to this lot.",
+                ]);
+            }
             $allocatedHundredths = WeightMath::toHundredths(LotBatch::query()
                 ->where('lot_id', $lockedLot->id)
                 ->lockForUpdate()
@@ -213,9 +218,10 @@ class LotService
                 ]);
             }
 
-            if ($allocationHundredths > WeightMath::toHundredths($lockedBatch->weight)) {
+            $availableBatchHundredths = $this->remainingBatchWeightHundredths($lockedBatch);
+            if ($allocationHundredths > $availableBatchHundredths) {
                 throw ValidationException::withMessages([
-                    'allocation_kg' => sprintf('Allocation cannot exceed the batch weight of %.2f kg.', (float) $lockedBatch->weight),
+                    'allocation_kg' => sprintf('Only %s kg remains unallocated from this batch.', WeightMath::fromHundredths($availableBatchHundredths)),
                 ]);
             }
 
@@ -308,9 +314,9 @@ class LotService
                 ]);
             }
 
-            if ($batch->lotBatches()->exists()) {
+            if ($this->remainingBatchWeightHundredths($batch) <= 0) {
                 throw ValidationException::withMessages([
-                    $errorKey => "Batch {$batch->batch_number} is already attached to a lot.",
+                    $errorKey => "Batch {$batch->batch_number} has no unallocated weight remaining.",
                 ]);
             }
 
@@ -344,7 +350,7 @@ class LotService
             throw ValidationException::withMessages(['batch_ids' => 'Lot weight must be greater than zero.']);
         }
 
-        $selectedCapacityHundredths = $batches->sum(fn (Batch $batch): int => WeightMath::toHundredths($batch->weight));
+        $selectedCapacityHundredths = $batches->sum(fn (Batch $batch): int => $this->remainingBatchWeightHundredths($batch));
         if ($selectedCapacityHundredths < $lotWeightHundredths) {
             throw ValidationException::withMessages([
                 'batch_ids' => sprintf(
@@ -364,7 +370,7 @@ class LotService
         $remainingAllocation = WeightMath::toHundredths($lotWeightKg);
 
         foreach ($batches->values() as $batch) {
-            $batchCapacity = WeightMath::toHundredths($batch->weight);
+            $batchCapacity = $this->remainingBatchWeightHundredths($batch);
             $allocation = min($batchCapacity, $remainingAllocation);
 
             if ($allocation <= 0 || $allocation > $batchCapacity) {
@@ -402,6 +408,15 @@ class LotService
         return $lotBatch;
     }
 
+    /** Return batch weight not already allocated to any lot, in hundredths of kg. */
+    private function remainingBatchWeightHundredths(Batch $batch): int
+    {
+        $batchWeight = WeightMath::toHundredths($batch->weight);
+        $allocated = WeightMath::toHundredths($batch->lotBatches()->sum('allocation_kg'));
+
+        return max($batchWeight - $allocated, 0);
+    }
+
     /**
      * Create a lot allocated from a specific batch — validates the
      * allocation against the batch's remaining (unallocated) quantity and
@@ -423,7 +438,7 @@ class LotService
             }
 
             $allocationHundredths = WeightMath::toHundredths($data['allocation_kg']);
-            $batchWeightHundredths = WeightMath::toHundredths($batch->weight);
+            $batchWeightHundredths = $this->remainingBatchWeightHundredths($batch);
             if ($allocationHundredths <= 0 || $allocationHundredths > $batchWeightHundredths) {
                 throw ValidationException::withMessages([
                     'allocation_kg' => sprintf('Lot allocation must be greater than zero and cannot exceed the batch weight of %s kg.', WeightMath::fromHundredths($batchWeightHundredths)),

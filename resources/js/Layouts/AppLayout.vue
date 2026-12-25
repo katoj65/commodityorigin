@@ -42,6 +42,7 @@ const mobileMenuOpen = ref(false);
 
 const user = computed(() => page.props.auth.user);
 const isAdmin = computed(() => user.value?.role === 'admin');
+const canSellCoffee = computed(() => isAdmin.value || Boolean(user.value?.can_sell_coffee));
 const avatarUrl = computed(() => ((user.value?.profile_type === 'business' || user.value?.role === 'business')
     ? user.value?.business_logo_url
     : user.value?.profile?.profile_photo_url));
@@ -88,6 +89,8 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
+            ...(canSellCoffee.value ? [{ label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') }] : []),
+            { label: 'Offers', href: route('offers.index'), active: route().current('offers.*') },
             ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
             ...(user.value ? [{ label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value }] : []),
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
@@ -109,7 +112,6 @@ const mobileNavSections = computed(() => isAdmin.value ? [
     {
         title: 'Operations',
         items: [
-            { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') },
             { label: 'Calendar', href: route('calendar.index'), active: route().current('calendar.*') },
             { label: 'Contacts', href: route('contact.index'), active: route().current('contact.*') },
             { label: 'Season', href: route('season.index'), active: route().current('season.*') },
@@ -142,6 +144,8 @@ const mobileNavSections = computed(() => isAdmin.value ? [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
+            ...(canSellCoffee.value ? [{ label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') }] : []),
+            { label: 'Offers', href: route('offers.index'), active: route().current('offers.*') },
             ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
             ...(user.value ? [{ label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value }] : []),
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },

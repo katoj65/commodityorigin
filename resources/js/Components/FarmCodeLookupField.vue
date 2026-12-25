@@ -6,7 +6,7 @@
    farm_id" instead of a picker — originally duplicated between
    AddFarmCollectionModal.vue and ImportFarmCollectionsModal.vue; pulled
    out here so there's exactly one copy of the lookup. */
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 
 const props = defineProps({
     modelValue: { type: [Number, String], default: '' },
@@ -20,6 +20,16 @@ const emit = defineEmits(['update:modelValue', 'resolved']);
 const code = ref('');
 const status = ref('idle'); // idle | loading | found | not-found
 const foundName = ref('');
+let lookupGeneration = 0;
+
+watch(code, () => {
+    lookupGeneration += 1;
+    if (status.value !== 'idle') {
+        emit('update:modelValue', '');
+        foundName.value = '';
+        status.value = 'idle';
+    }
+});
 
 async function lookup() {
     const value = code.value.trim();
@@ -31,19 +41,23 @@ async function lookup() {
         return;
     }
 
+    const generation = ++lookupGeneration;
     status.value = 'loading';
     try {
         const { data } = await axios.get(route('farm.find-by-code'), { params: { farm_code: value } });
+        if (generation !== lookupGeneration || value !== code.value.trim()) return;
         emit('update:modelValue', data.id);
         foundName.value = data.name;
         status.value = 'found';
         emit('resolved', data);
     } catch (error) {
+        if (generation !== lookupGeneration || value !== code.value.trim()) return;
         status.value = 'not-found';
     }
 }
 
 function reset() {
+    lookupGeneration += 1;
     code.value = '';
     status.value = 'idle';
     foundName.value = '';

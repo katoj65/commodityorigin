@@ -2,12 +2,13 @@
 import { computed, reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
-    ArrowRight, Box, Calendar, ChatLineRound, CollectionTag, CoffeeCup, Document, Filter,
+    ArrowRight, Box, ChatLineRound, CollectionTag, CoffeeCup, Document, Filter,
     Plus, Refresh, Search, ShoppingBag, User,
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import FilterForm from '@/Components/Marketplace/FilterForm.vue';
 import PageTabs from '@/Components/PageTabs.vue';
+import StatIcon from '@/Components/StatIcon.vue';
 
 const props = defineProps({
     offers: { type: Object, default: () => ({ data: [], current_page: 1, last_page: 1, total: 0 }) },
@@ -117,10 +118,10 @@ const withdraw = (offer) => {
             <PageTabs :tabs="workspaceTabs" :actions="workspaceActions" :active="view" label="Offer workspace views" actions-label="Related marketplace pages" />
 
             <section class="workspace-stats" aria-label="Offer workspace summary">
-                <article><span class="stat-icon"><el-icon><Box /></el-icon></span><div><small>Active offers</small><strong>{{ number(stats.active_offers) }}</strong></div></article>
-                <article><span class="stat-icon"><el-icon><CollectionTag /></el-icon></span><div><small>My offers</small><strong>{{ number(stats.my_offers) }}</strong></div></article>
-                <article><span class="stat-icon"><el-icon><ChatLineRound /></el-icon></span><div><small>Open enquiries</small><strong>{{ number(stats.open_enquiries) }}</strong></div></article>
-                <article><span class="stat-icon"><el-icon><Calendar /></el-icon></span><div><small>Awaiting my response</small><strong>{{ number(stats.awaiting_response) }}</strong></div></article>
+                <article><StatIcon icon="box" /><div><small>Active offers</small><strong>{{ number(stats.active_offers) }}</strong></div></article>
+                <article><StatIcon icon="tag" /><div><small>My offers</small><strong>{{ number(stats.my_offers) }}</strong></div></article>
+                <article><StatIcon icon="chat-left-text" /><div><small>Open enquiries</small><strong>{{ number(stats.open_enquiries) }}</strong></div></article>
+                <article><StatIcon icon="calendar-check" /><div><small>Awaiting my response</small><strong>{{ number(stats.awaiting_response) }}</strong></div></article>
             </section>
 
             <el-dialog v-model="filterDialogVisible" class="offers-filter-dialog" width="680px" align-center append-to-body :close-on-click-modal="false">

@@ -6,6 +6,7 @@ import AddFarmCollectionModal from '@/Components/Modals/AddFarmCollectionModal.v
 import AddBatchModal from '@/Components/Modals/AddBatchModal.vue';
 import AddLotModal from '@/Components/Modals/AddLotModal.vue';
 import FilterForm from '@/Components/Marketplace/FilterForm.vue';
+import StatIcon from '@/Components/StatIcon.vue';
 
 /* The original inventory layout is retained with app theme tokens. The
    summary cards and record tables use data supplied by InventoryController;
@@ -17,6 +18,7 @@ const props = defineProps({
     activationExpiresAt: { type: String, default: null },
     activationRemainingSeconds: { type: Number, default: 0 },
     canAddFarmCollections: { type: Boolean, default: false },
+    inventoryStats: { type: Array, default: () => [] },
     processOptions: { type: Array, default: () => [] },
     dryingMethodOptions: { type: Array, default: () => [] },
     millingOptions: { type: Array, default: () => [] },
@@ -100,33 +102,19 @@ onMounted(() => {
 });
 onUnmounted(() => window.clearInterval(countdownInterval));
 
-const totalRecords = computed(() => props.farmCollections.length + props.batches.length + props.lots.length);
-
-function kgFromCollection(row) {
-    const quantity = Number(row.quantity || 0);
-    const unit = String(row.unit || '').trim().toUpperCase();
-    if (['KG', 'KGS'].includes(unit)) return quantity;
-    if (['MT', 'TONNE', 'TONNES'].includes(unit)) return quantity * 1000;
-    return 0;
-}
-
-function totalKg(rows, accessor) {
-    return rows.reduce((sum, row) => sum + Number(accessor(row) || 0), 0);
-}
-
 function formatQuantity(value) {
     return Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
-const collectionKg = computed(() => totalKg(props.farmCollections, kgFromCollection));
-const batchKg = computed(() => totalKg(props.batches, (row) => row.net_weight_kg));
-const lotKg = computed(() => totalKg(props.lots, (row) => row.net_weight_kg));
-
 const activeTab = ref('collections');
 const tableSearch = ref('');
 const tableStatus = ref('');
+const tableCoffeeType = ref('');
+const tableOrigin = ref('');
 const tableSearchDraft = ref('');
 const tableStatusDraft = ref('');
+const tableCoffeeTypeDraft = ref('');
+const tableOriginDraft = ref('');
 const tablePage = ref(1);
 const tablePageSize = 10;
 const tableSortProp = ref('');
@@ -140,10 +128,43 @@ const activeRows = computed(() => ({
 
 const categoryLabel = computed(() => ({ collections: 'farm collections', batches: 'processing batches', lots: 'commercial lots' }[activeTab.value]));
 const availableStatuses = computed(() => [...new Set(activeRows.value.map((row) => row.status).filter(Boolean))].sort());
+function coffeeTypeFor(row) {
+    if (activeTab.value === 'collections') return row.coffee_type || '';
+    if (activeTab.value === 'batches') {
+        return row.coffee_type || row.farm_collection_links?.map((link) => link.farm_collection?.coffee_type).find(Boolean) || '';
+    }
+    return row.coffee_type || '';
+}
+
+function originFor(row) {
+    if (activeTab.value === 'collections') return [row.farm?.district, row.farm?.region, row.farm?.country].filter(Boolean).join(', ');
+    if (activeTab.value === 'batches') {
+        const farm = row.farm_collection_links?.map((link) => link.farm_collection?.farm).find(Boolean);
+        return [farm?.district, farm?.region, farm?.country].filter(Boolean).join(', ');
+    }
+    return [row.region, row.origin].filter(Boolean).join(', ');
+}
+
+function sourceCollectionReferences(row) {
+    return (row.farm_collection_links || [])
+        .map((link) => link.farm_collection?.collection_code)
+        .filter(Boolean);
+}
+
+function sourceBatchReferences(row) {
+    return (row.lot_batches || [])
+        .map((link) => link.batch_number || link.batch?.batch_number)
+        .filter(Boolean);
+}
+
+const availableCoffeeTypes = computed(() => [...new Set(activeRows.value.map(coffeeTypeFor).filter(Boolean))].sort());
+const availableOrigins = computed(() => [...new Set(activeRows.value.map(originFor).filter(Boolean))].sort());
 const filteredRows = computed(() => {
     const query = tableSearch.value.trim().toLocaleLowerCase();
     return activeRows.value.filter((row) => {
         if (tableStatus.value && String(row.status || '') !== tableStatus.value) return false;
+        if (tableCoffeeType.value && coffeeTypeFor(row) !== tableCoffeeType.value) return false;
+        if (tableOrigin.value && originFor(row) !== tableOrigin.value) return false;
         if (!query) return true;
 
         const searchableValues = {
@@ -201,18 +222,24 @@ function handleTableSort({ prop, order }) {
 function applyTableFilters() {
     tableSearch.value = tableSearchDraft.value.trim();
     tableStatus.value = tableStatusDraft.value;
+    tableCoffeeType.value = tableCoffeeTypeDraft.value;
+    tableOrigin.value = tableOriginDraft.value;
     tablePage.value = 1;
 }
 
 function clearTableFilters() {
     tableSearchDraft.value = '';
     tableStatusDraft.value = '';
+    tableCoffeeTypeDraft.value = '';
+    tableOriginDraft.value = '';
     tableSearch.value = '';
     tableStatus.value = '';
+    tableCoffeeType.value = '';
+    tableOrigin.value = '';
     tablePage.value = 1;
 }
 
-watch([activeTab, tableSearch, tableStatus], () => {
+watch([activeTab, tableSearch, tableStatus, tableCoffeeType, tableOrigin], () => {
     tablePage.value = 1;
     tableSortProp.value = '';
     tableSortOrder.value = '';
@@ -235,6 +262,14 @@ function formatDate(value) {
     return Number.isNaN(date.getTime())
         ? '—'
         : date.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function lotAvailableQuantity(row) {
+    return row.market?.available_quantity ?? row.net_weight_kg;
+}
+
+function batchAvailableQuantity(row) {
+    return row.available_for_lot_kg ?? Math.max(Number(row.net_weight_kg || 0) - Number(row.allocated_to_lots_kg || 0), 0);
 }
 
 function statusTagType(status) {
@@ -326,39 +361,29 @@ function openInventoryRecord(type, row) {
                         <i class="bi bi-archive" aria-hidden="true"></i><span>Commercial lots</span><span class="inv-tab-count">{{ lots.length }}</span>
                     </button>
                 </div>
-                <div class="inv-category-actions" aria-label="Add inventory records">
+                <div v-if="canAddFarmCollections || inventoryState === 'active'" class="inv-category-actions" aria-label="Add coffee inventory">
                     <el-button v-if="canAddFarmCollections" class="inv-action-button" @click="addCollectionOpen = true">
-                        <i class="bi bi-truck" aria-hidden="true"></i><span>+ Collection</span>
+                        <i class="bi bi-truck" aria-hidden="true"></i><span>Add Collection</span>
                     </el-button>
                     <el-button class="inv-action-button" @click="addBatchOpen = true">
-                        <i class="bi bi-layers" aria-hidden="true"></i><span>+ Batch</span>
+                        <i class="bi bi-layers" aria-hidden="true"></i><span>Add Batch</span>
                     </el-button>
                     <el-button type="primary" class="inv-action-button inv-action-button--primary" @click="addLotOpen = true">
-                        <i class="bi bi-archive" aria-hidden="true"></i><span>+ Lot</span>
+                        <i class="bi bi-archive" aria-hidden="true"></i><span>Add Lot</span>
                     </el-button>
                 </div>
             </nav>
 
             <section class="inv-stats" aria-label="Inventory summary">
-                <article class="inv-card inv-stat">
-                    <div class="inv-stat__top"><span class="inv-stat__label">Inventory records</span><span class="inv-stat__icon"><i class="bi bi-collection" aria-hidden="true"></i></span></div>
-                    <strong class="inv-stat__value">{{ totalRecords }} <small>records</small></strong>
-                    <div class="inv-stat__meta"><span>Across all categories</span><strong>3 categories</strong></div>
-                </article>
-                <article class="inv-card inv-stat">
-                    <div class="inv-stat__top"><span class="inv-stat__label">Farm collections</span><span class="inv-stat__icon"><i class="bi bi-truck" aria-hidden="true"></i></span></div>
-                    <strong class="inv-stat__value">{{ formatQuantity(collectionKg) }} <small>kg</small></strong>
-                    <div class="inv-stat__meta"><span>Recorded intake</span><strong>{{ farmCollections.length }} collections</strong></div>
-                </article>
-                <article class="inv-card inv-stat">
-                    <div class="inv-stat__top"><span class="inv-stat__label">Processing batches</span><span class="inv-stat__icon"><i class="bi bi-layers" aria-hidden="true"></i></span></div>
-                    <strong class="inv-stat__value">{{ formatQuantity(batchKg) }} <small>kg</small></strong>
-                    <div class="inv-stat__meta"><span>Net batch weight</span><strong>{{ batches.length }} batches</strong></div>
-                </article>
-                <article class="inv-card inv-stat inv-stat--highlight">
-                    <div class="inv-stat__top"><span class="inv-stat__label">Commercial lots</span><span class="inv-stat__icon"><i class="bi bi-archive" aria-hidden="true"></i></span></div>
-                    <strong class="inv-stat__value">{{ formatQuantity(lotKg) }} <small>kg</small></strong>
-                    <div class="inv-stat__meta"><span>Net lot weight</span><strong>{{ lots.length }} lots</strong></div>
+                <article v-for="stat in inventoryStats" :key="stat.label" class="inv-card inv-stat" :title="stat.note">
+                    <div class="inv-stat__top">
+                        <span class="inv-stat__label">{{ stat.label }}</span>
+                        <StatIcon :icon="stat.icon" />
+                    </div>
+                    <strong class="inv-stat__value">
+                        {{ stat.value }} <small v-if="stat.unit">{{ stat.unit }}</small>
+                    </strong>
+                    <div class="inv-stat__meta" :title="stat.detail"><span>{{ stat.detail }}</span></div>
                 </article>
             </section>
 
@@ -379,6 +404,8 @@ function openInventoryRecord(type, row) {
                         @clear="clearTableFilters"
                     >
                         <label class="market-filter-search"><span>Search inventory</span><el-input v-model="tableSearchDraft" class="inv-record-search" clearable placeholder="ID, origin, grade or coffee"><template #prefix><i class="bi bi-search" aria-hidden="true"></i></template></el-input></label>
+                        <label class="inv-filter-type"><span>Coffee type</span><el-select v-model="tableCoffeeTypeDraft" class="inv-record-type" clearable placeholder="All coffee types"><el-option v-for="type in availableCoffeeTypes" :key="type" :label="type" :value="type" /></el-select></label>
+                        <label class="inv-filter-origin"><span>Origin</span><el-select v-model="tableOriginDraft" class="inv-record-origin" clearable filterable placeholder="All origins"><el-option v-for="origin in availableOrigins" :key="origin" :label="origin" :value="origin" /></el-select></label>
                         <label class="inv-filter-status"><span>Status</span><el-select v-model="tableStatusDraft" class="inv-record-status" clearable placeholder="All statuses"><el-option v-for="status in availableStatuses" :key="status" :label="statusText(status)" :value="status" /></el-select></label>
                     </FilterForm>
 
@@ -436,6 +463,7 @@ function openInventoryRecord(type, row) {
                                         <template #default="{ row }">
                                             <span>{{ row.processing_method || '—' }}</span>
                                             <small class="inv-row-secondary">{{ [row.drying_method, row.screen_size].filter(Boolean).join(' · ') || 'No additional details' }}</small>
+                                            <small v-if="sourceCollectionReferences(row).length" class="inv-row-secondary">From {{ sourceCollectionReferences(row).join(', ') }}</small>
                                         </template>
                                     </el-table-column>
                                     <el-table-column label="Warehouse" min-width="110">
@@ -444,8 +472,11 @@ function openInventoryRecord(type, row) {
                                     <el-table-column label="Bags" min-width="75" align="right">
                                         <template #default="{ row }">{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</template>
                                     </el-table-column>
-                                    <el-table-column prop="net_weight_kg" label="Net weight" min-width="100" align="right" sortable="custom">
-                                        <template #default="{ row }">{{ row.net_weight_kg == null ? '—' : formatQuantity(row.net_weight_kg) + ' kg' }}</template>
+                                    <el-table-column prop="available_for_lot_kg" label="Available for lots" min-width="110" align="right" sortable="custom">
+                                        <template #default="{ row }">
+                                            <span>{{ row.net_weight_kg == null ? '—' : formatQuantity(batchAvailableQuantity(row)) + ' kg' }}</span>
+                                            <small v-if="Number(row.allocated_to_lots_kg || 0) > 0" class="inv-row-secondary">available · {{ formatQuantity(row.net_weight_kg) }} kg total</small>
+                                        </template>
                                     </el-table-column>
                                     <el-table-column prop="processing_date" label="Processing date" min-width="100" sortable="custom">
                                         <template #default="{ row }">{{ formatDate(row.processing_date) }}</template>
@@ -466,6 +497,8 @@ function openInventoryRecord(type, row) {
                                         <template #default="{ row }">
                                             <strong class="inv-row-primary">{{ row.lot_number || ('Lot #' + row.id) }}</strong>
                                             <small v-if="row.lot_name" class="inv-row-secondary">{{ row.lot_name }}</small>
+                                            <small v-if="sourceBatchReferences(row).length" class="inv-row-secondary">From {{ sourceBatchReferences(row).join(', ') }}</small>
+                                            <small v-if="row.is_published" class="inv-row-secondary inv-published-label">Offer published</small>
                                         </template>
                                     </el-table-column>
                                     <el-table-column label="Coffee" min-width="120">
@@ -478,7 +511,10 @@ function openInventoryRecord(type, row) {
                                         <template #default="{ row }">{{ [row.region, row.origin].filter(Boolean).join(', ') || '—' }}</template>
                                     </el-table-column>
                                     <el-table-column prop="net_weight_kg" label="Quantity" min-width="95" align="right" sortable="custom">
-                                        <template #default="{ row }">{{ row.net_weight_kg == null ? '—' : formatQuantity(row.net_weight_kg) + ' kg' }}</template>
+                                        <template #default="{ row }">
+                                            <span>{{ lotAvailableQuantity(row) == null ? '—' : formatQuantity(lotAvailableQuantity(row)) + ' kg' }}</span>
+                                            <small v-if="row.market" class="inv-row-secondary">available · {{ formatQuantity(row.net_weight_kg) }} kg total</small>
+                                        </template>
                                     </el-table-column>
                                     <el-table-column label="Bags" min-width="70" align="right">
                                         <template #default="{ row }">{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</template>
@@ -490,7 +526,7 @@ function openInventoryRecord(type, row) {
                                         <template #default="{ row }"><el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag></template>
                                     </el-table-column>
                                     <el-table-column label="" width="80" align="right" fixed="right">
-                                        <template #default="{ row }"><el-button link type="primary" @click="openInventoryRecord('lots', row)">Open</el-button></template>
+                                        <template #default="{ row }"><el-button link type="primary" @click="openInventoryRecord('lots', row)">{{ row.is_published ? 'Open' : 'Create Offer' }}</el-button></template>
                                     </el-table-column>
                                     <template #empty><el-empty :description="emptyTableMessage" :image-size="64" /></template>
                                 </el-table>
@@ -514,12 +550,12 @@ function openInventoryRecord(type, row) {
                         <template v-else-if="activeTab === 'batches'">
                             <article v-for="row in pageRows(filteredRows)" :key="row.id" class="inv-mobile-record">
                                 <div class="inv-mobile-record__head">
-                                    <div><strong>{{ row.batch_number || ('Batch #' + row.id) }}</strong><small>{{ row.processing_method || 'Processing not recorded' }} · {{ row.warehouse_location || 'Warehouse not recorded' }}</small></div>
+                                    <div><strong>{{ row.batch_number || ('Batch #' + row.id) }}</strong><small>{{ row.processing_method || 'Processing not recorded' }} · {{ originFor(row) || row.warehouse_location || 'Origin not recorded' }}</small></div>
                                     <el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag>
                                 </div>
                                 <div class="inv-mobile-record__grid">
                                     <div><small>Coffee</small><strong>{{ row.variety || '—' }}</strong></div>
-                                    <div><small>Net weight</small><strong>{{ row.net_weight_kg == null ? '—' : formatQuantity(row.net_weight_kg) + ' kg' }}</strong></div>
+                                    <div><small>Available for lots</small><strong>{{ row.net_weight_kg == null ? '—' : formatQuantity(batchAvailableQuantity(row)) + ' kg' }}</strong></div>
                                     <div><small>Bags</small><strong>{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</strong></div>
                                     <div><small>Processing date</small><strong>{{ formatDate(row.processing_date) }}</strong></div>
                                 </div>
@@ -534,11 +570,11 @@ function openInventoryRecord(type, row) {
                                 </div>
                                 <div class="inv-mobile-record__grid">
                                     <div><small>Coffee</small><strong>{{ [row.variety, row.grade].filter(Boolean).join(' · ') || '—' }}</strong></div>
-                                    <div><small>Quantity</small><strong>{{ row.net_weight_kg == null ? '—' : formatQuantity(row.net_weight_kg) + ' kg' }}</strong></div>
+                                    <div><small>{{ row.market ? 'Available' : 'Quantity' }}</small><strong>{{ lotAvailableQuantity(row) == null ? '—' : formatQuantity(lotAvailableQuantity(row)) + ' kg' }}</strong></div>
                                     <div><small>Bags</small><strong>{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</strong></div>
                                     <div><small>Price</small><strong>{{ row.price == null ? '—' : ((row.currency || '') + ' ' + formatQuantity(row.price)).trim() }}</strong></div>
                                 </div>
-                                <el-button link type="primary" @click="openInventoryRecord('lots', row)">Open lot <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
+                                <el-button link type="primary" @click="openInventoryRecord('lots', row)">{{ row.is_published ? 'Open lot' : 'Create offer' }} <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
                             </article>
                         </template>
                         <el-empty v-if="filteredRows.length === 0" :description="emptyTableMessage" :image-size="56" />
@@ -559,6 +595,7 @@ function openInventoryRecord(type, row) {
         <AddFarmCollectionModal
             v-if="canAddFarmCollections"
             v-model="addCollectionOpen"
+            inventory-context
             :coffee-type-options="coffeeTypeOptions"
             :harvest-season-options="harvestSeasonOptions"
             :currency-options="currencyOptions"
@@ -834,14 +871,15 @@ function openInventoryRecord(type, row) {
 .inv-category-actions { display: flex; min-width: 0; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 5px; margin-left: auto; padding-left: 8px; border-left: 1px solid var(--card-border); }
 .inv-category-actions .inv-action-button.el-button { min-height: 34px; height: 34px; padding: 0 9px; font-size: .75rem; }
 .inv-category-actions .inv-action-button.el-button i { margin-right: 4px; }
-.inv-stats { gap: 8px; margin: 0; }
-.inv-stat { min-height: 0; padding: 10px 12px; border-color: var(--card-border); border-radius: var(--radius-card); box-shadow: none; }
+.inv-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.inv-stat { min-height: 82px; padding: 9px 10px; border-color: var(--card-border); border-radius: var(--radius-card); box-shadow: none; }
 .inv-stat__label { font-size: .8125rem; font-weight: 650; letter-spacing: 0; text-transform: none; }
-.inv-stat__value { margin-top: 5px; font-size: 1.5rem; }
+.inv-stat__value { margin-top: 5px; font-size: 1.15rem; }
+.inv-stat__value--units { overflow: hidden; font-family: var(--dp-font-sans); font-size: clamp(.75rem, .95vw, .875rem); line-height: 1.25; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
 .inv-stat__value small { font-size: .75rem; }
-.inv-stat__meta { margin-top: 5px; font-size: .75rem; }
+.inv-stat__meta { display: block; overflow: hidden; margin-top: 3px; font-size: .6875rem; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .inv-stat__meta strong { font-size: .6875rem; }
-.inv-stat__icon { width: 28px; height: 28px; flex-basis: 28px; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.inv-stat__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border: 1px solid var(--card-border); border-radius: 7px; background: var(--dp-secondary-container); color: var(--dp-primary); font-size: 15px; }
 .inv-stat--highlight { border-color: var(--card-border); background: var(--dp-surface-container-lowest); }
 .inv-stat--highlight .inv-stat__label,.inv-stat--highlight .inv-stat__value,.inv-stat--highlight .inv-stat__meta { color: inherit; }
 .inv-stat--highlight .inv-stat__label,.inv-stat--highlight .inv-stat__meta { opacity: 1; }
@@ -868,6 +906,7 @@ function openInventoryRecord(type, row) {
     .inv-category-tab { flex: 0 0 auto; }
 }
 @media (max-width: 900px) {
+    .inv-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .inv-record-toolbar { align-items: stretch; }
 }
 @media (max-width: 640px) {
@@ -875,10 +914,11 @@ function openInventoryRecord(type, row) {
     .inv-category-nav { align-items: stretch; flex-direction: column; }
     .inv-category-tabs { width: 100%; }
     .inv-category-actions { justify-content: flex-end; margin: 0; padding: 5px 0 0; border-top: 1px solid var(--card-border); border-left: 0; }
-    .inv-category-actions .inv-action-button.el-button { flex: 1 1 0; }
+    .inv-category-actions .inv-action-button.el-button { flex: 1 1 auto; }
     .inv-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-    .inv-stat { padding: 9px; }
-    .inv-stat__value { font-size: 1.25rem; }
+    .inv-stat { min-height: 68px; padding: 8px; }
+    .inv-stat__label { font-size: .75rem; }
+    .inv-stat__value { font-size: 1.05rem; }
     .inv-stat__meta { align-items: flex-start; flex-direction: column; gap: 2px; }
 }
 @media (max-width: 420px) {
@@ -889,12 +929,12 @@ function openInventoryRecord(type, row) {
 @media (max-width: 360px) {
     .inv-stats { grid-template-columns: 1fr; }
 }
-.inv-inventory-filter-form { grid-template-columns: minmax(0,1.5fr) minmax(145px,.85fr) max-content max-content; }
+.inv-inventory-filter-form { grid-template-columns: minmax(190px,1.35fr) repeat(3,minmax(130px,.8fr)) max-content max-content; }
 @media (max-width: 1160px) {
-    .inv-inventory-filter-form { grid-template-columns: minmax(0,1.2fr) minmax(130px,.8fr) max-content max-content; }
+    .inv-inventory-filter-form { grid-template-columns: repeat(2,minmax(0,1fr)) max-content max-content; }
 }
 @media (max-width: 760px) {
     .inv-inventory-filter-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .inv-inventory-filter-form .market-filter-search,.inv-inventory-filter-form .inv-filter-status { grid-column: 1 / -1; }
+    .inv-inventory-filter-form .market-filter-search { grid-column: 1 / -1; }
 }
 </style>

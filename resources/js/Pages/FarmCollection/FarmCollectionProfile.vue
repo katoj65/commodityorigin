@@ -269,11 +269,13 @@ const farmerName = computed(() => {
                         <div class="fcp-section-title"><span class="fcp-section-title__icon"><el-icon><Files /></el-icon></span><div><h2>Linked records</h2><p>Where this collection has moved</p></div></div>
                         <dl class="fcp-data-list">
                             <div><dt>Current stage</dt><dd>{{ custodyStage.label }}</dd></div>
-                            <div v-if="custodyChain.batch"><dt>Batch</dt><dd><Link :href="route('batch.show', custodyChain.batch.id)" class="fcp-inline-link">{{ custodyChain.batch.batch_number }}</Link></dd></div>
-                            <div v-if="custodyChain.batch"><dt>Batch weight</dt><dd>{{ Number(custodyChain.batch.weight).toLocaleString() }} kg</dd></div>
-                            <div v-if="custodyChain.lot"><dt>Lot</dt><dd>{{ custodyChain.lot.lot_name || custodyChain.lot.lot_number }}</dd></div>
-                            <div v-if="custodyChain.lot"><dt>Lot grade</dt><dd>{{ custodyChain.lot.grade || '—' }}</dd></div>
                         </dl>
+                        <div v-if="custodyChain.batches?.length" class="fcp-linked-transformations">
+                            <article v-for="item in custodyChain.batches" :key="item.id" class="fcp-linked-transformations__item">
+                                <div><Link :href="route('batch.show', item.id)" class="fcp-inline-link">{{ item.batch_number }}</Link><span>Input {{ Number(item.input_quantity || 0).toLocaleString() }} {{ item.input_unit || '' }}<template v-if="item.input_weight_kg !== null"> · {{ Number(item.input_weight_kg).toLocaleString() }} kg measured</template></span></div>
+                                <Link v-for="lot in item.lots" :key="lot.id" :href="route('lot.show', lot.id)" class="fcp-linked-transformations__lot">{{ lot.lot_name || lot.lot_number }} · {{ Number(lot.allocation_kg || 0).toLocaleString() }} kg allocated</Link>
+                            </article>
+                        </div>
                         <p v-if="!custodyChain.batch && !custodyChain.lot" class="fcp-muted-note">No batch or lot is linked to this collection yet.</p>
                     </section>
 
@@ -410,6 +412,11 @@ const farmerName = computed(() => {
 .fcp-batch-summary > strong { color:var(--dp-on-surface); font-size:var(--dp-content-font-size); }
 .fcp-batch-summary a { display:inline-flex; align-items:center; gap:5px; margin-top:3px; color:var(--dp-primary); font-size:var(--dp-content-font-size); font-weight:600; text-decoration:none; }
 .fcp-data-list { display:flex; flex-direction:column; margin:0; }
+.fcp-linked-transformations { display:grid; gap:8px; margin-top:8px; }
+.fcp-linked-transformations__item { display:grid; gap:5px; padding:9px 10px; border:1px solid var(--dp-outline-variant); border-radius:6px; }
+.fcp-linked-transformations__item > div { display:flex; flex-direction:column; gap:3px; }
+.fcp-linked-transformations__item span,.fcp-linked-transformations__lot { color:var(--dp-on-surface-variant); font-size:var(--dp-caption-font-size); }
+.fcp-linked-transformations__lot { padding-left:10px; border-left:2px solid var(--dp-primary); }
 .fcp-recorder-card > strong { color:var(--dp-on-surface); font-size:var(--dp-content-font-size); }
 .fcp-recorder-card > small { display:flex; align-items:center; gap:5px; margin-top:4px; color:var(--dp-on-surface-variant); font-size:11px; }
 .fcp-map-tile { position:relative; min-height:190px; overflow:hidden; border-radius:7px; background:var(--dp-surface-container-low); }

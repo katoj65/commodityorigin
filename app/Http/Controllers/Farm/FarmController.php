@@ -203,13 +203,12 @@ class FarmController extends Controller
     }
 
     /**
-     * Look up a farm strictly by its farm code — no ownership scoping —
-     * used by the administrator collection form to resolve a farm id.
-     * Directory authorization is checked before returning any farm data.
+     * Look up an active origin farm by code for authorized sellers and admins
+     * recording a collection. This returns only the farm's public reference.
      */
     public function findByCode(Request $request): JsonResponse
     {
-        Gate::authorize('viewAny', Farm::class);
+        abort_unless($request->user()->isAdmin() || $request->user()->canSellCoffee(), 403);
 
         $validated = $request->validate([
             'farm_code' => ['required', 'string', 'max:255'],
@@ -217,7 +216,7 @@ class FarmController extends Controller
 
         $farm = $this->farms->findByCode($validated['farm_code']);
 
-        if (! $farm) {
+        if (! $farm || $farm->archived_at !== null) {
             return response()->json(['message' => 'No farm with that code was found.'], 404);
         }
 
@@ -538,14 +537,14 @@ class FarmController extends Controller
     }
 
 
-    /** Record a new coffee collection against this farm. Administrators only. */
+    /** Record a collection against an active origin farm. */
     public function storeCollection(Request $request, Farm $farm): RedirectResponse
     {
         Gate::authorize('create', [FarmCollection::class, $farm]);
 
         $inventory = $request->user()->inventory;
         $isInventoryEntry = $request->routeIs('inventory.collections.store');
-        abort_if($isInventoryEntry && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a collection.');
+        abort_if(! $request->user()->isAdmin() && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a collection.');
 
         $validated = $request->validate($this->collectionValidationRules());
 
@@ -601,7 +600,7 @@ class FarmController extends Controller
     }
 
     /**
-     * Update an existing coffee collection. Administrators only.
+     * Update an existing collection when its owner is authorized.
      */
     public function updateCollection(Request $request, Farm $farm, FarmCollection $collection): RedirectResponse
     {
@@ -616,7 +615,7 @@ class FarmController extends Controller
     }
 
     /**
-     * Delete a coffee collection. Administrators only.
+     * Delete an untransformed collection when its owner is authorized.
      */
     public function destroyCollection(Request $request, Farm $farm, FarmCollection $collection): RedirectResponse
     {

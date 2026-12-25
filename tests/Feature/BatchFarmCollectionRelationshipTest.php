@@ -17,14 +17,16 @@ class BatchFarmCollectionRelationshipTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_schema_enforces_one_batch_assignment_per_farm_collection(): void
+    public function test_schema_supports_multiple_measured_allocations_from_a_collection(): void
     {
-        $index = collect(Schema::getIndexes('batch_farm_collection'))
-            ->first(fn (array $index): bool => $index['name'] === 'batch_farm_collection_collection_unique');
+        $indexes = collect(Schema::getIndexes('batch_farm_collection'));
+        $this->assertFalse($indexes->contains(fn (array $index): bool => $index['name'] === 'batch_farm_collection_collection_unique'));
+        $index = $indexes->first(fn (array $index): bool => $index['name'] === 'bfc_collection_batch_idx');
 
         $this->assertNotNull($index);
-        $this->assertTrue($index['unique']);
-        $this->assertSame(['farm_collection_id'], $index['columns']);
+        $this->assertFalse($index['unique']);
+        $this->assertSame(['farm_collection_id', 'batch_id'], $index['columns']);
+        $this->assertTrue(Schema::hasColumns('batch_farm_collection', ['input_quantity', 'input_unit', 'input_weight_kg', 'allocation_date', 'metadata']));
     }
 
     public function test_batch_creation_attaches_multiple_pending_collections_and_transitions_them_to_processing(): void
@@ -91,23 +93,23 @@ class BatchFarmCollectionRelationshipTest extends TestCase
         $this->assertDatabaseCount('batch_farm_collection', 1);
     }
 
-    public function test_batch_creation_rolls_back_when_any_selected_collection_is_not_pending(): void
+    public function test_batch_creation_rolls_back_when_any_selected_collection_is_unavailable(): void
     {
         $user = $this->user();
         $pending = $this->collection($user, 'COL-2026-PENDING');
-        $processing = $this->collection($user, 'COL-2026-PROCESSING', ['status' => 'processing']);
+        $processing = $this->collection($user, 'COL-2026-PROCESSING', ['status' => 'archived']);
 
         $this->actingAs($user)->post(route('batch.store'), [
             ...$this->batchPayload(),
             'farm_collection_ids' => [$pending->id, $processing->id],
-        ])->assertSessionHasErrors('farm_collection_ids');
+        ])->assertSessionHasErrors('collection_allocations');
 
         $this->assertDatabaseCount('batches', 0);
         $this->assertDatabaseCount('batch_farm_collection', 0);
         $this->assertDatabaseHas('farm_collections', ['id' => $pending->id, 'status' => 'pending']);
     }
 
-    public function test_collection_already_assigned_to_a_batch_cannot_be_attached_again(): void
+    public function test_fully_allocated_legacy_collection_cannot_be_attached_again(): void
     {
         $user = $this->user();
         $collection = $this->collection($user, 'COL-2026-TAKEN');
@@ -123,7 +125,7 @@ class BatchFarmCollectionRelationshipTest extends TestCase
         $this->actingAs($user)->post(route('batch.store'), [
             ...$this->batchPayload(),
             'farm_collection_ids' => [$collection->id],
-        ])->assertSessionHasErrors('farm_collection_ids');
+        ])->assertSessionHasErrors('collection_allocations');
 
         $this->assertDatabaseCount('batches', 1);
         $this->assertDatabaseCount('batch_farm_collection', 1);
@@ -133,8 +135,8 @@ class BatchFarmCollectionRelationshipTest extends TestCase
     {
         $user = $this->user();
         $batch = $this->batch($user, 'BATCH-ATTACH');
-        $first = $this->collection($user, 'COL-2026-ADD1');
-        $second = $this->collection($user, 'COL-2026-ADD2');
+        $first = $this->collection($user, 'COL-2026-ADD1', ['quantity' => 300]);
+        $second = $this->collection($user, 'COL-2026-ADD2', ['quantity' => 300]);
 
         $this->actingAs($user)->post(route('batch.farm-collections.store', $batch), [
             'farm_collection_ids' => [$first->id, $second->id],
@@ -145,20 +147,44 @@ class BatchFarmCollectionRelationshipTest extends TestCase
         $this->assertDatabaseHas('farm_collections', ['id' => $second->id, 'status' => 'processing']);
     }
 
+    public function test_a_collection_can_have_separate_partial_allocation_events_to_the_same_batch(): void
+    {
+        $user = $this->user();
+        $batch = $this->batch($user, 'BATCH-PARTIAL-ATTACH');
+        $batch->update(['weight' => 300]);
+        $collection = $this->collection($user, 'COL-2026-PARTIAL-ATTACH', ['quantity' => 1000]);
+
+        foreach ([350, 250] as $quantity) {
+            $this->actingAs($user)->post(route('batch.farm-collections.store', $batch), [
+                'collection_allocations' => [[
+                    'farm_collection_id' => $collection->id,
+                    'input_quantity' => $quantity,
+                    'input_unit' => 'kg',
+                ]],
+            ])->assertSessionHasNoErrors();
+        }
+
+        $links = $batch->batchFarmCollections()->orderBy('id')->get();
+        $this->assertCount(2, $links);
+        $this->assertSame(600.0, (float) $links->sum('input_quantity'));
+        $this->assertSame(400.0, (float) app(\App\Services\BatchService::class)->availableFarmCollections($user->id)->firstWhere('id', $collection->id)->available_quantity);
+        $this->assertSame($user->id, $links->last()->user_id);
+    }
+
     public function test_existing_batch_attachment_rolls_back_all_selected_collections_if_one_is_invalid(): void
     {
         $user = $this->user();
         $batch = $this->batch($user, 'BATCH-ROLLBACK-ATTACH');
         $pending = $this->collection($user, 'COL-2026-ATTACH-PENDING');
-        $processing = $this->collection($user, 'COL-2026-ATTACH-PROCESSING', ['status' => 'processing']);
+        $processing = $this->collection($user, 'COL-2026-ATTACH-PROCESSING', ['status' => 'archived']);
 
         $this->actingAs($user)->post(route('batch.farm-collections.store', $batch), [
             'farm_collection_ids' => [$pending->id, $processing->id],
-        ])->assertSessionHasErrors('farm_collection_ids');
+        ])->assertSessionHasErrors('collection_allocations');
 
         $this->assertDatabaseCount('batch_farm_collection', 0);
         $this->assertDatabaseHas('farm_collections', ['id' => $pending->id, 'status' => 'pending']);
-        $this->assertDatabaseHas('farm_collections', ['id' => $processing->id, 'status' => 'processing']);
+        $this->assertDatabaseHas('farm_collections', ['id' => $processing->id, 'status' => 'archived']);
     }
 
     public function test_non_owner_cannot_attach_collections_to_a_batch(): void
@@ -183,7 +209,7 @@ class BatchFarmCollectionRelationshipTest extends TestCase
             'variety' => 'Arabica',
             'warehouse_location' => 'Kampala Warehouse',
             'quantity_bags' => 10,
-            'net_weight_kg' => 600,
+            'net_weight_kg' => 100,
             'price' => 2000,
             'processing_date' => now()->toDateString(),
             'processing_method' => 'Washed',
@@ -207,7 +233,7 @@ class BatchFarmCollectionRelationshipTest extends TestCase
     /** @param array<string, mixed> $attributes */
     private function user(array $attributes = []): User
     {
-        $user = User::factory()->create($attributes);
+        $user = User::factory()->create(['trade_role' => 'seller', ...$attributes]);
         UserProfile::query()->create(['user_id' => $user->id]);
 
         return $user;

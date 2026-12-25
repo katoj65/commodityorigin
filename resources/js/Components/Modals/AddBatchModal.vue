@@ -26,6 +26,8 @@ function emptyForm() {
     return {
         variety: '',
         farm_collection_ids: [],
+        allocation_quantities: {},
+        allocation_measured_kg: {},
         warehouse_location: '',
         quantity_bags: '',
         net_weight_kg: '',
@@ -41,11 +43,40 @@ function emptyForm() {
         defect_count: '',
         cup_score: '',
         notes: '',
+        yield_adjustment_reason: '',
     };
 }
 
 const form = useForm(emptyForm());
 const selectedFarmCollections = computed(() => props.availableFarmCollections.filter((collection) => form.farm_collection_ids.includes(collection.id)));
+const allocationError = computed(() => form.errors.collection_allocations || Object.entries(form.errors).find(([key]) => key.startsWith('collection_allocations.'))?.[1]);
+const measuredInputKg = computed(() => {
+    let total = 0;
+    for (const collection of selectedFarmCollections.value) {
+        const quantity = Number(form.allocation_quantities[collection.id] || 0);
+        const unit = String(collection.unit || '').toLowerCase();
+        if (['kg', 'kilogram', 'kilograms'].includes(unit)) total += quantity;
+        else if (['lbs', 'lb', 'pound', 'pounds'].includes(unit)) total += quantity * 0.45359237;
+        else if (['mt', 'tonne', 'tonnes', 'metric tonne', 'metric tonnes'].includes(unit)) total += quantity * 1000;
+        else {
+            const measured = Number(form.allocation_measured_kg[collection.id] || 0);
+            if (measured <= 0) return null;
+            total += measured;
+        }
+    }
+    return total;
+});
+const outputExceedsInput = computed(() => measuredInputKg.value !== null && Number(form.net_weight_kg || 0) > measuredInputKg.value + 0.005);
+const needsMeasuredWeight = (collection) => !['kg', 'kilogram', 'kilograms', 'lbs', 'lb', 'pound', 'pounds', 'mt', 'tonne', 'tonnes', 'metric tonne', 'metric tonnes'].includes(String(collection.unit || '').toLowerCase());
+
+watch(() => form.farm_collection_ids, (ids) => {
+    const remaining = { ...form.allocation_quantities };
+    ids.forEach((id) => {
+        const collection = props.availableFarmCollections.find((item) => item.id === id);
+        if (collection && remaining[id] === undefined) remaining[id] = Number(collection.available_quantity ?? collection.quantity ?? 0);
+    });
+    form.allocation_quantities = Object.fromEntries(Object.entries(remaining).filter(([id]) => ids.includes(Number(id))));
+}, { deep: true });
 
 function removeFarmCollection(id) {
     form.farm_collection_ids = form.farm_collection_ids.filter((selectedId) => selectedId !== id);
@@ -77,6 +108,17 @@ function closeDialog() {
 }
 
 function submit() {
+    form.transform((data) => {
+        const collection_allocations = selectedFarmCollections.value.map((collection) => ({
+            farm_collection_id: collection.id,
+            input_quantity: Number(data.allocation_quantities[collection.id] || 0),
+            input_unit: collection.unit,
+            input_weight_kg: needsMeasuredWeight(collection) ? Number(data.allocation_measured_kg[collection.id] || 0) : null,
+            allocation_date: data.processing_date || new Date().toISOString().slice(0, 10),
+        }));
+        const { farm_collection_ids, allocation_quantities, allocation_measured_kg, ...batchData } = data;
+        return { ...batchData, collection_allocations };
+    });
     form.post(props.inventoryContext ? route('inventory.batches.store') : route('batch.store'), {
         preserveScroll: !props.inventoryContext,
         onSuccess: () => {
@@ -139,17 +181,31 @@ function submit() {
                         />
                     </el-select>
                     <span v-if="form.errors.farm_collection_ids" class="abm-field__error">{{ form.errors.farm_collection_ids }}</span>
-                    <span v-else-if="!availableFarmCollections.length" class="abm-field__hint">There are no pending, unassigned collections available.</span>
+                    <span v-else-if="!availableFarmCollections.length" class="abm-field__hint">There are no collections with available quantity.</span>
                     <div v-if="selectedFarmCollections.length" class="abm-selected-collections">
                         <div v-for="collection in selectedFarmCollections" :key="collection.id" class="abm-selected-collection">
                             <div class="abm-selected-collection__identity">
                                 <strong>{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
-                                <span>{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.quantity || 0).toLocaleString() }} {{ collection.unit || '' }}</span>
+                                <span>{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.available_quantity ?? collection.quantity ?? 0).toLocaleString() }} {{ collection.unit || '' }} available</span>
+                            </div>
+                            <div class="abm-allocation-input">
+                                <el-input-number v-model="form.allocation_quantities[collection.id]" :min="0.001" :max="Number(collection.available_quantity ?? collection.quantity ?? 0)" :precision="3" controls-position="right" />
+                                <span>{{ collection.unit }}</span>
+                            </div>
+                            <div v-if="needsMeasuredWeight(collection)" class="abm-allocation-input abm-allocation-input--kg">
+                                <el-input-number v-model="form.allocation_measured_kg[collection.id]" :min="0.001" :precision="3" controls-position="right" placeholder="Measured total kg" />
+                                <span>kg measured</span>
                             </div>
                             <button type="button" :aria-label="`Remove ${collection.collection_code || 'collection'}`" @click="removeFarmCollection(collection.id)">
                                 <el-icon :size="14"><Close /></el-icon>
                             </button>
                         </div>
+                    </div>
+                    <span v-if="allocationError" class="abm-field__error">{{ allocationError }}</span>
+                    <div v-if="selectedFarmCollections.length" class="abm-yield-summary">
+                        <span>Measured input <strong>{{ measuredInputKg === null ? 'Incomplete measurement' : `${measuredInputKg.toFixed(3)} kg` }}</strong></span>
+                        <span v-if="measuredInputKg !== null && Number(form.net_weight_kg || 0) <= measuredInputKg">Processing loss <strong>{{ Math.max(measuredInputKg - Number(form.net_weight_kg || 0), 0).toFixed(3) }} kg</strong> · Yield <strong>{{ measuredInputKg ? ((Number(form.net_weight_kg || 0) / measuredInputKg) * 100).toFixed(2) : '0.00' }}%</strong></span>
+                        <span v-else-if="outputExceedsInput">Output exceeds measured input; add a reason below.</span>
                     </div>
                 </div>
                 <div class="abm-field abm-field--span2">
@@ -242,6 +298,11 @@ function submit() {
                     <el-input v-model="form.notes" type="textarea" :rows="2" class="abm-input" :class="{ 'abm-input--error': form.errors.notes }" />
                     <span v-if="form.errors.notes" class="abm-field__error">{{ form.errors.notes }}</span>
                 </div>
+                <div v-if="outputExceedsInput" class="abm-field abm-field--span2">
+                    <label class="abm-field__label">Reason output exceeds input</label>
+                    <el-input v-model="form.yield_adjustment_reason" type="textarea" :rows="2" placeholder="Explain the measured output difference" class="abm-input" :class="{ 'abm-input--error': form.errors.yield_adjustment_reason }" />
+                    <span v-if="form.errors.yield_adjustment_reason" class="abm-field__error">{{ form.errors.yield_adjustment_reason }}</span>
+                </div>
             </div>
         </div>
 
@@ -315,8 +376,14 @@ function submit() {
 }
 .abm-modal__close:hover { background: #E5E7EB; color: #121516; }
 .abm-selected-collections { display: grid; gap: 6px; margin-top: 8px; }
-.abm-selected-collection { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F8FAFC; }
+.abm-selected-collection { display: flex; min-width: 0; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px; padding: 8px 10px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F8FAFC; }
 .abm-selected-collection__identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.abm-allocation-input { display: flex; align-items: center; gap: 5px; }
+.abm-allocation-input :deep(.el-input-number) { width: 118px; }
+.abm-allocation-input span { color: #4B5457; font-size: 10px; white-space: nowrap; }
+.abm-allocation-input--kg :deep(.el-input-number) { width: 140px; }
+.abm-yield-summary { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; color: #4B5457; font-size: 11px; background: #F1F2F3; border-radius: 5px; }
+.abm-yield-summary strong { color: #121516; }
 .abm-selected-collection__identity strong { color: #145C42; font-size: 11px; }
 .abm-selected-collection__identity span { overflow: hidden; color: #6B7280; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .abm-selected-collection > button { display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center; border: 0; border-radius: 5px; background: #EEF2F0; color: #4B5563; cursor: pointer; }

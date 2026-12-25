@@ -7,6 +7,7 @@ import { Close, Link as LinkIcon } from '@element-plus/icons-vue';
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
     batchId: { type: [Number, String], required: true },
+    batch: { type: Object, default: () => ({}) },
     availableFarmCollections: { type: Array, default: () => [] },
 });
 
@@ -17,8 +18,40 @@ const dialogVisible = computed({
     set: (value) => emit('update:modelValue', value),
 });
 
-const form = useForm({ farm_collection_ids: [] });
+const form = useForm({ farm_collection_ids: [], allocation_quantities: {}, allocation_measured_kg: {}, yield_adjustment_reason: '' });
 const selectedFarmCollections = computed(() => props.availableFarmCollections.filter((collection) => form.farm_collection_ids.includes(collection.id)));
+const allocationError = computed(() => form.errors.collection_allocations || Object.entries(form.errors).find(([key]) => key.startsWith('collection_allocations.'))?.[1]);
+const needsMeasuredWeight = (collection) => !['kg', 'kilogram', 'kilograms', 'lbs', 'lb', 'pound', 'pounds', 'mt', 'tonne', 'tonnes', 'metric tonne', 'metric tonnes'].includes(String(collection.unit || '').toLowerCase());
+const measuredSelectedKg = computed(() => {
+    let total = 0;
+    for (const collection of selectedFarmCollections.value) {
+        const quantity = Number(form.allocation_quantities[collection.id] || 0);
+        const unit = String(collection.unit || '').toLowerCase();
+        if (['kg', 'kilogram', 'kilograms'].includes(unit)) total += quantity;
+        else if (['lbs', 'lb', 'pound', 'pounds'].includes(unit)) total += quantity * 0.45359237;
+        else if (['mt', 'tonne', 'tonnes', 'metric tonne', 'metric tonnes'].includes(unit)) total += quantity * 1000;
+        else {
+            const measured = Number(form.allocation_measured_kg[collection.id] || 0);
+            if (measured <= 0) return null;
+            total += measured;
+        }
+    }
+    return total;
+});
+const outputExceedsInput = computed(() => {
+    if (measuredSelectedKg.value === null) return false;
+    const hasExistingLinks = (props.batch.farm_collection_links || []).length > 0;
+    if (hasExistingLinks && (props.batch.input_weight_kg === null || props.batch.input_weight_kg === undefined)) return false;
+    return Number(props.batch.net_weight_kg || 0) > Number(props.batch.input_weight_kg || 0) + measuredSelectedKg.value + 0.005;
+});
+watch(() => form.farm_collection_ids, (ids) => {
+    const quantities = { ...form.allocation_quantities };
+    ids.forEach((id) => {
+        const collection = props.availableFarmCollections.find((item) => item.id === id);
+        if (collection && quantities[id] === undefined) quantities[id] = Number(collection.available_quantity ?? collection.quantity ?? 0);
+    });
+    form.allocation_quantities = Object.fromEntries(Object.entries(quantities).filter(([id]) => ids.includes(Number(id))));
+}, { deep: true });
 
 function removeFarmCollection(id) {
     form.farm_collection_ids = form.farm_collection_ids.filter((selectedId) => selectedId !== id);
@@ -37,7 +70,14 @@ function closeDialog() {
 function submit() {
     if (!form.farm_collection_ids.length) return;
 
-    form.post(route('batch.farm-collections.store', props.batchId), {
+    const collectionAllocations = selectedFarmCollections.value.map((collection) => ({
+        farm_collection_id: collection.id,
+        input_quantity: Number(form.allocation_quantities[collection.id] || 0),
+        input_unit: collection.unit,
+        input_weight_kg: needsMeasuredWeight(collection) ? Number(form.allocation_measured_kg[collection.id] || 0) : null,
+    }));
+
+    form.transform((data) => ({ collection_allocations: collectionAllocations, yield_adjustment_reason: data.yield_adjustment_reason })).post(route('batch.farm-collections.store', props.batchId), {
         preserveScroll: true,
         onSuccess: () => {
             closeDialog();
@@ -102,19 +142,33 @@ function submit() {
                     />
                 </el-select>
                 <span v-if="form.errors.farm_collection_ids" class="afc-field__error">{{ form.errors.farm_collection_ids }}</span>
-                <span v-else-if="!availableFarmCollections.length" class="afc-field__hint">No pending, unassigned collections are available for this batch.</span>
+                <span v-else-if="!availableFarmCollections.length" class="afc-field__hint">No collections with remaining quantity are available for this batch.</span>
             </div>
 
             <div v-if="selectedFarmCollections.length" class="afc-selected-list">
                 <div v-for="collection in selectedFarmCollections" :key="collection.id" class="afc-selected-item">
                     <div class="afc-selected-item__text">
                         <strong>{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
-                        <span>{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.quantity || 0).toLocaleString() }} {{ collection.unit || '' }}</span>
+                        <span>{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.available_quantity ?? collection.quantity ?? 0).toLocaleString() }} {{ collection.unit || '' }} available</span>
+                    </div>
+                    <div class="afc-selected-item__allocation">
+                        <el-input-number v-model="form.allocation_quantities[collection.id]" :min="0.001" :max="Number(collection.available_quantity ?? collection.quantity ?? 0)" :precision="3" controls-position="right" />
+                        <span>{{ collection.unit }}</span>
+                        <template v-if="needsMeasuredWeight(collection)">
+                            <el-input-number v-model="form.allocation_measured_kg[collection.id]" :min="0.001" :precision="3" controls-position="right" placeholder="Measured kg" />
+                            <span>kg measured</span>
+                        </template>
                     </div>
                     <button type="button" :aria-label="`Remove ${collection.collection_code || 'collection'}`" @click="removeFarmCollection(collection.id)">
                         <el-icon :size="14"><Close /></el-icon>
                     </button>
                 </div>
+            </div>
+            <span v-if="allocationError" class="afc-field__error">{{ allocationError }}</span>
+            <div v-if="outputExceedsInput" class="afc-field afc-yield-note">
+                <label class="afc-field__label">Reason output exceeds measured input</label>
+                <el-input v-model="form.yield_adjustment_reason" type="textarea" :rows="2" placeholder="Explain the measured output difference" />
+                <span v-if="form.errors.yield_adjustment_reason" class="afc-field__error">{{ form.errors.yield_adjustment_reason }}</span>
             </div>
         </div>
 
@@ -195,6 +249,7 @@ function submit() {
 .afc-field__label { font-size: 12px; font-weight: 600; color: #121516; }
 .afc-field__error { font-size: 12px; font-weight: 500; color: #F85149; line-height: 1.4; }
 .afc-field__hint { font-size: 12px; font-weight: 500; color: #6F7677; line-height: 1.4; }
+.afc-yield-note { margin-top: 12px; }
 
 .afc-input { width: 100%; }
 .afc-input :deep(.el-input__wrapper) { border-radius: 6px; }
@@ -205,6 +260,9 @@ function submit() {
 .afc-selected-item__text { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
 .afc-selected-item__text strong { color: #145C42; font-size: 12px; }
 .afc-selected-item__text span { overflow: hidden; color: #6F7677; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.afc-selected-item__allocation { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.afc-selected-item__allocation :deep(.el-input-number) { width: 118px; }
+.afc-selected-item__allocation span { color: #4B5457; font-size: 10px; white-space: nowrap; }
 .afc-selected-item > button { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border: 0; border-radius: 5px; background: #EEF2F0; color: #4B5457; cursor: pointer; }
 .afc-selected-item > button:hover { background: #E5E7EB; color: #121516; }
 

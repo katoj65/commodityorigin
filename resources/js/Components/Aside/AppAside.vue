@@ -77,6 +77,7 @@ const sideSections = computed(() => [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index'), icon: Compass },
+            ...(canAccessSellerTools.value ? [{ label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*'), icon: Shop }] : []),
             { label: 'Offers', href: route('offers.index'), active: route().current('offers.*'), icon: PriceTag },
             { label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value, icon: Tickets },
             { label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value, icon: Box },
@@ -99,7 +100,6 @@ const sideSections = computed(() => [
     ...(canAccessSellerTools.value ? [{
         title: 'Operations',
         items: [
-            { label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*'), icon: Shop },
             { label: 'Calendar', href: route('calendar.index'), active: route().current('calendar.*'), icon: Calendar },
             { label: 'Contacts', href: route('contact.index'), active: route().current('contact.*'), icon: Postcard },
             { label: 'Season', href: route('season.index'), active: route().current('season.*'), icon: Calendar },

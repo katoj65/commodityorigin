@@ -324,6 +324,7 @@ class LotController extends Controller
      */
     public function show(Lot $lot): Response
     {
+        Gate::authorize('view', $lot);
         $this->lots->ensureQrCode($lot);
 
         $lot->load([
@@ -717,6 +718,7 @@ class LotController extends Controller
      */
     public function lotTraceability(Lot $lot): Response
     {
+        Gate::authorize('view', $lot);
         $lot->load([
             'lotBatches.batch.batchFarmCollections.farmCollection.farm.owners.user',
             'lotBatches.batch.batchFarmCollections.farmCollection.user',
@@ -734,6 +736,8 @@ class LotController extends Controller
      */
     public function downloadQr(Lot $lot): StreamedResponse
     {
+        Gate::authorize('view', $lot);
+
         return response()->streamDownload(
             function () use ($lot): void {
                 echo QrCodeHelper::forLotFile($lot);
@@ -748,6 +752,8 @@ class LotController extends Controller
      */
     public function index(): Response
     {
+        Gate::authorize('viewAny', Lot::class);
+
         return Inertia::render('Lot/LotPage', [
             'lots' => ['data' => [], 'meta' => ['total' => 0, 'current_page' => 1, 'last_page' => 1, 'from' => 0, 'to' => 0]],
             'filters' => [],

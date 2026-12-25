@@ -48,6 +48,8 @@ class BatchController extends Controller
             return response()->json(['message' => 'No batch with that number was found.'], 404);
         }
 
+        Gate::authorize('view', $batch);
+
         return response()->json(BatchResource::make($batch)->resolve());
     }
 
@@ -58,8 +60,10 @@ class BatchController extends Controller
      */
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', Batch::class);
+
         $search = trim((string) $request->string('search')->value());
-        $userId = $request->user()->id;
+        $userId = $request->user()->isAdmin() ? null : $request->user()->id;
 
         $paginator = $this->batches
             ->paginate($search, $userId)
@@ -92,6 +96,8 @@ class BatchController extends Controller
      */
     public function create(Request $request): Response
     {
+        Gate::authorize('create', Batch::class);
+
         $user = $request->user();
         $inventory = $user->inventory;
 
@@ -145,6 +151,8 @@ class BatchController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        Gate::authorize('create', Batch::class);
+
         $validated = $this->validateBatchData($request);
         $inventory = $request->user()->inventory;
         $isInventoryEntry = $request->routeIs('inventory.batches.store');
@@ -201,12 +209,22 @@ class BatchController extends Controller
         Gate::authorize('update', $batch);
 
         $validated = $request->validate([
-            'farm_collection_ids' => ['required_without:collection_code', 'array', 'min:1', 'max:100'],
+            'farm_collection_ids' => ['sometimes', 'array', 'min:1', 'max:100'],
             'farm_collection_ids.*' => ['integer', 'exists:farm_collections,id'],
-            'collection_code' => ['required_without:farm_collection_ids', 'string', 'max:255'],
+            'collection_allocations' => ['sometimes', 'array', 'min:1', 'max:100'],
+            'collection_allocations.*.farm_collection_id' => ['required', 'integer', 'exists:farm_collections,id'],
+            'collection_allocations.*.input_quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,3'],
+            'collection_allocations.*.input_unit' => ['required', 'string', 'max:20'],
+            'collection_allocations.*.input_weight_kg' => ['nullable', 'numeric', 'gt:0', 'decimal:0,3'],
+            'collection_allocations.*.allocation_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'collection_allocations.*.metadata' => ['nullable', 'array'],
+            'yield_adjustment_reason' => ['nullable', 'string', 'max:1000'],
+            'collection_code' => ['required_without_all:farm_collection_ids,collection_allocations', 'string', 'max:255'],
         ]);
 
-        if (isset($validated['farm_collection_ids'])) {
+        if (isset($validated['collection_allocations'])) {
+            $this->batches->attachFarmCollections($batch, [], $request->user()->id, $validated['collection_allocations'], $validated['yield_adjustment_reason'] ?? null);
+        } elseif (isset($validated['farm_collection_ids'])) {
             $this->batches->attachFarmCollections($batch, $validated['farm_collection_ids'], $request->user()->id);
         } else {
             $this->batches->attachFarmCollection($batch, $validated['collection_code'], $request->user()->id);
@@ -296,6 +314,7 @@ class BatchController extends Controller
             'defect_count' => ['nullable', 'integer', 'min:0'],
             'cup_score' => ['nullable', 'numeric', 'between:0,100'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'yield_adjustment_reason' => ['nullable', 'string', 'max:1000'],
         ];
 
         // batch_number is auto-generated on create and never accepted from
@@ -309,8 +328,15 @@ class BatchController extends Controller
                 Rule::unique('batches', 'batch_number')->ignore($batch),
             ];
         } else {
-            $rules['farm_collection_ids'] = ['required', 'array', 'min:1', 'max:100'];
+            $rules['farm_collection_ids'] = ['required_without:collection_allocations', 'array', 'min:1', 'max:100'];
             $rules['farm_collection_ids.*'] = ['integer', 'exists:farm_collections,id'];
+            $rules['collection_allocations'] = ['required_without:farm_collection_ids', 'array', 'min:1', 'max:100'];
+            $rules['collection_allocations.*.farm_collection_id'] = ['required', 'integer', 'exists:farm_collections,id'];
+            $rules['collection_allocations.*.input_quantity'] = ['required_without:farm_collection_ids', 'numeric', 'gt:0', 'decimal:0,3'];
+            $rules['collection_allocations.*.input_unit'] = ['required_without:farm_collection_ids', 'string', 'max:20'];
+            $rules['collection_allocations.*.input_weight_kg'] = ['nullable', 'numeric', 'gt:0', 'decimal:0,3'];
+            $rules['collection_allocations.*.allocation_date'] = ['nullable', 'date', 'before_or_equal:today'];
+            $rules['collection_allocations.*.metadata'] = ['nullable', 'array'];
         }
 
         return $request->validate($rules);

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip } from 'chart.js';
 import { Bar } from 'vue-chartjs';
 import MainLayout from '@/Layouts/MainLayout.vue';
+import StatIcon from '@/Components/StatIcon.vue';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
@@ -599,7 +600,7 @@ function selectWorkspaceTab(tab, targetId) {
                 <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Current asking price benchmarks from public listings">
                     <div class="inv-stat__top">
                         <span class="inv-stat__label">Live Asking Price Benchmarks</span>
-                        <span class="inv-stat__icon"><i class="bi bi-graph-up" aria-hidden="true"></i></span>
+                        <StatIcon icon="graph-up" />
                     </div>
                     <div v-if="benchmarkChartData.labels.length" class="inv-benchmark-stat__chart">
                         <Bar :data="benchmarkChartData" :options="benchmarkChartOptions" aria-label="Average current asking prices by coffee type from eligible public listings" role="img" />
@@ -613,7 +614,7 @@ function selectWorkspaceTab(tab, targetId) {
                 <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Current listed supply and public buy order demand">
                     <div class="inv-stat__top">
                         <span class="inv-stat__label">Coffee Supply &amp; Demand</span>
-                        <span class="inv-stat__icon"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></span>
+                        <StatIcon icon="bar-chart-line" />
                     </div>
                     <div v-if="supplyDemandChartData.labels.length" class="inv-benchmark-stat__chart">
                         <Bar :data="supplyDemandChartData" :options="supplyDemandChartOptions" aria-label="Eligible public listing supply and open buyer order demand by coffee type in metric tonnes" role="img" />
@@ -628,7 +629,7 @@ function selectWorkspaceTab(tab, targetId) {
                 <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Recent public buy and sell order volumes">
                     <div class="inv-stat__top">
                         <span class="inv-stat__label">Public Order Volumes</span>
-                        <span class="inv-stat__icon"><i class="bi bi-bar-chart" aria-hidden="true"></i></span>
+                        <StatIcon icon="bar-chart" />
                     </div>
                     <div v-if="hasTradingVolume" class="inv-benchmark-stat__chart">
                         <Bar :data="tradingVolumeChartData" :options="tradingVolumeChartOptions" aria-label="Public buy request and sell offer volumes by day for the last seven days in metric tonnes" role="img" />
@@ -643,7 +644,7 @@ function selectWorkspaceTab(tab, targetId) {
                 <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Available public coffee volume by recorded origin">
                     <div class="inv-stat__top">
                         <span class="inv-stat__label">Origin Market Distribution</span>
-                        <span class="inv-stat__icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
+                        <StatIcon icon="geo-alt" />
                     </div>
                     <div v-if="originDistributionChartData.labels.length" class="inv-benchmark-stat__chart">
                         <Bar :data="originDistributionChartData" :options="originDistributionChartOptions" aria-label="Available quantity from eligible public listings by recorded origin in metric tonnes" role="img" />

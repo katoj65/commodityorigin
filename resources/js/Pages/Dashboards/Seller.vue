@@ -1,6 +1,9 @@
 <script setup>
 import { computed, ref } from 'vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
+import StatIcon from '@/Components/StatIcon.vue';
+
+const props = defineProps({ workspaceStats: { type: Object, default: () => ({}) } });
 
 
 const corridor = ref({
@@ -10,48 +13,48 @@ const corridor = ref({
     subtitle: 'Here is what is happening across your physical coffee corridors, inventory, and trades today.',
 });
 
-const kpis = ref([
+const kpis = computed(() => ([
     {
-        label: 'Coffee Available',
-        delta: '+8.4%',
+        label: 'Farm Collections',
+        delta: 'Recorded',
         deltaTone: 'success',
-        value: '1,284',
-        unit: 'MT',
-        meta: 'Physical corridor liquidity',
+        value: Number(props.workspaceStats.farm_collections || 0).toLocaleString(),
+        unit: 'records',
+        meta: 'Coffee recorded from your farms',
         icon: 'bi-speedometer2',
         highlight: false,
     },
     {
-        label: 'Active Lots',
-        delta: '12 newly listed',
+        label: 'Batches',
+        delta: 'Processed',
         deltaTone: 'warning',
-        value: '86',
-        unit: 'Lots',
-        meta: 'UCDA & CQI laboratory certified',
+        value: Number(props.workspaceStats.batches || 0).toLocaleString(),
+        unit: 'batches',
+        meta: 'Coffee grouped for processing',
         icon: 'bi-archive',
         highlight: true,
     },
     {
-        label: 'Open Offers',
-        delta: '7 action req.',
+        label: 'Lots',
+        delta: 'Prepared',
         deltaTone: 'danger',
-        value: '24',
-        unit: 'Offers',
-        meta: 'Valued at $1.84M gross settlement',
+        value: Number(props.workspaceStats.lots || 0).toLocaleString(),
+        unit: 'lots',
+        meta: 'Commercial coffee inventory',
         icon: 'bi-tag',
         highlight: false,
     },
     {
-        label: 'Active RFQs',
-        delta: '5 matched',
+        label: 'Offers',
+        delta: 'Published',
         deltaTone: 'info',
-        value: '18',
-        unit: 'RFQs',
-        meta: 'Active institutional demand',
+        value: Number(props.workspaceStats.offers || 0).toLocaleString(),
+        unit: 'offers',
+        meta: 'Your commercial listings',
         icon: 'bi-file-earmark-text',
         highlight: false,
     },
-]);
+]));
 
 const notificationItems = ref([
     { id: 1, icon: 'bi-chat-left-text', title: 'New buyer enquiry', detail: 'Kampala Roasters is asking about Fine Robusta, LOT-UG-8821.', time: '10 min ago', unread: true },
@@ -263,7 +266,7 @@ function tagType(tone) {
                 >
                     <div class="inv-stat__top">
                         <span class="inv-stat__label">{{ kpi.label }}</span>
-                        <span class="inv-stat__icon"><i class="bi" :class="kpi.icon" aria-hidden="true"></i></span>
+                        <StatIcon :icon="kpi.icon" />
                     </div>
                     <strong class="inv-stat__value">{{ kpi.value }} <small>{{ kpi.unit }}</small></strong>
                     <div class="inv-stat__meta">

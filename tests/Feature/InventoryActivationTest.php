@@ -267,6 +267,7 @@ class InventoryActivationTest extends TestCase
     {
         $user = User::factory()->create([
             'role' => 'user',
+            'trade_role' => 'seller',
             'email_verified_at' => $verified ? now() : null,
         ]);
 

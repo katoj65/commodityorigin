@@ -5,9 +5,9 @@ import MainLayout from '@/Layouts/MainLayout.vue';
 import AddFarmCollectionModal from '@/Components/Modals/AddFarmCollectionModal.vue';
 import ImportFarmCollectionsModal from '@/Components/Modals/ImportFarmCollectionsModal.vue';
 
-/* Administrator collection workspace using the app's --dp-* theme tokens.
-   The ledger and KPI values are based on all farm collection records passed
-   by FarmCollectionController::index. The modal is shared with Inventory. */
+/* Farm collection workspace using the app's --dp-* theme tokens.
+   The ledger and KPI values are scoped by FarmCollectionController::index.
+   The modal is shared with Inventory. */
 
 const props = defineProps({
     coffeeTypeOptions: { type: Array, default: () => [] },
@@ -186,8 +186,9 @@ function goToCollection(row) {
                                             <span v-if="row.collection_price" class="fc-mono fc-muted fc-small fc-block">{{ formatMoney(row.collection_price, row.currency) }}</span>
                                         </td>
                                         <td>
-                                            <span v-if="row.batch" class="fc-chip fc-chip--fixed fc-mono">{{ row.batch.batch_number }}</span>
+                                            <span v-if="row.batches?.length" class="fc-chip fc-chip--fixed fc-mono">{{ row.batches.map((batch) => batch.batch_number).join(', ') }}</span>
                                             <span v-else class="fc-muted fc-small fc-italic">Unassigned</span>
+                                            <span v-if="row.batches?.length" class="fc-muted fc-small fc-block">{{ Number(row.available_quantity ?? 0).toLocaleString() }} {{ row.available_unit || row.unit }} remaining</span>
                                         </td>
                                         <td>
                                             <span class="fc-status" :class="`fc-status--${statusTone(row.status)}`">{{ statusLabel(row.status) }}</span>
@@ -349,6 +350,8 @@ function goToCollection(row) {
 .fc-kpi__unit { font-size: 11px; font-weight: 700; color: var(--dp-on-surface-variant); }
 .fc-kpi__trailing { font-size: 10.5px; font-weight: 700; color: var(--dp-primary); }
 .fc-kpi__note { font-size: 10px; color: var(--dp-on-surface-variant); margin-top: 2px; }
+@media (max-width: 1100px) { .fc-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .fc-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; } .fc-kpi { padding: 9px; } }
 
 /* Two-column grid */
 .fc-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(260px, 1fr); gap: 18px; align-items: start; }

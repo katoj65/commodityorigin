@@ -16,6 +16,8 @@ use App\Models\DryingMethodMetadata;
 use App\Models\FlavorMetadata;
 use App\Models\Inventory;
 use App\Models\MillingMetadata;
+use App\Models\Market;
+use App\Models\Offer;
 use App\Models\ProcessingMetadata;
 use App\Models\SeasonMetadata;
 use App\Services\CoffeeGradeService;
@@ -41,6 +43,8 @@ class InventoryController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        abort_unless($user->isAdmin() || $user->canSellCoffee(), 403);
+
         $inventory = $user->inventory;
         $activationCode = null;
 
@@ -85,6 +89,46 @@ class InventoryController extends Controller
             ? $inventory->lots()->with(['lotBatches.batch', 'market', 'blockchain'])->latest()->get()
             : collect();
 
+        $collectionQuantitySummary = $farmCollections
+            ->groupBy(fn ($collection): string => strtolower(trim((string) ($collection->unit ?: 'unit not recorded'))))
+            ->map(fn ($rows, string $unit): string => number_format((float) $rows->sum('quantity'), 2).' '.$unit)
+            ->values()
+            ->join(' · ');
+
+        $ownedLotIds = $lots->pluck('id');
+        $ownedMarketListings = Market::query()
+            ->where('user_id', $user->id)
+            ->whereIn('lot_id', $ownedLotIds);
+        $ownedMarketIds = (clone $ownedMarketListings)->select('id');
+        $availableQuantitySql = 'COALESCE(markets.available_quantity, markets.quantity - COALESCE(markets.reserved_quantity, 0))';
+        $publishedLotCount = (clone $ownedMarketListings)
+            ->where('markets.status', 'live')
+            ->where('markets.is_public', true)
+            ->whereNotNull('markets.lot_id')
+            ->whereHas('lot', fn ($query) => $query
+                ->whereColumn('lots.user_id', 'markets.user_id')
+                ->where('lots.status', 'listing_ready'))
+            ->whereRaw($availableQuantitySql.' > 0')
+            ->where(fn ($query) => $query
+                ->whereNull('markets.metadata->offer_expires_at')
+                ->orWhereDate('markets.metadata->offer_expires_at', '>=', now()->toDateString()))
+            ->distinct('markets.lot_id')
+            ->count('markets.lot_id');
+        $buyerOfferCount = Offer::query()->whereIn('market_id', $ownedMarketIds)->count();
+        $pendingBuyerOfferCount = Offer::query()
+            ->whereIn('market_id', $ownedMarketIds)
+            ->where('status', 'pending')
+            ->count();
+
+        $inventoryStats = [
+            ['label' => 'Collections', 'value' => (string) $farmCollections->count(), 'unit' => 'records', 'detail' => $collectionQuantitySummary ?: 'No quantity recorded', 'note' => 'Farm-level intake', 'icon' => 'truck'],
+            ['label' => 'Batches', 'value' => (string) $batches->count(), 'unit' => 'records', 'detail' => number_format((float) $batches->sum('weight'), 2).' kg net weight', 'note' => 'Processed coffee', 'icon' => 'layers'],
+            ['label' => 'Lots', 'value' => (string) $lots->count(), 'unit' => 'records', 'detail' => number_format((float) $lots->sum('net_weight_kg'), 2).' kg net weight', 'note' => 'Commercial inventory', 'icon' => 'archive'],
+            ['label' => 'Published lots', 'value' => (string) $publishedLotCount, 'unit' => 'lots', 'detail' => 'Live and available', 'note' => 'Public market listings', 'icon' => 'shop-window'],
+            ['label' => 'Buyer offers', 'value' => (string) $buyerOfferCount, 'unit' => 'offers', 'detail' => 'Across your listings', 'note' => 'All linked buyer offers', 'icon' => 'chat-left-text'],
+            ['label' => 'Awaiting review', 'value' => (string) $pendingBuyerOfferCount, 'unit' => 'offers', 'detail' => 'Pending response', 'note' => 'Buyer offers to review', 'icon' => 'hourglass-split'],
+        ];
+
         return Inertia::render('Inventory/Inventory', [
             ...$this->modalOptions(),
             'initialTab' => in_array($request->query('tab'), ['collections', 'batches', 'lots'], true)
@@ -94,7 +138,8 @@ class InventoryController extends Controller
             'activationCode' => $activationCode,
             'activationExpiresAt' => $expiresAt?->toIso8601String(),
             'activationRemainingSeconds' => $expiresAt?->isFuture() ? (int) now()->diffInSeconds($expiresAt) : 0,
-            'canAddFarmCollections' => $request->user()->isAdmin(),
+            'canAddFarmCollections' => $isActive && ($user->isAdmin() || $user->canSellCoffee()),
+            'inventoryStats' => $inventoryStats,
             'availableFarmCollections' => FarmCollectionResource::collection(
                 $isActive
                     ? $this->batches->availableFarmCollections($user->id, $inventory->id)
@@ -113,6 +158,8 @@ class InventoryController extends Controller
 
     public function verifyActivationCode(Request $request): RedirectResponse
     {
+        abort_unless($request->user()->isAdmin() || $request->user()->canSellCoffee(), 403);
+
         $validated = $request->validate(['code' => ['required', 'regex:/^\d{5}$/']]);
         $this->activation->verifyCode($request->user(), $validated['code']);
         $inventoryId = $request->user()->inventory?->id;

@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Farm;
 use App\Models\FarmCollection;
+use App\Models\Inventory;
 use App\Models\User;
+use App\Models\UserFarmOwnership;
 use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -66,6 +68,107 @@ class FarmCollectionManagementTest extends TestCase
             'farm_id' => $farm->id,
             'user_id' => $nonAdmin->id,
         ]);
+    }
+
+    public function test_seller_can_record_a_collection_for_a_farm_they_own_in_their_active_inventory(): void
+    {
+        $seller = $this->userWithProfile('seller');
+        $farm = $this->farm();
+        UserFarmOwnership::query()->create([
+            'farm_id' => $farm->id,
+            'user_id' => $seller->id,
+            'ownership_percentage' => 100,
+            'is_primary' => true,
+        ]);
+        $inventory = Inventory::query()->create([
+            'user_id' => $seller->id,
+            'status' => Inventory::STATUS_ACTIVE,
+            'activated_at' => now(),
+        ]);
+
+        $this->actingAs($seller)->post(route('inventory.collections.store', $farm), $this->validCollectionData())
+            ->assertRedirect(route('inventory.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('farm_collections', [
+            'farm_id' => $farm->id,
+            'user_id' => $seller->id,
+            'inventory_id' => $inventory->id,
+            'coffee_type' => 'Arabica',
+        ]);
+    }
+
+    public function test_seller_can_record_purchased_coffee_from_a_farm_they_do_not_own(): void
+    {
+        $seller = $this->userWithProfile('seller');
+        $farm = $this->farm();
+        Inventory::query()->create([
+            'user_id' => $seller->id,
+            'status' => Inventory::STATUS_ACTIVE,
+            'activated_at' => now(),
+        ]);
+
+        $this->actingAs($seller)->post(route('inventory.collections.store', $farm), $this->validCollectionData())
+            ->assertRedirect(route('inventory.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('farm_collections', [
+            'farm_id' => $farm->id,
+            'user_id' => $seller->id,
+            'inventory_id' => $seller->inventory->id,
+        ]);
+    }
+
+    public function test_collection_entry_resolves_a_typed_farm_code_instead_of_returning_farm_options(): void
+    {
+        $seller = $this->userWithProfile('seller');
+        $ownedFarm = $this->farm(['name' => 'Seller Farm', 'farm_code' => 'FRM-SELLER-01']);
+        $otherFarm = $this->farm(['name' => 'Other Farm', 'farm_code' => 'FRM-OTHER-01']);
+        UserFarmOwnership::query()->create([
+            'farm_id' => $ownedFarm->id,
+            'user_id' => $seller->id,
+            'ownership_percentage' => 100,
+            'is_primary' => true,
+        ]);
+        Inventory::query()->create([
+            'user_id' => $seller->id,
+            'status' => Inventory::STATUS_ACTIVE,
+            'activated_at' => now(),
+        ]);
+
+        $this->actingAs($seller)->get(route('inventory.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('canAddFarmCollections', true)
+                ->missing('collectionFarmOptions'));
+
+        $this->actingAs($seller)->getJson(route('farm.find-by-code', ['farm_code' => $otherFarm->farm_code]))
+            ->assertOk()
+            ->assertJsonPath('id', $otherFarm->id)
+            ->assertJsonPath('farm_code', $otherFarm->farm_code);
+
+        $this->assertNotSame($ownedFarm->id, $otherFarm->id);
+    }
+
+    public function test_buyer_seller_can_manage_their_own_collection_records(): void
+    {
+        $seller = $this->userWithProfile('buyer_seller');
+        $farm = $this->farm();
+        $collection = $this->collection($farm, $seller->id);
+        $this->collection($farm, $this->userWithProfile('seller')->id, ['collection_code' => 'COL-OTHER-01']);
+
+        $this->actingAs($seller)->get(route('farm-collection.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('farmCollections', 1)
+                ->where('farmCollections.0.id', $collection->id));
+
+        $this->actingAs($seller)->patch(route('farm.collections.update', [$farm, $collection]), [
+            ...$this->validCollectionData(),
+            'quantity' => 175,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('farm_collections', ['id' => $collection->id, 'quantity' => 175]);
     }
 
     public function test_collection_index_shows_all_administrator_managed_records_and_real_totals(): void

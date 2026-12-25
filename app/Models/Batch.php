@@ -14,8 +14,8 @@ class Batch extends Model
 {
     use HasFactory;
 
-    /** Pending batches plus the legacy received state used by existing workflows. */
-    public const LOT_ASSIGNABLE_STATUSES = ['pending', 'received'];
+    /** Include assigned batches while an unallocated quantity remains. */
+    public const LOT_ASSIGNABLE_STATUSES = ['pending', 'received', self::STATUS_ASSIGNED_TO_LOT];
 
     public const STATUS_ASSIGNED_TO_LOT = 'assigned_to_lot';
 
@@ -56,6 +56,7 @@ class Batch extends Model
         'cup_score',
         'status',
         'notes',
+        'yield_adjustment_reason',
     ];
 
     /**

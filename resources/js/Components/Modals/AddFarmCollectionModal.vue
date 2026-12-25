@@ -53,14 +53,8 @@ function emptyForm() {
 }
 
 const form = useForm(emptyForm());
+const farmSelectionError = ref('');
 
-/* ── Farm-by-code lookup ────────────────────────────────────────────────
-   The Farm field is a plain text input for the farm's code, not a
-   picker — FarmCodeLookupField resolves it to a real farm id (matched
-   strictly by farm_code, via GET farm.find-by-code — not scoped to
-   ownership) before the id is used to build the farm.collections.store
-   URL on submit. Ownership is still enforced server-side by
-   FarmPolicy::update on that submit, independent of this lookup. */
 const farmCodeField = ref(null);
 
 /* ── Open instantly, reveal the (heavier) form a frame later ───────────
@@ -78,6 +72,7 @@ watch(() => props.modelValue, (open) => {
     form.defaults(emptyForm());
     form.reset();
     form.clearErrors();
+    farmSelectionError.value = '';
     farmCodeField.value?.reset();
 
     contentReady.value = false;
@@ -107,8 +102,11 @@ async function submit() {
     }
 
     if (!form.farm_id) {
+        farmSelectionError.value = 'Select a farm before saving the collection.';
         return;
     }
+
+    farmSelectionError.value = '';
 
     const { farm_id, ...payload } = form.data();
     form.transform(() => payload)
@@ -155,7 +153,9 @@ async function submit() {
                 <span>Preparing form…</span>
             </div>
             <template v-else>
-                <FarmCodeLookupField ref="farmCodeField" v-model="form.farm_id" :external-error="form.errors.farm_id" />
+                <div class="afc-field afc-field--span2">
+                    <FarmCodeLookupField ref="farmCodeField" v-model="form.farm_id" :external-error="farmSelectionError || form.errors.farm_id" />
+                </div>
 
                 <div class="afc-grid">
                     <div class="afc-field">

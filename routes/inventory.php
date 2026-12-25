@@ -27,7 +27,7 @@ Route::prefix('inventory/farm-collections')->name('farm-collection.')->group(fun
 });
 
 // Lot requests and lot workspace routes.
-Route::prefix('lot')->name('lot.')->middleware('role:farmer,admin,buyer,seller')->group(function () {
+Route::prefix('lot')->name('lot.')->middleware('role:admin,seller,buyer_seller')->group(function () {
     Route::get('/', [LotController::class, 'index'])->name('index');
     Route::get('/create', [LotController::class, 'create'])->name('create');
     Route::post('/request', [LotController::class, 'storeLotRequest'])->name('request.store')->middleware('role:admin');

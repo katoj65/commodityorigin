@@ -27,6 +27,9 @@ class FarmCollectionResource extends JsonResource
             'harvest_season' => $this->harvest_season,
             'quantity' => $this->quantity,
             'unit' => $this->unit,
+            'allocated_quantity' => $this->when(isset($this->allocated_quantity) || $this->relationLoaded('batchFarmCollections'), fn (): float => (float) ($this->allocated_quantity ?? $this->batchFarmCollections->sum(fn ($link): float => $link->input_quantity === null ? (float) $this->quantity : (float) $link->input_quantity))),
+            'available_quantity' => $this->when(isset($this->allocated_quantity) || $this->relationLoaded('batchFarmCollections'), fn (): float => max((float) $this->quantity - (float) ($this->allocated_quantity ?? $this->batchFarmCollections->sum(fn ($link): float => $link->input_quantity === null ? (float) $this->quantity : (float) $link->input_quantity)), 0)),
+            'available_unit' => $this->when(isset($this->allocated_quantity) || $this->relationLoaded('batchFarmCollections'), fn (): ?string => $this->unit),
             'initial_moisture' => $this->initial_moisture,
             'initial_defects' => $this->initial_defects,
             'initial_grade' => $this->initial_grade,
@@ -52,6 +55,9 @@ class FarmCollectionResource extends JsonResource
                     'batch_number' => $batch->batch_number,
                 ] : null;
             }),
+            'batches' => $this->whenLoaded('batchFarmCollections', fn (): array => $this->batchFarmCollections
+                ->map(fn ($link): ?array => $link->batch ? ['id' => $link->batch->id, 'batch_number' => $link->batch->batch_number, 'input_quantity' => $link->input_quantity, 'input_unit' => $link->input_unit] : null)
+                ->filter()->values()->all()),
         ];
     }
 }

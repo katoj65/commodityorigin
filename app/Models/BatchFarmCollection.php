@@ -28,6 +28,18 @@ class BatchFarmCollection extends Model
         'farm_collection_code',
         'user_id',
         'status',
+        'input_quantity',
+        'input_unit',
+        'input_weight_kg',
+        'allocation_date',
+        'metadata',
+    ];
+
+    protected $casts = [
+        'input_quantity' => 'decimal:3',
+        'input_weight_kg' => 'decimal:3',
+        'allocation_date' => 'date',
+        'metadata' => 'array',
     ];
 
     /**

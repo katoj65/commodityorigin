@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
 import { Box, Close, Document, Location, OfficeBuilding } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
@@ -14,6 +14,8 @@ const page = usePage();
 
 const form = useForm({
     farm_collection_ids: [],
+    allocation_quantities: {},
+    allocation_measured_kg: {},
     variety: '',
     warehouse_location: '',
     quantity_bags: '',
@@ -29,9 +31,37 @@ const form = useForm({
     defect_count: '',
     cup_score: '',
     notes: '',
+    yield_adjustment_reason: '',
 });
 
 const selectedFarmCollections = computed(() => props.availableFarmCollections.filter((collection) => form.farm_collection_ids.includes(collection.id)));
+const allocationError = computed(() => form.errors.collection_allocations || Object.entries(form.errors).find(([key]) => key.startsWith('collection_allocations.'))?.[1]);
+const measuredInputKg = computed(() => {
+    let total = 0;
+    for (const collection of selectedFarmCollections.value) {
+        const quantity = Number(form.allocation_quantities[collection.id] || 0);
+        const unit = String(collection.unit || '').toLowerCase();
+        if (['kg', 'kilogram', 'kilograms'].includes(unit)) total += quantity;
+        else if (['lbs', 'lb', 'pound', 'pounds'].includes(unit)) total += quantity * 0.45359237;
+        else if (['mt', 'tonne', 'tonnes', 'metric tonne', 'metric tonnes'].includes(unit)) total += quantity * 1000;
+        else {
+            const measured = Number(form.allocation_measured_kg[collection.id] || 0);
+            if (measured <= 0) return null;
+            total += measured;
+        }
+    }
+    return total;
+});
+const outputExceedsInput = computed(() => measuredInputKg.value !== null && Number(form.net_weight_kg || 0) > measuredInputKg.value + 0.005);
+const needsMeasuredWeight = (collection) => !['kg', 'kilogram', 'kilograms', 'lbs', 'lb', 'pound', 'pounds', 'mt', 'tonne', 'tonnes', 'metric tonne', 'metric tonnes'].includes(String(collection.unit || '').toLowerCase());
+watch(() => form.farm_collection_ids, (ids) => {
+    const quantities = { ...form.allocation_quantities };
+    ids.forEach((id) => {
+        const collection = props.availableFarmCollections.find((item) => item.id === id);
+        if (collection && quantities[id] === undefined) quantities[id] = Number(collection.available_quantity ?? collection.quantity ?? 0);
+    });
+    form.allocation_quantities = Object.fromEntries(Object.entries(quantities).filter(([id]) => ids.includes(Number(id))));
+}, { deep: true });
 const removeFarmCollection = (id) => { form.farm_collection_ids = form.farm_collection_ids.filter((selectedId) => selectedId !== id); };
 
 const successMessage = computed(() => page.props.flash?.success ?? '');
@@ -42,6 +72,16 @@ const dryingMethods = ['Raised beds', 'Patio', 'Mechanical dryer', 'Greenhouse']
 const millingStatuses = ['Pending', 'In milling', 'Milled', 'Ready for grading'];
 
 const submit = () => {
+    form.transform((data) => ({
+        ...Object.fromEntries(Object.entries(data).filter(([key]) => !['farm_collection_ids', 'allocation_quantities', 'allocation_measured_kg'].includes(key))),
+        collection_allocations: selectedFarmCollections.value.map((collection) => ({
+            farm_collection_id: collection.id,
+            input_quantity: Number(data.allocation_quantities[collection.id] || 0),
+            input_unit: collection.unit,
+            input_weight_kg: needsMeasuredWeight(collection) ? Number(data.allocation_measured_kg[collection.id] || 0) : null,
+            allocation_date: data.processing_date || new Date().toISOString().slice(0, 10),
+        })),
+    }));
     form.post(route('batch.store'), {
         preserveScroll: 'errors',
         onSuccess: () => {
@@ -86,10 +126,15 @@ const submit = () => {
                                     <div v-for="collection in selectedFarmCollections" :key="collection.id" class="flex min-w-0 items-center justify-between gap-3 rounded-md border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2">
                                         <div class="flex min-w-0 flex-col">
                                             <strong class="text-[11px] font-bold text-[#145C42]">{{ collection.collection_code || `Collection #${collection.id}` }}</strong>
-                                            <span class="truncate text-[10px] text-[#6B7280]">{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.quantity || 0).toLocaleString() }} {{ collection.unit || '' }}</span>
+                                            <span class="truncate text-[10px] text-[#6B7280]">{{ collection.farm?.name || 'Farm not recorded' }} · {{ Number(collection.available_quantity ?? collection.quantity ?? 0).toLocaleString() }} {{ collection.unit || '' }} available</span>
                                         </div>
+                                        <el-input-number v-model="form.allocation_quantities[collection.id]" :min="0.001" :max="Number(collection.available_quantity ?? collection.quantity ?? 0)" :precision="3" controls-position="right" />
+                                        <span class="text-[10px] text-[#4B5457]">{{ collection.unit }}</span>
+                                        <template v-if="needsMeasuredWeight(collection)"><el-input-number v-model="form.allocation_measured_kg[collection.id]" :min="0.001" :precision="3" controls-position="right" placeholder="Measured kg" /></template>
                                         <el-button text circle aria-label="Remove collection" @click="removeFarmCollection(collection.id)"><el-icon><Close /></el-icon></el-button>
                                     </div>
+                                    <p class="text-[11px] text-[#4B5457]">Measured input {{ measuredInputKg === null ? 'incomplete' : `${measuredInputKg.toFixed(3)} kg` }}<template v-if="measuredInputKg !== null"> · processing loss {{ Math.max(measuredInputKg - Number(form.net_weight_kg || 0), 0).toFixed(3) }} kg · yield {{ measuredInputKg ? ((Number(form.net_weight_kg || 0) / measuredInputKg) * 100).toFixed(2) : '0.00' }}%</template></p>
+                                    <InputError :message="allocationError" />
                                 </div>
                             </div>
                             <div class="md:col-span-2">
@@ -229,6 +274,12 @@ const submit = () => {
                                 placeholder="Add warehouse, quality, or traceability notes"
                             />
                             <InputError class="batch-create-input-error" :message="form.errors.notes" />
+                        </div>
+
+                        <div v-if="outputExceedsInput">
+                            <label class="mb-2 block text-[12px] font-semibold text-[#374151]">Reason output exceeds measured input</label>
+                            <el-input v-model="form.yield_adjustment_reason" type="textarea" :rows="2" placeholder="Explain the measured output difference" />
+                            <InputError :message="form.errors.yield_adjustment_reason" />
                         </div>
 
                         <div class="flex justify-end pt-1">

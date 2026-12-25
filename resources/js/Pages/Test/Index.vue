@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import FilterForm from '@/Components/Marketplace/FilterForm.vue';
+import StatIcon from '@/Components/StatIcon.vue';
 
 const activeTab = ref('arbitrage');
 const aiQuery = ref('');
@@ -495,7 +496,7 @@ function tagType(tone) {
                 >
                     <div class="inv-stat__top">
                         <span class="inv-stat__label">{{ kpi.label }}</span>
-                        <span class="inv-stat__icon"><i class="bi" :class="kpi.icon" aria-hidden="true"></i></span>
+                        <StatIcon :icon="kpi.icon" />
                     </div>
                     <strong class="inv-stat__value">{{ kpi.value }} <small>{{ kpi.unit }}</small></strong>
                     <div class="inv-stat__meta">

@@ -10,17 +10,22 @@ class FarmCollectionPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->isAdmin() || $user->canSellCoffee();
     }
 
     public function create(User $user, Farm $farm): bool
     {
-        return $user->isAdmin() && $farm->archived_at === null;
+        // The farm identifies coffee origin. A seller may record coffee they
+        // purchased from a farm without being that farm's registered owner.
+        return $farm->archived_at === null && ($user->isAdmin() || $user->canSellCoffee());
     }
 
     public function view(User $user, FarmCollection $collection): bool
     {
-        return $user->isAdmin();
+        return $user->isAdmin() || (
+            $user->canSellCoffee()
+            && (int) $collection->user_id === (int) $user->id
+        );
     }
 
     /**
@@ -28,7 +33,14 @@ class FarmCollectionPolicy
      */
     public function update(User $user, FarmCollection $collection): bool
     {
-        return $user->isAdmin() && $collection->farm?->archived_at === null;
+        if ($user->isAdmin()) {
+            return $collection->farm?->archived_at === null;
+        }
+
+        return $user->canSellCoffee()
+            && (int) $collection->user_id === (int) $user->id
+            && $collection->farm?->archived_at === null
+            && ! $collection->batchFarmCollections()->exists();
     }
 
     /**
@@ -36,6 +48,13 @@ class FarmCollectionPolicy
      */
     public function delete(User $user, FarmCollection $collection): bool
     {
-        return $user->isAdmin() && $collection->farm?->archived_at === null;
+        if ($user->isAdmin()) {
+            return $collection->farm?->archived_at === null;
+        }
+
+        return $user->canSellCoffee()
+            && (int) $collection->user_id === (int) $user->id
+            && $collection->farm?->archived_at === null
+            && ! $collection->batchFarmCollections()->exists();
     }
 }
