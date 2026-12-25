@@ -61,6 +61,6 @@ class QrCodeHelper
      */
     public static function lotUrl(Lot $lot): string
     {
-        return route('lot.traceability', $lot);
+        return route('lot.public-traceability', $lot->public_traceability_token);
     }
 }

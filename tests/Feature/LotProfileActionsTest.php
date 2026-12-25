@@ -35,7 +35,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_the_creator_can_update_their_lot(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $response = $this->actingAs($creator)->patch(route('lot.update', $lot), $this->validPayload([
@@ -57,7 +57,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_the_creator_can_update_the_lots_cupping_profile(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         FlavorMetadata::query()->create(['slug' => 'chocolate', 'name' => 'Chocolate', 'sort_order' => 1, 'is_active' => true]);
@@ -90,7 +90,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_the_creator_can_tag_and_retag_the_lots_flavor_notes(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
         $chocolate = FlavorMetadata::query()->create(['slug' => 'chocolate', 'name' => 'Chocolate', 'sort_order' => 1, 'is_active' => true]);
         $citrus = FlavorMetadata::query()->create(['slug' => 'citrus', 'name' => 'Citrus', 'sort_order' => 2, 'is_active' => true]);
@@ -112,7 +112,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_the_lot_profile_page_exposes_tagged_flavor_notes(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
         $chocolate = FlavorMetadata::query()->create(['slug' => 'chocolate', 'name' => 'Chocolate', 'sort_order' => 1, 'is_active' => true]);
         $lot->flavors()->sync([$chocolate->id]);
@@ -128,7 +128,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_a_non_creator_cannot_update_the_lot(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $otherUser = User::factory()->create();
         $lot = $this->makeLot($creator);
 
@@ -139,7 +139,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_the_creator_can_delete_their_lot(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $response = $this->actingAs($creator)->delete(route('lot.destroy', $lot));
@@ -150,7 +150,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_a_non_creator_cannot_delete_the_lot(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $otherUser = User::factory()->create();
         $lot = $this->makeLot($creator);
 
@@ -163,7 +163,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_publishing_requires_title_quantity_and_price(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $response = $this->actingAs($creator)->post(route('lot.publish', $lot), []);
@@ -174,8 +174,10 @@ class LotProfileActionsTest extends TestCase
 
     public function test_publishing_creates_a_market_listing_from_the_form(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
+        $qrToken = $lot->public_traceability_token;
+        $qrCode = $lot->qr_code;
 
         $response = $this->actingAs($creator)->post(
             route('lot.publish', $lot),
@@ -199,11 +201,25 @@ class LotProfileActionsTest extends TestCase
             'delivery_location' => 'Kampala Warehouse',
         ]);
         $this->assertDatabaseHas('lots', ['id' => $lot->id, 'status' => 'listing_ready']);
+        $this->assertSame($qrToken, $lot->fresh()->public_traceability_token);
+        $this->assertSame($qrCode, $lot->fresh()->qr_code);
+
+        $this->actingAs($creator)->get(route('market.index'))
+            ->assertInertia(fn ($page) => $page
+                ->component('Market/MarketListings')
+                ->where('markets.0.id', Market::query()->where('lot_id', $lot->id)->value('id'))
+            );
+
+        $this->actingAs($creator)->get(route('lot.show', $lot))
+            ->assertInertia(fn ($page) => $page
+                ->where('lot.public_traceability_url', route('lot.public-traceability', $qrToken))
+                ->where('lot.is_published', true)
+            );
     }
 
     public function test_available_quantity_defaults_to_quantity_when_omitted(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $this->actingAs($creator)->post(
@@ -216,7 +232,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_publishing_an_already_published_lot_returns_an_error_without_duplicating(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $this->actingAs($creator)->post(route('lot.publish', $lot), $this->validPublishPayload());
@@ -227,7 +243,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_lot_profile_reports_whether_the_lot_is_published(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $this->actingAs($creator)->get(route('lot.show', $lot))
@@ -241,7 +257,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_the_creator_can_unpublish_their_lot(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $this->actingAs($creator)->post(route('lot.publish', $lot), $this->validPublishPayload());
@@ -256,7 +272,7 @@ class LotProfileActionsTest extends TestCase
 
     public function test_a_non_creator_cannot_unpublish_the_lot(): void
     {
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $otherUser = User::factory()->create();
         $lot = $this->makeLot($creator);
 
@@ -272,7 +288,7 @@ class LotProfileActionsTest extends TestCase
     public function test_the_creator_can_upload_up_to_three_lot_images(): void
     {
         Storage::fake('public');
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $this->actingAs($creator)->post(route('lot.images.store', $lot), [
@@ -290,7 +306,7 @@ class LotProfileActionsTest extends TestCase
     public function test_the_creator_can_delete_a_lot_image(): void
     {
         Storage::fake('public');
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $lot = $this->makeLot($creator);
 
         $this->actingAs($creator)->post(route('lot.images.store', $lot), [
@@ -307,7 +323,7 @@ class LotProfileActionsTest extends TestCase
     public function test_a_non_creator_cannot_upload_lot_images(): void
     {
         Storage::fake('public');
-        $creator = User::factory()->create();
+        $creator = User::factory()->create(['trade_role' => 'seller']);
         $otherUser = User::factory()->create();
         $lot = $this->makeLot($creator);
 

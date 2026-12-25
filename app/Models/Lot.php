@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Support\Str;
 
 class Lot extends Model
 {
@@ -66,6 +67,7 @@ class Lot extends Model
         'status',
         'notes',
         'qr_code',
+        'public_traceability_token',
     ];
 
     /**
@@ -73,11 +75,12 @@ class Lot extends Model
      */
     protected static function booted(): void
     {
-        // Every new lot gets its traceability QR code as soon as it exists —
-        // the code encodes the lot's traceability URL, which needs the id
-        // assigned by the insert, so it runs on `created` and is saved
-        // quietly to avoid re-firing model events.
+        // Give each lot one stable, opaque public identity. The QR image is
+        // generated from that identity and remains independent of listings.
         static::created(function (Lot $lot): void {
+            $lot->forceFill([
+                'public_traceability_token' => (string) Str::uuid(),
+            ])->saveQuietly();
             $lot->forceFill(['qr_code' => QrCodeHelper::forLot($lot)])->saveQuietly();
         });
     }

@@ -732,11 +732,52 @@ class LotController extends Controller
     }
 
     /**
+     * Public, privacy-scoped lot traceability page for the permanent QR URL.
+     * The opaque token is the only identifier accepted by this endpoint.
+     */
+    public function publicTraceability(string $token): Response
+    {
+        $lot = Lot::query()
+            ->where('public_traceability_token', $token)
+            ->with('flavors')
+            ->firstOrFail();
+
+        // A QR identity can outlive a withdrawn or expired listing, but it is
+        // only made public once this lot has been represented in the market.
+        abort_unless($lot->markets()->where('is_public', true)->exists(), 404);
+
+        $coffeeType = in_array(strtolower((string) $lot->variety), ['arabica', 'robusta'], true)
+            ? ucfirst(strtolower((string) $lot->variety))
+            : null;
+
+        return Inertia::render('Lot/PublicTraceability', [
+            'lot' => [
+                'reference' => $lot->lot_number,
+                'name' => $lot->lot_name,
+                'coffee_type' => $coffeeType,
+                'variety' => $coffeeType ? null : $lot->variety,
+                'origin' => $lot->origin,
+                'region' => $lot->region,
+                'altitude' => $lot->altitude,
+                'harvest_year' => $lot->year_of_harvest,
+                'processing_method' => $lot->process,
+                'grade' => $lot->grade,
+                'screen_size' => $lot->screen,
+                'moisture' => $lot->moisture,
+                'defects_percentage' => $lot->defects_percentage,
+                'cup_score' => $lot->quality_score,
+                'sensory_notes' => $lot->flavors->pluck('name')->filter()->values()->all(),
+            ],
+        ]);
+    }
+
+    /**
      * Download the lot's traceability QR code as a standalone SVG file.
      */
     public function downloadQr(Lot $lot): StreamedResponse
     {
         Gate::authorize('view', $lot);
+        $this->lots->ensureQrCode($lot);
 
         return response()->streamDownload(
             function () use ($lot): void {

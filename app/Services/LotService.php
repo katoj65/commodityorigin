@@ -100,7 +100,18 @@ class LotService
      */
     public function ensureQrCode(Lot $lot): Lot
     {
-        if (! $lot->qr_code) {
+        $identityCreated = false;
+        if (! $lot->public_traceability_token) {
+            // Claim the identity only when still missing so two profile
+            // requests cannot replace one another's public token.
+            Lot::query()->whereKey($lot->getKey())
+                ->whereNull('public_traceability_token')
+                ->update(['public_traceability_token' => (string) Str::uuid()]);
+            $lot->refresh();
+            $identityCreated = true;
+        }
+
+        if ($identityCreated || ! $lot->qr_code) {
             $lot->forceFill(['qr_code' => QrCodeHelper::forLot($lot)])->saveQuietly();
         }
 
@@ -746,6 +757,9 @@ class LotService
             if (Market::query()->where('lot_id', $lot->id)->exists()) {
                 return false;
             }
+
+            // Keep the public identity stable across market state changes.
+            $this->ensureQrCode($lot);
 
             $quantityHundredths = WeightMath::toHundredths($data['quantity']);
             $lotWeightHundredths = $lot->net_weight_kg === null

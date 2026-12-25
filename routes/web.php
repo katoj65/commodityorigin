@@ -41,6 +41,7 @@ use App\Http\Controllers\Input\AgriculturalInputController;
 use App\Http\Controllers\Inspection\InspectionController;
 use App\Http\Controllers\Inspection\MarketLotInspectionController;
 use App\Http\Controllers\Logistics\LogisticsController;
+use App\Http\Controllers\Lot\LotController;
 use App\Http\Controllers\Market\MarketController;
 use App\Http\Controllers\Market\OffersController;
 use App\Http\Controllers\MarketIntelligence\MarketIntelligenceController;
@@ -71,6 +72,11 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/test', fn () => Inertia::render('Test/Index'))->name('test.index');
 Route::get('/test/design', fn () => Inertia::render('Test/DesignPreview'))->name('test.design');
 Route::get('/origins', [OriginController::class, 'index'])->name('origin.index');
+
+// Public, opaque lot traceability identity encoded in printed QR labels.
+Route::get('/traceability/{token}', [LotController::class, 'publicTraceability'])
+    ->whereUuid('token')
+    ->name('lot.public-traceability');
 
 // "Continue with Google" — backs both the Login and Register pages'
 // Google buttons (see GoogleAuthController). Guest-only: a logged-in

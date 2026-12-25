@@ -4,7 +4,7 @@ import { router, Link as InertiaLink } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import {
     Box, Calendar, Check, CircleCheck, Clock, CoffeeCup, Delete, Document,
-    EditPen, Files, InfoFilled, Link, Location, Plus, PriceTag, Shop,
+    Download, EditPen, Files, InfoFilled, Link, Location, Plus, PriceTag, Shop,
     TopRight, Warning,
 } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
@@ -87,9 +87,9 @@ const farmCollections = computed(() => {
 const inventoryMetrics = computed(() => {
     const market = lot.value.market;
     return [
-        { label: 'Physical lot quantity', value: number(lot.value.net_weight_kg) ?? '—', unit: has(lot.value.net_weight_kg) ? 'kg' : null, icon: Box },
-        { label: 'Listing available', value: market ? number(market.available_quantity) ?? '—' : '—', unit: market?.unit ?? null, icon: CircleCheck },
-        { label: 'Reserved on listing', value: market ? number(market.reserved_quantity) ?? '—' : '—', unit: market?.unit ?? null, icon: Link },
+        { label: 'Physical lot quantity', value: number(lot.value.net_weight_kg) ?? '0', unit: 'kg', icon: Box },
+        { label: 'Listing available', value: market ? number(market.available_quantity) ?? '0' : '0', unit: market?.unit ?? null, icon: CircleCheck },
+        { label: 'Reserved on listing', value: market ? number(market.reserved_quantity) ?? '0' : '0', unit: market?.unit ?? null, icon: Link },
         { label: 'Linked batches', value: batches.value.length, unit: null, icon: Files },
     ];
 });
@@ -215,27 +215,6 @@ function confirmDeleteVerification() {
                         <span v-if="lot.market"><el-icon><Shop /></el-icon>{{ titleCase(lot.market.status) }} listing</span>
                     </div>
                 </div>
-                <div class="lot-profile__actions" aria-label="Lot actions">
-                    <PublishToMarketButton
-                        v-if="lot.can_manage"
-                        :lot="lot"
-                        :currency-options="currencyOptions"
-                        :currency-countries="currencyCountries"
-                        :delivery-method-options="deliveryMethodOptions"
-                        :incoterm-options="incotermOptions"
-                        :payment-options="paymentOptions"
-                        :delivery-terms-options="deliveryTermsOptions"
-                    />
-                    <button v-if="lot.can_manage" type="button" class="lot-profile__button lot-profile__button--secondary" :disabled="isPublished" @click="editModalOpen = true"><el-icon><EditPen /></el-icon>Edit lot</button>
-                    <el-dropdown v-if="lot.can_manage" trigger="click">
-                        <button type="button" class="lot-profile__button lot-profile__button--secondary">More</button>
-                        <template #dropdown>
-                            <el-dropdown-menu>
-                                <el-dropdown-item :disabled="isPublished" @click="deleteDialogOpen = true"><el-icon><Delete /></el-icon>Delete lot</el-dropdown-item>
-                            </el-dropdown-menu>
-                        </template>
-                    </el-dropdown>
-                </div>
             </header>
 
             <section class="lot-profile__metrics" aria-label="Lot overview">
@@ -246,11 +225,33 @@ function confirmDeleteVerification() {
             </section>
 
             <nav class="lot-profile__detail-nav" aria-label="Lot profile sections">
-                <a href="#lot-overview"><el-icon><Document /></el-icon>Overview &amp; specs</a>
-                <a href="#lot-origin"><el-icon><Location /></el-icon>Origin &amp; traceability</a>
-                <a href="#lot-commercial"><el-icon><PriceTag /></el-icon>Commercial</a>
-                <a href="#lot-verification"><el-icon><CircleCheck /></el-icon>Verification</a>
-                <a href="#lot-activity"><el-icon><Clock /></el-icon>Activity</a>
+                <div class="lot-profile__detail-links">
+                    <a href="#lot-overview"><el-icon><Document /></el-icon>Overview &amp; specs</a>
+                    <a href="#lot-origin"><el-icon><Location /></el-icon>Origin &amp; traceability</a>
+                    <a href="#lot-commercial"><el-icon><PriceTag /></el-icon>Commercial</a>
+                    <a href="#lot-verification"><el-icon><CircleCheck /></el-icon>Verification</a>
+                    <a href="#lot-activity"><el-icon><Clock /></el-icon>Activity</a>
+                </div>
+                <div v-if="lot.can_manage" class="lot-profile__detail-actions" aria-label="Lot actions">
+                    <PublishToMarketButton
+                        :lot="lot"
+                        :currency-options="currencyOptions"
+                        :currency-countries="currencyCountries"
+                        :delivery-method-options="deliveryMethodOptions"
+                        :incoterm-options="incotermOptions"
+                        :payment-options="paymentOptions"
+                        :delivery-terms-options="deliveryTermsOptions"
+                    />
+                    <button type="button" class="lot-profile__button lot-profile__button--secondary" :disabled="isPublished" @click="editModalOpen = true"><el-icon><EditPen /></el-icon>Edit lot</button>
+                    <el-dropdown trigger="click">
+                        <button type="button" class="lot-profile__button lot-profile__button--secondary">More</button>
+                        <template #dropdown>
+                            <el-dropdown-menu>
+                                <el-dropdown-item :disabled="isPublished" @click="deleteDialogOpen = true"><el-icon><Delete /></el-icon>Delete lot</el-dropdown-item>
+                            </el-dropdown-menu>
+                        </template>
+                    </el-dropdown>
+                </div>
             </nav>
 
             <div class="lot-profile__workspace">
@@ -350,6 +351,21 @@ function confirmDeleteVerification() {
                         <div class="lot-profile__inventory-note"><el-icon><InfoFilled /></el-icon><span>Physical quantity is separate from published and available listing quantity.</span></div>
                     </section>
 
+                    <section v-if="lot.market?.is_public && lot.qr_code && lot.public_traceability_url" class="lot-profile__card lot-profile__qr-card">
+                        <div class="lot-profile__section-title">
+                            <span class="lot-profile__section-icon"><el-icon><Box /></el-icon></span>
+                            <div class="lot-profile__section-copy"><h2>Lot QR traceability</h2><p>Permanent identity for this physical lot</p></div>
+                        </div>
+                        <div class="lot-profile__qr-content">
+                            <div class="lot-profile__qr-image" v-html="lot.qr_code"></div>
+                            <div class="lot-profile__qr-copy"><span class="lot-profile__label">Lot reference</span><strong>{{ lot.lot_number }}</strong><p>This QR remains linked to the lot if its market listing changes.</p></div>
+                        </div>
+                        <div class="lot-profile__qr-actions">
+                            <a :href="route('lot.qr.download', lot.id)" class="lot-profile__button"><el-icon><Download /></el-icon>Download QR</a>
+                            <a :href="lot.public_traceability_url" target="_blank" rel="noopener noreferrer" class="lot-profile__button lot-profile__button--primary"><el-icon><TopRight /></el-icon>View traceability</a>
+                        </div>
+                    </section>
+
                     <section id="lot-verification" class="lot-profile__card">
                         <div class="lot-profile__section-title">
                             <span class="lot-profile__section-icon"><el-icon><CircleCheck /></el-icon></span>
@@ -416,7 +432,6 @@ function confirmDeleteVerification() {
 .lot-profile__meta span, .lot-profile__inline-link { display: inline-flex; align-items: center; gap: 5px; }
 .lot-profile__meta span { white-space: nowrap; }
 .lot-profile__meta :deep(.el-icon) { color: var(--dp-primary); }
-.lot-profile__actions { display: flex; align-items: center; justify-content: flex-end; flex: 0 0 auto; flex-wrap: wrap; gap: 7px; max-width: 460px; }
 .lot-profile__button { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); padding: 0 11px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font: inherit; font-size: var(--dp-content-font-size); font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .lot-profile__button:hover { background: var(--dp-surface-container); }
 .lot-profile__button:disabled { opacity: .5; cursor: not-allowed; }
@@ -426,7 +441,9 @@ function confirmDeleteVerification() {
 .lot-profile__metric strong { display: block; margin-top: 3px; color: var(--dp-on-surface); font-size: 1.12rem; line-height: 1.2; }
 .lot-profile__metric small { color: var(--dp-on-surface-variant); font-size: .8rem; font-weight: 500; }
 .lot-profile__label { display: block; color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); }
-.lot-profile__detail-nav { display: flex; align-items: center; gap: 7px; min-width: 0; overflow-x: auto; padding: 2px 0; scrollbar-width: thin; }
+.lot-profile__detail-nav { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface-container); }
+.lot-profile__detail-links, .lot-profile__detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0; }
+.lot-profile__detail-actions { margin-left: auto; }
 .lot-profile__detail-nav a { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 7px; min-height: 34px; padding: 0 11px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); font-weight: 600; text-decoration: none; transition: background-color .15s ease, color .15s ease; }
 .lot-profile__detail-nav a:hover { background: var(--dp-surface-container); color: var(--dp-on-surface); }
 .lot-profile__detail-nav a :deep(.el-icon) { color: var(--dp-primary); }
@@ -457,6 +474,15 @@ function confirmDeleteVerification() {
 .lot-profile__inline-link { font-size: var(--dp-content-font-size); font-weight: 600; }
 .lot-profile__inventory-note, .lot-profile__empty-note { display: flex; align-items: flex-start; gap: 8px; margin-top: auto; padding: 10px; border-radius: 8px; background: var(--dp-surface-container); color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); }
 .lot-profile__inventory-note :deep(.el-icon), .lot-profile__empty-note :deep(.el-icon) { flex: 0 0 auto; margin-top: 2px; color: var(--dp-primary); }
+.lot-profile__qr-content { display: flex; align-items: center; gap: 14px; }
+.lot-profile__qr-image { display: grid; flex: 0 0 112px; place-items: center; width: 112px; height: 112px; padding: 5px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: #fff; }
+.lot-profile__qr-image :deep(svg) { display: block; width: 100%; height: 100%; }
+.lot-profile__qr-copy { min-width: 0; }
+.lot-profile__qr-copy strong { display: block; margin-top: 3px; color: var(--dp-on-surface); font-size: var(--dp-content-font-size); overflow-wrap: anywhere; }
+.lot-profile__qr-copy p { margin: 7px 0 0; color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); line-height: 1.45; }
+.lot-profile__qr-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
+.lot-profile__button--primary { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
+.lot-profile__button--primary:hover { background: var(--dp-primary); color: var(--dp-on-primary); opacity: .92; }
 .lot-profile__trace-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 17px; padding: 11px; border-radius: 8px; background: var(--dp-surface-container); }
 .lot-profile__trace-facts strong { display: block; margin-top: 3px; color: var(--dp-on-surface); font-size: var(--dp-content-font-size); overflow-wrap: anywhere; }
 .lot-profile__subheading { margin-top: 14px; }
@@ -485,8 +511,8 @@ function confirmDeleteVerification() {
 .lot-profile__activity p { margin: 3px 0; color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); }
 .lot-profile__activity small { color: var(--dp-on-surface-variant); font-size: .75rem; }
 .lot-profile__description { margin: 10px 0 0; color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); line-height: 1.55; white-space: pre-line; }
-@media (max-width: 1100px) { .lot-profile__hero { align-items: flex-start; flex-direction: column; gap: 14px; } .lot-profile__actions { justify-content: flex-start; max-width: none; } }
+@media (max-width: 1100px) { .lot-profile__hero { align-items: flex-start; flex-direction: column; gap: 14px; } }
 @media (max-width: 1000px) { .lot-profile__workspace { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .lot-profile__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lot-profile__trace-facts { grid-template-columns: 1fr; } }
-@media (max-width: 480px) { .lot-profile__identity { align-items: flex-start; } .lot-profile__identity-icon { width: 40px; height: 40px; font-size: 19px; } .lot-profile__meta { margin-left: 0; gap: 8px 13px; } .lot-profile__actions { width: 100%; } .lot-profile__actions > * { flex: 1 1 auto; } .lot-profile__metrics { gap: 7px; } .lot-profile__metric { padding: 10px; } .lot-profile__metric-icon { width: 30px; height: 30px; } .lot-profile__data-grid { grid-template-columns: 1fr; } .lot-profile__card { padding: 14px; } .lot-profile__related-qty { display: none; } }
+@media (max-width: 480px) { .lot-profile__identity { align-items: flex-start; } .lot-profile__identity-icon { width: 40px; height: 40px; font-size: 19px; } .lot-profile__meta { margin-left: 0; gap: 8px 13px; } .lot-profile__detail-nav, .lot-profile__detail-links, .lot-profile__detail-actions { width: 100%; } .lot-profile__detail-actions { margin-left: 0; } .lot-profile__detail-actions > * { flex: 1 1 auto; } .lot-profile__metrics { gap: 7px; } .lot-profile__metric { padding: 10px; } .lot-profile__metric-icon { width: 30px; height: 30px; } .lot-profile__data-grid { grid-template-columns: 1fr; } .lot-profile__card { padding: 14px; } .lot-profile__related-qty { display: none; } .lot-profile__qr-content { align-items: flex-start; } .lot-profile__qr-image { flex-basis: 92px; width: 92px; height: 92px; } .lot-profile__qr-actions > * { flex: 1 1 100%; } }
 </style>

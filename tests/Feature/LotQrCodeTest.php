@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Helpers\QrCodeHelper;
 use App\Models\CoffeeGrade;
 use App\Models\Country;
 use App\Models\CropVarietyMetadata;
 use App\Models\Lot;
+use App\Models\Market;
 use App\Models\ProcessingMetadata;
 use App\Models\User;
 use App\Services\LotService;
@@ -18,9 +20,15 @@ class LotQrCodeTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(EnsureProfileIsComplete::class);
+    }
+
     public function test_qr_code_is_generated_and_stored_when_a_lot_is_created(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['trade_role' => 'seller']);
 
         $this->actingAs($user)->post(route('lot.store'), [
             'process' => $this->processingMethod(),
@@ -38,12 +46,13 @@ class LotQrCodeTest extends TestCase
         $lot = Lot::query()->firstOrFail();
 
         $this->assertNotNull($lot->qr_code);
+        $this->assertNotNull($lot->public_traceability_token);
         $this->assertStringContainsString('<svg', $lot->qr_code);
     }
 
     public function test_lot_service_stores_the_qr_code_link_on_the_lot_when_creating(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['trade_role' => 'seller']);
 
         $lot = app(LotService::class)->create([
             'process' => 'Washed',
@@ -58,6 +67,7 @@ class LotQrCodeTest extends TestCase
         $this->assertDatabaseHas('lots', [
             'id' => $lot->id,
             'qr_code' => $lot->qr_code,
+            'public_traceability_token' => $lot->public_traceability_token,
         ]);
     }
 
@@ -65,9 +75,96 @@ class LotQrCodeTest extends TestCase
     {
         $lot = $this->makeLot();
 
-        $this->assertSame(route('lot.traceability', $lot), QrCodeHelper::lotUrl($lot));
-        $this->assertStringContainsString("/lot/{$lot->id}/traceability", QrCodeHelper::lotUrl($lot));
+        $this->assertSame(route('lot.public-traceability', $lot->public_traceability_token), QrCodeHelper::lotUrl($lot));
+        $this->assertStringContainsString($lot->public_traceability_token, QrCodeHelper::lotUrl($lot));
+        $this->assertStringNotContainsString("/lot/{$lot->id}", QrCodeHelper::lotUrl($lot));
         $this->assertStringContainsString('<svg', (string) $lot->fresh()->qr_code);
+    }
+
+    public function test_public_traceability_shows_only_the_public_lot_fields_without_login(): void
+    {
+        $lot = $this->makeLot();
+        $lot->forceFill([
+            'variety' => 'Arabica',
+            'origin' => 'Uganda',
+            'region' => 'Bugisu',
+            'year_of_harvest' => 2026,
+            'notes' => 'Private seller note',
+        ])->saveQuietly();
+        Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $lot->user_id,
+            'title' => 'Bugisu coffee',
+            'quantity' => 40,
+            'available_quantity' => 40,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 8,
+            'status' => 'withdrawn',
+            'is_public' => true,
+        ]);
+
+        $this->get(route('lot.public-traceability', $lot->public_traceability_token))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Lot/PublicTraceability')
+                ->where('lot.reference', $lot->lot_number)
+                ->where('lot.coffee_type', 'Arabica')
+                ->where('lot.origin', 'Uganda')
+                ->where('lot.region', 'Bugisu')
+                ->where('lot.harvest_year', 2026)
+                ->missing('lot.notes')
+                ->missing('lot.user')
+                ->missing('lot.market')
+            );
+    }
+
+    public function test_public_traceability_remains_available_after_a_listing_is_withdrawn(): void
+    {
+        $lot = $this->makeLot();
+        $token = $lot->public_traceability_token;
+        Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $lot->user_id,
+            'title' => 'Withdrawn lot listing',
+            'quantity' => 40,
+            'available_quantity' => 40,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 8,
+            'status' => 'withdrawn',
+            'is_public' => true,
+        ]);
+
+        $this->get(route('lot.public-traceability', $token))->assertOk();
+        $this->assertSame($token, $lot->fresh()->public_traceability_token);
+        $this->assertSame(route('lot.public-traceability', $token), QrCodeHelper::lotUrl($lot->fresh()));
+    }
+
+    public function test_public_traceability_is_not_available_before_a_lot_has_been_listed(): void
+    {
+        $lot = $this->makeLot();
+
+        $this->get(route('lot.public-traceability', $lot->public_traceability_token))->assertNotFound();
+    }
+
+    public function test_private_market_listing_does_not_make_traceability_public(): void
+    {
+        $lot = $this->makeLot();
+        Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $lot->user_id,
+            'title' => 'Private listing',
+            'quantity' => 40,
+            'available_quantity' => 40,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 8,
+            'status' => 'live',
+            'is_public' => false,
+        ]);
+
+        $this->get(route('lot.public-traceability', $lot->public_traceability_token))->assertNotFound();
     }
 
     public function test_qr_code_is_backfilled_when_viewing_a_lot_without_one(): void
@@ -77,6 +174,19 @@ class LotQrCodeTest extends TestCase
 
         $this->actingAs($lot->user)->get(route('lot.show', $lot))->assertOk();
 
+        $this->assertStringContainsString('<svg', (string) $lot->fresh()->qr_code);
+    }
+
+    public function test_existing_qr_identity_is_created_once_and_kept_when_its_qr_is_refreshed(): void
+    {
+        $lot = $this->makeLot();
+        $originalToken = $lot->public_traceability_token;
+        $lot->forceFill(['qr_code' => null])->saveQuietly();
+
+        app(LotService::class)->ensureQrCode($lot->fresh());
+
+        $this->assertSame($originalToken, $lot->fresh()->public_traceability_token);
+        $this->assertStringContainsString($originalToken, QrCodeHelper::lotUrl($lot->fresh()));
         $this->assertStringContainsString('<svg', (string) $lot->fresh()->qr_code);
     }
 
@@ -93,7 +203,7 @@ class LotQrCodeTest extends TestCase
      */
     private function makeLot(): Lot
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['trade_role' => 'seller']);
 
         return Lot::query()->create([
             'user_id' => $user->id,

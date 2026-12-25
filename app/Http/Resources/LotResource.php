@@ -48,6 +48,9 @@ class LotResource extends JsonResource
             'status' => $this->status,
             'notes' => $this->notes,
             'qr_code' => $this->qr_code,
+            'public_traceability_url' => $this->public_traceability_token
+                ? route('lot.public-traceability', $this->public_traceability_token)
+                : null,
             'created_at' => optional($this->created_at)?->toDateTimeString(),
             'updated_at' => optional($this->updated_at)?->toDateTimeString(),
             'can_manage' => $request->user() ? $request->user()->can('update', $this->resource) : false,
@@ -60,6 +63,7 @@ class LotResource extends JsonResource
                 'title' => $this->market->title,
                 'description' => $this->market->description,
                 'status' => $this->market->status,
+                'is_public' => (bool) $this->market->is_public,
                 'quantity' => $this->market->quantity,
                 'available_quantity' => $this->market->available_quantity,
                 'reserved_quantity' => $this->market->reserved_quantity,
