@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 
 class ChatService
 {
+    private const SHARED_MESSAGE_LIMIT = 50;
+
     /**
      * Get a base query builder for chat messages.
      */
@@ -18,7 +20,7 @@ class ChatService
     }
 
     /**
-     * Get every message for a user, oldest first.
+     * Get the most recent messages for a user, in chronological order.
      *
      * @return Collection<int, Chat>
      */
@@ -26,8 +28,13 @@ class ChatService
     {
         return Chat::query()
             ->where('user_id', $userId)
-            ->oldest('created_at')
-            ->get();
+            ->whereNull('negotiation_conversation_id')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(self::SHARED_MESSAGE_LIMIT)
+            ->get()
+            ->reverse()
+            ->values();
     }
 
     /**
@@ -71,7 +78,7 @@ class ChatService
      */
     public function updateMessage(Chat $chat, string $message): Chat
     {
-        if ($chat->role !== 'user') {
+        if ($chat->role !== 'user' || $chat->negotiation_conversation_id !== null) {
             throw ValidationException::withMessages([
                 'message' => 'Only your own messages can be edited.',
             ]);
@@ -87,6 +94,12 @@ class ChatService
      */
     public function destroy(Chat $chat): void
     {
+        if ($chat->negotiation_conversation_id !== null) {
+            throw ValidationException::withMessages([
+                'message' => 'Negotiation messages are preserved as part of the conversation history.',
+            ]);
+        }
+
         $chat->delete();
     }
 
@@ -95,7 +108,7 @@ class ChatService
      */
     public function clearForUser(int $userId): void
     {
-        Chat::query()->where('user_id', $userId)->delete();
+        Chat::query()->where('user_id', $userId)->whereNull('negotiation_conversation_id')->delete();
     }
 
     /**

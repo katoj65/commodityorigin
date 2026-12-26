@@ -14,6 +14,7 @@ class CartItem extends Model
 
     public const STATUS_ACTIVE = 'active';
     public const STATUS_ORDERED = 'ordered';
+    public const STATUS_REQUEST_SUBMITTED = 'request_submitted';
 
     /**
      * The attributes that are mass assignable.
@@ -28,6 +29,14 @@ class CartItem extends Model
         'quantity',
         'unit_price',
         'status',
+        'physical_lot_id',
+        'lot_request_id',
+        'submission_token',
+        'add_submission_token',
+        'requirements',
+        'listing_snapshot',
+        'unit',
+        'currency',
     ];
 
     /**
@@ -36,8 +45,10 @@ class CartItem extends Model
      * @var array<string, string>
      */
     protected $casts = [
-        'quantity' => 'integer',
+        'quantity' => 'decimal:2',
         'unit_price' => 'decimal:2',
+        'requirements' => 'array',
+        'listing_snapshot' => 'array',
     ];
 
     public function user(): BelongsTo
@@ -62,6 +73,16 @@ class CartItem extends Model
     public function market(): BelongsTo
     {
         return $this->belongsTo(Market::class);
+    }
+
+    public function physicalLot(): BelongsTo
+    {
+        return $this->belongsTo(Lot::class, 'physical_lot_id');
+    }
+
+    public function lotRequest(): BelongsTo
+    {
+        return $this->belongsTo(LotRequest::class);
     }
 
     public function scopeActive(Builder $query): Builder

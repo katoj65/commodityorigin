@@ -41,6 +41,11 @@ const page = usePage();
 const mobileMenuOpen = ref(false);
 
 const user = computed(() => page.props.auth.user);
+const isAdmin = computed(() => user.value?.role === 'admin');
+const canSellCoffee = computed(() => isAdmin.value || Boolean(user.value?.can_sell_coffee));
+const avatarUrl = computed(() => ((user.value?.profile_type === 'business' || user.value?.role === 'business')
+    ? user.value?.business_logo_url
+    : user.value?.profile?.profile_photo_url));
 const unreadNotificationsCount = computed(() => page.props.unreadNotificationsCount ?? 0);
 const recentNotifications = computed(() => page.props.recentNotifications ?? []);
 const cartActiveCount = computed(() => page.props.cartActiveCount ?? 0);
@@ -63,8 +68,17 @@ const truncatedUserName = computed(() => {
 
     return name.length > 8 ? `${name.slice(0, 8)}...` : name;
 });
+const canSeeBuyerRequests = computed(() => Boolean(user.value));
+const purchaseRequestsActive = computed(() => {
+    page.url;
+    return route().current('buyer-requests.*');
+});
+const sampleRequestsActive = computed(() => {
+    page.url;
+    return route().current('sample-requests.*');
+});
 
-const mobileNavSections = computed(() => [
+const mobileNavSections = computed(() => isAdmin.value ? [
     {
         title: 'Main',
         items: [
@@ -75,26 +89,86 @@ const mobileNavSections = computed(() => [
         title: 'Marketplace',
         items: [
             { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
-            { label: 'Live Market', href: route('market.active'), active: route().current('market.active') },
+            ...(canSellCoffee.value ? [{ label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') }] : []),
+            { label: 'Offers', href: route('offers.index'), active: route().current('offers.*') },
+            ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
+            ...(user.value ? [{ label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value }] : []),
+            { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
+            { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*') },
+        ],
+    },
+    {
+        title: 'Origin Management',
+        items: [
+            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.*') },
+            { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*') },
+            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.index') || route().current('farm.show') },
+            { label: 'Farm Collections', href: route('farm-collection.index'), active: route().current('farm-collection.*') },
+            { label: 'Agricultural Inputs', href: route('farm.inputs.index'), active: route().current('farm.inputs.*') },
+            { label: 'Weather Forecast', href: route('farm.weather'), active: route().current('farm.weather') },
         ],
     },
     {
         title: 'Operations',
         items: [
-            { label: 'My Orders', href: route('orders.index'), active: route().current('orders.*') },
-            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.index') },
-            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.*') },
-            { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*') },
+            { label: 'Calendar', href: route('calendar.index'), active: route().current('calendar.*') },
+            { label: 'Contacts', href: route('contact.index'), active: route().current('contact.*') },
             { label: 'Season', href: route('season.index'), active: route().current('season.*') },
-            { label: 'Harvests', href: route('harvest.index'), active: route().current('harvest.*') },
+            { label: 'All Lots', href: route('lot.index'), active: route().current('lot.index') },
             { label: 'Batches', href: route('batch.index'), active: route().current('batch.*') },
         ],
     },
     {
         title: 'Financials',
         items: [
-            { label: 'Wallet', href: route('wallet.index'), active: route().current('wallet.*') },
+            { label: 'Currencies', href: route('currencies.index'), active: route().current('currencies.*') },
+        ],
+    },
+    {
+        title: 'Analysis',
+        items: [
+            { label: 'Documentation', href: route('documentation.index'), active: route().current('documentation.*') },
+            { label: 'Gallery', href: route('gallery.index'), active: route().current('gallery.*') },
+            { label: 'AI Assistant', href: route('chat.index'), active: route().current('chat.*') },
+        ],
+    },
+] : [
+    {
+        title: 'Main',
+        items: [
+            { label: 'Dashboard', href: route('dashboard'), active: route().current('dashboard') },
+        ],
+    },
+    {
+        title: 'Marketplace',
+        items: [
+            { label: 'Browse Coffee', href: route('market.index'), active: route().current('market.index') },
+            ...(canSellCoffee.value ? [{ label: 'Inventory', href: route('inventory.index'), active: route().current('inventory.*') }] : []),
+            { label: 'Offers', href: route('offers.index'), active: route().current('offers.*') },
+            ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
+            ...(user.value ? [{ label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value }] : []),
+            { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
+        ],
+    },
+    {
+        title: 'Origin Management',
+        items: [
+            { label: 'Farmers', href: route('farmer.index'), active: route().current('farmer.index') },
+            { label: 'Cooperatives', href: route('cooperative.index'), active: route().current('cooperative.*') },
+            { label: 'Coffee Farms', href: route('farm.index'), active: route().current('farm.*') },
+        ],
+    },
+    {
+        title: 'Operations',
+        items: [
+            { label: 'Season', href: route('season.index'), active: route().current('season.*') },
+            { label: 'Batches', href: route('batch.index'), active: route().current('batch.*') },
+        ],
+    },
+    {
+        title: 'Financials',
+        items: [
         ],
     },
     {
@@ -466,7 +540,7 @@ onBeforeUnmount(() => {
 
                 <el-dropdown trigger="click" placement="bottom-end" @command="handleAccountCommand">
                     <div class="shell-header__account">
-                        <el-avatar :size="32" :src="user?.profile?.profile_photo_url" class="shell-header__avatar">{{ userInitials }}</el-avatar>
+                        <el-avatar :size="32" :src="avatarUrl" class="shell-header__avatar">{{ userInitials }}</el-avatar>
                         <div class="shell-header__account-text">
                             <div class="shell-header__account-name" :title="user?.name">{{ truncatedUserName }}</div>
                             <div class="shell-header__account-role">{{ user?.role || 'Account' }}</div>
@@ -527,7 +601,7 @@ onBeforeUnmount(() => {
 
             <div class="shell-drawer__footer">
                 <div class="shell-drawer__user">
-                    <el-avatar :size="32" :src="user?.profile?.profile_photo_url" class="shell-header__avatar">{{ userInitials }}</el-avatar>
+                    <el-avatar :size="32" :src="avatarUrl" class="shell-header__avatar">{{ userInitials }}</el-avatar>
                     <div class="shell-drawer__user-name">{{ user?.name }}</div>
                 </div>
                 <el-button class="shell-drawer__logout" @click="logout">Sign out</el-button>
@@ -616,7 +690,7 @@ onBeforeUnmount(() => {
     right: 0;
     background: #fff;
     border: 1px solid var(--border-subtle);
-    border-radius: 14px;
+    border-radius: 6px;
     box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
     padding: 6px;
     z-index: 40;

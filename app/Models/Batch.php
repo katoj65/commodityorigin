@@ -6,10 +6,29 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Database\Eloquent\Builder;
 
 class Batch extends Model
 {
     use HasFactory;
+
+    /** Include assigned batches while an unallocated quantity remains. */
+    public const LOT_ASSIGNABLE_STATUSES = ['pending', 'received', self::STATUS_ASSIGNED_TO_LOT];
+
+    public const STATUS_ASSIGNED_TO_LOT = 'assigned_to_lot';
+
+    /** Keep legacy received batches eligible until the lifecycle is deliberately changed. */
+    public static function isEligibleForLot(?string $status): bool
+    {
+        return in_array($status, self::LOT_ASSIGNABLE_STATUSES, true);
+    }
+
+    public function scopeEligibleForLot(Builder $query): Builder
+    {
+        return $query->whereIn('status', self::LOT_ASSIGNABLE_STATUSES);
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -18,13 +37,14 @@ class Batch extends Model
      */
     protected $fillable = [
         'user_id',
-        'season_id',
+        'inventory_id',
         'batch_number',
         'variety',
         'warehouse_location',
         'quantity',
         'weight',
         'price',
+        'currency',
         'moisture_content',
         'processing_date',
         'processing_method',
@@ -36,6 +56,7 @@ class Batch extends Model
         'cup_score',
         'status',
         'notes',
+        'yield_adjustment_reason',
     ];
 
     /**
@@ -54,34 +75,59 @@ class Batch extends Model
     ];
 
     /**
-     * Get the season attached to this batch.
+     * Get the user who recorded this batch.
      */
-    public function season(): BelongsTo
+    public function user(): BelongsTo
     {
-        return $this->belongsTo(Season::class);
+        return $this->belongsTo(User::class);
+    }
+
+    public function inventory(): BelongsTo
+    {
+        return $this->belongsTo(Inventory::class);
     }
 
     /**
-     * Get the ownership records attached to the batch.
+     * Get the lots linked to this batch, via the lot_batch pivot table.
      */
-    public function ownerships(): HasMany
+    public function lotBatches(): HasMany
     {
-        return $this->hasMany(BatchOwnership::class);
+        return $this->hasMany(LotBatch::class);
     }
 
     /**
-     * Get the compliance records attached to the batch.
+     * Get the farm collections linked to this batch, via the
+     * batch_farm_collection pivot table.
      */
-    public function compliances(): HasMany
+    public function batchFarmCollections(): HasMany
     {
-        return $this->hasMany(BatchCompliance::class);
+        return $this->hasMany(BatchFarmCollection::class);
     }
 
     /**
-     * Get the lots created from this batch.
+     * Get this batch's activity log, via BatchActivityService.
      */
-    public function lots(): HasMany
+    public function activities(): HasMany
     {
-        return $this->hasMany(Lot::class);
+        return $this->hasMany(BatchActivity::class);
+    }
+
+    /**
+     * Get this batch's bonded-warehousing/storage record, if recorded.
+     */
+    public function warehouse(): MorphOne
+    {
+        return $this->morphOne(Warehouse::class, 'item');
+    }
+
+    /**
+     * Get this batch's dedicated storage record, if recorded. Distinct
+     * from warehouse() (Warehouse) — that's the shared polymorphic
+     * warehousing table also used by farm collections and lots; this is a
+     * batch-only storage record keyed directly on batch_id.
+     */
+    public function batchStorage(): HasOne
+    {
+        return $this->hasOne(BatchStorage::class);
     }
 }

@@ -1,804 +1,210 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, usePage } from '@inertiajs/vue3';
-import {
-    Calendar,
-    Check,
-    DataAnalysis,
-    Edit,
-    Link as LinkIcon,
-    Location,
-    Lock,
-    Message,
-    Money,
-    OfficeBuilding,
-    Phone,
-    UserFilled,
-} from '@element-plus/icons-vue';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import { Head, Link } from '@inertiajs/vue3';
+import MainLayout from '@/Layouts/MainLayout.vue';
 import EditBusinessProfileDialog from '@/Components/Modals/EditBusinessProfileDialog.vue';
+import ChangePasswordModal from '@/Components/Modals/ChangePasswordModal.vue';
+import SelectRoleModal from '@/Components/Modals/SelectRoleModal.vue';
 
 const props = defineProps({
-    sessions: {
-        type: Array,
-        default: () => [],
-    },
-    businessProfile: {
-        type: Object,
-        default: null,
-    },
-    businessTypeOptions: {
-        type: Array,
-        default: () => [],
-    },
+    sessions: { type: Array, default: () => [] },
+    tradingRole: { type: String, default: '' },
+    tradingRoles: { type: Array, default: () => [] },
+    businessProfile: { type: Object, default: null },
+    businessTypeOptions: { type: Array, default: () => [] },
+    businessMembers: { type: Array, default: () => [] },
 });
 
-const pageProps = usePage();
+const roleDetails = computed(() => props.tradingRoles.find((role) => role.slug === props.tradingRole) ?? null);
+const businessName = computed(() => props.businessProfile?.business_name || 'Business profile not completed');
+const businessLocation = computed(() => [props.businessProfile?.city, props.businessProfile?.state, props.businessProfile?.country].filter(Boolean).join(', '));
+const editProfileOpen = ref(false);
+const changePasswordOpen = ref(false);
+const tradingRoleOpen = ref(false);
 
-const editBusinessOpen = ref(false);
+function display(value) {
+    return value || 'Not provided';
+}
 
-const user = computed(() => pageProps.props.auth.user ?? {});
-const business = computed(() => props.businessProfile ?? {});
-const hasBusinessProfile = computed(() => Boolean(props.businessProfile));
+function formatDate(value) {
+    if (!value) return 'Not provided';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Not provided' : date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+}
 
-const fullName = computed(() => business.value.business_name || user.value.name || 'Business Account');
-const businessTypeLabel = computed(() =>
-    String(business.value.business_type || 'Business')
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (char) => char.toUpperCase()),
-);
-const industryLabel = computed(() => business.value.industry || 'Coffee');
-const locationLabel = computed(
-    () => [business.value.city, business.value.state, business.value.country].filter(Boolean).join(', ') || 'Not set',
-);
-const fullAddress = computed(() =>
-    [business.value.address_line_1, business.value.address_line_2, business.value.city, business.value.state, business.value.country, business.value.postal_code]
-        .filter(Boolean)
-        .join(', '),
-);
-const emailVerified = computed(() => Boolean(user.value.email_verified_at));
-const twoFactorEnabled = computed(() => Boolean(user.value.two_factor_enabled));
-const memberSince = computed(() => {
-    const source = user.value.created_at ? new Date(user.value.created_at) : new Date();
+function memberInitials(member) {
+    return (member.name || [member.first_name, member.last_name].filter(Boolean).join(' '))
+        .split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '—';
+}
 
-    return Number.isNaN(source.getTime()) ? '2024' : String(source.getFullYear());
-});
+function sessionDeviceLabel(session) {
+    return [session.agent?.browser, session.agent?.platform].filter(Boolean).join(' · ') || 'Device details unavailable';
+}
 
-const ownerJoinedDate = computed(() => {
-    if (!user.value.created_at) return 'Unknown';
-
-    const source = new Date(user.value.created_at);
-    if (Number.isNaN(source.getTime())) return 'Unknown';
-
-    return source.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-});
-
-const ownerInitials = computed(() => {
-    const name = user.value.name || '';
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-
-    return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?';
-});
-
-const activeSessionsCount = computed(() => Math.max(props.sessions.length, 1));
-
-const completionPercentage = computed(() => {
-    const fields = [
-        business.value.business_name,
-        business.value.business_type,
-        business.value.industry,
-        business.value.registration_number,
-        business.value.tax_id,
-        business.value.contact_email,
-        business.value.contact_phone,
-        business.value.address_line_1,
-        business.value.city,
-        business.value.state,
-        business.value.country,
-        business.value.description,
-    ];
-    const completed = fields.filter((value) => String(value || '').trim() !== '').length;
-
-    return Math.round((completed / fields.length) * 100);
-});
-
-const detailCards = computed(() => [
-    {
-        label: 'Registration Number',
-        value: business.value.registration_number || 'Not set',
-        icon: OfficeBuilding,
-    },
-    {
-        label: 'Tax ID',
-        value: business.value.tax_id || 'Not set',
-        icon: Money,
-    },
-    {
-        label: 'Employees',
-        value: business.value.employee_count ? String(business.value.employee_count) : 'Not set',
-        icon: UserFilled,
-    },
-    {
-        label: 'Year Established',
-        value: business.value.year_established ? String(business.value.year_established) : 'Not set',
-        icon: Calendar,
-    },
-]);
-
-const securityItems = computed(() => [
-    {
-        label: 'Email Verification',
-        value: emailVerified.value ? 'Verified' : 'Pending',
-        note: user.value.email || 'Primary email missing',
-        tone: emailVerified.value ? 'good' : 'warn',
-        icon: Message,
-    },
-    {
-        label: '2FA Status',
-        value: twoFactorEnabled.value ? 'Enabled' : 'Recommended',
-        note: twoFactorEnabled.value ? 'Authenticator linked to account' : 'Turn on stronger sign-in security',
-        tone: twoFactorEnabled.value ? 'good' : 'warn',
-        icon: Lock,
-    },
-    {
-        label: 'Business Profile Quality',
-        value: `${completionPercentage.value}%`,
-        note: hasBusinessProfile.value ? 'Business details on file' : 'Business profile not yet completed',
-        tone: completionPercentage.value >= 85 ? 'good' : 'neutral',
-        icon: Check,
-    },
-]);
-
-const statCards = computed(() => [
-    {
-        label: 'Profile Completion',
-        value: `${completionPercentage.value}%`,
-        note: completionPercentage.value >= 85 ? 'Ready for market workflows' : 'Needs more business detail',
-        icon: OfficeBuilding,
-        accent: false,
-    },
-    {
-        label: 'Session Register',
-        value: String(activeSessionsCount.value),
-        note: activeSessionsCount.value > 1 ? 'Recent browser access recorded' : 'Single secure device',
-        icon: DataAnalysis,
-        accent: false,
-    },
-]);
+function scrollToSection(id) {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 </script>
 
 <template>
-    <AppLayout title="Business Profile" full-width flush>
-        <Head title="Business Profile" />
-
-        <div class="profile-page">
-            <section class="profile-topbar">
-                <div class="profile-topbar__inner">
-                    <div class="profile-topbar__copy">
-                        <h1 class="profile-page__title">Business Profile</h1>
-                        <p class="profile-page__subtitle">Member Since {{ memberSince }}</p>
+    <Head title="Business Profile" />
+    <MainLayout title="Business Profile">
+        <div class="business-profile-page">
+            <section class="bp-identity" aria-label="Business overview">
+                <div class="bp-identity__row">
+                    <div class="bp-identity__main">
+                        <div class="bp-logo">
+                            <img v-if="businessProfile?.logo_url" :src="businessProfile.logo_url" :alt="`${businessName} logo`">
+                            <i v-else class="bi bi-buildings" aria-hidden="true"></i>
+                        </div>
+                        <div class="bp-identity__copy">
+                            <div class="bp-identity__title-row">
+                                <i class="bi bi-buildings bp-identity__business-icon" aria-hidden="true"></i>
+                                <h2>{{ businessName }}</h2>
+                                <el-tag v-if="businessProfile?.business_type" size="small" effect="plain">{{ businessProfile.business_type }}</el-tag>
+                            </div>
+                            <p>{{ businessProfile?.description || 'Add a short description to introduce your business to its team and trading partners.' }}</p>
+                            <div class="bp-meta">
+                                <span v-if="businessLocation"><i class="bi bi-geo-alt" aria-hidden="true"></i>{{ businessLocation }}</span>
+                                <span v-if="businessProfile?.registration_number"><i class="bi bi-card-text" aria-hidden="true"></i>{{ businessProfile.registration_number }}</span>
+                                <span v-if="businessProfile?.website"><i class="bi bi-globe2" aria-hidden="true"></i>{{ businessProfile.website }}</span>
+                            </div>
+                        </div>
                     </div>
-
-                    <div class="profile-topbar__actions">
-                        <button type="button" class="profile-edit-btn" @click="editBusinessOpen = true">
-                            <el-icon><Edit /></el-icon>
-                            <span>Edit Business Profile</span>
-                        </button>
+                    <div class="bp-trading">
+                        <span class="bp-label"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Trading activity</span>
+                        <strong>{{ roleDetails?.name || 'Not selected' }}</strong>
+                        <small>{{ roleDetails?.description || 'Choose how this account participates in coffee trading.' }}</small>
                     </div>
                 </div>
+                <nav class="bp-tabs" aria-label="Business profile sections">
+                <div class="bp-tabs__links">
+                    <button type="button" class="is-active" @click="scrollToSection('business-details')"><i class="bi bi-card-list" aria-hidden="true"></i> Business details</button>
+                    <button type="button" @click="scrollToSection('business-team')"><i class="bi bi-people" aria-hidden="true"></i> Business team</button>
+                    <button type="button" @click="scrollToSection('business-access')"><i class="bi bi-shield-lock" aria-hidden="true"></i> Account access</button>
+                </div>
+                <div class="bp-tabs__actions">
+                    <el-button size="small" plain @click="tradingRoleOpen = true"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Trading activity</el-button>
+                    <el-button size="small" type="primary" @click="editProfileOpen = true"><i class="bi bi-pencil-square" aria-hidden="true"></i> Edit business</el-button>
+                </div>
+                </nav>
             </section>
 
-            <div class="profile-shell">
-                <div v-if="!hasBusinessProfile" class="profile-card profile-empty-state">
-                    <div class="profile-empty-state__icon"><el-icon><OfficeBuilding /></el-icon></div>
-                    <h2>No business profile on file yet</h2>
-                    <p>Complete your business details from onboarding to unlock the full trading dossier.</p>
-                </div>
-
-                <section class="profile-main-grid">
-                    <div class="profile-column">
-                        <section class="profile-card profile-card--identity">
-                            <div class="profile-identity__media">
-                                <div class="profile-avatar-frame">
-                                    <img v-if="business.logo_url" :src="business.logo_url" :alt="fullName" class="profile-avatar profile-avatar--photo">
-                                    <el-avatar v-else class="profile-avatar" shape="square">
-                                        <el-icon><OfficeBuilding /></el-icon>
-                                    </el-avatar>
-                                </div>
-                            </div>
-
-                            <div class="profile-identity__body">
-                                <h2 class="profile-identity__name">{{ fullName }}</h2>
-                                <div class="profile-identity__role">{{ businessTypeLabel }}</div>
-                                <p class="profile-identity__bio">{{ business.description || 'No business description on file yet.' }}</p>
-
-                                <div class="profile-contact-list">
-                                    <div class="profile-contact-row">
-                                        <el-icon><Message /></el-icon>
-                                        <span>{{ business.contact_email || user.email || 'Email pending' }}</span>
-                                    </div>
-                                    <div class="profile-contact-row">
-                                        <el-icon><Phone /></el-icon>
-                                        <span>{{ business.contact_phone || 'Telephone pending' }}</span>
-                                    </div>
-                                    <div class="profile-contact-row">
-                                        <el-icon><Location /></el-icon>
-                                        <span>{{ locationLabel }}</span>
-                                    </div>
-                                    <div v-if="business.website" class="profile-contact-row">
-                                        <el-icon><LinkIcon /></el-icon>
-                                        <span>{{ business.website }}</span>
-                                    </div>
-                                </div>
-
-                                <div class="profile-badge-list">
-                                    <span class="profile-badge profile-badge--good">{{ industryLabel }}</span>
-                                    <span class="profile-badge profile-badge--soft">{{ businessTypeLabel }}</span>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section class="profile-card profile-card--security">
-                            <div class="profile-card__head">
-                                <div>
-                                    <h2 class="profile-card__title">Security Protocol</h2>
-                                </div>
-                            </div>
-
-                            <div class="profile-security-list">
-                                <article v-for="item in securityItems" :key="item.label" class="profile-security-row">
-                                    <div class="profile-security-row__icon" :class="`is-${item.tone}`">
-                                        <el-icon><component :is="item.icon" /></el-icon>
-                                    </div>
-                                    <div class="profile-security-row__body">
-                                        <div class="profile-security-row__label">{{ item.label }}</div>
-                                        <div class="profile-security-row__note">{{ item.note }}</div>
-                                    </div>
-                                    <span class="profile-security-row__status" :class="`is-${item.tone}`">{{ item.value }}</span>
-                                </article>
-                            </div>
-                        </section>
+            <div class="bp-grid">
+                <section id="business-details" class="bp-card">
+                    <div class="bp-card__heading">
+                        <div class="bp-section-title"><span><i class="bi bi-card-list" aria-hidden="true"></i></span><div><h2>Business details</h2><p>Saved identity and contact information.</p></div></div>
                     </div>
+                    <dl class="bp-details">
+                        <div><dt>Business name</dt><dd>{{ display(businessProfile?.business_name) }}</dd></div>
+                        <div><dt>Business type</dt><dd>{{ display(businessProfile?.business_type) }}</dd></div>
+                        <div><dt>Industry</dt><dd>{{ display(businessProfile?.industry) }}</dd></div>
+                        <div><dt>Registration number</dt><dd>{{ display(businessProfile?.registration_number) }}</dd></div>
+                        <div><dt>Tax ID</dt><dd>{{ display(businessProfile?.tax_id) }}</dd></div>
+                        <div><dt>Year established</dt><dd>{{ display(businessProfile?.year_established) }}</dd></div>
+                        <div><dt>Contact email</dt><dd>{{ display(businessProfile?.contact_email) }}</dd></div>
+                        <div><dt>Contact phone</dt><dd>{{ display(businessProfile?.contact_phone) }}</dd></div>
+                        <div class="bp-details__wide"><dt>Business address</dt><dd>{{ [businessProfile?.address_line_1, businessProfile?.address_line_2, businessLocation, businessProfile?.postal_code].filter(Boolean).join(', ') || 'Not provided' }}</dd></div>
+                    </dl>
+                    <div class="bp-updated">Profile last updated {{ formatDate(businessProfile?.updated_at) }}</div>
+                </section>
 
-                    <div class="profile-content">
-                        <section class="profile-stat-grid profile-stat-grid--business">
-                            <article v-for="item in statCards" :key="item.label" class="profile-card profile-stat-card">
-                                <div class="profile-stat-card__eyebrow">
-                                    <el-icon><component :is="item.icon" /></el-icon>
-                                    <span>{{ item.label }}</span>
-                                </div>
-                                <div class="profile-stat-card__value">{{ item.value }}</div>
-                                <div class="profile-stat-card__note">{{ item.note }}</div>
-                            </article>
-
-                            <article v-for="item in detailCards" :key="item.label" class="profile-card profile-stat-card">
-                                <div class="profile-stat-card__eyebrow">
-                                    <el-icon><component :is="item.icon" /></el-icon>
-                                    <span>{{ item.label }}</span>
-                                </div>
-                                <div class="profile-stat-card__value profile-stat-card__value--text">{{ item.value }}</div>
-                            </article>
-
-                            <article class="profile-card profile-stat-card profile-owner-card">
-                                <div class="profile-stat-card__eyebrow">
-                                    <el-icon><UserFilled /></el-icon>
-                                    <span>Account Owner</span>
-                                </div>
-                                <div class="profile-owner-card__body">
-                                    <span class="profile-owner-card__avatar">{{ ownerInitials }}</span>
-                                    <div class="profile-owner-card__info">
-                                        <div class="profile-owner-card__name">{{ user.name || 'Unknown' }}</div>
-                                        <div class="profile-owner-card__meta">
-                                            <span><el-icon :size="12"><Message /></el-icon> {{ user.email || 'Email pending' }}</span>
-                                            <span v-if="user.telephone"><el-icon :size="12"><Phone /></el-icon> {{ user.telephone }}</span>
-                                            <span><el-icon :size="12"><Calendar /></el-icon> Joined {{ ownerJoinedDate }}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </article>
-                        </section>
-
-                        <section class="profile-card profile-card--config">
-                            <div class="profile-card__head">
-                                <div>
-                                    <h2 class="profile-card__title">Registered Address</h2>
-                                </div>
-                            </div>
-
-                            <div class="profile-address-block">
-                                {{ fullAddress || 'No address on file yet.' }}
-                            </div>
-                        </section>
+                <section id="business-team" class="bp-card">
+                    <div class="bp-card__heading">
+                        <div class="bp-section-title"><span><i class="bi bi-people" aria-hidden="true"></i></span><div><h2>Business team</h2><p>Members currently associated with this business.</p></div></div>
+                        <el-tag size="small" effect="plain">{{ businessMembers.length }} {{ businessMembers.length === 1 ? 'member' : 'members' }}</el-tag>
                     </div>
+                    <div v-if="businessMembers.length" class="bp-member-list">
+                        <div v-for="member in businessMembers" :key="member.id" class="bp-member-row">
+                            <img v-if="member.photo_url" :src="member.photo_url" :alt="`${member.name || 'Member'} profile photo`" class="bp-member-avatar">
+                            <span v-else class="bp-member-avatar bp-member-avatar--initials">{{ memberInitials(member) }}</span>
+                            <div class="bp-member-row__copy">
+                                <strong>{{ member.name || [member.first_name, member.last_name].filter(Boolean).join(' ') || 'Name not provided' }}</strong>
+                                <small>{{ member.position || member.designation || member.email || 'Role not recorded' }}</small>
+                            </div>
+                            <el-tag size="small" effect="plain" :type="String(member.status).toLowerCase() === 'active' ? 'success' : 'info'">{{ member.status || 'Status not recorded' }}</el-tag>
+                        </div>
+                    </div>
+                    <div v-else class="bp-empty"><i class="bi bi-info-circle" aria-hidden="true"></i> No team members have been recorded for this business.</div>
+                    <Link :href="route('business.members.index')" class="bp-manage-link">Manage business members <i class="bi bi-arrow-right" aria-hidden="true"></i></Link>
+                </section>
+
+                <section id="business-access" class="bp-card bp-security">
+                    <div class="bp-card__heading">
+                        <div class="bp-section-title"><span><i class="bi bi-shield-lock" aria-hidden="true"></i></span><div><h2>Account access</h2><p>Sign-in information for the account owner.</p></div></div>
+                        <Link :href="route('settings.index')" class="bp-manage-link">Settings <i class="bi bi-arrow-up-right" aria-hidden="true"></i></Link>
+                    </div>
+                    <div class="bp-access-row"><i class="bi bi-laptop" aria-hidden="true"></i><span><strong>{{ sessions.length }} active {{ sessions.length === 1 ? 'session' : 'sessions' }}</strong><small>{{ sessions[0] ? `${sessionDeviceLabel(sessions[0])} · ${sessions[0].last_active || 'recently'}` : 'Session details unavailable' }}</small></span></div>
+                    <el-button size="small" plain @click="changePasswordOpen = true"><i class="bi bi-key" aria-hidden="true"></i> Change password</el-button>
                 </section>
             </div>
         </div>
 
-        <EditBusinessProfileDialog
-            v-model="editBusinessOpen"
-            :business="businessProfile"
-            :business-type-options="businessTypeOptions"
-        />
-    </AppLayout>
+        <EditBusinessProfileDialog v-model="editProfileOpen" :business="businessProfile || {}" :business-type-options="businessTypeOptions" />
+        <ChangePasswordModal v-model="changePasswordOpen" />
+        <SelectRoleModal v-model="tradingRoleOpen" :roles="tradingRoles" :current-role="tradingRole" />
+    </MainLayout>
 </template>
 
 <style scoped>
-.profile-page {
-    min-height: 100%;
-    background: var(--surface, #f7f9fb);
-}
-
-.profile-shell {
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 24px 18px 28px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-}
-
-.profile-topbar {
-    border-bottom: 1px solid var(--card-border);
-    background: #ffffff;
-    box-shadow: var(--card-shadow);
-}
-
-.profile-topbar__inner {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 18px;
-    max-width: 1280px;
-    margin: 0 auto;
-    padding: 18px;
-}
-
-.profile-topbar__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-}
-
-.profile-edit-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 0 16px;
-    border-radius: 8px;
-    border: 1px solid transparent;
-    background: linear-gradient(135deg, #145c42, #0d3d2c);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: opacity 0.15s ease;
-}
-
-.profile-edit-btn:hover { opacity: 0.9; }
-
-.profile-page__title {
-    margin: 8px 0 0;
-    color: #192f27;
-    font-size: clamp(1.2rem, 1.5vw, 1.4rem);
-    font-weight: 800;
-    line-height: 1.1;
-}
-
-.profile-page__subtitle {
-    margin: 8px 0 0;
-    color: #71817a;
-    font-size: 13px;
-}
-
-.profile-empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 8px;
-    padding: 32px 18px;
-}
-
-.profile-empty-state__icon {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-    background: #eef3f0;
-    color: #145c42;
-    font-size: 20px;
-    margin-bottom: 6px;
-}
-
-.profile-empty-state h2 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 800;
-    color: #20362e;
-}
-
-.profile-empty-state p {
-    margin: 0;
-    color: #7b8a84;
-    font-size: 13px;
-    max-width: 48ch;
-}
-
-.profile-main-grid {
-    display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
-    gap: 18px;
-    align-items: start;
-}
-
-.profile-column,
-.profile-content {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-}
-
-.profile-card {
-    border: 1px solid var(--card-border);
-    border-radius: 8px;
-    background: #ffffff;
-    box-shadow: var(--card-shadow);
-}
-
-.profile-card--identity,
-.profile-card--security,
-.profile-card--config,
-.profile-stat-card {
-    padding: 18px;
-}
-
-.profile-card--identity {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-}
-
-.profile-identity__media {
-    display: flex;
-    justify-content: center;
-    width: 100%;
-    margin-bottom: 18px;
-}
-
-.profile-avatar-frame {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 156px;
-    height: 156px;
-    padding: 0;
-    border-radius: 999px;
-    background: transparent;
-}
-
-.profile-avatar {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    border-radius: 999px;
-    border: 0;
-    background: #f1f5f3;
-    color: #90a49b;
-    font-size: 38px;
-}
-
-.profile-avatar--photo {
-    display: block;
-    object-fit: cover;
-}
-
-.profile-identity__body {
-    width: 100%;
-}
-
-.profile-identity__name {
-    margin: 0;
-    color: #20362e;
-    font-size: 1.15rem;
-    font-weight: 800;
-    line-height: 1.15;
-}
-
-.profile-identity__role {
-    margin-top: 8px;
-    color: #406256;
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-}
-
-.profile-identity__bio {
-    max-width: 26ch;
-    margin: 10px auto 0;
-    color: #73837c;
-    font-size: 12px;
-    line-height: 1.6;
-}
-
-.profile-contact-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 18px;
-    align-items: center;
-}
-
-.profile-contact-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 38px;
-    padding: 0 12px;
-    border: 1px solid #eff3f1;
-    border-radius: 8px;
-    background: #fbfcfb;
-    color: #425a51;
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.profile-contact-row :deep(svg) {
-    color: #145c42;
-}
-
-.profile-badge-list {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-    margin-top: 18px;
-}
-
-.profile-badge {
-    display: inline-flex;
-    align-items: center;
-    min-height: 28px;
-    padding: 0 10px;
-    border-radius: 4px;
-    font-size: 10px;
-    font-weight: 800;
-    text-transform: uppercase;
-}
-
-.profile-badge--good {
-    background: #dbf0e5;
-    color: #145c42;
-}
-
-.profile-badge--soft {
-    background: #f3efe2;
-    color: #8c6a2e;
-}
-
-.profile-card__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.profile-card__title {
-    margin: 0;
-    color: #233a31;
-    font-size: 0.8rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-}
-
-.profile-security-list {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    margin-top: 16px;
-}
-
-.profile-security-row {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-    gap: 12px;
-    align-items: center;
-}
-
-.profile-security-row__icon {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 8px;
-    background: #eef3f0;
-    color: #61776d;
-}
-
-.profile-security-row__icon.is-good {
-    background: #def2e8;
-    color: #145c42;
-}
-
-.profile-security-row__icon.is-warn {
-    background: #fff0dd;
-    color: #b67729;
-}
-
-.profile-security-row__label {
-    color: #223932;
-    font-size: 12px;
-    font-weight: 700;
-}
-
-.profile-security-row__note {
-    margin-top: 4px;
-    color: #7b8a84;
-    font-size: 11px;
-    line-height: 1.45;
-}
-
-.profile-security-row__status {
-    color: #637771;
-    font-size: 12px;
-    font-weight: 700;
-    white-space: nowrap;
-}
-
-.profile-security-row__status.is-good {
-    color: #145c42;
-}
-
-.profile-security-row__status.is-warn {
-    color: #b67729;
-}
-
-.profile-stat-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
-}
-
-.profile-stat-card__eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: #7d8c86;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.profile-stat-card__value {
-    margin-top: 18px;
-    color: #182f26;
-    font-size: clamp(1.3rem, 1.6vw, 1.6rem);
-    font-weight: 800;
-    line-height: 1;
-}
-
-.profile-stat-card__value--text {
-    font-size: 1rem;
-    word-break: break-word;
-}
-
-.profile-stat-card__note {
-    margin-top: 10px;
-    color: #71807a;
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.profile-owner-card {
-    grid-column: span 2;
-}
-
-.profile-owner-card__body {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-top: 16px;
-}
-
-.profile-owner-card__avatar {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    background: #eef3f0;
-    color: #145c42;
-    font-size: 14px;
-    font-weight: 800;
-    flex-shrink: 0;
-}
-
-.profile-owner-card__info { min-width: 0; }
-
-.profile-owner-card__name {
-    color: #182f26;
-    font-size: 0.9375rem;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-}
-
-.profile-owner-card__meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    margin-top: 6px;
-}
-
-.profile-owner-card__meta span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    color: #71807a;
-    font-size: 11.5px;
-}
-
-.profile-owner-card__meta :deep(.el-icon) { color: #9ca8a2; }
-
-.profile-address-block {
-    margin-top: 16px;
-    padding: 14px 16px;
-    border: 1px solid var(--card-border);
-    border-radius: 8px;
-    background: #fafcfb;
-    color: #27443a;
-    font-size: 13px;
-    line-height: 1.6;
-}
-
-@media (max-width: 1200px) {
-    .profile-main-grid {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .profile-column {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 18px;
-    }
-}
-
-@media (max-width: 980px) {
-    .profile-stat-grid,
-    .profile-column {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 760px) {
-    .profile-shell {
-        padding: 16px 12px 24px;
-    }
-
-    .profile-topbar__inner {
-        flex-direction: column;
-        padding: 14px 12px;
-    }
-
-    .profile-stat-grid,
-    .profile-column {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .profile-security-row {
-        grid-template-columns: 40px minmax(0, 1fr);
-    }
-
-    .profile-security-row__status {
-        grid-column: 2;
-    }
-}
+.business-profile-page { display: flex; min-width: 0; flex-direction: column; gap: var(--dp-page-section-gap, 16px); color: var(--dp-on-surface); font-family: var(--dp-font-sans); }
+.bp-identity, .bp-card { min-width: 0; border: 1px solid var(--dp-outline-variant); border-radius: 10px; background: var(--dp-surface-container-lowest); }
+.bp-identity { min-width: 0; padding: 16px 16px 0; }
+.bp-identity__row { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.bp-identity__main { display: flex; min-width: 0; align-items: center; gap: 13px; }
+.bp-logo { display: grid; width: 58px; height: 58px; flex: 0 0 58px; place-items: center; overflow: hidden; border: 1px solid var(--dp-outline-variant); border-radius: 9px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 1.2rem; }
+.bp-logo img { width: 100%; height: 100%; object-fit: cover; }
+.bp-identity__copy { min-width: 0; }
+.bp-identity__title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bp-identity__title-row h2 { margin: 0; color: var(--dp-on-surface); font-size: 1.125rem; font-weight: 780; }
+.bp-identity__business-icon { color: var(--dp-primary); font-size: 1rem; }
+.bp-identity__copy > p { max-width: 660px; margin: 4px 0 0; color: var(--dp-on-surface-variant); font-size: .8125rem; line-height: 1.45; }
+.bp-meta { display: flex; gap: 8px 14px; margin-top: 8px; flex-wrap: wrap; }
+.bp-meta span { display: inline-flex; align-items: center; gap: 5px; color: var(--dp-on-surface-variant); font-size: .71875rem; }
+.bp-meta i { color: var(--dp-primary); }
+.bp-trading { display: flex; width: min(315px, 34%); flex: 0 0 auto; flex-direction: column; gap: 4px; padding: 11px 13px; border-left: 2px solid var(--dp-primary); border-radius: 0 8px 8px 0; background: var(--dp-surface-container-low); }
+.bp-label { display: inline-flex; align-items: center; gap: 5px; color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 750; text-transform: uppercase; }
+.bp-label i { color: var(--dp-primary); }
+.bp-trading strong { color: var(--dp-on-surface); font-size: .875rem; }
+.bp-trading small { color: var(--dp-on-surface-variant); font-size: .71875rem; line-height: 1.4; }
+.bp-tabs { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; padding: 9px 0 10px; border-top: 1px solid var(--dp-outline-variant); }
+.bp-tabs__links, .bp-tabs__actions { display: flex; min-width: 0; align-items: center; gap: 4px; }
+.bp-tabs__links { overflow-x: auto; }
+.bp-tabs__actions { flex: 0 0 auto; gap: 6px; padding-left: 8px; border-left: 1px solid var(--dp-outline-variant); }
+.bp-tabs__links button { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; padding: 7px 11px; border: 0; border-radius: 6px; background: transparent; color: var(--dp-on-surface-variant); font: 650 .75rem var(--dp-font-sans); white-space: nowrap; cursor: pointer; }
+.bp-tabs__links button:hover { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
+.bp-tabs__links button.is-active { background: var(--dp-primary); color: var(--dp-on-primary); }
+.bp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: var(--dp-card-gap, 12px); }
+.bp-card { display: flex; min-width: 0; height: 100%; flex-direction: column; gap: 13px; padding: var(--dp-card-content-padding, 16px); scroll-margin-top: 88px; }
+.bp-card__heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bp-section-title { display: flex; min-width: 0; align-items: center; gap: 9px; }
+.bp-section-title > span { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: 8px; background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.bp-section-title h2 { margin: 0; color: var(--dp-on-surface); font-size: .9375rem; font-weight: 760; }
+.bp-section-title p { margin: 2px 0 0; color: var(--dp-on-surface-variant); font-size: .71875rem; line-height: 1.4; }
+.bp-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin: 0; }
+.bp-details > div { min-width: 0; padding: 9px 0; border-top: 1px solid var(--dp-outline-variant); }
+.bp-details__wide { grid-column: 1 / -1; }
+.bp-details dt { margin-bottom: 3px; color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 700; }
+.bp-details dd { margin: 0; color: var(--dp-on-surface); font-size: .78125rem; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.bp-updated { padding-top: 8px; border-top: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface-variant); font-size: .6875rem; }
+.bp-member-list { display: flex; flex-direction: column; }
+.bp-member-row { display: flex; min-width: 0; align-items: center; gap: 9px; padding: 9px 0; border-top: 1px solid var(--dp-outline-variant); }
+.bp-member-avatar { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; overflow: hidden; border-radius: 8px; object-fit: cover; }
+.bp-member-avatar--initials { background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: .6875rem; font-weight: 750; }
+.bp-member-row__copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.bp-member-row__copy strong { color: var(--dp-on-surface); font-size: .78125rem; }
+.bp-member-row__copy small { overflow: hidden; color: var(--dp-on-surface-variant); font-size: .6875rem; text-overflow: ellipsis; white-space: nowrap; }
+.bp-manage-link { display: inline-flex; align-items: center; gap: 6px; color: var(--dp-primary); font-size: .75rem; font-weight: 700; text-decoration: none; }
+.bp-manage-link:hover { text-decoration: underline; }
+.bp-empty { display: flex; align-items: center; gap: 8px; padding: 11px; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: .75rem; }
+.bp-empty i { color: var(--dp-primary); }
+.bp-security { grid-column: 1 / -1; }
+.bp-access-row { display: flex; align-items: center; gap: 10px; padding: 11px; border-radius: 8px; background: var(--dp-surface-container-low); }
+.bp-access-row > i { color: var(--dp-primary); }
+.bp-access-row span { display: flex; flex-direction: column; gap: 3px; }
+.bp-access-row strong { color: var(--dp-on-surface); font-size: .78125rem; }
+.bp-access-row small { color: var(--dp-on-surface-variant); font-size: .6875rem; }
+@media (max-width: 900px) { .bp-identity__row { align-items: stretch; flex-direction: column; } .bp-trading { width: 100%; } }
+@media (max-width: 720px) { .bp-grid { grid-template-columns: 1fr; } .bp-security { grid-column: auto; } .bp-tabs { align-items: stretch; flex-direction: column; } .bp-tabs__links { width: 100%; } .bp-tabs__actions { justify-content: flex-end; padding: 6px 0 0; border-top: 1px solid var(--dp-outline-variant); border-left: 0; } }
+@media (max-width: 520px) { .bp-tabs__actions :deep(.el-button) { flex: 1; } .bp-details { grid-template-columns: 1fr; } .bp-details__wide { grid-column: auto; } .bp-member-row { align-items: flex-start; } }
 </style>

@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\User;
 use App\Models\UserProfile;
-use App\Models\UserRole;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class ProfileService
 {
@@ -70,30 +70,23 @@ class ProfileService
     }
 
     /**
-     * Select a user's active role — records it on user_roles and sets it
-     * as the user's current role. Requires a profile to already exist.
+     * Save the user's trading capability without changing users.role, which
+     * remains in use by existing system authorization and account flows.
      */
-    public function selectRole(User $user, string $role): UserRole
+    public function selectTradingRole(User $user, string $role): User
     {
-        abort_unless($user->profile()->exists(), 403, 'Create a profile before selecting a role.');
+        return DB::transaction(function () use ($user, $role): User {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            $lockedUser->forceFill(['trade_role' => $role])->save();
 
-        $userRole = UserRole::firstOrCreate([
-            'user_id' => $user->id,
-            'role' => $role,
-        ]);
-
-        $user->forceFill(['role' => $role])->save();
-
-        return $userRole;
+            return $lockedUser->refresh();
+        });
     }
 
-    /**
-     * Set the account type ("personal" or "business") a user picked while
-     * completing their profile — written directly onto users.role.
-     */
+    /** Store the personal/business profile choice independently of roles. */
     public function setAccountType(User $user, string $type): User
     {
-        $user->forceFill(['role' => $type])->save();
+        $user->forceFill(['profile_type' => $type])->save();
 
         return $user;
     }

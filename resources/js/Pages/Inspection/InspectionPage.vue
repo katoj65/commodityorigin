@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
+import { ElMessageBox } from 'element-plus';
 import { View, CircleCheck, Check, Clock } from '@element-plus/icons-vue';
 
 const props = defineProps({
@@ -85,7 +86,8 @@ function formatDate(dateTime) {
 
 /* ── Actions ─────────────────────────────────────────────────────────── */
 function openOrder(inspection) {
-    router.visit(route('orders.show', inspection.order_id));
+    if (props.isAdmin && inspection.order_type === 'coffee_exchange_trade') return;
+    router.visit(route(inspection.order_type === 'coffee_exchange_trade' ? 'exchange.trades.show' : 'orders.show', inspection.order_id));
 }
 
 function acknowledgeInspection(inspection) {
@@ -93,12 +95,46 @@ function acknowledgeInspection(inspection) {
 }
 
 function completeInspection(inspection) {
-    router.post(route('orders.inspections.complete', [inspection.order_id, inspection.id]), {}, { preserveScroll: true });
+    const submit = (result, findings = null) => router.post(
+        route('orders.inspections.complete', [inspection.order_id, inspection.id]),
+        { result, findings },
+        { preserveScroll: true },
+    );
+
+    if (inspection.order_type !== 'coffee_exchange_trade') {
+        submit('passed');
+        return;
+    }
+
+    ElMessageBox.prompt('Record the quality inspection findings before saving the result.', 'Coffee Exchange inspection', {
+        inputType: 'textarea',
+        inputValidator: (value) => value?.trim().length >= 3 || 'Enter at least 3 characters describing the findings.',
+        confirmButtonText: 'Save passed result',
+        cancelButtonText: 'Cancel',
+    }).then(({ value }) => submit('passed', value)).catch(() => {});
+}
+
+function failInspection(inspection) {
+    ElMessageBox.prompt('Describe the quality issue found during inspection.', 'Fail quality inspection', {
+        inputType: 'textarea',
+        inputValidator: (value) => value?.trim().length >= 3 || 'Enter at least 3 characters describing the findings.',
+        confirmButtonText: 'Save failed result',
+        cancelButtonText: 'Cancel',
+        type: 'warning',
+    }).then(({ value }) => router.post(
+        route('orders.inspections.complete', [inspection.order_id, inspection.id]),
+        { result: 'failed', findings: value },
+        { preserveScroll: true },
+    )).catch(() => {});
+}
+
+function activateShipment(inspection) {
+    router.patch(route('orders.update', inspection.order_id), { status: 'shipped' }, { preserveScroll: true });
 }
 </script>
 
 <template>
-    <AppLayout title="Inspections" full-width flush :show-banner="false">
+    <MainLayout title="Inspections">
         <Head title="Inspections" />
 
         <div class="insp-page">
@@ -194,14 +230,29 @@ function completeInspection(inspection) {
                                         <el-icon :size="13"><CircleCheck /></el-icon> Acknowledge
                                     </button>
                                     <button
-                                        v-else-if="row.status === 'pending' && isAdmin && row.buyer_acknowledged_at"
+                                        v-else-if="row.status === 'pending' && isAdmin && row.buyer_acknowledged_at && row.order_type !== 'coffee_exchange_trade'"
                                         type="button"
                                         class="insp-btn-primary"
                                         @click.stop="completeInspection(row)"
                                     >
                                         <el-icon :size="13"><CircleCheck /></el-icon> Complete
                                     </button>
+                                    <template v-else-if="row.status === 'pending' && isAdmin && row.buyer_acknowledged_at && row.order_type === 'coffee_exchange_trade'">
+                                        <button type="button" class="insp-btn-primary" @click.stop="completeInspection(row)">
+                                            <el-icon :size="13"><CircleCheck /></el-icon> Pass
+                                        </button>
+                                        <button type="button" class="insp-btn-primary insp-btn-danger" @click.stop="failInspection(row)">Fail</button>
+                                    </template>
                                     <button
+                                        v-else-if="isAdmin && row.order_type === 'coffee_exchange_trade' && row.order_status === 'processing' && row.has_dispatch_event"
+                                        type="button"
+                                        class="insp-btn-primary"
+                                        @click.stop="activateShipment(row)"
+                                    >
+                                        <el-icon :size="13"><CircleCheck /></el-icon> Activate shipping
+                                    </button>
+                                    <button
+                                        v-if="!(isAdmin && row.order_type === 'coffee_exchange_trade')"
                                         type="button"
                                         class="insp-icon-btn"
                                         aria-label="View order"
@@ -217,7 +268,7 @@ function completeInspection(inspection) {
                 </div>
             </div>
         </div>
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
@@ -227,7 +278,7 @@ function completeInspection(inspection) {
     --on-surface: #111827;
     --on-surface-var: #6b7280;
     --surface-low: #f8fafc;
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
     background: var(--surface, #f7f9fb);
     color: var(--on-surface);
     min-height: 100%;
@@ -327,7 +378,7 @@ function completeInspection(inspection) {
 .insp-tabs :deep(.el-tabs__nav-wrap::after) { background-color: var(--border); }
 .insp-tabs :deep(.el-tabs__item) {
     font-weight: 700;
-    font-size: 0.8125rem;
+    font-size: var(--dp-content-font-size);
     color: var(--on-surface-var);
     height: 44px;
 }
@@ -359,7 +410,7 @@ function completeInspection(inspection) {
     --el-table-border-color: var(--border);
     --el-table-header-bg-color: var(--surface-low);
     --el-table-header-text-color: var(--on-surface-var);
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
 }
 
 .insp-table :deep(.el-table__header) th {
@@ -383,10 +434,10 @@ function completeInspection(inspection) {
 }
 
 .insp-cell-order__num {
-    font-size: 0.8125rem;
+    font-size: var(--dp-content-font-size);
     font-weight: 600;
     color: var(--on-surface);
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
 }
 
 .insp-cell-order__crop {
@@ -398,7 +449,7 @@ function completeInspection(inspection) {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.8125rem;
+    font-size: var(--dp-content-font-size);
     color: var(--on-surface);
 }
 
@@ -433,7 +484,7 @@ function completeInspection(inspection) {
     border: 1px solid transparent;
     color: #fff;
     border-radius: 8px;
-    font-size: 0.75rem;
+    font-size: var(--dp-content-font-size);
     font-weight: 700;
     padding: 6px 10px;
     cursor: pointer;
@@ -442,6 +493,7 @@ function completeInspection(inspection) {
 }
 
 .insp-btn-primary:hover { opacity: 0.9; }
+.insp-btn-danger { background: #9f2d24; }
 
 .insp-icon-btn {
     display: inline-flex;

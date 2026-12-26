@@ -5,7 +5,7 @@ import {
     TrendCharts, PieChart, ArrowUp, ArrowDown, Minus, Coin, Sunny,
     Box, Ship, WarningFilled, Odometer, Tickets,
 } from '@element-plus/icons-vue';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
 
 const props = defineProps({
     horizons: { type: Array, default: () => [] },
@@ -47,7 +47,7 @@ const confidenceCls = (c) => (c >= 80 ? 'fcp-conf--high' : c >= 65 ? 'fcp-conf--
 </script>
 
 <template>
-    <AppLayout title="Market Forecast" full-width flush :show-banner="false">
+    <MainLayout title="Market Forecast">
         <Head title="Market Forecast" />
 
         <div class="fcp-page">
@@ -149,7 +149,7 @@ const confidenceCls = (c) => (c >= 80 ? 'fcp-conf--high' : c >= 65 ? 'fcp-conf--
 
             </div>
         </div>
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
@@ -161,7 +161,7 @@ const confidenceCls = (c) => (c >= 80 ? 'fcp-conf--high' : c >= 65 ? 'fcp-conf--
     --on-surface: #111827;
     --on-surface-var: #6b7280;
     --surface-low: #f8fafc;
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
     background: var(--surface-low);
     color: var(--on-surface);
     min-height: 100%;
@@ -170,14 +170,14 @@ const confidenceCls = (c) => (c >= 80 ? 'fcp-conf--high' : c >= 65 ? 'fcp-conf--
 /* ── Header ──────────────────────────────────────────────────────────── */
 .fcp-header { background: #fff; border-bottom: 1px solid var(--border); }
 .fcp-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--green); margin-bottom: 2px; }
-.fcp-title { font-size: 1.25rem; font-weight: 800; letter-spacing: -.02em; }
-.fcp-subtitle { font-size: .8125rem; color: var(--on-surface-var); }
+.fcp-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
+.fcp-subtitle { font-size: var(--dp-content-font-size); color: var(--on-surface-var); }
 
-.fcp-btn-outline { background: #fff; border: 1px solid var(--border); color: var(--on-surface); border-radius: 6px; font-size: .8125rem; font-weight: 600; padding: 6px 14px; display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+.fcp-btn-outline { background: #fff; border: 1px solid var(--border); color: var(--on-surface); border-radius: 6px; font-size: var(--dp-content-font-size); font-weight: 600; padding: 6px 14px; display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
 .fcp-btn-outline:hover { background: var(--surface-low); }
 
 .fcp-crop-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.fcp-crop-tab { border: 1px solid var(--border); background: #fff; color: var(--on-surface-var); font-size: .75rem; font-weight: 700; padding: 6px 14px; border-radius: 999px; cursor: pointer; transition: all .15s; }
+.fcp-crop-tab { border: 1px solid var(--border); background: #fff; color: var(--on-surface-var); font-size: var(--dp-content-font-size); font-weight: 700; padding: 6px 14px; border-radius: 999px; cursor: pointer; transition: all .15s; }
 .fcp-crop-tab:hover { border-color: var(--green); color: var(--green); }
 .fcp-crop-tab--active { background: var(--green); border-color: var(--green); color: #fff; }
 
@@ -186,7 +186,7 @@ const confidenceCls = (c) => (c >= 80 ? 'fcp-conf--high' : c >= 65 ? 'fcp-conf--
 .fcp-section-icon { width: 28px; height: 28px; border-radius: 8px; background: rgba(0,69,50,0.08); color: var(--green); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
 .fcp-section-title { font-size: 1rem; font-weight: 800; color: var(--on-surface); margin: 0; }
 .fcp-count { margin-left: auto; font-size: .75rem; font-weight: 600; color: var(--on-surface-var); }
-.fcp-empty { font-size: .8125rem; color: var(--on-surface-var); text-align: center; padding: 2rem 0; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+.fcp-empty { font-size: var(--dp-content-font-size); color: var(--on-surface-var); text-align: center; padding: 2rem 0; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
 
 /* ── Direction ───────────────────────────────────────────────────────── */
 .fcp-dir { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
@@ -203,7 +203,7 @@ const confidenceCls = (c) => (c >= 80 ? 'fcp-conf--high' : c >= 65 ? 'fcp-conf--
 .fcp-conf-label { font-size: .6875rem; color: var(--on-surface-var); font-weight: 600; white-space: nowrap; }
 
 /* ── Horizon cards ───────────────────────────────────────────────────── */
-.fcp-horizon-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 1.125rem; box-shadow: 0 1px 3px rgba(0,0,0,.04); display: flex; flex-direction: column; }
+.fcp-horizon-card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 1.125rem; box-shadow: 0 1px 3px rgba(0,0,0,.04); display: flex; flex-direction: column; }
 .fcp-horizon-card__top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .fcp-horizon-badge { font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--on-surface-var); background: var(--surface-low); border-radius: 999px; padding: 3px 10px; }
 .fcp-horizon-metric { font-size: 1.375rem; font-weight: 800; margin-bottom: 6px; }
@@ -214,7 +214,7 @@ const confidenceCls = (c) => (c >= 80 ? 'fcp-conf--high' : c >= 65 ? 'fcp-conf--
 .fcp-conf-label { margin-top: 6px; display: block; }
 
 /* ── Signal cards ────────────────────────────────────────────────────── */
-.fcp-signal-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 1.125rem; box-shadow: 0 1px 3px rgba(0,0,0,.04); display: flex; flex-direction: column; transition: box-shadow .15s, transform .15s; }
+.fcp-signal-card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 1.125rem; box-shadow: 0 1px 3px rgba(0,0,0,.04); display: flex; flex-direction: column; transition: box-shadow .15s, transform .15s; }
 .fcp-signal-card:hover { box-shadow: 0 8px 24px rgba(0,0,0,.08); transform: translateY(-1px); }
 .fcp-signal-card__top { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
 .fcp-signal-icon { width: 32px; height: 32px; border-radius: 9px; background: rgba(200,134,42,0.12); color: var(--gold); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }

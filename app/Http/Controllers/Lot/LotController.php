@@ -2,22 +2,56 @@
 
 namespace App\Http\Controllers\Lot;
 
+use App\Helpers\ImageUploadHelper;
+use App\Helpers\QrCodeHelper;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\LotActivityResource;
+use App\Http\Resources\LotResource;
+use App\Models\AcidityMetadata;
+use App\Models\AftertasteMetadata;
+use App\Models\AromaMetadata;
 use App\Models\Batch;
+use App\Models\BodyMetadata;
+use App\Models\Currency;
+use App\Models\DeliveryMethodMetadata;
+use App\Models\DeliveryTermsMetadata;
+use App\Models\FlavorMetadata;
+use App\Models\IncotermMetadata;
 use App\Models\Lot;
+use App\Models\LotActivity;
+use App\Models\LotActivityMetadata;
+use App\Models\LotImage;
 use App\Models\LotRequest;
+use App\Models\LotSustainabilityVerification;
+use App\Models\PaymentMetadata;
+use App\Models\SustainabilityVerificationMetadata;
+use App\Services\CoffeeGradeService;
+use App\Services\CountryService;
+use App\Services\LotActivityService;
+use App\Services\LotImageService;
 use App\Services\LotService;
+use App\Services\BuyerRequestWorkflowService;
+use App\Services\LotSustainabilityVerificationService;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LotController extends Controller
 {
-    public function __construct(private readonly LotService $lots)
-    {
+    public function __construct(
+        private readonly LotService $lots,
+        private readonly CoffeeGradeService $coffeeGrades,
+        private readonly CountryService $countries,
+        private readonly LotImageService $lotImages,
+        private readonly LotActivityService $activities,
+        private readonly LotSustainabilityVerificationService $sustainabilityVerifications,
+        private readonly BuyerRequestWorkflowService $buyerRequests,
+    ) {
     }
 
     /**
@@ -28,42 +62,88 @@ class LotController extends Controller
         Gate::authorize('create', Lot::class);
 
         return Inertia::render('Lot/Create', [
-            'batches' => $this->lots->batchSummaries(),
             'processOptions' => $this->lots->processingMethodOptions()->pluck('name')->all(),
+            'coffeeGradeOptions' => $this->coffeeGrades->activeOptions()->pluck('name')->all(),
         ]);
     }
 
     /**
-     * Store a newly created legacy lot.
+     * Store a newly created lot. The lot number is generated
+     * automatically; linking a batch happens afterward from the lot
+     * profile page.
      */
     public function store(Request $request): RedirectResponse
     {
         Gate::authorize('create', Lot::class);
 
         $validated = $request->validate([
-            'batch_id' => ['required', 'exists:batches,id'],
-            'lot_number' => ['required', 'string', 'max:100', 'unique:lots,lot_number'],
             'lot_name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:4000'],
-            'image' => ['nullable', 'image', 'max:5120'],
+            'image' => ImageUploadHelper::rules(),
             'process' => [
                 'required',
                 'string',
                 'max:100',
                 Rule::exists('processing_metadata', 'name')->where('is_active', true),
             ],
-            'grade' => ['required', 'string', 'max:100'],
+            'grade' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::exists('coffee_grades', 'name')->where('is_active', true),
+            ],
+            'variety' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::exists('crop_variety_metadata', 'name')->where('is_active', true),
+            ],
+            'origin' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::exists('countries', 'name')->where('is_coffee_producer', true),
+            ],
+            'region' => ['required', 'string', 'max:100'],
+            'altitude' => ['nullable', 'numeric', 'between:0,5000'],
+            'year_of_harvest' => ['required', 'integer', 'digits:4'],
+            'moisture' => ['required', 'numeric', 'between:0,100'],
+            'defects_percentage' => ['nullable', 'numeric', 'between:0,100'],
+            'screen' => ['required', 'string', 'max:50'],
+            'packaging_type' => ['nullable', 'string', Rule::in(['GrainPro', 'Jute Only', 'Vacuum'])],
             'quantity_bags' => ['required', 'integer', 'min:1'],
-            'bag_weight_kg' => ['required', 'numeric', 'min:1'],
+            'bag_weight_kg' => ['required', 'numeric', 'min:1', 'decimal:0,2'],
             'price' => ['nullable', 'numeric', 'min:0'],
+            'currency' => ['nullable', 'string', 'size:3'],
             'quality_score' => ['nullable', 'numeric', 'between:0,100'],
+            'acidity' => ['nullable', 'string', Rule::exists('acidity_metadata', 'slug')->where('is_active', true)],
+            'body' => ['nullable', 'string', Rule::exists('body_metadata', 'slug')->where('is_active', true)],
+            'flavor' => ['nullable', 'string', Rule::exists('flavor_metadata', 'slug')->where('is_active', true)],
+            'aroma' => ['nullable', 'string', Rule::exists('aroma_metadata', 'slug')->where('is_active', true)],
+            'balance' => ['nullable', 'numeric', 'between:0,10'],
+            'aftertaste' => ['nullable', 'string', Rule::exists('aftertaste_metadata', 'slug')->where('is_active', true)],
+            'flavor_ids' => ['nullable', 'array'],
+            'flavor_ids.*' => ['integer', 'exists:flavor_metadata,id'],
+            'batch_ids' => ['nullable', 'array', 'max:100'],
+            'batch_ids.*' => ['integer', 'distinct', 'exists:batches,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $lot = $this->lots->create($validated, $request->file('image'), $request->user()->id);
+        $inventory = $request->user()->inventory;
+        $isInventoryEntry = $request->routeIs('inventory.lots.store');
+
+        abort_if($isInventoryEntry && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a lot.');
+
+        $lot = $this->lots->create($validated, $request->file('image'), $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
+
+        if ($isInventoryEntry) {
+            return redirect()
+                ->route('inventory.index', ['tab' => 'lots'])
+                ->with('success', 'Lot added to your inventory.');
+        }
 
         return redirect()
-            ->route('batch.show', $lot->batch_id)
+            ->route('lot.show', $lot)
             ->with('success', 'Lot added successfully.');
     }
 
@@ -87,15 +167,6 @@ class LotController extends Controller
             ])
             ->all();
 
-        $targetMarkets = $this->lots->targetMarketOptions()
-            ->map(fn ($market): array => [
-                'id' => $market->id,
-                'slug' => $market->slug,
-                'name' => $market->name,
-                'description' => $market->description,
-            ])
-            ->all();
-
         return Inertia::render('Lot/CreateLotPage', [
             'batch' => [
                 'id' => $batch->id,
@@ -111,8 +182,7 @@ class LotController extends Controller
             'sourceBatch' => [
                 'label' => '#'.($batch->batch_number ?: 'BTC-'.str_pad((string) $batch->id, 2, '0', STR_PAD_LEFT)),
                 'season' => $batch->season?->name ?: (optional($batch->processing_date)?->format('Y / m') ?: 'Pending'),
-                'origin' => $sourceFarm?->location
-                    ?: $sourceFarm?->farmer?->district
+                'origin' => $sourceFarm?->district
                     ?: 'Origin pending',
                 'type' => $batch->variety ?: 'Heirloom Arabica',
                 'available_qty_kg' => $metrics['remaining_kg'],
@@ -135,25 +205,53 @@ class LotController extends Controller
                 'bag_weight_kg' => '',
                 'grade' => '',
                 'process' => '',
-                'warehouse' => '',
                 'packaging_type' => '',
-                'screen_size' => '',
-                'aroma_score' => '',
-                'acidity_score' => '',
-                'body_score' => '',
-                'target_market' => '',
-                'price_per_kg' => '',
-                'tokenize' => false,
+                'quality_score' => $qualityScore,
+                'acidity' => '',
+                'body' => '',
+                'flavor' => '',
+                'aroma' => '',
+                'balance' => '',
+                'aftertaste' => '',
+                'flavor_ids' => [],
+                'price' => '',
             ],
             'options' => [
                 'packaging_types' => ['GrainPro', 'Jute Only', 'Vacuum'],
                 'processing_methods' => $processingMethods,
-                'target_markets' => $targetMarkets,
+                'currencies' => Currency::query()->where('is_active', true)->orderBy('sort_order')->pluck('code')->all(),
+                'incoterms' => IncotermMetadata::query()->where('is_active', true)->orderBy('sort_order')->get(['slug', 'name'])->toArray(),
+                'payment_terms' => PaymentMetadata::query()->where('is_active', true)->orderBy('sort_order')->get(['slug', 'name'])->toArray(),
+                'flavors' => $this->lots->activeFlavorOptions()->map(fn (FlavorMetadata $flavor): array => [
+                    'id' => $flavor->id,
+                    'slug' => $flavor->slug,
+                    'name' => $flavor->name,
+                ]),
+                'bodies' => $this->lots->activeBodyOptions()->map(fn (BodyMetadata $body): array => [
+                    'id' => $body->id,
+                    'slug' => $body->slug,
+                    'name' => $body->name,
+                ]),
+                'acidities' => $this->lots->activeAcidityOptions()->map(fn (AcidityMetadata $acidity): array => [
+                    'id' => $acidity->id,
+                    'slug' => $acidity->slug,
+                    'name' => $acidity->name,
+                ]),
+                'aftertastes' => $this->lots->activeAftertasteOptions()->map(fn (AftertasteMetadata $aftertaste): array => [
+                    'id' => $aftertaste->id,
+                    'slug' => $aftertaste->slug,
+                    'name' => $aftertaste->name,
+                ]),
+                'aromas' => $this->lots->activeAromaOptions()->map(fn (AromaMetadata $aroma): array => [
+                    'id' => $aroma->id,
+                    'slug' => $aroma->slug,
+                    'name' => $aroma->name,
+                ]),
             ],
             'canSubmit' => (bool) $sourceFarm,
             'submissionBlockedMessage' => $sourceFarm
                 ? null
-                : 'Link a harvest with a source farm to this batch before creating a lot.',
+                : 'Link a farm collection with a source farm to this batch before creating a lot.',
         ]);
     }
 
@@ -168,10 +266,10 @@ class LotController extends Controller
             'lot_number' => ['required', 'string', 'max:100', 'unique:lots,lot_number'],
             'lot_name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:4000'],
-            'image' => ['nullable', 'image', 'max:5120'],
-            'allocation_kg' => ['required', 'numeric', 'gt:0'],
+            'image' => ImageUploadHelper::rules(),
+            'allocation_kg' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'quantity_bags' => ['required', 'integer', 'min:1'],
-            'bag_weight_kg' => ['required', 'numeric', 'min:1'],
+            'bag_weight_kg' => ['required', 'numeric', 'min:1', 'decimal:0,2'],
             'grade' => ['required', 'string', 'max:100'],
             'process' => [
                 'required',
@@ -179,32 +277,42 @@ class LotController extends Controller
                 'max:100',
                 Rule::exists('processing_metadata', 'name')->where('is_active', true),
             ],
-            'warehouse' => ['nullable', 'string', 'max:255'],
             'packaging_type' => ['required', 'string', Rule::in(['GrainPro', 'Jute Only', 'Vacuum'])],
-            'screen_size' => ['nullable', 'string', 'max:100'],
-            'aroma_score' => ['required', 'numeric', 'between:0,10'],
-            'acidity_score' => ['required', 'numeric', 'between:0,10'],
-            'body_score' => ['required', 'numeric', 'between:0,10'],
-            'target_market' => [
-                'required',
-                'string',
-                'max:255',
-                Rule::when(
-                    fn ($input) => $input->target_market !== 'All',
-                    Rule::exists('market_metadata', 'name')->where('is_active', true),
-                ),
-            ],
-            'price_per_kg' => ['required', 'numeric', 'min:0'],
-            'tokenize' => ['nullable', 'boolean'],
+            'quality_score' => ['nullable', 'numeric', 'between:0,100'],
+            'acidity' => ['nullable', 'string', Rule::exists('acidity_metadata', 'slug')->where('is_active', true)],
+            'body' => ['nullable', 'string', Rule::exists('body_metadata', 'slug')->where('is_active', true)],
+            'flavor' => ['nullable', 'string', Rule::exists('flavor_metadata', 'slug')->where('is_active', true)],
+            'aroma' => ['nullable', 'string', Rule::exists('aroma_metadata', 'slug')->where('is_active', true)],
+            'balance' => ['nullable', 'numeric', 'between:0,10'],
+            'aftertaste' => ['nullable', 'string', Rule::exists('aftertaste_metadata', 'slug')->where('is_active', true)],
+            'flavor_ids' => ['nullable', 'array'],
+            'flavor_ids.*' => ['integer', 'exists:flavor_metadata,id'],
+            'price' => ['required', 'numeric', 'min:'.($request->boolean('publish_as_offer') ? '0.01' : '0')],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'publish_as_offer' => ['nullable', 'boolean'],
+            'offer_currency' => [Rule::requiredIf(fn (): bool => $request->boolean('publish_as_offer')), 'nullable', 'string', 'size:3', Rule::exists('currencies', 'code')->where('is_active', true)],
+            'pricing_type' => [Rule::requiredIf(fn (): bool => $request->boolean('publish_as_offer')), 'nullable', 'string', Rule::in(['fixed', 'negotiable'])],
+            'offered_quantity' => [Rule::requiredIf(fn (): bool => $request->boolean('publish_as_offer')), 'nullable', 'numeric', 'gt:0', 'lte:allocation_kg', 'decimal:0,2'],
+            'minimum_order_quantity' => ['nullable', 'numeric', 'gt:0', 'lte:offered_quantity', 'decimal:0,2'],
+            'delivery_location' => ['nullable', 'string', 'max:255'],
+            'offer_incoterm' => ['nullable', 'string', Rule::exists('incoterm_metadata', 'slug')->where('is_active', true)],
+            'offer_payment_terms' => ['nullable', 'string', Rule::exists('payment_metadata', 'slug')->where('is_active', true)],
+            'expected_availability_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'offer_expires_at' => ['nullable', 'date', 'after_or_equal:today'],
+            'commercial_notes' => ['nullable', 'string', 'max:2000'],
             'submission_intent' => ['nullable', 'string', Rule::in(['draft', 'create', 'create_and_tokenise', 'create_and_list'])],
         ]);
 
-        $result = $this->lots->createFromBatch($validated, $request->file('image'), $batch, $request->user()->id);
+        $inventory = $request->user()->inventory;
+        abort_if($request->routeIs('inventory.lots.store') && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a lot.');
 
-        $message = $result['fully_allocated']
-            ? 'Lot created and the batch is now fully allocated.'
-            : 'Lot created successfully from the selected batch.';
+        $result = $this->lots->createFromBatch($validated, $request->file('image'), $batch, $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
+
+        $message = $result['market']
+            ? 'Lot created and published as an offer.'
+            : ($result['fully_allocated']
+                ? 'Lot created and the batch is now fully allocated.'
+                : 'Lot created successfully from the selected batch.');
 
         return redirect()
             ->route('lot.show', $result['lot'])
@@ -216,25 +324,386 @@ class LotController extends Controller
      */
     public function show(Lot $lot): Response
     {
-        $lot->loadMissing('batch');
+        Gate::authorize('view', $lot);
+        $this->lots->ensureQrCode($lot);
+
+        $lot->load([
+            'lotBatches.batch.user',
+            'lotBatches.batch.batchFarmCollections.farmCollection.farm.certifications',
+            'lotBatchFarmCollections.farmCollection.farm',
+            'user',
+            'market',
+            'images',
+            'flavors',
+            'blockchain.user',
+            'activities.user',
+            'storageProfile',
+            'sustainabilityVerifications',
+        ]);
 
         return Inertia::render('Lot/LotProfile', [
-            'lot' => $lot,
+            'lot' => LotResource::make($lot)->resolve(),
+            'processOptions' => $this->lots->processingMethodOptions()->pluck('name')->all(),
+            'coffeeGradeOptions' => $this->coffeeGrades->activeOptions()->pluck('name')->all(),
+            'varietyOptions' => $this->lots->varietyOptions()->pluck('name')->all(),
+            'originOptions' => $this->countries->coffeeProducers()->pluck('name')->all(),
+            'packagingTypeOptions' => ['GrainPro', 'Jute Only', 'Vacuum'],
+            'flavorOptions' => $this->lots->activeFlavorOptions()->map(fn (FlavorMetadata $flavor): array => [
+                'id' => $flavor->id,
+                'slug' => $flavor->slug,
+                'name' => $flavor->name,
+            ]),
+            'bodyOptions' => $this->lots->activeBodyOptions()->map(fn (BodyMetadata $body): array => [
+                'id' => $body->id,
+                'slug' => $body->slug,
+                'name' => $body->name,
+            ]),
+            'acidityOptions' => $this->lots->activeAcidityOptions()->map(fn (AcidityMetadata $acidity): array => [
+                'id' => $acidity->id,
+                'slug' => $acidity->slug,
+                'name' => $acidity->name,
+            ]),
+            'aftertasteOptions' => $this->lots->activeAftertasteOptions()->map(fn (AftertasteMetadata $aftertaste): array => [
+                'id' => $aftertaste->id,
+                'slug' => $aftertaste->slug,
+                'name' => $aftertaste->name,
+            ]),
+            'aromaOptions' => $this->lots->activeAromaOptions()->map(fn (AromaMetadata $aroma): array => [
+                'id' => $aroma->id,
+                'slug' => $aroma->slug,
+                'name' => $aroma->name,
+            ]),
+            'deliveryMethodOptions' => DeliveryMethodMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['slug', 'name'])
+                ->map(fn (DeliveryMethodMetadata $option): array => [
+                    'slug' => $option->slug,
+                    'name' => $option->name,
+                ]),
+            'incotermOptions' => IncotermMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['slug', 'name'])
+                ->map(fn (IncotermMetadata $option): array => [
+                    'slug' => $option->slug,
+                    'name' => $option->name,
+                ]),
+            'paymentOptions' => PaymentMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['slug', 'name'])
+                ->map(fn (PaymentMetadata $option): array => [
+                    'slug' => $option->slug,
+                    'name' => $option->name,
+                ]),
+            'deliveryTermsOptions' => DeliveryTermsMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['slug', 'name'])
+                ->map(fn (DeliveryTermsMetadata $option): array => [
+                    'slug' => $option->slug,
+                    'name' => $option->name,
+                ]),
+            'sustainabilityVerificationOptions' => SustainabilityVerificationMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['slug', 'name', 'description'])
+                ->map(fn (SustainabilityVerificationMetadata $option): array => [
+                    'slug' => $option->slug,
+                    'name' => $option->name,
+                    'description' => $option->description,
+                ]),
+            'currencyOptions' => Currency::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('code')
+                ->pluck('code'),
+            'currencyCountries' => Currency::query()->pluck('country', 'code'),
+            'activities' => LotActivityResource::collection($this->activities->forLot($lot))->resolve(),
+            'activityOptions' => LotActivityMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['slug', 'name'])
+                ->map(fn (LotActivityMetadata $option): array => [
+                    'slug' => $option->slug,
+                    'name' => $option->name,
+                ]),
         ]);
+    }
+
+    /**
+     * Update the specified lot.
+     */
+    public function update(Request $request, Lot $lot): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+
+        $validated = $request->validate([
+            'lot_name' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:4000'],
+            'image' => ImageUploadHelper::rules(),
+            'process' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::exists('processing_metadata', 'name')->where('is_active', true),
+            ],
+            'grade' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::exists('coffee_grades', 'name')->where('is_active', true),
+            ],
+            'variety' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::exists('crop_variety_metadata', 'name')->where('is_active', true),
+            ],
+            'origin' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::exists('countries', 'name')->where('is_coffee_producer', true),
+            ],
+            'region' => ['required', 'string', 'max:100'],
+            'altitude' => ['nullable', 'numeric', 'between:0,5000'],
+            'year_of_harvest' => ['required', 'integer', 'digits:4'],
+            'moisture' => ['required', 'numeric', 'between:0,100'],
+            'defects_percentage' => ['nullable', 'numeric', 'between:0,100'],
+            'screen' => ['required', 'string', 'max:50'],
+            'packaging_type' => ['nullable', 'string', Rule::in(['GrainPro', 'Jute Only', 'Vacuum'])],
+            'quantity_bags' => ['required', 'integer', 'min:1'],
+            'bag_weight_kg' => ['required', 'numeric', 'min:1', 'decimal:0,2'],
+            'price' => ['nullable', 'numeric', 'min:0'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'quality_score' => ['nullable', 'numeric', 'between:0,100'],
+            'acidity' => ['nullable', 'string', Rule::exists('acidity_metadata', 'slug')->where('is_active', true)],
+            'body' => ['nullable', 'string', Rule::exists('body_metadata', 'slug')->where('is_active', true)],
+            'flavor' => ['nullable', 'string', Rule::exists('flavor_metadata', 'slug')->where('is_active', true)],
+            'aroma' => ['nullable', 'string', Rule::exists('aroma_metadata', 'slug')->where('is_active', true)],
+            'balance' => ['nullable', 'numeric', 'between:0,10'],
+            'aftertaste' => ['nullable', 'string', Rule::exists('aftertaste_metadata', 'slug')->where('is_active', true)],
+            'flavor_ids' => ['nullable', 'array'],
+            'flavor_ids.*' => ['integer', 'exists:flavor_metadata,id'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $this->lots->update($lot, $validated, $request->file('image'));
+
+        return back()->with('success', 'Lot updated successfully.');
+    }
+
+    /**
+     * Delete the specified lot.
+     */
+    public function destroy(Lot $lot): RedirectResponse
+    {
+        Gate::authorize('delete', $lot);
+
+        $this->lots->destroy($lot);
+
+        return redirect()->route('store.show')->with('success', 'Lot deleted successfully.');
+    }
+
+    /**
+     * Link a batch to this lot, found by its batch_number, via the
+     * lot_batch pivot table.
+     */
+    public function attachBatch(Request $request, Lot $lot): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+
+        $validated = $request->validate([
+            'batch_number' => ['required', 'string', 'max:255'],
+            'allocation_kg' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
+        ]);
+
+        $this->lots->attachBatchByNumber($lot, $validated['batch_number'], $request->user()->id, (float) $validated['allocation_kg']);
+
+        return back()->with('success', 'Batch linked to this lot.');
+    }
+
+    /**
+     * Legacy endpoint retained for compatibility. Lot-to-batch links are
+     * traceability records and the service rejects ordinary deletion.
+     */
+    public function detachBatch(Lot $lot, Batch $batch): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+
+        $this->lots->detachBatch($lot, $batch);
+
+        return back()->with('success', 'Batch removed from this lot.');
+    }
+
+    /**
+     * Record a manual activity-log entry for this lot — `event` must be
+     * an active slug in lot_activity_metadata.
+     */
+    public function storeActivity(Request $request, Lot $lot): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+
+        $validated = $request->validate([
+            'event' => [
+                'required',
+                'string',
+                Rule::exists('lot_activity_metadata', 'slug')->where('is_active', true),
+            ],
+            'description' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $this->activities->record($lot, $validated['event'], $validated['description'] ?? null, $request->user()->id);
+
+        return back()->with('success', 'Activity recorded.');
+    }
+
+    /**
+     * Remove one activity-log entry from this lot.
+     */
+    public function destroyActivity(Lot $lot, LotActivity $activity): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+        abort_unless((int) $activity->lot_id === (int) $lot->id, 404);
+
+        $this->activities->delete($activity);
+
+        return back()->with('success', 'Activity removed.');
+    }
+
+    /**
+     * Add a sustainability/compliance checklist item to this lot — `item`
+     * is typically sourced from an active sustainability_verification_metadata
+     * option on the frontend, but is stored as free text here.
+     */
+    public function storeSustainabilityVerification(Request $request, Lot $lot): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+
+        $validated = $request->validate([
+            'item' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'status' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $validated['order'] = $lot->sustainabilityVerifications()->count();
+
+        $this->sustainabilityVerifications->store($lot, $validated);
+
+        return back()->with('success', 'Sustainability verification added.');
+    }
+
+    /**
+     * Remove a sustainability/compliance checklist item from this lot.
+     */
+    public function destroySustainabilityVerification(Lot $lot, LotSustainabilityVerification $sustainabilityVerification): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+        abort_unless((int) $sustainabilityVerification->lot_id === (int) $lot->id, 404);
+
+        $this->sustainabilityVerifications->delete($sustainabilityVerification);
+
+        return back()->with('success', 'Sustainability verification removed.');
     }
 
     /**
      * Publish a lot to the live market.
      */
-    public function publish(Lot $lot): RedirectResponse
+    public function publish(Request $request, Lot $lot): RedirectResponse
     {
-        Gate::authorize('update', $lot);
+        Gate::authorize('publish', $lot);
 
-        if (! $this->lots->publish($lot, auth()->id())) {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'quantity' => ['required', 'numeric', 'min:0.01'],
+            'available_quantity' => ['nullable', 'numeric', 'min:0', 'lte:quantity'],
+            'reserved_quantity' => [
+                'nullable',
+                'numeric',
+                'min:0',
+                'lte:quantity',
+                function (string $attribute, mixed $value, Closure $fail) use ($lot): void {
+                    if ($lot->net_weight_kg !== null && (float) $value > (float) $lot->net_weight_kg) {
+                        $fail("The reserved quantity cannot exceed the lot's recorded weight ({$lot->net_weight_kg} kg).");
+                    }
+                },
+            ],
+            'unit' => ['nullable', 'string', 'max:20'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'price_per_unit' => ['required', 'numeric', 'min:0'],
+            'pricing_type' => ['nullable', 'string', Rule::in(['fixed', 'negotiable', 'auction'])],
+            'minimum_order_quantity' => ['nullable', 'numeric', 'min:0'],
+            'payment_terms' => ['nullable', 'string', Rule::exists('payment_metadata', 'slug')->where('is_active', true)],
+            'delivery_terms' => ['nullable', 'string', Rule::exists('delivery_terms_metadata', 'slug')->where('is_active', true)],
+            'delivery_location' => ['nullable', 'string', 'max:255'],
+            'available_from' => ['nullable', 'string', 'max:255'],
+            'delivery_method' => ['nullable', 'string', Rule::exists('delivery_method_metadata', 'slug')->where('is_active', true)],
+            'incoterm' => ['required', 'string', Rule::exists('incoterm_metadata', 'slug')->where('is_active', true)],
+            'dispatch' => ['nullable', 'string', 'max:255'],
+            'transport_arrangement' => ['nullable', 'string', 'max:255'],
+            'insurance_arrangement' => ['nullable', 'string', 'max:255'],
+            'is_featured' => ['nullable', 'boolean'],
+            'is_public' => ['nullable', 'boolean'],
+        ]);
+
+        if (! $this->lots->publish($lot, $request->user(), $validated)) {
             return back()->with('error', 'This lot is already published to the market.');
         }
 
         return back()->with('success', 'Lot published to market successfully.');
+    }
+
+    /**
+     * Add up to LotImageService::MAX_IMAGES gallery photos to a lot —
+     * owner only. Extra files beyond the remaining slots are silently
+     * dropped rather than erroring.
+     */
+    public function storeImages(Request $request, Lot $lot): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+
+        $validated = $request->validate([
+            'images' => ['required', 'array', 'min:1'],
+            'images.*' => ImageUploadHelper::itemRules(),
+        ]);
+
+        $this->lotImages->store($lot, $validated['images']);
+
+        return back();
+    }
+
+    /**
+     * Remove one gallery photo from a lot — owner only.
+     */
+    public function destroyImage(Lot $lot, LotImage $image): RedirectResponse
+    {
+        Gate::authorize('update', $lot);
+        abort_unless($image->lot_id === $lot->id, 404);
+
+        $this->lotImages->delete($image);
+
+        return back();
+    }
+
+    /**
+     * Remove a lot's live market listing.
+     */
+    public function unpublish(Lot $lot): RedirectResponse
+    {
+        Gate::authorize('publish', $lot);
+
+        $this->lots->unpublish($lot);
+
+        return back()->with('success', 'Lot removed from the market.');
     }
 
     /**
@@ -243,11 +712,80 @@ class LotController extends Controller
     public function publishLot(): void {}
 
     /**
-     * Show the lot traceability timeline page.
+     * Show the lot traceability page. Eager-loads the full origin chain —
+     * batches, their farm collections, each collection's farm, and that
+     * farm's owner(s) — plus the users who recorded each step.
      */
     public function lotTraceability(Lot $lot): Response
     {
+        Gate::authorize('view', $lot);
+        $lot->load([
+            'lotBatches.batch.batchFarmCollections.farmCollection.farm.owners.user',
+            'lotBatches.batch.batchFarmCollections.farmCollection.user',
+            'lotBatches.batch.user',
+            'user',
+            'blockchain',
+            'flavors',
+        ]);
+
         return Inertia::render('Lot/LotTraceability', $this->lots->traceabilityData($lot));
+    }
+
+    /**
+     * Public, privacy-scoped lot traceability page for the permanent QR URL.
+     * The opaque token is the only identifier accepted by this endpoint.
+     */
+    public function publicTraceability(string $token): Response
+    {
+        $lot = Lot::query()
+            ->where('public_traceability_token', $token)
+            ->with('flavors')
+            ->firstOrFail();
+
+        // A QR identity can outlive a withdrawn or expired listing, but it is
+        // only made public once this lot has been represented in the market.
+        abort_unless($lot->markets()->where('is_public', true)->exists(), 404);
+
+        $coffeeType = in_array(strtolower((string) $lot->variety), ['arabica', 'robusta'], true)
+            ? ucfirst(strtolower((string) $lot->variety))
+            : null;
+
+        return Inertia::render('Lot/PublicTraceability', [
+            'lot' => [
+                'reference' => $lot->lot_number,
+                'name' => $lot->lot_name,
+                'coffee_type' => $coffeeType,
+                'variety' => $coffeeType ? null : $lot->variety,
+                'origin' => $lot->origin,
+                'region' => $lot->region,
+                'altitude' => $lot->altitude,
+                'harvest_year' => $lot->year_of_harvest,
+                'processing_method' => $lot->process,
+                'grade' => $lot->grade,
+                'screen_size' => $lot->screen,
+                'moisture' => $lot->moisture,
+                'defects_percentage' => $lot->defects_percentage,
+                'cup_score' => $lot->quality_score,
+                'sensory_notes' => $lot->flavors->pluck('name')->filter()->values()->all(),
+            ],
+        ]);
+    }
+
+    /**
+     * Download the lot's traceability QR code as a standalone SVG file.
+     */
+    public function downloadQr(Lot $lot): StreamedResponse
+    {
+        Gate::authorize('view', $lot);
+        $this->lots->ensureQrCode($lot);
+
+        return response()->streamDownload(
+            function () use ($lot): void {
+                echo QrCodeHelper::forLotFile($lot);
+            },
+            ($lot->lot_number ?: 'lot').'-qr.svg',
+            ['Content-Type' => 'image/svg+xml']
+        );
     }
 
     /**
@@ -255,6 +793,8 @@ class LotController extends Controller
      */
     public function index(): Response
     {
+        Gate::authorize('viewAny', Lot::class);
+
         return Inertia::render('Lot/LotPage', [
             'lots' => ['data' => [], 'meta' => ['total' => 0, 'current_page' => 1, 'last_page' => 1, 'from' => 0, 'to' => 0]],
             'filters' => [],
@@ -266,6 +806,7 @@ class LotController extends Controller
      */
     public function storeLotRequest(Request $request): RedirectResponse
     {
+        Gate::authorize('create', LotRequest::class);
         $validated = $request->validate([
             'crop_type' => ['required', 'string', 'max:255'],
             'variety' => ['nullable', 'string', 'max:255'],
@@ -275,9 +816,14 @@ class LotController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $this->lots->createRequest($validated, $request->user()->id);
+        $lotRequest = $this->buyerRequests->publish([
+            ...$validated,
+            'submission_token' => (string) \Illuminate\Support\Str::uuid(),
+            'unit' => 'kg',
+        ], $request->user());
 
-        return redirect()->back()->with('success', 'Your lot request has been submitted successfully.');
+        return redirect()->route('buyer-requests.show', $lotRequest)
+            ->with('success', 'Buyer request published. Matching seller businesses will be notified when eligible inventory is found.');
     }
 
     /**
@@ -322,6 +868,12 @@ class LotController extends Controller
     public function destroyLotRequest(LotRequest $lotRequest): RedirectResponse
     {
         Gate::authorize('delete', $lotRequest);
+
+        if ($lotRequest->quotes()->exists() || $lotRequest->notificationDeliveries()->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'request' => 'This request has offer or notification history and cannot be deleted. Close or cancel it to preserve its history.',
+            ]);
+        }
 
         $this->lots->destroyRequest($lotRequest);
 

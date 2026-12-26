@@ -2,24 +2,30 @@
 
 namespace App\Http\Controllers\Market;
 
+use App\Helpers\ImageUploadHelper;
 use App\Http\Controllers\Controller;
-use App\Http\Resources\CalendarResource;
 use App\Http\Resources\ExchangeRateResource;
 use App\Http\Resources\ForecastResource;
 use App\Http\Resources\CountryResource;
 use App\Http\Resources\MarketListingResource;
 use App\Http\Resources\OrderResource;
 use App\Models\Market;
+use App\Models\MarketImage;
+use App\Models\CropVarietyMetadata;
 use App\Services\BuyService;
-use App\Services\CalendarService;
 use App\Services\CartService;
 use App\Services\CountryService;
 use App\Services\ExchangeRateService;
 use App\Services\ForecastService;
+use App\Services\MarketImageService;
 use App\Services\MarketService;
 use App\Services\OrderService;
+use App\Support\WeightMath;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,12 +33,12 @@ class MarketController extends Controller
 {
     public function __construct(
         private readonly MarketService $market,
-        private readonly CalendarService $calendar,
         private readonly ExchangeRateService $exchangeRates,
         private readonly BuyService $buy,
         private readonly OrderService $orders,
         private readonly ForecastService $forecasts,
         private readonly CountryService $countries,
+        private readonly MarketImageService $marketImages,
         private readonly CartService $cart,
     ) {
     }
@@ -42,12 +48,28 @@ class MarketController extends Controller
      */
     public function index(Request $request): Response
     {
+        $canCreateBuyerRequest = $request->user()->isAdmin();
+
         return Inertia::render('Market/MarketListings', [
             'markets' => $this->market->marketPageListing(),
-            'calendarEvents' => CalendarResource::collection(
-                $this->calendar->eventsForUser($request->user()->id),
-            )->resolve(),
-            'exchangeRates' => ExchangeRateResource::collection($this->exchangeRates->all())->resolve(),
+            'featuredLots' => $this->market->featuredListing(),
+            'analysis' => $this->market->marketAnalysis(),
+            'canCreateBuyerRequest' => $canCreateBuyerRequest,
+            'buyerRequestOptions' => $canCreateBuyerRequest ? [
+                'coffeeTypes' => CropVarietyMetadata::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name'),
+            ] : [],
+        ]);
+    }
+
+    /**
+     * Display the commercial price build-up sheet. A standalone, pure
+     * static dossier view for now (same convention as Lot/Batch profile
+     * mockups) — not yet tied to a specific market/lot record.
+     */
+    public function pricingSheet(): Response
+    {
+        return Inertia::render('Market/PricingSheet', [
+            'markets' => $this->market->marketPageListing(),
         ]);
     }
 
@@ -83,24 +105,6 @@ class MarketController extends Controller
                     ->latest()
                     ->get(),
             )->resolve(),
-        ]);
-    }
-
-    /**
-     * Display the market intelligence briefing.
-     */
-    public function marketIntelligence(): Response
-    {
-        return Inertia::render('Market/MarketIntelligence');
-    }
-
-    /**
-     * Display the live market terminal.
-     */
-    public function liveMarket(): Response
-    {
-        return Inertia::render('Market/LiveMarket', [
-            'lots' => $this->market->liveMarketListing(),
         ]);
     }
 
@@ -153,38 +157,181 @@ class MarketController extends Controller
     /**
      * Display a market listing's product profile.
      */
-    public function show(Request $request, Market $market): Response
+    public function show(Market $market): Response
     {
         return Inertia::render('Market/ProductProfile', [
             'item' => $this->market->show($market),
-            'cartQuantity' => $this->cart->quantityFor($request->user()->id, 'market', $market->id),
+            'similar' => $market->type
+                ? collect($this->market->listingsByType($market->type))
+                    ->reject(fn (array $listing) => $listing['id'] === $market->id)
+                    ->take(3)
+                    ->values()
+                    ->all()
+                : [],
         ]);
     }
 
     /**
-     * Update the specified resource in storage.
+     * Confirm a Quick Buy order — adds the listing to the current user's
+     * cart at the confirmed quantity (or increases it, if it's already
+     * there). The actual checkout/payment step still happens from the
+     * cart, same as adding any other listing.
      */
-    public function update(Request $request, string $id)
+    public function buy(Request $request, Market $market): RedirectResponse
     {
-        //
-    }
+        abort_unless($market->status === 'live', 404);
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
-    {
-        //
-    }
-
-    /**
-     * Display the active market page.
-     */
-    public function activeMarket(): Response
-    {
-        return Inertia::render('Market/ActiveMarketPage', [
-            'lots' => $this->market->activeMarketListing(),
+        $validated = $request->validate([
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000'],
         ]);
+
+        $this->cart->addItem($request->user()->id, 'market', $market->id, $validated['quantity']);
+
+        return back()->with('success', "Added {$validated['quantity']} kg of \"{$market->title}\" to your cart.");
+    }
+
+    /**
+     * Update the specified resource in storage. Owner only.
+     */
+    public function update(Request $request, Market $market): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $market): void {
+            $lockedMarket = Market::query()->lockForUpdate()->findOrFail($market->id);
+            Gate::authorize('update', $lockedMarket);
+
+            $validated = $request->validate([
+                'name' => ['required', 'string', 'max:255'],
+                'origin' => ['nullable', 'string', 'max:255'],
+                'type' => ['nullable', 'string', 'max:255'],
+                'process' => ['nullable', 'string', 'max:255'],
+                'price_per_kg' => ['required', 'numeric', 'min:0'],
+                'quantity' => ['required', 'numeric', 'min:0', function (string $attribute, mixed $value, \Closure $fail) use ($lockedMarket): void {
+                    $reservedUnits = WeightMath::toHundredths($lockedMarket->reserved_quantity);
+                    $availableUnits = $lockedMarket->available_quantity !== null
+                        ? WeightMath::toHundredths($lockedMarket->available_quantity)
+                        : max(WeightMath::toHundredths($lockedMarket->quantity) - $reservedUnits, 0);
+                    $adjustedAvailableUnits = $availableUnits + WeightMath::toHundredths($value) - WeightMath::toHundredths($lockedMarket->quantity);
+                    if (WeightMath::toHundredths($value) < $reservedUnits || $adjustedAvailableUnits < 0) {
+                        $fail('Listing quantity cannot be reduced below reserved stock or below stock already sold.');
+                    }
+                    $lotWeight = $lockedMarket->lot?->net_weight_kg;
+                    if ($lotWeight !== null && WeightMath::toHundredths($value) > WeightMath::toHundredths($lotWeight)) {
+                        $fail("Listing quantity cannot exceed the linked physical lot's recorded weight ({$lotWeight} kg).");
+                    }
+                }],
+                'notes' => ['nullable', 'string', 'max:5000'],
+            ]);
+
+            // origin/type/process live in `metadata` now, not dedicated columns
+            // — merge them in rather than overwrite, so other metadata keys
+            // (demand, badges, target_market, image) survive this simple edit.
+            $reservedUnits = WeightMath::toHundredths($lockedMarket->reserved_quantity);
+            $availableUnits = $lockedMarket->available_quantity !== null
+                ? WeightMath::toHundredths($lockedMarket->available_quantity)
+                : max(WeightMath::toHundredths($lockedMarket->quantity) - $reservedUnits, 0);
+            $adjustedAvailable = WeightMath::fromHundredths(
+                $availableUnits + WeightMath::toHundredths($validated['quantity']) - WeightMath::toHundredths($lockedMarket->quantity),
+            );
+            $previousTerms = [
+                'title' => $lockedMarket->title,
+                'description' => $lockedMarket->description,
+                'quantity' => (float) $lockedMarket->quantity,
+                'available_quantity' => (float) $lockedMarket->available_quantity,
+                'price_per_unit' => (float) $lockedMarket->price_per_unit,
+                'currency' => $lockedMarket->currency,
+                'unit' => $lockedMarket->unit,
+                'pricing_type' => $lockedMarket->pricing_type,
+                'minimum_order_quantity' => $lockedMarket->minimum_order_quantity,
+                'delivery_location' => $lockedMarket->delivery_location,
+                'incoterm' => $lockedMarket->incoterm,
+                'payment_terms' => $lockedMarket->payment_terms,
+                'origin' => $lockedMarket->origin,
+                'type' => $lockedMarket->type,
+                'process' => $lockedMarket->process,
+            ];
+            $nextTerms = [
+                ...$previousTerms,
+                'title' => $validated['name'],
+                'description' => $validated['notes'] ?? null,
+                'quantity' => (float) $validated['quantity'],
+                'available_quantity' => $adjustedAvailable,
+                'price_per_unit' => (float) $validated['price_per_kg'],
+                'origin' => $validated['origin'] ?? null,
+                'type' => $validated['type'] ?? null,
+                'process' => $validated['process'] ?? null,
+            ];
+            $metadata = [
+                ...($lockedMarket->metadata ?? []),
+                'origin' => $validated['origin'] ?? null,
+                'type' => $validated['type'] ?? null,
+                'process' => $validated['process'] ?? null,
+            ];
+            if ($previousTerms !== $nextTerms) {
+                $metadata['commercial_terms_history'] = [
+                    ...($metadata['commercial_terms_history'] ?? []),
+                    [
+                        'changed_at' => now()->toIso8601String(),
+                        'changed_by_user_id' => (int) $request->user()->id,
+                        'terms' => $previousTerms,
+                    ],
+                ];
+            }
+            $lockedMarket->update([
+                'title' => $validated['name'],
+                'price_per_unit' => $validated['price_per_kg'],
+                'quantity' => $validated['quantity'],
+                'available_quantity' => $adjustedAvailable,
+                'description' => $validated['notes'] ?? null,
+                'metadata' => array_filter($metadata, fn ($value) => $value !== null),
+            ]);
+        });
+
+        return back();
+    }
+
+    /** Withdraw a listing while retaining its linked trade history. */
+    public function destroy(Market $market): RedirectResponse
+    {
+        DB::transaction(function () use ($market): void {
+            $lockedMarket = Market::query()->lockForUpdate()->findOrFail($market->id);
+            Gate::authorize('delete', $lockedMarket);
+            $lockedMarket->update(['status' => 'withdrawn']);
+        });
+
+        return redirect()->route('market.index');
+    }
+
+    /**
+     * Add up to MarketImageService::MAX_IMAGES gallery photos to a
+     * listing — owner only. Extra files beyond the remaining slots are
+     * silently dropped rather than erroring, so a seller can always just
+     * select their whole folder without doing the math themselves.
+     */
+    public function storeImages(Request $request, Market $market): RedirectResponse
+    {
+        Gate::authorize('update', $market);
+
+        $validated = $request->validate([
+            'images' => ['required', 'array', 'min:1'],
+            'images.*' => ImageUploadHelper::itemRules(),
+        ]);
+
+        $this->marketImages->store($market, $validated['images']);
+
+        return back();
+    }
+
+    /**
+     * Remove one gallery photo from a listing — owner only.
+     */
+    public function destroyImage(Market $market, MarketImage $image): RedirectResponse
+    {
+        Gate::authorize('update', $market);
+        abort_unless($image->market_id === $market->id, 404);
+
+        $this->marketImages->delete($image);
+
+        return back();
     }
 
     /**

@@ -4,63 +4,36 @@ namespace App\Policies;
 
 use App\Models\Farm;
 use App\Models\User;
-use App\Services\AgentService;
-
 class FarmPolicy
 {
-    public function __construct(private readonly AgentService $agents)
-    {
-    }
-
-    /**
-     * Determine whether the user can view the farm directory.
-     */
     public function viewAny(User $user): bool
     {
-        return $this->allowed($user);
+        return $user->isAdmin();
     }
 
-    /**
-     * Determine whether the user can view a single farm profile.
-     * Creator and admins only.
-     */
     public function view(User $user, Farm $farm): bool
     {
-        return $user->isAdmin() || $farm->created_by_user_id === $user->id;
+        return $user->isAdmin();
     }
 
-    /**
-     * Determine whether the user can create a farm. Any authenticated
-     * user can self-register a farm (the create form itself decides
-     * whether they're the farmer or are registering one).
-     */
+    /** Only administrators may create farms for managed farmer records. */
     public function create(User $user): bool
     {
-        return true;
+        return $user->isAdmin();
     }
 
-    /**
-     * Determine whether the user can update the farm. Creator only.
-     */
     public function update(User $user, Farm $farm): bool
     {
-        return $farm->created_by_user_id === $user->id;
+        return $user->isAdmin() && $farm->archived_at === null;
     }
 
-    /**
-     * Determine whether the user can delete the farm. Creator only.
-     */
     public function delete(User $user, Farm $farm): bool
     {
-        return $farm->created_by_user_id === $user->id;
+        return $user->isAdmin() && $farm->archived_at === null;
     }
 
-    /**
-     * Admins have full access; everyone else must be subscribed to the
-     * Farmer Agent.
-     */
-    private function allowed(User $user): bool
+    public function restore(User $user, Farm $farm): bool
     {
-        return $user->isAdmin() || $this->agents->isSubscribedToAgentType($user->id, 'farmer_agent');
+        return $user->isAdmin() && $farm->archived_at !== null;
     }
 }

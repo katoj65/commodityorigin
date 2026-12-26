@@ -1,8 +1,9 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import {
     Box, Checked, Clock, Collection, DataAnalysis,
     Document, Edit, Files, GoodsFilled, Histogram, Medal,
@@ -43,9 +44,15 @@ function submitEdit() {
     });
 }
 
+const deletingRequest = ref(false);
+
 function confirmDelete() {
+    deletingRequest.value = true;
     useForm({}).delete(route('lot.request.destroy', req.value.id), {
-        onSuccess: () => { deleteOpen.value = false; },
+        onFinish: () => {
+            deletingRequest.value = false;
+            deleteOpen.value = false;
+        },
     });
 }
 
@@ -126,7 +133,7 @@ const userInitials = computed(() => {
 </script>
 
 <template>
-    <AppLayout :title="`Lot Request #${req.id}`" :full-width="true" :flush="true" :show-banner="false">
+    <MainLayout :title="`Lot Request #${req.id}`">
 
         <div class="lr-root">
 
@@ -508,24 +515,18 @@ const userInitials = computed(() => {
         </el-dialog>
 
         <!-- ── Delete Dialog ─────────────────────────────────────────────── -->
-        <el-dialog v-model="deleteOpen" title="Delete Lot Request" width="420px" :close-on-click-modal="false">
-            <div class="lr-delete-body">
-                <div class="lr-delete-icon">
-                    <el-icon><Delete /></el-icon>
-                </div>
-                <p class="lr-delete-title">Delete Request <span class="lr-mono">#{{ req.id }}</span>?</p>
-                <p class="lr-delete-sub">This will permanently remove the lot request. This action cannot be undone.</p>
-            </div>
-            <template #footer>
-                <div class="lr-dialog-footer">
-                    <button class="lr-btn lr-btn--delete" @click="confirmDelete">
-                        <el-icon><Delete /></el-icon> Delete Request
-                    </button>
-                </div>
-            </template>
-        </el-dialog>
+        <ConfirmDialog
+            v-model="deleteOpen"
+            eyebrow="Lot Requests"
+            title="Delete Request"
+            :message="`Delete Request #${req.id}? This will permanently remove the lot request. This action cannot be undone.`"
+            confirm-text="Delete Request"
+            :auto-close="false"
+            :loading="deletingRequest"
+            @confirm="confirmDelete"
+        />
 
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
@@ -551,7 +552,7 @@ const userInitials = computed(() => {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
     background: var(--surface);
     color: var(--on-surface);
     min-height: 100%;
@@ -607,11 +608,11 @@ const userInitials = computed(() => {
 .lr-ref {
     font-size: 1.25rem; font-weight: 400;
     color: var(--on-surface-var);
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     margin-left: 4px;
 }
 .lr-mono {
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     font-size: 0.8125rem;
     color: var(--on-surface);
 }
@@ -645,7 +646,7 @@ const userInitials = computed(() => {
 }
 .lr-hero-email {
     font-size: 0.6875rem; color: var(--on-surface-var);
-    font-family: 'IBM Plex Mono', monospace; margin: 0;
+    font-family: var(--dp-font-mono); margin: 0;
     max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .lr-hero-status-pill { margin-top: 4px; }
@@ -680,7 +681,7 @@ const userInitials = computed(() => {
 .lp-zone-kv-list { display: grid; gap: 0; }
 .lp-zone-kv {
     display: flex; justify-content: space-between; align-items: center;
-    gap: 12px; font-size: 0.8125rem;
+    gap: 12px; font-size: var(--dp-content-font-size);
     padding: 7px 0; border-bottom: 1px solid var(--surface-low);
 }
 .lp-zone-kv:last-child { border-bottom: none; padding-bottom: 0; }
@@ -707,8 +708,8 @@ const userInitials = computed(() => {
 
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
 .lp-btn {
-    font-family: 'Manrope', system-ui, sans-serif;
-    font-size: 0.8125rem; font-weight: 700; border-radius: 0.375rem;
+    font-family: var(--dp-font-sans);
+    font-size: var(--dp-content-font-size); font-weight: 700; border-radius: 0.375rem;
     padding: 9px 18px; border: none; cursor: pointer;
     transition: background 0.15s ease, opacity 0.15s ease;
     display: inline-flex; align-items: center; justify-content: center;
@@ -793,7 +794,7 @@ const userInitials = computed(() => {
     background: var(--surface-low); border: 1px solid var(--surface-high);
     border-radius: 4px; padding: 1px 8px;
     font-size: 11px; font-weight: 800;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     color: var(--on-surface);
 }
 
@@ -805,7 +806,7 @@ const userInitials = computed(() => {
     padding: 12px 16px; border-radius: 0 6px 6px 0;
 }
 .lr-notes-empty {
-    font-size: 0.8125rem; color: var(--on-surface-var); margin: 0;
+    font-size: var(--dp-content-font-size); color: var(--on-surface-var); margin: 0;
 }
 
 /* ── Timeline ─────────────────────────────────────────────────────────────── */
@@ -912,7 +913,7 @@ const userInitials = computed(() => {
 .lr-action-row--reject  { background: #fffafa; }
 .lr-action-row__info    { min-width: 0; }
 .lr-action-row__label {
-    font-size: 0.8125rem; font-weight: 600; color: var(--on-surface);
+    font-size: var(--dp-content-font-size); font-weight: 600; color: var(--on-surface);
 }
 .lr-action-row__label--danger { color: #C0392B; }
 .lr-action-row__desc {
@@ -967,7 +968,7 @@ const userInitials = computed(() => {
     display: inline-flex; align-items: center; gap: 6px;
     border-radius: 0.5rem; font-size: 0.8125rem; font-weight: 600;
     padding: 0.5rem 1.125rem; cursor: pointer; border: none;
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
     transition: background 0.15s, opacity 0.15s;
 }
 .lr-btn--ghost {

@@ -1,870 +1,1630 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
-import { Head, router, usePage } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import { ref, computed, watch, onMounted } from 'vue';
+import { Head, router, useForm } from '@inertiajs/vue3';
+import { ElNotification } from 'element-plus';
 import {
-    Bell, Box, ChatDotRound, Check, Checked, Clock,
-    CollectionTag, Download,
-    Location, Medal, Opportunity, Promotion,
-    ShoppingCart, Star, TrendCharts, UserFilled, Van, View,
-    Warning,
+    User, Plus, Location, Edit,
+    Phone, Postcard, Message, OfficeBuilding,
+    Crop, MapLocation, Tickets,
+    Close, Check,
 } from '@element-plus/icons-vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
+import AddFarmModal from '@/Components/Modals/AddFarmModal.vue';
 
 const props = defineProps({
     farmer: { type: Object, required: true },
+    farms: { type: Array, default: () => [] },
+    cooperatives: { type: Array, default: () => [] },
+    canCreateFarm: { type: Boolean, default: false },
+    canEdit: { type: Boolean, default: false },
+    canEditFarms: { type: Boolean, default: false },
+    soilTypeOptions: { type: Array, default: () => [] },
+    climaticZoneOptions: { type: Array, default: () => [] },
 });
 
-const page = usePage();
-const flashSuccess = computed(() => page.props.flash?.success);
+const farms = computed(() => props.farms);
+const addFarmDialogOpen = ref(false);
+const farmEditDialogOpen = ref(false);
+const editingFarm = ref(null);
+const farmEditForm = useForm({
+    name: '',
+    coffee_type: '',
+    country: '',
+    region: '',
+    district: '',
+    county: '',
+    subcounty: '',
+    parish: '',
+    village: '',
+    latitude: '',
+    longitude: '',
+    elevation: '',
+    total_area: '',
+    coffee_area: '',
+});
+const farmerChoices = computed(() => [{
+    id: props.farmer.id,
+    farmer_number: props.farmer.farmer_number,
+    full_name: props.farmer.full_name,
+    district: props.farmer.district,
+}]);
 
-/* ── Real computed ─────────────────────────────────────────────── */
-const fullName = computed(() =>
-    [props.farmer.first_name, props.farmer.last_name].filter(Boolean).join(' ') || 'Assigned Producer',
-);
+const cooperativeName = computed(() => {
+    return props.farmer.cooperative?.name
+        ?? props.cooperatives.find((cooperative) => cooperative.id === props.farmer.cooperative_id)?.name
+        ?? 'No cooperative recorded';
+});
+
+function areaTotal(field) {
+    const recordedValues = farms.value.map((farm) => farm[field]).filter((value) => value !== null && value !== undefined && value !== '');
+    return recordedValues.length ? recordedValues.reduce((sum, value) => sum + Number(value), 0) : null;
+}
+
+const totalAreaHa = computed(() => areaTotal('total_area'));
+const coffeeAreaHa = computed(() => areaTotal('coffee_area'));
+const totalCollections = computed(() => farms.value.reduce((sum, farm) => sum + Number(farm.collections_count ?? 0), 0));
+const totalCollectedKg = computed(() => {
+    const recordedValues = farms.value.map((farm) => farm.collected_quantity_kg).filter((value) => value !== null && value !== undefined && value !== '');
+    return recordedValues.length ? recordedValues.reduce((sum, value) => sum + Number(value), 0) : null;
+});
+
 const locationLabel = computed(() =>
-    [props.farmer.sub_county, props.farmer.district, 'Uganda'].filter(Boolean).join(', ') || 'Origin pending',
-);
-const memberSince = computed(() => {
-    if (!props.farmer.created_at) return 'Oct 2018';
-    return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(new Date(props.farmer.created_at));
-});
-const initials = computed(() =>
-    [props.farmer.first_name?.[0], props.farmer.last_name?.[0]].filter(Boolean).join('').toUpperCase() || '??',
-);
-const isRobusta = computed(() => props.farmer.coffee_type?.toLowerCase().includes('robusta'));
-const avgScore   = computed(() => isRobusta.value ? 84.6 : 87.2);
-
-const estates = computed(() =>
-    (props.farmer.farms || []).map((farm, i) => ({
-        id: farm.id,
-        name: farm.name || `Farm ${farm.id}`,
-        identifier: `FARM-${String(farm.id).padStart(3, '0')}`,
-        location: farm.location || [props.farmer.sub_county, props.farmer.district].filter(Boolean).join(', ') || 'Uganda',
-        size: farm.size || '—',
-        altitude: farm.altitude || '—',
-        variety: farm.variety || props.farmer.coffee_type || 'Arabica',
-        status: farm.status || 'Active',
-        exportReady: i % 2 === 0,
-        thumb: (farm.name?.[0] || 'F').toUpperCase(),
-    })),
+    [props.farmer.village, props.farmer.parish, props.farmer.subcounty, props.farmer.district, props.farmer.region, props.farmer.country]
+        .filter(Boolean)
+        .join(', ') || 'Location not recorded'
 );
 
-/* ── Static / mock data ────────────────────────────────────────── */
-const productionBars = [48, 60, 66, 76, 72, 80, 84, 80, 88, 84, 90, 86];
-const qualityBars    = [70, 76, 74, 80, 78, 84, 82, 86, 84, 88, 87, 90];
+/* ── Edit Farmer Profile Dialog ────────────────────────────────────── */
+const editDialogVisible = ref(false);
 
-const harvestRows = computed(() => {
-    const base = `HV-${String(props.farmer.id).padStart(3, '0')}`;
-    return [
-        { id: `${base}-01`, season: '2024/25', farm: estates.value[0]?.name || 'Farm A', qty: '2,400 kg', moisture: '12.4%', score: avgScore.value,     status: 'Processed',  tone: 'success' },
-        { id: `${base}-02`, season: '2024/25', farm: estates.value[0]?.name || 'Farm A', qty: '1,800 kg', moisture: '12.8%', score: avgScore.value - 0.4, status: 'In Process', tone: 'warning' },
-        { id: `${base}-03`, season: '2024/25', farm: estates.value[1]?.name || 'Farm B', qty: '1,200 kg', moisture: '11.9%', score: avgScore.value - 0.7, status: 'Sold',        tone: 'primary' },
-    ];
+const editForm = useForm({
+    first_name: props.farmer.first_name ?? '',
+    middle_name: props.farmer.middle_name ?? '',
+    last_name: props.farmer.last_name ?? '',
+    tel: props.farmer.tel ?? '',
+    email: props.farmer.email ?? '',
+    national_id: props.farmer.national_id ?? '',
+    gender: props.farmer.gender ?? '',
+    date_of_birth: props.farmer.date_of_birth ?? '',
+    country: props.farmer.country ?? '',
+    region: props.farmer.region ?? '',
+    district: props.farmer.district ?? '',
+    county: props.farmer.county ?? '',
+    subcounty: props.farmer.subcounty ?? '',
+    parish: props.farmer.parish ?? '',
+    village: props.farmer.village ?? '',
+    cooperative_id: props.farmer.cooperative_id ?? null,
+    status: props.farmer.status ?? 'active',
+    verification_status: props.farmer.verification_status ?? 'pending',
 });
 
-const batchStages = [
-    { label: 'Harvest', icon: Box,           total: 3,  done: 2, tone: 'success' },
-    { label: 'Batch',   icon: CollectionTag, total: 2,  done: 1, tone: 'warning' },
-    { label: 'Lot',     icon: Star,          total: 2,  done: 1, tone: 'primary' },
-    { label: 'Market',  icon: ShoppingCart,  total: 1,  done: 1, tone: 'success' },
-];
+const ugandaRegions = ['Central', 'Eastern', 'Western', 'Northern'];
 
-const qualityProfile = [
-    { attribute: 'Aroma',      score: 88, display: '8.8/10' },
-    { attribute: 'Flavor',     score: 86, display: '8.6/10' },
-    { attribute: 'Acidity',    score: 90, display: '9.0/10' },
-    { attribute: 'Body',       score: 84, display: '8.4/10' },
-    { attribute: 'Aftertaste', score: 87, display: '8.7/10' },
-];
+watch(() => props.farmer, (updated) => {
+    editForm.first_name = updated.first_name ?? '';
+    editForm.middle_name = updated.middle_name ?? '';
+    editForm.last_name = updated.last_name ?? '';
+    editForm.tel = updated.tel ?? '';
+    editForm.email = updated.email ?? '';
+    editForm.national_id = updated.national_id ?? '';
+    editForm.gender = updated.gender ?? '';
+    editForm.date_of_birth = updated.date_of_birth ?? '';
+    editForm.country = updated.country ?? '';
+    editForm.region = updated.region ?? '';
+    editForm.district = updated.district ?? '';
+    editForm.county = updated.county ?? '';
+    editForm.subcounty = updated.subcounty ?? '';
+    editForm.parish = updated.parish ?? '';
+    editForm.village = updated.village ?? '';
+    editForm.cooperative_id = updated.cooperative_id ?? null;
+    editForm.status = updated.status ?? 'active';
+    editForm.verification_status = updated.verification_status ?? 'pending';
+}, { deep: true });
 
-const sustainability = [
-    { label: 'Shade-Grown Farming',      value: '94%',        icon: Star    },
-    { label: 'Water Management',         value: 'Low Impact',  icon: Check   },
-    { label: 'Organic Fertilizer Use',   value: 'Active',      icon: Checked },
-    { label: 'Climate-Smart Practices',  value: 'Certified',   icon: Medal   },
-    { label: 'Carbon Footprint',         value: '<0.62kg/kg',  icon: Check   },
-];
+function openEditDialog() {
+    editForm.clearErrors();
+    editDialogVisible.value = true;
+}
 
-const buyerReviews = [
-    { buyer: 'Nordic Roasters',    country: 'Sweden',  rating: 4.9, review: 'Consistently delivers premium specialty-grade lots on time with excellent traceability.' },
-    { buyer: 'Berlin Kaffee',      country: 'Germany', rating: 4.7, review: 'Reliable sourcing partner. Harvest quality has improved each season.' },
-];
+function submitEditFarmer() {
+    editForm
+        .transform((data) => ({
+            ...data,
+            _method: 'PATCH',
+        }))
+        .post(route('farmer.update', props.farmer.id), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                editDialogVisible.value = false;
+                ElNotification.success({
+                    title: 'Profile updated',
+                    message: 'Farmer profile saved successfully.',
+                });
+                router.reload({ only: ['farmer', 'farms'] });
+            },
+            onError: () => {
+                ElNotification.error({
+                    title: 'Unable to update profile',
+                    message: 'Please review the highlighted fields.',
+                });
+            },
+        });
+}
 
-const documents = [
-    { name: 'Farmer Registration',     status: 'Verified', tone: 'success' },
-    { name: 'Cupping Report Q1 2025',  status: 'Verified', tone: 'success' },
-    { name: 'Organic Certification',   status: 'Pending',  tone: 'warning' },
-    { name: 'Traceability Record',     status: 'Verified', tone: 'success' },
-    { name: 'Export Compliance',       status: 'Missing',  tone: 'danger'  },
-];
+function viewFarm(farm) {
+    router.visit(route('farm.show', farm.id));
+}
 
-const timeline = [
-    { icon: Star,          text: 'Farmer registered on Bean Origin',        date: memberSince.value, tone: 'success' },
-    { icon: Location,      text: `${estates.value.length || 1} farm(s) added to profile`, date: '2024',           tone: 'primary' },
-    { icon: Box,           text: 'First harvest recorded — 2,400 kg',       date: 'Mar 2025',        tone: 'success' },
-    { icon: CollectionTag, text: 'Batch created — processing stage',        date: 'Apr 2025',        tone: 'warning' },
-    { icon: ShoppingCart,  text: 'Lot listed on Bean Origin market',        date: 'Apr 2025',        tone: 'info'   },
-    { icon: Van,           text: 'Coffee exported to Nordic Roasters',      date: 'May 2025',        tone: 'primary' },
-];
+function editFarm(farm) {
+    editingFarm.value = farm;
+    farmEditForm.defaults({
+        name: farm.name || '',
+        coffee_type: farm.coffee_type || '',
+        country: farm.country || '',
+        region: farm.region || '',
+        district: farm.district || '',
+        county: farm.county || '',
+        subcounty: farm.subcounty || '',
+        parish: farm.parish || '',
+        village: farm.village || '',
+        latitude: farm.latitude ?? '',
+        longitude: farm.longitude ?? '',
+        elevation: farm.elevation ?? '',
+        total_area: farm.total_area ?? '',
+        coffee_area: farm.coffee_area ?? '',
+    });
+    farmEditForm.reset();
+    farmEditForm.clearErrors();
+    farmEditDialogOpen.value = true;
+}
 
-const insights = [
-    { text: 'Farmer shows improving quality consistency — cupping scores up 2.1 points vs last season.',   tone: 'success' },
-    { text: 'Current season production is above average at 5,400 kg total across all farms.',              tone: 'primary' },
-    { text: 'Export-ready potential is strong — 2 lots cleared for international markets.',                tone: 'warning' },
-];
+function submitEditFarm() {
+    if (!editingFarm.value) return;
 
-const alerts = reactive({ harvestUpdates: true, qualityAlerts: true, buyerInterest: false, priceAlerts: true });
+    farmEditForm.patch(route('farm.update', editingFarm.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            farmEditDialogOpen.value = false;
+            editingFarm.value = null;
+            ElNotification.success({
+                title: 'Farm updated',
+                message: 'Farm details saved successfully.',
+            });
+            router.reload({ only: ['farms'] });
+        },
+    });
+}
 
-/* ── Navigation ────────────────────────────────────────────────── */
-/* eslint-disable-next-line no-undef */
-const goToAddFarm   = () => router.visit(route('farm.create', { farmer: props.farmer.id }));
-/* eslint-disable-next-line no-undef */
-const goToFarm      = (id) => router.visit(route('farm.show', id));
+function handleAddFarm() {
+    addFarmDialogOpen.value = true;
+}
 
-/* ── Chatbot ───────────────────────────────────────────────────── */
-const chatOpen  = ref(false);
-const chatInput = ref('');
-const chatMsgs  = ref([
-    { role: 'bot', text: `Hi! I'm your Bean Origin Farmer Advisor. I can help you evaluate ${fullName.value}'s production quality, reliability, and export potential. What would you like to know?` },
-]);
-const prompts = ['Is this farmer reliable?', 'What quality does this farmer produce?', 'Which lots are available?', 'Is this farmer export ready?'];
-const sendChat = () => {
-    const t = chatInput.value.trim();
-    if (!t) return;
-    chatMsgs.value.push({ role: 'user', text: t });
-    chatInput.value = '';
-    setTimeout(() => chatMsgs.value.push({ role: 'bot', text: `${fullName.value} is a reliable specialty-grade producer with a cupping score of ${avgScore.value}. They have ${estates.value.length || 1} active farm(s) and strong export-readiness from their most recent harvest.` }), 700);
-};
-const usePrompt = (p) => { chatInput.value = p; sendChat(); };
+function formatNumber(value, maximumFractionDigits = 2) {
+    if (value === null || value === undefined || value === '') return 'Not recorded';
+    return new Intl.NumberFormat(undefined, { maximumFractionDigits }).format(Number(value));
+}
+
+function farmLocation(farm) {
+    return [farm.village, farm.parish, farm.subcounty, farm.district, farm.region, farm.country]
+        .filter(Boolean)
+        .join(', ') || 'Location not recorded';
+}
+
+function farmCoordinates(farm) {
+    if (farm.latitude === null || farm.latitude === undefined || farm.longitude === null || farm.longitude === undefined) return null;
+    return `${farm.latitude}, ${farm.longitude}`;
+}
+
+function farmVarieties(farm) {
+    const varieties = (farm.crop_varieties ?? []).map((variety) => variety.name).filter(Boolean);
+    if (varieties.length) return varieties.join(', ');
+    return farm.coffee_type || 'Not recorded';
+}
+
+function areaLabel(value) {
+    return value === null || value === undefined ? 'Not recorded' : `${formatNumber(value)} ha`;
+}
+
+function formatDate(value) {
+    if (!value) return 'Not recorded';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Not recorded' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
+}
+
+onMounted(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('edit') === '1' && props.canEdit) openEditDialog();
+});
 </script>
 
 <template>
-    <AppLayout :title="fullName" full-width flush :show-banner="false">
-        <Head :title="fullName" />
-        <div class="fpr-page">
+    <MainLayout :title="farmer.full_name || 'Farmer Profile'">
+        <Head :title="`${farmer.full_name || 'Farmer'} · Profile`" />
 
-            <!-- ── 1. Header ──────────────────────────────────────────── -->
-            <div class="fpr-header">
-                <div class="container-fluid px-3 px-lg-4">
-                    <!-- Flash -->
-                    <div v-if="flashSuccess" class="fpr-flash">
-                        <el-icon><Check /></el-icon> {{ flashSuccess }}
-                    </div>
-                    <div class="d-flex align-items-center justify-content-between gap-3 py-3 flex-wrap">
+        <!-- FLUSH EDGE-TO-EDGE EDIT FARMER DIALOG -->
+        <el-dialog
+            v-model="editDialogVisible"
+            width="680px"
+            align-center
+            destroy-on-close
+            class="fp-edit-dialog"
+            style="--el-dialog-padding-primary: 0px;"
+            :show-close="false"
+        >
+            <template #header="{ close }">
+                <div class="fp-dlg-head">
+                    <div class="fp-dlg-head__left">
+                        <span class="fp-dlg-head__icon">
+                            <el-icon :size="18"><Edit /></el-icon>
+                        </span>
                         <div>
-                            <div class="fpr-kicker">Farmer Profile</div>
-                            <h1 class="fpr-title mb-0">{{ fullName }}</h1>
-                            <p class="fpr-subtitle mb-0">Verified coffee farmer with traceable production history</p>
-                        </div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <button class="btn fpr-btn-outline btn-sm" @click="goToAddFarm"><el-icon><Location /></el-icon> View Farms</button>
-                            <button class="btn fpr-btn-outline btn-sm"><el-icon><Box /></el-icon> Add Harvest</button>
-                            <button class="btn fpr-btn-outline btn-sm"><el-icon><ShoppingCart /></el-icon> Sell Coffee</button>
-                            <button class="btn fpr-btn-primary btn-sm"><el-icon><ChatDotRound /></el-icon> Contact Farmer</button>
-                            <button class="btn fpr-btn-ghost btn-sm" @click="chatOpen = true"><el-icon><Opportunity /></el-icon> Ask Advisor</button>
+                            <div class="fp-dlg-title-row">
+                                <h3 class="fp-dlg-title">Edit Farmer Profile</h3>
+                                <span class="mkt-tag-mini">
+                                    {{ farmer.farmer_number ?? farmer.code ?? `FRM-${farmer.id}` }}
+                                </span>
+                            </div>
+                            <p class="dp-caption mkt-muted">
+                                Update identity, contact, cooperative, verification and location information.
+                            </p>
                         </div>
                     </div>
-                    <div class="d-flex flex-wrap gap-2 pb-2">
-                        <span class="fpr-hbadge"><el-icon><Checked /></el-icon> Verified Farmer</span>
-                        <span class="fpr-hbadge fpr-hbadge--soft"><el-icon><Check /></el-icon> Traceable Production</span>
-                        <span class="fpr-hbadge fpr-hbadge--blue"><el-icon><Van /></el-icon> Export Ready</span>
-                        <span class="fpr-hbadge fpr-hbadge--amber"><el-icon><Star /></el-icon> Sustainable Farming</span>
+                    <button
+                        type="button"
+                        class="fp-dlg-close"
+                        aria-label="Close dialog"
+                        @click="close"
+                    >
+                        <el-icon :size="16"><Close /></el-icon>
+                    </button>
+                </div>
+            </template>
+
+            <el-form
+                label-position="top"
+                class="fp-dlg-form"
+                @submit.prevent="submitEditFarmer"
+            >
+                <!-- Section 1: Identity & KYC -->
+                <div class="fp-dlg-section">
+                    <div class="fp-dlg-section__title">
+                        <el-icon :size="14"><Postcard /></el-icon>
+                        <span>Identity & KYC Verification</span>
+                    </div>
+                    <div class="fp-form-grid">
+                        <el-form-item
+                            label="First Name"
+                            :error="editForm.errors.first_name"
+                            required
+                            class="fp-col-span-2"
+                        >
+                            <el-input
+                                v-model="editForm.first_name"
+                                placeholder="e.g. Joshua"
+                                :prefix-icon="User"
+                            />
+                        </el-form-item>
+
+                        <el-form-item
+                            label="Middle Name"
+                            :error="editForm.errors.middle_name"
+                        >
+                            <el-input
+                                v-model="editForm.middle_name"
+                                placeholder="e.g. Wasswa"
+                                :prefix-icon="User"
+                            />
+                        </el-form-item>
+
+                        <el-form-item
+                            label="Last Name"
+                            :error="editForm.errors.last_name"
+                            required
+                            class="fp-col-span-2"
+                        >
+                            <el-input
+                                v-model="editForm.last_name"
+                                placeholder="e.g. Kato"
+                                :prefix-icon="User"
+                            />
+                        </el-form-item>
+
+                        <el-form-item label="Telephone" :error="editForm.errors.tel" required>
+                            <el-input
+                                v-model="editForm.tel"
+                                type="tel"
+                                placeholder="+256 7XX XXX XXX"
+                                :prefix-icon="Phone"
+                            />
+                        </el-form-item>
+
+                        <el-form-item label="Email Address" :error="editForm.errors.email">
+                            <el-input
+                                v-model="editForm.email"
+                                type="email"
+                                placeholder="farmer@example.com"
+                                :prefix-icon="Message"
+                            />
+                        </el-form-item>
+
+                        <el-form-item label="National ID (NIN)" :error="editForm.errors.national_id">
+                            <el-input
+                                v-model="editForm.national_id"
+                                placeholder="CFXXXXXXXXXXXX"
+                                :prefix-icon="Postcard"
+                            />
+                        </el-form-item>
+
+                        <el-form-item label="Gender" :error="editForm.errors.gender">
+                            <el-select
+                                v-model="editForm.gender"
+                                placeholder="Select gender"
+                                clearable
+                                style="width: 100%"
+                            >
+                                <el-option label="Female" value="female" />
+                                <el-option label="Male" value="male" />
+                                <el-option label="Other" value="other" />
+                            </el-select>
+                        </el-form-item>
+
+                        <el-form-item label="Date of Birth" :error="editForm.errors.date_of_birth">
+                            <el-date-picker
+                                v-model="editForm.date_of_birth"
+                                type="date"
+                                value-format="YYYY-MM-DD"
+                                placeholder="YYYY-MM-DD"
+                                style="width: 100%"
+                            />
+                        </el-form-item>
                     </div>
                 </div>
-            </div>
 
-            <div class="container-fluid px-3 px-lg-4 py-3">
+                <!-- Section 2: Cooperative & Account -->
+                <div class="fp-dlg-section">
+                    <div class="fp-dlg-section__title">
+                        <el-icon :size="14"><OfficeBuilding /></el-icon>
+                        <span>Cooperative & Account</span>
+                    </div>
+                    <div class="fp-form-grid">
+                        <el-form-item label="Affiliated Cooperative" :error="editForm.errors.cooperative_id">
+                            <el-select
+                                v-model="editForm.cooperative_id"
+                                placeholder="Independent Producer"
+                                clearable
+                                filterable
+                                style="width: 100%"
+                            >
+                                <el-option
+                                    v-for="coop in cooperatives"
+                                    :key="coop.id"
+                                    :label="coop.name"
+                                    :value="coop.id"
+                                />
+                            </el-select>
+                        </el-form-item>
 
-                <!-- ── 2. Hero Overview Card ──────────────────────────── -->
-                <div class="fpr-hero-card mb-3">
-                    <div class="row g-0 align-items-stretch">
-                        <!-- Left: Identity -->
-                        <div class="col-12 col-md-4 fpr-hero-identity">
-                            <div class="fpr-avatar-xl">
-                                <el-icon class="fpr-avatar-icon"><UserFilled /></el-icon>
-                                <span class="fpr-avatar-initials">{{ initials }}</span>
-                            </div>
-                            <div class="fpr-hero-name">{{ fullName }}</div>
-                            <div class="fpr-hero-sub">ID: FMR-{{ String(props.farmer.id).padStart(4, '0') }}</div>
-                            <div class="d-flex align-items-center gap-1 mb-2">
-                                <el-icon style="font-size:12px; color:var(--on-surface-var);"><Location /></el-icon>
-                                <span class="fpr-td-muted" style="font-size:.8125rem;">{{ locationLabel }}</span>
-                            </div>
-                            <div class="d-flex flex-wrap gap-1 mb-3">
-                                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle" style="font-size:.65rem;">Verified</span>
-                                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle" style="font-size:.65rem;">Active</span>
-                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:.65rem;">{{ props.farmer.coffee_type || 'Arabica' }}</span>
-                            </div>
-                            <div class="fpr-contact-row" v-if="props.farmer.telephone">
-                                <el-icon style="font-size:12px; flex-shrink:0;"><ChatDotRound /></el-icon>
-                                <span>{{ props.farmer.telephone }}</span>
-                            </div>
-                            <div class="fpr-contact-row" v-if="props.farmer.email">
-                                <el-icon style="font-size:12px; flex-shrink:0;"><Promotion /></el-icon>
-                                <span>{{ props.farmer.email }}</span>
-                            </div>
-                            <div class="fpr-contact-row" v-if="props.farmer.cooperative">
-                                <el-icon style="font-size:12px; flex-shrink:0;"><Check /></el-icon>
-                                <span>{{ props.farmer.cooperative }}</span>
-                            </div>
-                            <div class="fpr-contact-row">
-                                <el-icon style="font-size:12px; flex-shrink:0;"><Clock /></el-icon>
-                                <span>Member since {{ memberSince }}</span>
-                            </div>
-                        </div>
+                        <el-form-item label="Account Status" :error="editForm.errors.status">
+                            <el-select v-model="editForm.status" style="width: 100%">
+                                <el-option label="Active" value="active" />
+                                <el-option label="Inactive" value="inactive" />
+                            </el-select>
+                        </el-form-item>
 
-                        <!-- Center: Production Summary -->
-                        <div class="col-12 col-md-4 fpr-hero-center">
-                            <div class="fpr-section-label mb-2">Production Summary</div>
-                            <div class="row g-2">
-                                <div class="col-6"><div class="fpr-spec-cell"><span>Total Farms</span><strong>{{ estates.length || '—' }}</strong></div></div>
-                                <div class="col-6"><div class="fpr-spec-cell"><span>Coffee Type</span><strong>{{ props.farmer.coffee_type || 'Arabica' }}</strong></div></div>
-                                <div class="col-6"><div class="fpr-spec-cell"><span>Active Season</span><strong>2024/25</strong></div></div>
-                                <div class="col-6"><div class="fpr-spec-cell"><span>Est. Production</span><strong>5,400 kg</strong></div></div>
-                                <div class="col-6"><div class="fpr-spec-cell"><span>Farm Size</span><strong>{{ props.farmer.farm_size || '—' }}</strong></div></div>
-                                <div class="col-6"><div class="fpr-spec-cell"><span>Avg Yield / ha</span><strong>2.4 t</strong></div></div>
-                                <div class="col-6"><div class="fpr-spec-cell"><span>District</span><strong>{{ props.farmer.district || '—' }}</strong></div></div>
-                                <div class="col-6"><div class="fpr-spec-cell"><span>Sub-County</span><strong>{{ props.farmer.sub_county || '—' }}</strong></div></div>
-                            </div>
-                        </div>
-
-                        <!-- Right: Performance & Trust -->
-                        <div class="col-12 col-md-4 fpr-hero-perf">
-                            <div class="fpr-section-label mb-2">Performance &amp; Trust</div>
-                            <div class="fpr-quality-wrap mb-3">
-                                <div class="fpr-quality-ring">
-                                    <svg viewBox="0 0 80 80" width="96" height="96">
-                                        <circle cx="40" cy="40" r="34" fill="none" stroke="#e5e7eb" stroke-width="8"/>
-                                        <circle cx="40" cy="40" r="34" fill="none" stroke="#004532" stroke-width="8"
-                                            stroke-dasharray="213.6"
-                                            :stroke-dashoffset="213.6 - (213.6 * ((avgScore - 80) / 20))"
-                                            stroke-linecap="round"
-                                            transform="rotate(-90 40 40)"/>
-                                    </svg>
-                                    <div class="fpr-ring-inner">
-                                        <div class="fpr-ring-score">{{ avgScore }}</div>
-                                        <div class="fpr-ring-label">SCA</div>
-                                    </div>
-                                </div>
-                                <div class="ms-3 d-flex flex-column gap-1">
-                                    <span class="badge bg-success text-white" style="font-size:.65rem;">Premium Quality</span>
-                                    <span class="badge bg-primary text-white" style="font-size:.65rem;">Reliable Supplier</span>
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:.65rem;">Organic Practices</span>
-                                </div>
-                            </div>
-                            <div class="d-flex flex-column gap-1">
-                                <div class="fpr-perf-row"><span>Export Readiness</span><strong class="fpr-up">92%</strong></div>
-                                <div class="fpr-perf-row"><span>Sustainability Score</span><strong class="fpr-up">94%</strong></div>
-                                <div class="fpr-perf-row"><span>Buyer Rating</span><strong class="fpr-up">4.8 ★</strong></div>
-                                <div class="fpr-perf-row"><span>Defect Rate</span><strong>0.8%</strong></div>
-                                <div class="fpr-perf-row"><span>Verification</span><strong class="fpr-up">Verified ✓</strong></div>
-                            </div>
-                        </div>
+                        <el-form-item label="Verification Status" :error="editForm.errors.verification_status">
+                            <el-select v-model="editForm.verification_status" style="width: 100%">
+                                <el-option label="Verified" value="verified" />
+                                <el-option label="Pending Review" value="pending" />
+                                <el-option label="Rejected" value="rejected" />
+                            </el-select>
+                        </el-form-item>
                     </div>
                 </div>
 
-                <!-- Notes / brief if present -->
-                <div v-if="props.farmer.notes" class="fpr-brief mb-3">
-                    <el-icon><Opportunity /></el-icon>
-                    <span>{{ props.farmer.notes }}</span>
+                <!-- Section 3: Administrative Location -->
+                <div class="fp-dlg-section fp-dlg-section--last">
+                    <div class="fp-dlg-section__title">
+                        <el-icon :size="14"><Location /></el-icon>
+                        <span>Origin Location</span>
+                    </div>
+                    <div class="fp-form-grid">
+                        <el-form-item label="Country" :error="editForm.errors.country">
+                            <el-input v-model="editForm.country" placeholder="e.g. Uganda" />
+                        </el-form-item>
+
+                        <el-form-item label="Region" :error="editForm.errors.region">
+                            <el-select
+                                v-model="editForm.region"
+                                placeholder="Select region"
+                                filterable
+                                allow-create
+                                clearable
+                                style="width: 100%"
+                            >
+                                <el-option
+                                    v-for="reg in ugandaRegions"
+                                    :key="reg"
+                                    :label="reg"
+                                    :value="reg"
+                                />
+                            </el-select>
+                        </el-form-item>
+
+                        <el-form-item label="District" :error="editForm.errors.district">
+                            <el-input v-model="editForm.district" placeholder="e.g. Masaka" />
+                        </el-form-item>
+
+                        <el-form-item label="County" :error="editForm.errors.county">
+                            <el-input v-model="editForm.county" placeholder="e.g. Bungokho" />
+                        </el-form-item>
+
+                        <el-form-item label="Sub-County" :error="editForm.errors.subcounty">
+                            <el-input v-model="editForm.subcounty" placeholder="e.g. Kabonera" />
+                        </el-form-item>
+
+                        <el-form-item label="Parish" :error="editForm.errors.parish">
+                            <el-input v-model="editForm.parish" placeholder="e.g. Bumwoni" />
+                        </el-form-item>
+
+                        <el-form-item label="Village" :error="editForm.errors.village">
+                            <el-input v-model="editForm.village" placeholder="e.g. Kiziba" />
+                        </el-form-item>
+                    </div>
+                </div>
+            </el-form>
+
+            <template #footer>
+                <div class="fp-dialog-footer">
+                    <span class="dp-caption mkt-muted">
+                        {{ editForm.isDirty ? 'Unsaved changes' : 'All changes synced' }}
+                    </span>
+                    <div class="fp-dialog-footer__actions">
+                        <button
+                            type="button"
+                            class="mkt-btn mkt-btn--primary"
+                            :disabled="editForm.processing"
+                            @click="submitEditFarmer"
+                        >
+                            <el-icon :size="14"><Check /></el-icon>
+                            <span>{{ editForm.processing ? 'Saving...' : 'Save Profile' }}</span>
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </el-dialog>
+
+        <div class="fp-stack">
+            <section class="mkt-hero">
+                <div class="mkt-hero__top">
+                    <div class="fp-identity">
+                        <div class="fp-avatar-ring">
+                            <el-avatar :size="58" class="fp-avatar-img">
+                                <el-icon :size="26"><User /></el-icon>
+                            </el-avatar>
+                        </div>
+                        <div class="fp-identity__meta">
+                            <div class="mkt-title-row">
+                                <h1 class="fp-hero-title">{{ farmer.full_name }}</h1>
+                                <span class="mkt-tag-mini" :class="farmer.status === 'active' ? 'mkt-tag-mini--primary' : 'mkt-tag-mini--secondary'">
+                                    {{ farmer.status || 'Status not recorded' }}
+                                </span>
+                                <span class="mkt-tag-mini" :class="farmer.verification_status === 'verified' ? 'mkt-tag-mini--primary' : 'mkt-tag-mini--secondary'">
+                                    {{ farmer.verification_status || 'Verification not recorded' }}
+                                </span>
+                            </div>
+                            <p class="fp-hero-sub mkt-muted">
+                                <span class="mkt-flex-icon"><el-icon :size="14"><OfficeBuilding /></el-icon>{{ cooperativeName }}</span>
+                                <span class="fp-dot">•</span>
+                                <span class="mkt-flex-icon"><el-icon :size="14"><Location /></el-icon>{{ locationLabel }}</span>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="fp-hero-actions">
+                        <button v-if="canEdit" type="button" class="mkt-btn mkt-btn--muted" @click="openEditDialog">
+                            <el-icon :size="15"><Edit /></el-icon><span>Edit Profile</span>
+                        </button>
+                        <button v-if="canCreateFarm" type="button" class="mkt-btn mkt-btn--primary" @click="handleAddFarm">
+                            <el-icon :size="15"><Plus /></el-icon><span>Register Farm</span>
+                        </button>
+                    </div>
                 </div>
 
-                <!-- ── Main 2-column grid ──────────────────────────────── -->
-                <div class="row g-3">
+                <div class="mkt-status-line">
+                    <div class="mkt-status-line__left">
+                        <span class="mkt-flex-icon mkt-strong mkt-icon--primary">
+                            <el-icon :size="15"><User /></el-icon>
+                            Farmer Record
+                        </span>
+                        <span class="fp-divider" />
+                        <span class="mkt-muted mkt-flex-icon">
+                            <el-icon :size="13"><Tickets /></el-icon>
+                            Farmer ID: <strong class="mkt-on">{{ farmer.farmer_number || `FRM-${farmer.id}` }}</strong>
+                        </span>
+                        <span class="mkt-muted mkt-flex-icon">
+                            <el-icon :size="13"><Phone /></el-icon>
+                            Phone: <strong class="mkt-on">{{ farmer.tel || 'Not recorded' }}</strong>
+                        </span>
+                        <span class="mkt-muted mkt-flex-icon">
+                            <el-icon :size="13"><Postcard /></el-icon>
+                            National ID: <strong class="mkt-on">{{ farmer.national_id || 'Not recorded' }}</strong>
+                        </span>
+                    </div>
+                    <div class="mkt-status-line__right">
+                        <span class="dp-caption mkt-muted">Registered {{ formatDate(farmer.registration?.created_at || farmer.created_at) }}</span>
+                        <span class="dp-caption mkt-muted">By {{ farmer.registration?.admin_user?.name || 'Administrator not recorded' }}</span>
+                    </div>
+                </div>
 
-                    <!-- Left column -->
-                    <div class="col-12 col-xxl-8">
-                        <div class="d-flex flex-column gap-3">
+                <div class="mkt-decision-grid fp-stats-grid" aria-label="Farmer statistics">
+                    <div class="mkt-decision">
+                        <div class="fp-kpi-head">
+                            <span class="dp-caption mkt-muted">Registered Farms</span>
+                            <span class="fp-kpi-icon fp-kpi-icon--primary"><el-icon :size="15"><MapLocation /></el-icon></span>
+                        </div>
+                        <div class="fp-kpi-value mkt-strong">{{ farms.length }} Farms</div>
+                        <div class="mkt-decision__foot"><span class="dp-caption mkt-muted">Linked to this profile</span><span class="dp-caption mkt-strong">{{ farms.length }}</span></div>
+                    </div>
+                    <div class="mkt-decision">
+                        <div class="fp-kpi-head">
+                            <span class="dp-caption mkt-muted">Total Farm Area</span>
+                            <span class="fp-kpi-icon fp-kpi-icon--primary"><el-icon :size="15"><Crop /></el-icon></span>
+                        </div>
+                        <div class="fp-kpi-value mkt-strong">{{ areaLabel(totalAreaHa) }}</div>
+                        <div class="mkt-decision__foot"><span class="dp-caption mkt-muted">Combined area</span><span class="dp-caption mkt-strong">Hectares</span></div>
+                    </div>
+                    <div class="mkt-decision">
+                        <div class="fp-kpi-head">
+                            <span class="dp-caption mkt-muted">Coffee-Growing Area</span>
+                            <span class="fp-kpi-icon fp-kpi-icon--primary"><el-icon :size="15"><Crop /></el-icon></span>
+                        </div>
+                        <div class="fp-kpi-value mkt-strong">{{ areaLabel(coffeeAreaHa) }}</div>
+                        <div class="mkt-decision__foot"><span class="dp-caption mkt-muted">Coffee area recorded</span><span class="dp-caption mkt-strong">Hectares</span></div>
+                    </div>
+                    <div class="mkt-decision">
+                        <div class="fp-kpi-head">
+                            <span class="dp-caption mkt-muted">Recorded Collections</span>
+                            <span class="fp-kpi-icon fp-kpi-icon--primary"><el-icon :size="15"><Crop /></el-icon></span>
+                        </div>
+                        <div class="fp-kpi-value mkt-strong">{{ totalCollections }}</div>
+                        <div class="mkt-decision__foot"><span class="dp-caption mkt-muted">Collected coffee</span><span class="dp-caption mkt-strong">{{ totalCollectedKg === null ? 'Quantity not recorded' : `${formatNumber(totalCollectedKg)} kg` }}</span></div>
+                    </div>
+                </div>
+            </section>
 
-                            <!-- 4. Linked Farms -->
-                            <div class="fpr-card">
-                                <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-                                    <div class="fpr-card-title">
-                                        <el-icon class="fpr-card-icon"><Location /></el-icon>
-                                        Linked Farms &amp; Estates
-                                    </div>
-                                    <div class="d-flex gap-2">
-                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.65rem;">{{ estates.length }} farm(s)</span>
-                                        <button class="btn fpr-btn-primary btn-sm" @click="goToAddFarm"><el-icon><Star /></el-icon> Add Farm</button>
-                                    </div>
-                                </div>
-
-                                <div v-if="!estates.length" class="fpr-empty">
-                                    <div class="fpr-empty-icon"><el-icon><Warning /></el-icon></div>
-                                    <div class="fpr-empty-title">No farms registered yet</div>
-                                    <p class="fpr-empty-text">Link this farmer's first farm to start tracking harvests, quality, and traceability.</p>
-                                    <button class="btn fpr-btn-primary btn-sm" @click="goToAddFarm"><el-icon><Location /></el-icon> Add First Farm</button>
-                                </div>
-
-                                <div v-else class="row g-3">
-                                    <div v-for="farm in estates" :key="farm.id" class="col-12 col-md-6">
-                                        <div class="fpr-farm-card h-100">
-                                            <div class="d-flex align-items-start gap-3 mb-2">
-                                                <div class="fpr-farm-thumb">{{ farm.thumb }}</div>
-                                                <div class="flex-fill min-w-0">
-                                                    <div class="fpr-item-name">{{ farm.name }}</div>
-                                                    <div class="fpr-td-muted" style="font-size:.7rem;">{{ farm.identifier }}</div>
-                                                    <div class="d-flex align-items-center gap-1 mt-1">
-                                                        <el-icon style="font-size:10px; color:var(--on-surface-var);"><Location /></el-icon>
-                                                        <span class="fpr-td-muted" style="font-size:.75rem;">{{ farm.location }}</span>
-                                                    </div>
-                                                </div>
-                                                <span class="badge rounded-pill" style="font-size:.6rem;"
-                                                    :class="farm.status === 'Active' ? 'bg-success-subtle text-success-emphasis border border-success-subtle' : 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle'">
-                                                    {{ farm.status }}
-                                                </span>
-                                            </div>
-                                            <div class="row g-1 mb-3">
-                                                <div class="col-6"><div class="fpr-spec-cell"><span>Size</span><strong>{{ farm.size }}</strong></div></div>
-                                                <div class="col-6"><div class="fpr-spec-cell"><span>Altitude</span><strong>{{ farm.altitude }}</strong></div></div>
-                                                <div class="col-6"><div class="fpr-spec-cell"><span>Variety</span><strong>{{ farm.variety }}</strong></div></div>
-                                                <div class="col-6"><div class="fpr-spec-cell"><span>Export</span>
-                                                    <strong :class="farm.exportReady ? 'fpr-up' : 'fpr-td-muted'">{{ farm.exportReady ? 'Ready' : 'Not Ready' }}</strong>
-                                                </div></div>
-                                            </div>
-                                            <div class="d-flex gap-2">
-                                                <button class="btn fpr-btn-primary btn-sm flex-fill" @click="goToFarm(farm.id)">
-                                                    <el-icon><View /></el-icon> View Farm
-                                                </button>
-                                                <button class="btn fpr-btn-outline btn-sm flex-fill">
-                                                    <el-icon><Box /></el-icon> Harvests
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+            <div class="mkt-grid-12 fp-content-grid">
+                <section class="mkt-card mkt-col-4">
+                    <div class="fp-card-body">
+                        <div class="mkt-card__head fp-card-header">
+                            <div class="fp-farm-heading">
+                                <div class="fp-header-icon"><el-icon :size="16"><Postcard /></el-icon></div>
+                                <div><h2 class="fp-section-title">Farmer information</h2><p class="dp-caption mkt-muted">Administrative registration record</p></div>
                             </div>
+                        </div>
+                        <dl class="fp-details">
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><Phone /></el-icon>Phone</span></dt><dd>{{ farmer.tel || 'Not recorded' }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><Message /></el-icon>Email</span></dt><dd>{{ farmer.email || 'Not recorded' }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><Postcard /></el-icon>National ID</span></dt><dd>{{ farmer.national_id || 'Not recorded' }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><User /></el-icon>Gender / date of birth</span></dt><dd>{{ [farmer.gender, farmer.date_of_birth].filter(Boolean).join(' · ') || 'Not recorded' }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><OfficeBuilding /></el-icon>Cooperative</span></dt><dd>{{ cooperativeName }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><Location /></el-icon>Location</span></dt><dd>{{ locationLabel }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><Check /></el-icon>Verification</span></dt><dd>{{ farmer.verification_status || 'Not recorded' }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><Tickets /></el-icon>Registered</span></dt><dd>{{ formatDate(farmer.registration?.created_at || farmer.created_at) }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><User /></el-icon>Registered by</span></dt><dd>{{ farmer.registration?.admin_user?.name || 'Administrator not recorded' }}</dd></div>
+                            <div class="fp-detail-row"><dt><span class="fp-detail-label"><el-icon class="fp-detail-icon"><Edit /></el-icon>Last updated</span></dt><dd>{{ formatDate(farmer.updated_at) }}</dd></div>
+                        </dl>
+                    </div>
+                    <p class="fp-audit-note">Detailed change history is not available for this profile.</p>
+                </section>
 
-                            <!-- 5. Production Overview -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><TrendCharts /></el-icon>
-                                    Production Overview
-                                </div>
-                                <div class="row g-3">
-                                    <div class="col-12 col-md-6">
-                                        <div class="fpr-td-muted mb-1" style="font-size:.75rem;">Production Trend (Monthly)</div>
-                                        <div class="fpr-chart">
-                                            <div class="fpr-chart-bars">
-                                                <div v-for="(v, i) in productionBars" :key="i" class="fpr-chart-col">
-                                                    <div class="fpr-chart-bar fpr-chart-bar--prod" :style="{ height: `${v}%` }"></div>
-                                                    <span class="fpr-chart-lbl">{{ ['J','F','M','A','M','J','J','A','S','O','N','D'][i] }}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="col-12 col-md-6">
-                                        <div class="fpr-td-muted mb-1" style="font-size:.75rem;">Quality Trend (Monthly)</div>
-                                        <div class="fpr-chart">
-                                            <div class="fpr-chart-bars">
-                                                <div v-for="(v, i) in qualityBars" :key="i" class="fpr-chart-col">
-                                                    <div class="fpr-chart-bar fpr-chart-bar--qual" :style="{ height: `${v}%` }"></div>
-                                                    <span class="fpr-chart-lbl">{{ ['J','F','M','A','M','J','J','A','S','O','N','D'][i] }}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="row g-2 mt-2">
-                                    <div class="col-6 col-md-3"><div class="fpr-spec-cell"><span>Total Production</span><strong>5,400 kg</strong></div></div>
-                                    <div class="col-6 col-md-3"><div class="fpr-spec-cell"><span>Avg Yield/ha</span><strong>2.4 t</strong></div></div>
-                                    <div class="col-6 col-md-3"><div class="fpr-spec-cell"><span>Active Season</span><strong>2024/25</strong></div></div>
-                                    <div class="col-6 col-md-3"><div class="fpr-spec-cell"><span>Coffee Type</span><strong>{{ props.farmer.coffee_type || 'Arabica' }}</strong></div></div>
-                                </div>
+                <section class="mkt-card mkt-col-8">
+                    <div class="fp-card-body">
+                        <div class="mkt-card__head fp-card-header">
+                            <div class="fp-farm-heading">
+                                <div class="fp-header-icon"><el-icon :size="16"><MapLocation /></el-icon></div>
+                                <div><h2 class="fp-section-title">Registered farms</h2><p class="dp-caption mkt-muted">{{ farms.length }} farm{{ farms.length === 1 ? '' : 's' }} linked to this farmer</p></div>
                             </div>
+                            <button v-if="canCreateFarm" type="button" class="mkt-btn mkt-btn--primary fp-add-farm" @click="handleAddFarm">
+                                <el-icon :size="14"><Plus /></el-icon><span>Add Farm</span>
+                            </button>
+                        </div>
 
-                            <!-- 6. Harvest Records -->
-                            <div class="fpr-card p-0 overflow-hidden">
-                                <div class="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                                    <div class="fpr-card-title">
-                                        <el-icon class="fpr-card-icon"><Box /></el-icon>
-                                        Harvest Records
-                                    </div>
-                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:.65rem;">{{ harvestRows.length }} harvests</span>
-                                </div>
-                                <div class="table-responsive">
-                                    <table class="table align-middle mb-0 fpr-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Harvest ID</th>
-                                                <th>Season</th>
-                                                <th>Farm</th>
-                                                <th>Quantity</th>
-                                                <th>Moisture</th>
-                                                <th>Quality Score</th>
-                                                <th>Status</th>
-                                                <th class="text-end">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="h in harvestRows" :key="h.id" class="fpr-table-row">
-                                                <td class="fpr-item-name">{{ h.id }}</td>
-                                                <td class="fpr-td-muted">{{ h.season }}</td>
-                                                <td class="fpr-td-muted">{{ h.farm }}</td>
-                                                <td class="fw-semibold">{{ h.qty }}</td>
-                                                <td class="fpr-td-muted">{{ h.moisture }}</td>
-                                                <td>
-                                                    <span class="fpr-score-pill" :class="h.score >= 87 ? 'fpr-score-pill--high' : 'fpr-score-pill--mid'">{{ h.score }}</span>
-                                                </td>
-                                                <td>
-                                                    <span class="badge rounded-pill" style="font-size:.65rem;"
-                                                        :class="h.tone === 'success' ? 'bg-success-subtle text-success-emphasis border border-success-subtle'
-                                                              : h.tone === 'warning' ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'
-                                                              : 'bg-primary-subtle text-primary-emphasis border border-primary-subtle'">
-                                                        {{ h.status }}
-                                                    </span>
-                                                </td>
-                                                <td class="text-end">
-                                                    <div class="d-flex gap-1 justify-content-end">
-                                                        <button class="btn btn-sm fpr-btn-outline fpr-act-btn"><el-icon><View /></el-icon> View</button>
-                                                        <button class="btn btn-sm fpr-btn-ghost fpr-act-btn"><el-icon><CollectionTag /></el-icon> Batch</button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
+                        <div v-if="farms.length" class="mkt-table-wrap fp-farm-table-wrap">
+                            <table class="mkt-table mkt-table--compact fp-farm-table">
+                                <thead><tr><th>Farm</th><th>Location</th><th>Area</th><th>Coffee varieties</th><th>Collections</th><th>Actions</th></tr></thead>
+                                <tbody>
+                                    <tr v-for="farm in farms" :key="farm.id" class="fp-farm-row" tabindex="0" :aria-label="`Open ${farm.name || 'Unnamed farm'} profile`" @click="viewFarm(farm)" @keydown.enter.self="viewFarm(farm)">
+                                        <td data-label="Farm"><span class="fp-farm-name">{{ farm.name || 'Unnamed farm' }}</span><span v-if="farm.is_archived" class="fp-table-sub">Archived</span><span v-else-if="farm.farm_code" class="fp-table-sub">{{ farm.farm_code }}</span></td>
+                                        <td data-label="Location">{{ farmLocation(farm) }}<span v-if="farmCoordinates(farm)" class="fp-table-sub">GPS: {{ farmCoordinates(farm) }}</span></td>
+                                        <td data-label="Area"><span class="fp-nowrap">Total: {{ areaLabel(farm.total_area) }}</span><span class="fp-table-sub">Coffee: {{ areaLabel(farm.coffee_area) }}</span></td>
+                                        <td data-label="Coffee varieties">{{ farmVarieties(farm) }}</td>
+                                        <td data-label="Collections"><span v-if="farm.collections_count !== null && farm.collections_count !== undefined">{{ farm.collections_count }}<span v-if="farm.collected_quantity_kg !== null"> · {{ formatNumber(farm.collected_quantity_kg) }} kg</span></span><span v-else>Not recorded</span></td>
+                                        <td data-label="Actions"><div class="fp-row-actions"><button v-if="farm.can_edit" type="button" class="mkt-link" @click.stop="editFarm(farm)">Edit</button></div></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
 
-                            <!-- 7. Batch & Lot Progress -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><Van /></el-icon>
-                                    Batch &amp; Lot Progress
-                                </div>
-                                <div class="fpr-flow mb-3">
-                                    <div v-for="(stage, i) in batchStages" :key="stage.label" class="fpr-flow-stage">
-                                        <div class="fpr-flow-dot" :class="`fpr-flow-dot--${stage.tone}`">
-                                            <el-icon><component :is="stage.icon" /></el-icon>
-                                        </div>
-                                        <div class="fpr-flow-label">{{ stage.label }}</div>
-                                        <div class="fpr-td-muted" style="font-size:.625rem;">{{ stage.done }}/{{ stage.total }}</div>
-                                        <div v-if="i < batchStages.length - 1" class="fpr-flow-line"></div>
-                                    </div>
-                                </div>
-                                <div class="row g-2">
-                                    <div class="col-4"><div class="fpr-spec-cell"><span>Total Batches</span><strong>2</strong></div></div>
-                                    <div class="col-4"><div class="fpr-spec-cell"><span>Export-Ready Lots</span><strong class="fpr-up">1</strong></div></div>
-                                    <div class="col-4"><div class="fpr-spec-cell"><span>Tokenised Lots</span><strong>0</strong></div></div>
-                                </div>
-                                <div class="d-flex gap-2 mt-3">
-                                    <button class="btn fpr-btn-primary btn-sm flex-fill"><el-icon><View /></el-icon> View Lots</button>
-                                    <button class="btn fpr-btn-outline btn-sm flex-fill"><el-icon><ShoppingCart /></el-icon> Sell Coffee</button>
-                                </div>
-                            </div>
-
-                            <!-- 10. Market & Sales -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><ShoppingCart /></el-icon>
-                                    Market &amp; Sales Overview
-                                </div>
-                                <div class="row g-2 mb-3">
-                                    <div class="col-6 col-md-3"><div class="fpr-spec-cell"><span>Active Listings</span><strong class="fpr-up">2</strong></div></div>
-                                    <div class="col-6 col-md-3"><div class="fpr-spec-cell"><span>Avg Sell Price</span><strong>$4.80–5.20</strong></div></div>
-                                    <div class="col-6 col-md-3"><div class="fpr-spec-cell"><span>Buyer Interest</span><strong class="fpr-up">High</strong></div></div>
-                                    <div class="col-6 col-md-3"><div class="fpr-spec-cell"><span>Export Demand</span><strong class="fpr-up">Strong</strong></div></div>
-                                </div>
-                                <div class="d-flex gap-2">
-                                    <button class="btn fpr-btn-primary btn-sm flex-fill"><el-icon><TrendCharts /></el-icon> View Market</button>
-                                    <button class="btn fpr-btn-outline btn-sm flex-fill"><el-icon><ShoppingCart /></el-icon> Sell Coffee</button>
-                                </div>
-                            </div>
-
-                            <!-- 11. Buyer Feedback -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><Star /></el-icon>
-                                    Buyer Feedback &amp; Ratings
-                                </div>
-                                <div class="row g-3 mb-3">
-                                    <div class="col-6 col-md-4"><div class="fpr-spec-cell"><span>Reliability Score</span><strong class="fpr-up">4.8 / 5.0</strong></div></div>
-                                    <div class="col-6 col-md-4"><div class="fpr-spec-cell"><span>Delivery Consistency</span><strong class="fpr-up">96%</strong></div></div>
-                                    <div class="col-6 col-md-4"><div class="fpr-spec-cell"><span>Total Reviews</span><strong>{{ buyerReviews.length }}</strong></div></div>
-                                </div>
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="rev in buyerReviews" :key="rev.buyer" class="fpr-review-card">
-                                        <div class="d-flex align-items-center gap-2 mb-1">
-                                            <div class="fpr-review-avatar">
-                                                <el-icon class="fpr-avatar-icon"><UserFilled /></el-icon>
-                                                <span class="fpr-avatar-initials">{{ rev.buyer[0] }}</span>
-                                            </div>
-                                            <div>
-                                                <div class="fpr-item-name">{{ rev.buyer }}</div>
-                                                <div class="fpr-td-muted" style="font-size:.7rem;">{{ rev.country }}</div>
-                                            </div>
-                                            <div class="ms-auto fpr-up" style="font-size:.875rem; font-weight:800;">{{ rev.rating }} ★</div>
-                                        </div>
-                                        <p class="fpr-review-text">{{ rev.review }}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 13. Activity Timeline -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><Clock /></el-icon>
-                                    Activity Timeline
-                                </div>
-                                <div class="fpr-timeline">
-                                    <div v-for="(act, i) in timeline" :key="i" class="fpr-timeline-item">
-                                        <div class="fpr-timeline-dot" :class="`fpr-timeline-dot--${act.tone}`">
-                                            <el-icon><component :is="act.icon" /></el-icon>
-                                        </div>
-                                        <div class="fpr-timeline-body">
-                                            <div class="fpr-timeline-text">{{ act.text }}</div>
-                                            <div class="fpr-timeline-time">{{ act.date }}</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
+                        <div v-else class="fp-empty-state">
+                            <span class="fp-empty-icon"><el-icon :size="22"><MapLocation /></el-icon></span>
+                            <h3>No farms have been registered under this farmer yet.</h3>
+                            <p>Register a farm to keep its location, area and coffee information with this profile.</p>
+                            <button v-if="canCreateFarm" type="button" class="mkt-btn mkt-btn--primary" @click="handleAddFarm">
+                                <el-icon :size="14"><Plus /></el-icon><span>Add Farm</span>
+                            </button>
                         </div>
                     </div>
-
-                    <!-- Right rail -->
-                    <div class="col-12 col-xxl-4">
-                        <div class="fpr-rail">
-
-                            <!-- 8. Quality Profile -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><Medal /></el-icon>
-                                    Quality Profile
-                                </div>
-                                <div class="d-flex align-items-center gap-3 mb-3">
-                                    <div class="fpr-quality-bubble">{{ avgScore }}</div>
-                                    <div>
-                                        <div style="font-size:.75rem; font-weight:700; color:var(--on-surface);">Avg Cupping Score</div>
-                                        <div class="fpr-td-muted" style="font-size:.7rem;">Specialty Grade (85+)</div>
-                                        <div class="d-flex flex-wrap gap-1 mt-1">
-                                            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle" style="font-size:.6rem;">Specialty Potential</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="q in qualityProfile" :key="q.attribute">
-                                        <div class="d-flex justify-content-between mb-1">
-                                            <span class="fpr-cert-label">{{ q.attribute }}</span>
-                                            <span class="fpr-up" style="font-size:.8125rem; font-weight:700;">{{ q.display }}</span>
-                                        </div>
-                                        <div class="fpr-bar-track">
-                                            <div class="fpr-bar-fill" :style="{ width: `${q.score}%`, background: '#004532' }"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 9. Sustainability -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><Star /></el-icon>
-                                    Sustainability &amp; Practices
-                                </div>
-                                <div class="d-flex flex-wrap gap-1 mb-3">
-                                    <span class="fpr-sus-badge">Sustainable</span>
-                                    <span class="fpr-sus-badge fpr-sus-badge--amber">Organic Practices</span>
-                                    <span class="fpr-sus-badge fpr-sus-badge--blue">Ethical Farming</span>
-                                </div>
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="s in sustainability" :key="s.label" class="fpr-sus-row">
-                                        <el-icon style="font-size:13px; color:var(--green); flex-shrink:0;"><component :is="s.icon" /></el-icon>
-                                        <span class="fpr-cert-label flex-fill">{{ s.label }}</span>
-                                        <strong class="fpr-up" style="font-size:.8125rem;">{{ s.value }}</strong>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 12. Documents & Compliance -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><Download /></el-icon>
-                                    Documents &amp; Compliance
-                                </div>
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="doc in documents" :key="doc.name" class="fpr-doc-row">
-                                        <span class="fpr-cert-label flex-fill">{{ doc.name }}</span>
-                                        <span class="badge rounded-pill" style="font-size:.65rem; flex-shrink:0;"
-                                            :class="doc.tone === 'success' ? 'bg-success-subtle text-success-emphasis border border-success-subtle'
-                                                  : doc.tone === 'warning' ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'
-                                                  : 'bg-danger-subtle text-danger-emphasis border border-danger-subtle'">
-                                            {{ doc.status }}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 14. AI Insights -->
-                            <div>
-                                <div class="fpr-card-title mb-2">
-                                    <el-icon class="fpr-card-icon"><Opportunity /></el-icon>
-                                    AI Farmer Insights
-                                </div>
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="ins in insights" :key="ins.text" class="fpr-insight-card" :class="`fpr-insight-card--${ins.tone}`">
-                                        <el-icon class="fpr-insight-icon"><Opportunity /></el-icon>
-                                        <p class="fpr-insight-text">{{ ins.text }}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 15. Smart Alerts -->
-                            <div class="fpr-card">
-                                <div class="fpr-card-title mb-3">
-                                    <el-icon class="fpr-card-icon"><Bell /></el-icon>
-                                    Smart Alerts
-                                </div>
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="(val, key) in alerts" :key="key" class="fpr-alert-row">
-                                        <span>{{ { harvestUpdates: 'Harvest Updates', qualityAlerts: 'Quality Alerts', buyerInterest: 'Buyer Interest', priceAlerts: 'Price Notifications' }[key] }}</span>
-                                        <button class="fpr-toggle" :class="{ 'fpr-toggle--on': alerts[key] }" @click="alerts[key] = !alerts[key]"><i></i></button>
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
-
-                </div><!-- /main grid -->
-                <div class="pb-5"></div>
+                </section>
             </div>
-
-            <!-- ── 16. Floating Chatbot ───────────────────────────────── -->
-            <div class="fpr-fab-wrap">
-                <Transition name="fpr-chat">
-                    <div v-if="chatOpen" class="fpr-chatbot">
-                        <div class="fpr-chatbot__head">
-                            <div class="fpr-chatbot__identity">
-                                <div class="fpr-chatbot__avatar"><el-icon><ChatDotRound /></el-icon></div>
-                                <div>
-                                    <div class="fpr-chatbot__name">Farmer Advisor</div>
-                                    <div class="fpr-chatbot__status"><i></i> Online</div>
-                                </div>
-                            </div>
-                            <button class="fpr-chatbot__close" @click="chatOpen = false">×</button>
-                        </div>
-                        <div class="fpr-chatbot__body">
-                            <div v-for="(msg, i) in chatMsgs" :key="i" class="fpr-chat-msg" :class="`fpr-chat-msg--${msg.role}`">{{ msg.text }}</div>
-                        </div>
-                        <div class="fpr-chatbot__prompts">
-                            <button v-for="p in prompts" :key="p" class="fpr-prompt-chip" @click="usePrompt(p)">{{ p }}</button>
-                        </div>
-                        <div class="fpr-chatbot__input">
-                            <input v-model="chatInput" placeholder="Ask your advisor…" @keydown.enter="sendChat">
-                            <button @click="sendChat"><el-icon><Promotion /></el-icon></button>
-                        </div>
-                    </div>
-                </Transition>
-                <button class="fpr-fab" @click="chatOpen = !chatOpen">
-                    <el-icon><ChatDotRound /></el-icon>
-                </button>
-            </div>
-
         </div>
-    </AppLayout>
+
+        <el-dialog
+            v-model="farmEditDialogOpen"
+            width="min(680px, calc(100vw - 24px))"
+            align-center
+            class="fp-edit-dialog"
+            :show-close="false"
+        >
+            <template #header="{ close }">
+                <div class="fp-dlg-head">
+                    <div class="fp-dlg-head__left">
+                        <span class="fp-dlg-head__icon"><el-icon :size="18"><Edit /></el-icon></span>
+                        <div>
+                            <div class="fp-dlg-title-row">
+                                <h3 class="fp-dlg-title">Edit Farm</h3>
+                                <span v-if="editingFarm?.farm_code" class="mkt-tag-mini">{{ editingFarm.farm_code }}</span>
+                            </div>
+                            <p class="dp-caption mkt-muted">Update the farm's location and production details.</p>
+                        </div>
+                    </div>
+                    <button type="button" class="fp-dlg-close" aria-label="Close dialog" @click="close">
+                        <el-icon :size="16"><Close /></el-icon>
+                    </button>
+                </div>
+            </template>
+
+            <el-form label-position="top" class="fp-dlg-form" @submit.prevent="submitEditFarm">
+                <div class="fp-dlg-section">
+                    <div class="fp-dlg-section__title"><el-icon :size="14"><MapLocation /></el-icon><span>Farm details</span></div>
+                    <div class="fp-form-grid">
+                        <el-form-item label="Farm name" :error="farmEditForm.errors.name" required class="fp-col-span-2">
+                            <el-input v-model="farmEditForm.name" />
+                        </el-form-item>
+                        <el-form-item label="Coffee type" :error="farmEditForm.errors.coffee_type">
+                            <el-input v-model="farmEditForm.coffee_type" />
+                        </el-form-item>
+                        <el-form-item label="Country" :error="farmEditForm.errors.country">
+                            <el-input v-model="farmEditForm.country" />
+                        </el-form-item>
+                        <el-form-item label="Region" :error="farmEditForm.errors.region">
+                            <el-input v-model="farmEditForm.region" />
+                        </el-form-item>
+                        <el-form-item label="District" :error="farmEditForm.errors.district">
+                            <el-input v-model="farmEditForm.district" />
+                        </el-form-item>
+                        <el-form-item label="County" :error="farmEditForm.errors.county">
+                            <el-input v-model="farmEditForm.county" />
+                        </el-form-item>
+                        <el-form-item label="Subcounty" :error="farmEditForm.errors.subcounty">
+                            <el-input v-model="farmEditForm.subcounty" />
+                        </el-form-item>
+                        <el-form-item label="Parish" :error="farmEditForm.errors.parish">
+                            <el-input v-model="farmEditForm.parish" />
+                        </el-form-item>
+                        <el-form-item label="Village" :error="farmEditForm.errors.village">
+                            <el-input v-model="farmEditForm.village" />
+                        </el-form-item>
+                    </div>
+                </div>
+
+                <div class="fp-dlg-section fp-dlg-section--last">
+                    <div class="fp-dlg-section__title"><el-icon :size="14"><Crop /></el-icon><span>Coordinates and area</span></div>
+                    <div class="fp-form-grid">
+                        <el-form-item label="Latitude" :error="farmEditForm.errors.latitude">
+                            <el-input v-model="farmEditForm.latitude" type="number" step="any" />
+                        </el-form-item>
+                        <el-form-item label="Longitude" :error="farmEditForm.errors.longitude">
+                            <el-input v-model="farmEditForm.longitude" type="number" step="any" />
+                        </el-form-item>
+                        <el-form-item label="Elevation (m)" :error="farmEditForm.errors.elevation">
+                            <el-input v-model="farmEditForm.elevation" type="number" step="any" />
+                        </el-form-item>
+                        <el-form-item label="Total area (ha)" :error="farmEditForm.errors.total_area">
+                            <el-input v-model="farmEditForm.total_area" type="number" min="0" step="any" />
+                        </el-form-item>
+                        <el-form-item label="Coffee area (ha)" :error="farmEditForm.errors.coffee_area">
+                            <el-input v-model="farmEditForm.coffee_area" type="number" min="0" step="any" />
+                        </el-form-item>
+                    </div>
+                </div>
+            </el-form>
+
+            <template #footer>
+                <div class="fp-dialog-footer">
+                    <div class="fp-dialog-footer__actions">
+                        <button type="button" class="mkt-btn mkt-btn--primary" :disabled="farmEditForm.processing" @click="submitEditFarm">
+                            {{ farmEditForm.processing ? 'Saving…' : 'Save Changes' }}
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </el-dialog>
+
+        <AddFarmModal
+            v-if="canCreateFarm"
+            v-model="addFarmDialogOpen"
+            :farmers="farmerChoices"
+            :farmer-id="farmer.id"
+            :soil-type-options="soilTypeOptions"
+            :climatic-zone-options="climaticZoneOptions"
+        />
+    </MainLayout>
 </template>
 
 <style scoped>
-/* ── Tokens ────────────────────────────────────────────────────────────────── */
-.fpr-page {
-    --green:          #004532;
-    --green-grad:     #065f46;
-    --on-green:       #ffffff;
-    --on-surface:     #111827;
-    --on-surface-var: #6b7280;
-    --surface-white:  #ffffff;
-    --surface-low:    #f8fafc;
-    --surface-mid:    #f1f5f9;
-    --surface-high:   #eef2f0;
-    font-family: 'Manrope', system-ui, sans-serif;
-    background: var(--surface, #f7f9fb);
-    color: var(--on-surface);
-    min-height: 100%;
+.fp-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
 }
 
-/* ── Header ────────────────────────────────────────────────────────────────── */
-.fpr-header  { background: var(--surface-white); border-bottom: 1px solid var(--surface-high); }
-.fpr-kicker  { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--green); margin-bottom: 3px; line-height: 1.4; }
-.fpr-title   { font-size: 1.1875rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
-.fpr-subtitle{ font-size: 0.8125rem; color: var(--on-surface-var); margin-top: 2px; line-height: 1.5; }
-.fpr-flash   { display: flex; align-items: center; gap: 8px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 12px; color: #166534; font-size: 0.8125rem; font-weight: 600; margin: 8px 0 0; }
-.fpr-hbadge  { display: inline-flex; align-items: center; gap: 5px; background: rgba(0,69,50,0.08); color: var(--green); border-radius: 999px; font-size: 0.6875rem; font-weight: 700; padding: 3px 10px; }
-.fpr-hbadge--soft { background: #dcfce7; color: #166534; }
-.fpr-hbadge--blue { background: #dbeafe; color: #1e40af; }
-.fpr-hbadge--amber{ background: #fef3c7; color: #92400e; }
+.fp-hero-title {
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--dp-on-surface);
+    margin: 0;
+}
 
-/* ── Buttons ───────────────────────────────────────────────────────────────── */
-.fpr-btn-primary { background: var(--green); border-color: var(--green); color: var(--on-green); border-radius: 8px; font-size: 0.8125rem; font-weight: 700; padding: 7px 14px; display: inline-flex; align-items: center; gap: 5px; }
-.fpr-btn-primary:hover { background: var(--green-grad); border-color: var(--green-grad); color: #fff; }
-.fpr-btn-outline { background: var(--surface-white); border-color: var(--surface-high); color: var(--on-surface); border-radius: 8px; font-size: 0.8125rem; font-weight: 700; padding: 7px 14px; display: inline-flex; align-items: center; gap: 5px; }
-.fpr-btn-outline:hover { background: var(--surface-low); }
-.fpr-btn-ghost   { background: var(--surface-mid); border-color: transparent; color: var(--on-surface); border-radius: 8px; font-size: 0.8125rem; font-weight: 700; padding: 7px 14px; display: inline-flex; align-items: center; gap: 5px; }
+.fp-hero-sub {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    margin: 5px 0 0;
+}
 
-/* ── Hero card ─────────────────────────────────────────────────────────────── */
-.fpr-hero-card { background: var(--surface-white); border: 1px solid var(--surface-high); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
-.fpr-hero-identity { padding: 1.25rem; border-right: 1px solid var(--surface-high); background: linear-gradient(180deg, #f0fdf4, #ffffff); display: flex; flex-direction: column; }
-.fpr-hero-center, .fpr-hero-perf { padding: 1.25rem; }
-.fpr-hero-center { border-right: 1px solid var(--surface-high); }
-.fpr-avatar-xl { width: 60px; height: 60px; border-radius: 14px; background: linear-gradient(135deg, #d1fae5, #6ee7b7); color: #065f46; font-weight: 800; font-size: 1.25rem; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-bottom: 12px; }
-.fpr-avatar-icon     { font-size: 16px; line-height: 1; opacity: 0.7; }
-.fpr-avatar-initials { font-size: 0.5rem; font-weight: 800; line-height: 1; letter-spacing: 0.03em; margin-top: 2px; }
-.fpr-hero-name { font-size: 1.0625rem; font-weight: 800; color: var(--on-surface); margin-bottom: 2px; }
-.fpr-hero-sub  { font-size: 0.75rem; color: var(--on-surface-var); margin-bottom: 6px; }
-.fpr-contact-row { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--on-surface-var); padding: 3px 0; }
-.fpr-section-label { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-surface-var); }
+.fp-dot {
+    opacity: 0.45;
+}
 
-/* ── Quality ring ──────────────────────────────────────────────────────────── */
-.fpr-quality-wrap { display: flex; align-items: center; }
-.fpr-quality-ring { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.fpr-ring-inner { position: absolute; text-align: center; }
-.fpr-ring-score { font-size: 1rem; font-weight: 800; color: var(--green); line-height: 1; font-variant-numeric: tabular-nums; }
-.fpr-ring-label { font-size: 0.5625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-surface-var); }
-.fpr-perf-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--surface-low); font-size: 0.8125rem; color: var(--on-surface-var); }
-.fpr-perf-row:last-child { border-bottom: none; }
-.fpr-perf-row strong { color: var(--on-surface); font-weight: 700; font-variant-numeric: tabular-nums; }
+.fp-stats-grid {
+    gap: 12px;
+}
+.fp-content-grid {
+    align-items: start;
+}
+.fp-details {
+    display: grid;
+    gap: 0;
+    margin: 0;
+}
+.fp-detail-row {
+    display: grid;
+    grid-template-columns: minmax(115px, 0.8fr) minmax(0, 1.2fr);
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--dp-outline-variant);
+    font-size: 13px;
+}
+.fp-detail-row:last-child { border-bottom: 0; }
+.fp-detail-row dt { color: var(--dp-on-surface-variant); }
+.fp-detail-row dd { color: var(--dp-on-surface); font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.fp-detail-label { display: inline-flex; align-items: center; gap: 7px; }
+.fp-detail-icon { flex: 0 0 14px; color: var(--dp-on-surface-variant); }
+.fp-audit-note {
+    margin: 0;
+    border-top: 1px solid var(--dp-outline-variant);
+    padding-top: 14px;
+    color: var(--dp-on-surface-variant);
+    font-size: 12px;
+}
+.fp-farm-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fp-add-farm { flex-shrink: 0; }
+.fp-farm-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+}
+.fp-farm-table th,
+.fp-farm-table td {
+    min-width: 0;
+    padding: 8px 6px;
+    overflow-wrap: anywhere;
+}
+.fp-farm-table th {
+    white-space: normal;
+    line-height: 1.25;
+    font-size: 9px;
+}
+.fp-farm-table th:nth-child(1) { width: 17%; }
+.fp-farm-table th:nth-child(2) { width: 24%; }
+.fp-farm-table th:nth-child(3) { width: 16%; }
+.fp-farm-table th:nth-child(4) { width: 17%; }
+.fp-farm-table th:nth-child(5) { width: 14%; }
+.fp-farm-table th:nth-child(6) { width: 12%; }
+.fp-farm-table .fp-nowrap { white-space: normal; }
+.fp-farm-table-wrap { overflow-x: visible; }
+.fp-farm-name {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--dp-primary);
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+.fp-farm-row { cursor: pointer; }
+.fp-farm-row:focus-visible { outline: 2px solid var(--dp-primary); outline-offset: -2px; }
+.fp-table-sub { display: block; margin-top: 4px; color: var(--dp-on-surface-variant); font-size: 11px; }
+.fp-row-actions { display: flex; flex-wrap: wrap; gap: 6px; white-space: nowrap; }
+.fp-empty-state {
+    min-height: 250px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 28px;
+    text-align: center;
+}
+.fp-empty-icon {
+    display: inline-flex;
+    width: 48px;
+    height: 48px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    color: var(--dp-primary);
+    background: var(--dp-primary-fixed);
+}
+.fp-empty-state h3 { margin: 2px 0 0; color: var(--dp-on-surface); font-size: 15px; }
+.fp-empty-state p { max-width: 420px; margin: 0 0 6px; color: var(--dp-on-surface-variant); font-size: 13px; }
+@media (max-width: 760px) {
+    .fp-detail-row { grid-template-columns: minmax(100px, 0.7fr) minmax(0, 1.3fr); }
+    .fp-card-header { align-items: flex-start; flex-direction: column; }
+    .fp-add-farm { align-self: stretch; }
+    .fp-hero-actions { width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 760px) {
+    .fp-farm-table,
+    .fp-farm-table tbody,
+    .fp-farm-table tr,
+    .fp-farm-table td {
+        display: block;
+        width: 100%;
+    }
+    .fp-farm-table thead { display: none; }
+    .fp-farm-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--dp-outline-variant);
+    }
+    .fp-farm-table tbody tr:last-child { border-bottom: 0; }
+    .fp-farm-table td {
+        width: auto;
+        padding: 7px 4px;
+        border: 0;
+        font-size: 12px;
+    }
+    .fp-farm-table td::before {
+        display: block;
+        margin-bottom: 3px;
+        color: var(--dp-on-surface-variant);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        content: attr(data-label);
+    }
+    .fp-farm-table td:first-child,
+    .fp-farm-table td:last-child { grid-column: 1 / -1; }
+    .fp-row-actions { gap: 14px; }
+}
+@media (max-width: 480px) {
+    .fp-hero-actions { flex-direction: column; align-items: stretch; }
+    .fp-hero-actions .mkt-btn { width: 100%; }
+}
 
-/* ── Brief bar ─────────────────────────────────────────────────────────────── */
-.fpr-brief { display: flex; align-items: flex-start; gap: 8px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 10px 14px; font-size: 0.8125rem; color: var(--on-surface); }
+.fp-section-title {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    color: var(--dp-on-surface);
+    margin: 0 0 2px;
+}
 
-/* ── Spec cell ─────────────────────────────────────────────────────────────── */
-.fpr-spec-cell { background: var(--surface-low); border-radius: 6px; padding: 6px 8px; }
-.fpr-spec-cell span   { font-size: 0.5625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-surface-var); display: block; margin-bottom: 2px; }
-.fpr-spec-cell strong { font-size: 0.8125rem; font-weight: 700; color: var(--on-surface); display: block; font-variant-numeric: tabular-nums; }
+.fp-card-header {
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--dp-outline-variant);
+}
 
-/* ── Cards ─────────────────────────────────────────────────────────────────── */
-.fpr-card { background: var(--surface-white); border: 1px solid var(--surface-high); border-radius: 12px; padding: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
-.fpr-card-title { display: inline-flex; align-items: center; gap: 7px; font-size: 0.9375rem; font-weight: 700; color: var(--on-surface); }
-.fpr-card-icon  { width: 24px; height: 24px; border-radius: 6px; background: rgba(0,69,50,0.08); color: var(--green); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+.fp-card-body {
+    min-width: 0;
+}
 
-/* ── Empty state ───────────────────────────────────────────────────────────── */
-.fpr-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 2.25rem 1.25rem; color: var(--on-surface-var); background: var(--surface-low); border-radius: 10px; border: 1px dashed var(--surface-high); }
-.fpr-empty-icon { width: 44px; height: 44px; border-radius: 50%; background: #fff; border: 1px solid var(--surface-high); color: var(--on-surface-var); font-size: 18px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
-.fpr-empty-title { font-size: 0.9375rem; font-weight: 700; color: var(--on-surface); }
-.fpr-empty-text { font-size: 0.8125rem; color: var(--on-surface-var); max-width: 320px; margin: 2px 0 14px; line-height: 1.5; }
-.fpr-link  { background: none; border: none; color: var(--green); font-weight: 700; cursor: pointer; text-decoration: underline; padding: 0; font-size: inherit; }
+.fp-header-with-icon {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
 
-/* ── Farm card ─────────────────────────────────────────────────────────────── */
-.fpr-farm-card { background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 10px; padding: 0.875rem; display: flex; flex-direction: column; transition: box-shadow 0.15s; }
-.fpr-farm-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,.08); }
-.fpr-farm-thumb { width: 36px; height: 36px; border-radius: 8px; background: linear-gradient(145deg, #1f2937, #0f172a); color: #d1fae5; font-weight: 800; font-size: 0.875rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.fp-header-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: var(--dp-surface-container-low);
+    border: 1px solid var(--dp-outline-variant);
+    color: var(--dp-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
 
-/* ── Production chart ──────────────────────────────────────────────────────── */
-.fpr-chart { height: 90px; display: flex; align-items: flex-end; background: var(--surface-low); border-radius: 8px; padding: 5px; }
-.fpr-chart-bars { display: flex; align-items: flex-end; gap: 2px; width: 100%; height: 100%; }
-.fpr-chart-col  { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; height: 100%; justify-content: flex-end; }
-.fpr-chart-bar  { width: 100%; border-radius: 2px 2px 0 0; }
-.fpr-chart-bar--prod { background: var(--green); }
-.fpr-chart-bar--qual { background: #059669; }
-.fpr-chart-lbl  { font-size: 0.5rem; color: var(--on-surface-var); font-weight: 600; }
+.fp-kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
 
-/* ── Table ─────────────────────────────────────────────────────────────────── */
-.fpr-table thead th { background: var(--surface-low); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-surface-var); padding: 8px 12px; border-bottom-color: var(--surface-high); white-space: nowrap; }
-.fpr-table tbody td { padding: 9px 12px; font-size: 0.8125rem; border-color: var(--surface-low); vertical-align: middle; font-variant-numeric: tabular-nums; }
-.fpr-table-row { transition: background 0.1s; }
-.fpr-table-row:hover { background: var(--surface-low); }
-.fpr-item-name { font-size: 0.8125rem; font-weight: 600; color: var(--on-surface); }
-.fpr-td-muted  { color: var(--on-surface-var); font-size: 0.8125rem; }
-.fpr-act-btn   { font-size: 0.75rem !important; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.fpr-score-pill { display: inline-flex; border-radius: 999px; font-size: 0.6875rem; font-weight: 800; padding: 2px 8px; font-variant-numeric: tabular-nums; }
-.fpr-score-pill--high { background: #dcfce7; color: #166534; }
-.fpr-score-pill--mid  { background: #fef3c7; color: #92400e; }
-.fpr-up   { color: #166534; font-weight: 700; }
-.fpr-warn { color: #92400e; font-weight: 700; }
+.fp-kpi-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.fp-kpi-icon--primary {
+    background: var(--dp-primary-fixed);
+    color: var(--dp-on-primary-fixed);
+}
+.fp-kpi-icon--secondary {
+    background: var(--dp-secondary-fixed);
+    color: var(--dp-on-secondary-fixed);
+}
 
-/* ── Batch flow ────────────────────────────────────────────────────────────── */
-.fpr-flow { display: flex; justify-content: space-between; align-items: flex-start; position: relative; }
-.fpr-flow-stage { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1; position: relative; z-index: 1; }
-.fpr-flow-dot { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
-.fpr-flow-dot--success { background: #dcfce7; color: #166534; }
-.fpr-flow-dot--warning { background: #fef3c7; color: #92400e; }
-.fpr-flow-dot--primary { background: #dbeafe; color: #1d4ed8; }
-.fpr-flow-label { font-size: 0.6875rem; font-weight: 700; color: var(--on-surface); text-align: center; }
-.fpr-flow-line  { position: absolute; top: 18px; left: 50%; width: 100%; height: 2px; background: var(--surface-high); z-index: 0; }
+.fp-kpi-value {
+    font-size: 20px;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+}
 
-/* ── Quality / bars ────────────────────────────────────────────────────────── */
-.fpr-quality-bubble { width: 52px; height: 52px; border-radius: 50%; background: var(--green); color: #fff; font-size: 1rem; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-variant-numeric: tabular-nums; }
-.fpr-cert-label { font-size: 0.8125rem; font-weight: 600; color: var(--on-surface); }
-.fpr-bar-track  { height: 6px; background: var(--surface-high); border-radius: 999px; overflow: hidden; }
-.fpr-bar-fill   { height: 100%; border-radius: 999px; transition: width 0.6s ease; }
+.mkt-card {
+    background: var(--dp-surface-container-lowest);
+    border: 1px solid var(--dp-outline-variant);
+    border-radius: var(--dp-card-radius);
+    box-shadow: var(--dp-card-shadow);
+    padding: 20px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+}
+.mkt-muted { color: var(--dp-on-surface-variant); }
+.mkt-strong { color: var(--dp-on-surface); font-weight: 700; }
+.mkt-on { color: var(--dp-on-surface); }
+.mkt-flex-icon { display: inline-flex; align-items: center; gap: 6px; }
 
-/* ── Sustainability ────────────────────────────────────────────────────────── */
-.fpr-sus-badge { display: inline-flex; background: rgba(0,69,50,0.08); color: var(--green); border-radius: 999px; font-size: 0.6875rem; font-weight: 700; padding: 3px 10px; }
-.fpr-sus-badge--amber { background: #fef3c7; color: #92400e; }
-.fpr-sus-badge--blue  { background: #dbeafe; color: #1e40af; }
-.fpr-sus-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--surface-low); }
-.fpr-sus-row:last-child { border-bottom: none; }
+.mkt-icon--primary { color: var(--dp-primary); }
+.mkt-icon--secondary { color: var(--dp-secondary); }
 
-/* ── Reviews ───────────────────────────────────────────────────────────────── */
-.fpr-review-card { background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 10px; padding: 0.875rem; }
-.fpr-review-avatar { width: 32px; height: 32px; border-radius: 8px; background: var(--green); color: #fff; font-weight: 800; font-size: 0.875rem; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
-.fpr-review-avatar .fpr-avatar-icon     { font-size: 11px; opacity: 0.8; }
-.fpr-review-avatar .fpr-avatar-initials { font-size: 0.45rem; margin-top: 1px; }
-.fpr-review-text { font-size: 0.8125rem; color: var(--on-surface-var); line-height: 1.5; margin: 0; }
+/* Borderless Hero Section */
+.mkt-hero {
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+.mkt-hero__top {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+@media (min-width: 1150px) {
+    .mkt-hero__top {
+        flex-direction: row;
+        align-items: flex-start;
+        justify-content: space-between;
+    }
+}
+.fp-identity {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.fp-identity__meta {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.fp-hero-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.fp-avatar-ring {
+    padding: 3px;
+    border-radius: 15px;
+    background: var(--dp-surface-container-lowest);
+    border: 1px solid var(--dp-outline-variant);
+    display: inline-flex;
+    flex-shrink: 0;
+}
+.fp-avatar-img {
+    border-radius: 12px;
+    background: var(--dp-primary-fixed);
+    color: var(--dp-on-primary-fixed);
+    flex-shrink: 0;
+}
 
-/* ── Documents ─────────────────────────────────────────────────────────────── */
-.fpr-doc-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--surface-low); }
-.fpr-doc-row:last-child { border-bottom: none; }
+/* ── Edit Dialog Styling (Flush Edge-to-Edge Fit) ────────────────── */
+:deep(.fp-edit-dialog) {
+    --el-dialog-padding-primary: 0px;
+    padding: 0 !important;
+    border-radius: 14px;
+    overflow: hidden;
+    width: min(680px, calc(100vw - 24px)) !important;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+}
+:deep(.fp-edit-dialog .el-dialog__header) {
+    padding: 18px 22px !important;
+    margin: 0 !important;
+    width: 100%;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--dp-outline-variant);
+    background: var(--dp-surface-container-lowest);
+}
+:deep(.fp-edit-dialog .el-dialog__body) {
+    padding: 20px 22px !important;
+    margin: 0 !important;
+    width: 100%;
+    box-sizing: border-box;
+    max-height: 70vh;
+    overflow-y: auto;
+    background: var(--dp-surface-container-lowest);
+}
+:deep(.fp-edit-dialog .el-dialog__footer) {
+    padding: 14px 22px !important;
+    margin: 0 !important;
+    width: 100%;
+    box-sizing: border-box;
+    border-top: 1px solid var(--dp-outline-variant);
+    background: var(--dp-surface-container-low);
+}
+.fp-dlg-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+}
+.fp-dlg-head__left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+.fp-dlg-head__left > div {
+    min-width: 0;
+}
+.fp-dlg-head__icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--dp-primary-fixed);
+    color: var(--dp-on-primary-fixed);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.fp-dlg-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.fp-dlg-title {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--dp-on-surface);
+    margin: 0;
+}
+.fp-dlg-close {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--dp-outline-variant);
+    background: var(--dp-surface-container-low);
+    color: var(--dp-on-surface-variant);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.fp-dlg-close:hover {
+    background: var(--dp-surface-container-high);
+    color: var(--dp-on-surface);
+}
+.fp-hidden-input {
+    display: none;
+}
+.fp-dlg-section {
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--dp-outline-variant);
+}
+.fp-dlg-section--last {
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+}
+.fp-dlg-section__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--dp-primary);
+    margin-bottom: 12px;
+}
+.fp-form-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0 14px;
+}
+@media (min-width: 640px) {
+    .fp-form-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    .fp-col-span-2 {
+        grid-column: span 2;
+    }
+}
+.fp-dlg-form :deep(.el-form-item) {
+    margin-bottom: 14px;
+}
+.fp-dlg-form :deep(.el-form-item__label) {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dp-on-surface);
+    padding-bottom: 4px;
+}
+.fp-dialog-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.fp-dialog-footer__actions {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    gap: 8px;
+}
 
-/* ── Timeline ──────────────────────────────────────────────────────────────── */
-.fpr-timeline { display: flex; flex-direction: column; }
-.fpr-timeline-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--surface-low); }
-.fpr-timeline-item:last-child { border-bottom: none; }
-.fpr-timeline-dot { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
-.fpr-timeline-dot--success { background: #dcfce7; color: #166534; }
-.fpr-timeline-dot--primary { background: #dbeafe; color: #1d4ed8; }
-.fpr-timeline-dot--warning { background: #fef3c7; color: #92400e; }
-.fpr-timeline-dot--info    { background: #e0f2fe; color: #0369a1; }
-.fpr-timeline-body { flex: 1; min-width: 0; }
-.fpr-timeline-text { font-size: 0.8125rem; font-weight: 600; color: var(--on-surface); line-height: 1.4; }
-.fpr-timeline-time { font-size: 0.6875rem; color: var(--on-surface-var); margin-top: 2px; }
+.mkt-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.mkt-hero__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
 
-/* ── AI Insights ───────────────────────────────────────────────────────────── */
-.fpr-insight-card { display: flex; align-items: flex-start; gap: 9px; padding: 0.875rem; border-radius: 10px; border: 1px solid; }
-.fpr-insight-card--success { background: #f0fdf4; border-color: #bbf7d0; }
-.fpr-insight-card--primary { background: #f0f9ff; border-color: #bae6fd; }
-.fpr-insight-card--warning { background: #fffbeb; border-color: #fde68a; }
-.fpr-insight-icon { font-size: 14px; color: var(--green); flex-shrink: 0; margin-top: 1px; }
-.fpr-insight-text { font-size: 0.8125rem; font-weight: 600; color: var(--on-surface); line-height: 1.5; margin: 0; }
+.mkt-status-line {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 16px;
+    background: var(--dp-surface-container-lowest);
+    border: 1px solid var(--dp-outline-variant);
+    border-radius: 10px;
+    font-size: 12px;
+}
+@media (min-width: 1024px) {
+    .mkt-status-line {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+}
+.mkt-status-line__left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.fp-divider {
+    width: 1px;
+    height: 14px;
+    background: var(--dp-outline-variant);
+}
+.mkt-status-line__right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
 
-/* ── Alerts ────────────────────────────────────────────────────────────────── */
-.fpr-alert-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 7px 0; border-bottom: 1px solid var(--surface-low); font-size: 0.8125rem; }
-.fpr-alert-row:last-child { border-bottom: none; }
-.fpr-toggle { width: 32px; height: 18px; border-radius: 999px; border: none; padding: 2px; background: var(--surface-high); cursor: pointer; transition: background 0.2s; flex-shrink: 0; }
-.fpr-toggle i { display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
-.fpr-toggle--on { background: var(--green); }
-.fpr-toggle--on i { transform: translateX(14px); }
+.mkt-decision-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+@media (min-width: 1024px) {
+    .mkt-decision-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+.mkt-decision {
+    background: var(--dp-surface-container-lowest);
+    border: 1px solid var(--dp-outline-variant);
+    border-radius: 10px;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+}
+.mkt-decision__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: var(--dp-surface-container-low);
+    padding: 6px 9px;
+    border-radius: 6px;
+}
 
-/* ── Right rail ────────────────────────────────────────────────────────────── */
-.fpr-rail { display: flex; flex-direction: column; gap: 1rem; position: sticky; top: 60px; }
+.mkt-grid-12 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+}
+@media (min-width: 1200px) {
+    .mkt-grid-12 {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+    .mkt-col-4 {
+        grid-column: span 4;
+        min-width: 0;
+    }
+    .mkt-col-8 {
+        grid-column: span 8;
+        min-width: 0;
+    }
+}
 
-/* ── Chatbot ───────────────────────────────────────────────────────────────── */
-.fpr-fab-wrap { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 300; display: flex; flex-direction: column; align-items: flex-end; gap: 0.75rem; }
-.fpr-fab { width: 48px; height: 48px; border-radius: 50%; border: none; background: var(--green); color: #fff; font-size: 20px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,69,50,0.35); cursor: pointer; }
-.fpr-fab:hover { background: var(--green-grad); }
-.fpr-chatbot { width: 310px; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--surface-high); box-shadow: 0 8px 30px rgba(0,0,0,0.14); display: flex; flex-direction: column; }
-.fpr-chatbot__head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--green); color: #fff; }
-.fpr-chatbot__identity { display: flex; align-items: center; gap: 10px; }
-.fpr-chatbot__avatar { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; font-size: 14px; }
-.fpr-chatbot__name { font-size: 0.875rem; font-weight: 700; }
-.fpr-chatbot__status { display: flex; align-items: center; gap: 5px; font-size: 0.625rem; opacity: 0.8; }
-.fpr-chatbot__status i { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; display: inline-block; }
-.fpr-chatbot__close { border: none; background: none; color: rgba(255,255,255,0.8); font-size: 20px; line-height: 1; cursor: pointer; }
-.fpr-chatbot__body { padding: 10px; background: var(--surface-low); max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.fpr-chat-msg { font-size: 0.8125rem; padding: 8px 10px; border-radius: 10px; line-height: 1.5; max-width: 90%; }
-.fpr-chat-msg--bot  { background: #fff; color: var(--on-surface); border-radius: 10px 10px 10px 2px; }
-.fpr-chat-msg--user { background: var(--green); color: #fff; align-self: flex-end; border-radius: 10px 10px 2px 10px; }
-.fpr-chatbot__prompts { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px; border-top: 1px solid var(--surface-high); }
-.fpr-prompt-chip { font-size: 0.6875rem; padding: 3px 9px; border-radius: 999px; background: var(--surface-low); border: 1px solid var(--surface-high); color: var(--on-surface); cursor: pointer; white-space: nowrap; }
-.fpr-prompt-chip:hover { background: var(--surface-mid); }
-.fpr-chatbot__input { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--surface-high); }
-.fpr-chatbot__input input { flex: 1; border: 1px solid var(--surface-high); border-radius: 7px; padding: 6px 9px; font-size: 0.8125rem; outline: none; }
-.fpr-chatbot__input input:focus { border-color: var(--green); }
-.fpr-chatbot__input button { border: none; background: var(--green); color: #fff; border-radius: 7px; width: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; }
-.fpr-chat-enter-active, .fpr-chat-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
-.fpr-chat-enter-from, .fpr-chat-leave-to { opacity: 0; transform: translateY(8px); }
+.mkt-card__head {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+@media (min-width: 640px) {
+    .mkt-card__head {
+        flex-direction: row;
+        align-items: flex-start;
+        justify-content: space-between;
+    }
+}
 
-/* ── Responsive ────────────────────────────────────────────────────────────── */
-@media (max-width: 1399.98px) { .fpr-rail { position: static; } }
-@media (max-width: 991.98px)  { .fpr-hero-identity, .fpr-hero-center { border-right: none; border-bottom: 1px solid var(--surface-high); } }
-@media (max-width: 767.98px)  { .fpr-chatbot { width: calc(100vw - 3rem); max-width: 310px; } }
+.fp-detail-list {
+    display: flex;
+    flex-direction: column;
+}
+.fp-detail-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--dp-outline-variant);
+}
+.fp-detail-row:last-child {
+    border-bottom: none;
+}
+.fp-right-wrap {
+    text-align: right;
+}
+
+.fp-plot-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.fp-plot-info {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.fp-plot-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.fp-sub-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.fp-plot-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--dp-surface-container-low);
+    border: 1px solid var(--dp-outline-variant);
+    color: var(--dp-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.fp-status-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.fp-nowrap {
+    white-space: nowrap;
+}
+
+.fp-clickable-row {
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+.fp-clickable-row:hover {
+    background: var(--dp-surface-container-low);
+}
+.fp-clickable-row:hover .fp-plot-name {
+    color: var(--dp-primary);
+}
+.fp-clickable-row:focus-visible {
+    outline: 2px solid var(--dp-primary);
+    outline-offset: -2px;
+}
+.fp-row-arrow {
+    color: var(--dp-on-surface-variant);
+    transition: transform 0.15s ease, color 0.15s ease;
+}
+.fp-clickable-row:hover .fp-row-arrow {
+    color: var(--dp-primary);
+    transform: translateX(2px);
+}
+
+.mkt-note-box {
+    background: var(--dp-surface-container-low);
+    border: 1px solid var(--dp-outline-variant);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.mkt-note-box__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.fp-progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--dp-surface-container-high);
+    overflow: hidden;
+}
+.fp-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--dp-primary);
+    transition: width 0.25s ease;
+}
+
+.mkt-toggle-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background: var(--dp-surface-container-low);
+    border: 1px solid var(--dp-outline-variant);
+    padding: 3px;
+    border-radius: 8px;
+    font-size: 12px;
+    flex-shrink: 0;
+}
+.mkt-toggle {
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--dp-on-surface-variant);
+    font-weight: 700;
+    cursor: pointer;
+    font-family: var(--dp-font-sans);
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.mkt-toggle--active {
+    background: var(--dp-surface-container-lowest);
+    color: var(--dp-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.fp-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1023px) {
+    .fp-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+    .fp-stats-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.mkt-tag-mini {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--dp-surface-container-high);
+    color: var(--dp-on-surface-variant);
+    white-space: nowrap;
+}
+.mkt-tag-mini--primary {
+    background: var(--dp-primary-fixed);
+    color: var(--dp-on-primary-fixed);
+}
+.mkt-tag-mini--secondary {
+    background: var(--dp-secondary-fixed);
+    color: var(--dp-on-secondary-fixed);
+}
+
+.mkt-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+.mkt-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 12px;
+}
+.mkt-table--compact th {
+    padding: 9px 10px;
+}
+.mkt-table--compact td {
+    padding: 12px 10px;
+}
+.mkt-table thead tr {
+    background: var(--dp-surface-container-low);
+    color: var(--dp-on-surface-variant);
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    font-weight: 700;
+}
+.mkt-table th {
+    padding: 10px 12px;
+    white-space: nowrap;
+}
+.mkt-table th:first-child {
+    border-radius: 6px 0 0 6px;
+}
+.mkt-table th:last-child {
+    border-radius: 0 6px 6px 0;
+}
+.mkt-table tbody tr {
+    border-bottom: 1px solid var(--dp-outline-variant);
+    transition: background 0.15s ease;
+}
+.mkt-table tbody tr:last-child {
+    border-bottom: none;
+}
+.mkt-table tbody tr:hover {
+    background: var(--dp-surface-container-low);
+}
+.mkt-table td {
+    padding: 12px;
+    vertical-align: middle;
+}
+.mkt-right {
+    text-align: right;
+}
+.mkt-center {
+    text-align: center;
+    padding: 24px 12px;
+}
+
+.mkt-footline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--dp-outline-variant);
+    font-size: 12px;
+}
+.mkt-link {
+    font-weight: 700;
+    color: var(--dp-primary);
+    text-decoration: none;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: var(--dp-font-sans);
+}
+.mkt-link:hover {
+    text-decoration: underline;
+}
+
+.mkt-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: 8px;
+    border: none;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    font-family: var(--dp-font-sans);
+    white-space: nowrap;
+}
+.mkt-btn--sm {
+    padding: 6px 10px;
+}
+.mkt-btn--primary {
+    background: var(--dp-primary);
+    color: var(--dp-on-primary);
+}
+.mkt-btn--primary:hover {
+    background: var(--dp-primary-container);
+    color: var(--dp-on-primary-container);
+}
+.mkt-btn--muted {
+    background: var(--dp-surface-container-high);
+    color: var(--dp-on-surface);
+}
+.mkt-btn--muted:hover {
+    background: var(--dp-surface-dim);
+}
 </style>

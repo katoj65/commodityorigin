@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
 import CreateProfileModal from '@/Components/Modals/CreateProfileModal.vue';
 import SelectRoleModal from '@/Components/Modals/SelectRoleModal.vue';
 
@@ -274,7 +274,7 @@ const filteredLots = computed(() => {
 </script>
 
 <template>
-    <AppLayout title="Dashboard">
+    <MainLayout title="Dashboard">
         <div class="flex flex-col gap-3 xl:flex-row xl:gap-4">
             <div class="flex min-w-0 flex-1 flex-col gap-3">
                 <div class="flex flex-col gap-3 rounded-xl border border-[#EEF2F0] bg-white px-4 py-3 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
@@ -624,16 +624,16 @@ const filteredLots = computed(() => {
                 :current-role="props.currentRole"
             />
         </div>
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
 .font-display {
-    font-family: 'IBM Plex Sans', sans-serif;
+    font-family: var(--dp-font-sans);
 }
 
 .font-mono {
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
 }
 
 .dashboard-secondary-btn {
@@ -646,7 +646,7 @@ const filteredLots = computed(() => {
     color: #6b7280;
     border-radius: 0.5rem;
     padding: 0.425rem 0.75rem;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
     font-weight: 500;
     transition: all 0.15s ease;
 }
@@ -667,7 +667,7 @@ const filteredLots = computed(() => {
     color: #fff;
     border-radius: 0.5rem;
     padding: 0.425rem 0.875rem;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
     font-weight: 500;
     transition: all 0.15s ease;
 }
@@ -690,7 +690,7 @@ const filteredLots = computed(() => {
     background: #fff;
     border-radius: 0.5rem;
     padding: 0.3rem 0.625rem;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     font-size: 9px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -723,7 +723,7 @@ const filteredLots = computed(() => {
     border-bottom: 1px solid #e5e7eb;
     padding: 0.55rem 1rem;
     text-align: left;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     font-size: 8px;
     font-weight: 400;
     text-transform: uppercase;
@@ -746,7 +746,7 @@ const filteredLots = computed(() => {
     color: #6b7280;
     border-radius: 0.5rem;
     padding: 0.3rem 0.625rem;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     font-size: 9px;
     text-transform: uppercase;
     letter-spacing: 0.08em;

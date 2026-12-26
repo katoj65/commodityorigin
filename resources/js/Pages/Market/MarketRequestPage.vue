@@ -268,7 +268,6 @@ watch(filteredOrders, () => { currentPage.value = 1; });
 
             <template #footer>
                 <div class="ord-modal__footer">
-                    <button type="button" class="ord-btn-outline" @click="showForm = false">Cancel</button>
                     <button type="button" class="ord-btn-primary" :disabled="form.processing" @click="saveOrder">
                         <el-icon v-if="!form.processing"><Plus /></el-icon>
                         {{ form.processing ? 'Posting…' : 'Create Request' }}
@@ -302,7 +301,7 @@ watch(filteredOrders, () => { currentPage.value = 1; });
 .mkt-card {
     margin: 0 1.5rem;
     border: 1px solid var(--border);
-    border-radius: 14px;
+    border-radius: 6px;
     overflow: hidden;
     background: #fff;
     box-shadow: 0 1px 2px rgba(17, 24, 39, .03), 0 12px 28px -18px rgba(17, 24, 39, .14);
@@ -364,7 +363,7 @@ watch(filteredOrders, () => { currentPage.value = 1; });
     padding: 0;
     overflow: hidden;
     box-shadow: 0 20px 50px rgba(0, 20, 15, 0.22);
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
 }
 
 :deep(.el-dialog.ord-modal .el-dialog__header) {
@@ -420,7 +419,7 @@ watch(filteredOrders, () => { currentPage.value = 1; });
     font-weight: 800;
     color: #111827;
     letter-spacing: -0.01em;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
 }
 
 .ord-modal__close {
@@ -578,7 +577,7 @@ watch(filteredOrders, () => { currentPage.value = 1; });
 
 @media (max-width: 767.98px) {
     .mkt-section__head { padding: 0 1.25rem; }
-    .mkt-card { margin: 0 1.25rem; border-radius: 12px; }
+    .mkt-card { margin: 0 1.25rem; border-radius: 6px; }
     .mkt-el-table :deep(.el-table__cell:first-child .cell) { padding-left: 1rem; }
     .mkt-el-table :deep(.el-table__cell:last-child .cell) { padding-right: 1rem; }
     .mkt-pagination { padding: 1rem 1rem 1.25rem; }

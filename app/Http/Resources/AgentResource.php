@@ -21,6 +21,7 @@ class AgentResource extends JsonResource
             'description' => $this->description,
             'agent_type' => $this->agent_type,
             'action' => $this->action,
+            'route' => $this->route,
             'status' => $this->status,
             'functions' => AgentFunctionResource::collection($this->whenLoaded('functions'))->resolve(),
             'created_at' => optional($this->created_at)?->toDateTimeString(),

@@ -1,888 +1,1307 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import { computed, ref } from 'vue';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import {
-    Bell, Box, ChatDotRound, Check, Checked, Clock,
-    CollectionTag, DataLine, Download, House, Location,
-    Medal, Money, Opportunity, Promotion,
-    ShoppingCart, Star, TrendCharts, User, Van, View,
-    Warning,
+  Calendar, CircleCheck, Clock, Location, OfficeBuilding, Phone, Search,
+  Tickets, UploadFilled, User,
 } from '@element-plus/icons-vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
+
+const activeTab = ref('all');
+const searchQuery = ref('');
+const districtFilter = ref('all');
+const viewMode = ref('table');
 
 const props = defineProps({
-    cooperatives: { type: Array, default: () => [] },
+  cooperatives: { type: Array, default: () => [] },
 });
 
-/* ── Filters ───────────────────────────────────────────────────── */
-const search      = ref('');
-const regionF     = ref('All');
-const coffeeTypeF = ref('All');
-const certF       = ref('All');
-const sizeF       = ref('All');
-const exportF     = ref('All');
-const viewMode    = ref('table');
+const prodYear = ref('2025/26');
+const prodType = ref('all');
+const prodRegion = ref('all');
 
-const regionOptions = computed(() =>
-    ['All', ...new Set(props.cooperatives.map(c => c.district).filter(Boolean))].sort(),
-);
+const addModalOpen = ref(false);
+const uploadModalOpen = ref(false);
+const selectedFileName = ref('');
 
-/* ── Derived cooperative rows ──────────────────────────────────── */
-const directoryRows = computed(() =>
-    props.cooperatives.map((c, i) => {
-        const memberEst = c.code
-            ? c.code.replace(/[^A-Za-z0-9]/g, '').length * 4000
-            : 8000 + i * 2500;
-        const score = 84 + (i % 7);
-        return {
-            ...c,
-            initials: (c.name || 'Coop').split(' ').filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('').slice(0, 2) || 'CP',
-            territory: [c.district, c.sub_county].filter(Boolean).join(', ') || 'Origin pending',
-            members: memberEst,
-            membersLabel: memberEst.toLocaleString(),
-            production: `${((memberEst / 100) * 0.8).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} kg`,
-            score,
-            coffeeTypes: c.district?.toLowerCase().includes('mbale') ? ['Arabica'] : ['Washed Arabica'],
-            badges: [
-                ...(c.status === 'active' ? ['Verified'] : []),
-                ...(i % 3 === 0 ? ['Export Ready'] : []),
-                ...(i % 4 === 0 ? ['Organic'] : []),
-                ...(i % 5 === 0 ? ['Fairtrade'] : []),
-            ],
-            exportReady: i % 3 === 0,
-            size: memberEst < 10000 ? 'Small' : memberEst < 30000 ? 'Medium' : 'Large',
-        };
-    }),
-);
+const directorySectionRef = ref(null);
+const attentionSectionRef = ref(null);
 
-const filteredRows = computed(() => {
-    const term = search.value.trim().toLowerCase();
-    return directoryRows.value.filter(c => {
-        const haystack = [c.name, c.code, c.district, c.sub_county].filter(Boolean).join(' ').toLowerCase();
-        const mSearch = !term || haystack.includes(term);
-        const mRegion = regionF.value === 'All' || c.district === regionF.value;
-        const mExport = exportF.value === 'All' || (exportF.value === 'Yes' ? c.exportReady : !c.exportReady);
-        const mSize   = sizeF.value === 'All' || c.size === sizeF.value;
-        return mSearch && mRegion && mExport && mSize;
-    });
+const form = useForm({
+  name: '',
+  registration_number: '',
+  contact_person: '',
+  telephone: '',
+  email: '',
+  district: '',
+  sub_county: '',
+  address: '',
+  notes: '',
 });
 
-/* ── Summary KPIs ──────────────────────────────────────────────── */
-const totalVerified  = computed(() => directoryRows.value.filter(c => c.badges.includes('Verified')).length);
-const totalExport    = computed(() => directoryRows.value.filter(c => c.exportReady).length);
-const totalMembers   = computed(() => directoryRows.value.reduce((s, c) => s + c.members, 0).toLocaleString());
+const cooperatives = computed(() => props.cooperatives.map((cooperative) => {
+  const name = cooperative.name || 'Unnamed cooperative';
+  const status = String(cooperative.status || 'active').toLowerCase();
+  const statusLabel = status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-/* ── Static mock data ──────────────────────────────────────────── */
-const featured = [
-    { label: 'Best Quality',       name: 'Sipi Falls Cooperative',      region: 'Kapchorwa, Uganda', type: 'Arabica',        score: 91.2, badge: 'Specialty Grade', badgeTone: 'success' },
-    { label: 'Highest Production', name: 'Bugisu Cooperative Union',    region: 'Mbale, Uganda',    type: 'Washed Arabica', score: 88.0, badge: 'Top Exporter',    badgeTone: 'primary' },
-    { label: 'Most Export-Ready',  name: 'Rwenzori Farmers Ltd',        region: 'Kasese, Uganda',   type: 'Arabica',        score: 87.6, badge: 'Export Ready',    badgeTone: 'info'    },
-];
+  return {
+    ...cooperative,
+    displayId: cooperative.code || cooperative.registration_number || `#${cooperative.id}`,
+    initials: name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase(),
+    district: cooperative.district || '—',
+    subCounty: cooperative.sub_county || '',
+    location: [cooperative.sub_county, cooperative.district, cooperative.address].filter(Boolean).join(', ') || '—',
+    membersCount: Number(cooperative.members_count ?? cooperative.farmers_count ?? 0),
+    contact: cooperative.contact_person || '—',
+    status,
+    statusLabel,
+    statusClass: ['pending', 'pending_review'].includes(status)
+      ? 'bg-secondary-fixed text-on-secondary-fixed'
+      : 'bg-primary-fixed text-on-primary-fixed',
+    registered: cooperative.created_at ? new Date(cooperative.created_at).toLocaleDateString() : '—',
+  };
+}));
 
-const regions = [
-    { name: 'Uganda',   coops: 142, volume: '84,000 tons', quality: '86–91', demand: 'High',   tone: 'success' },
-    { name: 'Ethiopia', coops: 98,  volume: '62,000 tons', quality: '88–92', demand: 'Extreme',tone: 'danger'  },
-    { name: 'Kenya',    coops: 54,  volume: '38,000 tons', quality: '85–90', demand: 'High',   tone: 'success' },
-    { name: 'Colombia', coops: 76,  volume: '55,000 tons', quality: '84–89', demand: 'Medium', tone: 'warning' },
-    { name: 'Brazil',   coops: 210, volume: '220,000 tons',quality: '80–86', demand: 'Stable', tone: 'secondary'},
-];
+const districts = computed(() => [...new Set(cooperatives.value.map((cooperative) => cooperative.district).filter((district) => district !== '—'))].sort());
+const activeCooperativeCount = computed(() => cooperatives.value.filter((cooperative) => ['active', 'verified'].includes(cooperative.status)).length);
+const pendingCooperativeCount = computed(() => cooperatives.value.filter((cooperative) => ['pending', 'pending_review'].includes(cooperative.status)).length);
+const cooperativeMemberCount = computed(() => cooperatives.value.reduce((total, cooperative) => total + cooperative.membersCount, 0));
+const districtCount = computed(() => districts.value.length);
 
-const perfBars = [58, 68, 72, 80, 76, 88, 84, 92, 86, 90, 88, 94];
-const qualBars = [72, 78, 74, 84, 80, 88, 84, 90, 86, 88, 91, 92];
+const productionMetrics = computed(() => {
+  const yearFactor = prodYear.value === '2024/25' ? 0.88 : 1;
+  const typeFactor = prodType.value === 'arabica' ? 0.56 : prodType.value === 'robusta' ? 0.44 : 1;
+  const regionMap = {
+    all: 1,
+    Western: 0.34,
+    Eastern: 0.27,
+    Central: 0.24,
+    Northern: 0.15,
+  };
+  const scale = yearFactor * typeFactor * (regionMap[prodRegion.value] || 1);
+  const fmt = (val) => `${Math.round(val * scale).toLocaleString()} MT`;
 
-const availableLots = [
-    { coop: 'Sipi Falls Cooperative',   lots: 3, price: '$5.00–5.40', score: 91.2, demand: 'High',   tone: 'success' },
-    { coop: 'Bugisu Cooperative Union', lots: 5, price: '$4.60–4.90', score: 88.0, demand: 'High',   tone: 'success' },
-    { coop: 'Rwenzori Farmers Ltd',     lots: 2, price: '$4.20–4.60', score: 87.6, demand: 'Medium', tone: 'warning' },
-    { coop: 'Kyoga Robusta Union',      lots: 7, price: '$1.80–2.10', score: 84.2, demand: 'Extreme',tone: 'danger'  },
-];
+  return {
+    expected: fmt(2100),
+    reported: fmt(1840),
+    harvested: fmt(1620),
+    collected: fmt(1495),
+    verified: fmt(1180),
+    available: fmt(845),
+  };
+});
 
-const certifications = [
-    { label: 'Organic Certification',  count: 84,  total: 142, pct: 59, tone: 'success' },
-    { label: 'Fairtrade',              count: 62,  total: 142, pct: 44, tone: 'warning' },
-    { label: 'Rainforest Alliance',    count: 38,  total: 142, pct: 27, tone: 'primary' },
-    { label: 'Local Compliance',       count: 138, total: 142, pct: 97, tone: 'success' },
-];
+const filteredCooperatives = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+  const district = districtFilter.value;
 
-const sourcingRequests = ref([
-    { buyer: 'Nordic Roasters',    region: 'Uganda',   type: 'Arabica', qty: '5,000 kg',  status: 'Open',      tone: 'success' },
-    { buyer: 'Berlin Kaffee',      region: 'Ethiopia', type: 'Arabica', qty: '3,200 kg',  status: 'Matched',   tone: 'primary' },
-    { buyer: 'Dubai Specialty Co', region: 'Uganda',   type: 'Robusta', qty: '12,000 kg', status: 'Fulfilled', tone: 'secondary'},
-    { buyer: 'NYC Roast Guild',    region: 'Kenya',    type: 'AA',      qty: '2,800 kg',  status: 'Open',      tone: 'success' },
-]);
+  const list = cooperatives.value.filter((coop) => {
+    const matchesTab = activeTab.value === 'all'
+      || (activeTab.value === 'active' && ['active', 'verified'].includes(coop.status))
+      || (activeTab.value === 'pending' && ['pending', 'pending_review'].includes(coop.status));
+    const matchesDistrict = district === 'all' || coop.district === district;
+    if (!matchesTab || !matchesDistrict) return false;
+    if (!query) return true;
 
-const insights = [
-    { text: 'Ugandan cooperatives are increasingly export-ready — 68% now hold valid export permits.',    tone: 'success' },
-    { text: 'Rwenzori cooperatives show high specialty potential with cupping scores averaging 88+.',     tone: 'primary' },
-    { text: 'Demand for certified cooperatives is rising in EU markets — Fairtrade sees 32% YoY growth.',tone: 'warning' },
-];
+    const searchableText = [
+      coop.displayId,
+      coop.name,
+      coop.district,
+      coop.subCounty,
+      coop.registration_number,
+      coop.contact,
+      coop.statusLabel,
+      coop.registered,
+    ]
+      .join(' ')
+      .toLowerCase();
 
-const alerts = reactive({ newCoop: true, certUpdates: true, exportStatus: false, highDemand: true });
+    return searchableText.includes(query);
+  });
 
-/* ── Chatbot ───────────────────────────────────────────────────── */
-const chatOpen  = ref(false);
-const chatInput = ref('');
-const chatMsgs  = ref([
-    { role: 'bot', text: "Hi! I'm your Bean Origin Cooperative Advisor. I can help you find the best cooperatives, check certifications, and discover sourcing opportunities. What are you looking for?" },
-]);
-const prompts = ['Which cooperative should I source from?', 'Are cooperatives verified?', 'Which region has best quality?', 'Which cooperatives are export ready?'];
-const sendChat = () => {
-    const t = chatInput.value.trim();
-    if (!t) return;
-    chatMsgs.value.push({ role: 'user', text: t });
-    chatInput.value = '';
-    setTimeout(() => chatMsgs.value.push({ role: 'bot', text: 'Sipi Falls Cooperative offers the best quality (91.2 cupping score) with full export readiness and organic certification — ideal for specialty roasters. Bugisu Cooperative Union offers the highest volume at competitive prices.' }), 700);
-};
-const usePrompt = (p) => { chatInput.value = p; sendChat(); };
+  return list;
+});
 
-const badgeClass = (b) => {
-    if (b === 'Verified')     return 'bg-success-subtle text-success-emphasis border border-success-subtle';
-    if (b === 'Export Ready') return 'bg-primary-subtle text-primary-emphasis border border-primary-subtle';
-    if (b === 'Organic')      return 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
-    if (b === 'Fairtrade')    return 'bg-info-subtle text-info-emphasis border border-info-subtle';
-    return 'bg-light text-secondary border';
-};
+const summaryText = computed(() => {
+  const query = searchQuery.value.trim();
+  const visibleCount = filteredCooperatives.value.length;
+  return activeTab.value === 'all' && !query && districtFilter.value === 'all'
+    ? `Showing ${visibleCount} registered cooperatives`
+    : `Showing ${visibleCount} matching cooperatives`;
+});
+
+function jumpToPendingAudit() {
+  activeTab.value = 'pending';
+  directorySectionRef.value?.scrollIntoView({ behavior: 'smooth' });
+}
+
+function jumpToAttentionSection() {
+  attentionSectionRef.value?.scrollIntoView({ behavior: 'smooth' });
+}
+
+function openRegisterModal() {
+  form.reset();
+  form.clearErrors();
+  addModalOpen.value = true;
+}
+
+function closeRegisterModal() {
+  addModalOpen.value = false;
+}
+
+function saveCooperative() {
+  form.post(route('cooperative.store'), {
+    preserveScroll: true,
+    onSuccess: () => {
+      closeRegisterModal();
+      form.reset();
+    },
+  });
+}
+
+function openUploadModal() {
+  selectedFileName.value = '';
+  uploadModalOpen.value = true;
+}
+
+function handleActionMenu(command) {
+  if (command === 'upload') openUploadModal();
+  if (command === 'audit') jumpToPendingAudit();
+  if (command === 'quality') jumpToAttentionSection();
+}
+
+function closeUploadModal() {
+  uploadModalOpen.value = false;
+}
+
+function handleFileSelect(file) {
+  selectedFileName.value = file?.name || '';
+}
+
+function exportDirectoryCsv() {
+  const headers = ['ID', 'Cooperative', 'Registration Number', 'District', 'Sub-county', 'Members', 'Contact Person', 'Telephone', 'Email', 'Status', 'Registered'];
+  const rows = filteredCooperatives.value.map((c) => [
+    c.displayId,
+    `"${c.name}"`,
+    c.registration_number || '',
+    c.district,
+    c.sub_county || '',
+    c.membersCount,
+    `"${c.contact}"`,
+    c.telephone || '',
+    c.email || '',
+    c.statusLabel,
+    c.registered,
+  ]);
+  const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', 'bean-origin-cooperatives.csv');
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 </script>
 
 <template>
-    <AppLayout title="Cooperative Directory" full-width flush :show-banner="false">
-        <Head title="Cooperative Directory" />
+  <MainLayout title="Cooperatives">
+  <Head title="Cooperatives · Bean Origin">
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+  </Head>
+  <div class="cooperative-page">
+        <div class="flex flex-col w-full font-body text-on-surface gap-3">
 
-        <div class="cp-page">
+          <!-- A. Page Header & Contextual Actions -->
+          <section class="flex flex-col gap-3">
+            <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+              <div class="min-w-0">
+                <div class="flex items-center gap-3 flex-wrap">
+                  <h1 class="font-headline text-3xl font-extrabold tracking-tight text-on-surface">Cooperatives</h1>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-bold font-mono tracking-wide bg-secondary-fixed text-on-secondary-fixed whitespace-nowrap">COOP-NET-2026</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed uppercase tracking-wider whitespace-nowrap">Season 2025/26</span>
+                </div>
+                <p class="text-sm text-on-surface-variant font-medium mt-1">
+                  Manage cooperatives, their members, geographic presence and coffee production across origin markets.
+                </p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 relative">
+                <el-button class="coop-toolbar-button" plain size="small" @click="exportDirectoryCsv">
+                  <span class="material-symbols-outlined text-[16px]">download</span>
+                  <span>Export Data</span>
+                </el-button>
+                <el-button class="coop-toolbar-button coop-toolbar-button--primary" type="primary" size="small" @click="openRegisterModal">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                  <span>Register Cooperative</span>
+                </el-button>
+                <el-dropdown trigger="click" placement="bottom-end" @command="handleActionMenu">
+                  <el-button class="coop-toolbar-icon-button" plain size="small" aria-label="More cooperative actions">
+                    <span class="material-symbols-outlined text-[18px]">more_vert</span>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu class="coop-action-dropdown">
+                      <el-dropdown-item command="upload">
+                        <span class="flex items-center gap-2"><span class="material-symbols-outlined text-[16px] text-primary">upload_file</span><span>Upload Cooperatives List</span></span>
+                      </el-dropdown-item>
+                      <el-dropdown-item command="audit">
+                        <span class="flex items-center gap-2"><span class="material-symbols-outlined text-[16px] text-secondary">fact_check</span><span>Review Audit Queue (5)</span></span>
+                      </el-dropdown-item>
+                      <el-dropdown-item command="quality">
+                        <span class="flex items-center gap-2"><span class="material-symbols-outlined text-[16px] text-error">warning</span><span>Data Quality Alerts</span></span>
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
+            </div>
+          </section>
 
-            <!-- ── 1. Header ──────────────────────────────────────────── -->
-            <div class="cp-header">
-                <div class="container-fluid px-3 px-lg-4">
-                    <div class="d-flex align-items-start justify-content-between gap-3 py-3 flex-wrap">
+          <!-- B. Cooperative Performance Overview (4 Metrics) -->
+          <section aria-label="Cooperative Performance Overview">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              <div class="coop-stat-card bg-surface-container-lowest p-2.5 rounded-xl border border-outline-variant/15 relative overflow-hidden">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Total Registered Cooperatives</div>
+                <div class="text-2xl font-extrabold font-mono text-on-surface mt-1 tabular-nums">{{ cooperatives.length }}</div>
+                <div class="text-xs text-on-surface-variant mt-1 flex items-center justify-between gap-1.5">
+                  <span>Registered cooperatives</span>
+                </div>
+                <div class="absolute right-2.5 top-2.5 text-primary/15">
+                  <span class="material-symbols-outlined text-2xl">domain</span>
+                </div>
+              </div>
+
+              <div class="coop-stat-card bg-surface-container-lowest p-2.5 rounded-xl border border-outline-variant/15 relative overflow-hidden">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Total Cooperative Members</div>
+                <div class="text-2xl font-extrabold font-mono text-on-surface mt-1 tabular-nums">{{ cooperativeMemberCount.toLocaleString() }}</div>
+                <div class="text-xs text-on-surface-variant mt-1 flex items-center justify-between gap-1.5">
+                  <span>People and businesses registered as members</span>
+                </div>
+                <div class="absolute right-2.5 top-2.5 text-primary/15">
+                  <span class="material-symbols-outlined text-2xl">groups</span>
+                </div>
+              </div>
+
+              <div class="coop-stat-card bg-surface-container-lowest p-2.5 rounded-xl border border-outline-variant/15 relative overflow-hidden">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Active Cooperatives</div>
+                <div class="text-2xl font-extrabold font-mono text-on-surface mt-1 tabular-nums">{{ activeCooperativeCount }}</div>
+                <div class="text-xs text-on-surface-variant mt-1 flex items-center justify-between gap-1.5">
+                  <span>{{ pendingCooperativeCount }} pending review</span>
+                </div>
+                <div class="absolute right-2.5 top-2.5 text-primary/15">
+                  <span class="material-symbols-outlined text-2xl">verified_user</span>
+                </div>
+              </div>
+
+              <div class="coop-stat-card production-capacity-card bg-primary text-on-primary p-2.5 rounded-xl relative overflow-hidden">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-on-primary-container">Districts Represented</div>
+                <div class="text-2xl font-black font-mono mt-1 text-white tabular-nums">{{ districtCount }}</div>
+                <div class="text-xs text-on-primary-container mt-1 flex items-center justify-between gap-1.5">
+                  <span>Based on cooperative records</span>
+                </div>
+                <div class="absolute right-2.5 top-2.5 text-white/15">
+                  <span class="material-symbols-outlined text-2xl">inventory_2</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- E. Production & Supply Intelligence -->
+          <section class="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/15 flex flex-col gap-3">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="font-headline text-sm font-extrabold text-on-surface">Production &amp; Supply Intelligence</h2>
+                </div>
+                <p class="text-xs text-on-surface-variant mt-0.5">Distinguishes pre-season estimates, cooperative-reported harvest figures, and warehouse-verified inventory.</p>
+              </div>
+              <div class="coop-production-filters flex flex-wrap items-center gap-2 text-xs">
+                <el-select v-model="prodYear" size="small" class="coop-filter-select coop-production-filter coop-production-filter--year" aria-label="Crop year">
+                  <el-option label="Crop Year: 2025/26" value="2025/26" />
+                  <el-option label="Crop Year: 2024/25" value="2024/25" />
+                </el-select>
+                <el-select v-model="prodType" size="small" class="coop-filter-select coop-production-filter coop-production-filter--type" aria-label="Coffee type">
+                  <el-option label="Coffee: All Types" value="all" />
+                  <el-option label="Arabica" value="arabica" />
+                  <el-option label="Robusta" value="robusta" />
+                </el-select>
+                <el-select v-model="prodRegion" size="small" class="coop-filter-select coop-production-filter coop-production-filter--region" aria-label="Production region">
+                  <el-option label="Region: All" value="all" />
+                  <el-option label="Western" value="Western" />
+                  <el-option label="Eastern" value="Eastern" />
+                  <el-option label="Central" value="Central" />
+                  <el-option label="Northern" value="Northern" />
+                </el-select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
+              <div class="p-3 rounded-lg bg-surface-container-low/70 border border-outline-variant/20">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Expected</span>
+                  <span class="px-1.5 py-0.5 rounded bg-surface-container text-[9px] font-bold text-on-surface-variant">ESTIMATE</span>
+                </div>
+                <div class="text-xl font-extrabold font-mono text-on-surface mt-2 tabular-nums">{{ productionMetrics.expected }}</div>
+                <div class="text-[11px] text-on-surface-variant mt-1">Pre-harvest forecast</div>
+              </div>
+
+              <div class="p-3 rounded-lg bg-surface-container-low/70 border border-outline-variant/20">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Reported</span>
+                  <span class="px-1.5 py-0.5 rounded bg-tertiary-fixed text-[9px] font-bold text-on-tertiary-fixed">REPORTED</span>
+                </div>
+                <div class="text-xl font-extrabold font-mono text-on-surface mt-2 tabular-nums">{{ productionMetrics.reported }}</div>
+                <div class="text-[11px] text-on-surface-variant mt-1">30 coops submitted</div>
+              </div>
+
+              <div class="p-3 rounded-lg bg-surface-container-low/70 border border-outline-variant/20">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Harvested</span>
+                  <span class="px-1.5 py-0.5 rounded bg-tertiary-fixed text-[9px] font-bold text-on-tertiary-fixed">FIELD LOG</span>
+                </div>
+                <div class="text-xl font-extrabold font-mono text-on-surface mt-2 tabular-nums">{{ productionMetrics.harvested }}</div>
+                <div class="text-[11px] text-on-surface-variant mt-1">Cherry &amp; parchment</div>
+              </div>
+
+              <div class="p-3 rounded-lg bg-surface-container-low/70 border border-outline-variant/20">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Collected</span>
+                  <span class="px-1.5 py-0.5 rounded bg-secondary-fixed text-[9px] font-bold text-on-secondary-fixed">INTAKE</span>
+                </div>
+                <div class="text-xl font-extrabold font-mono text-on-surface mt-2 tabular-nums">{{ productionMetrics.collected }}</div>
+                <div class="text-[11px] text-on-surface-variant mt-1">Station weigh-ins</div>
+              </div>
+
+              <div class="p-3 rounded-lg bg-primary-fixed/35 border border-primary/20">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-primary">Physical Stock</span>
+                  <span class="px-1.5 py-0.5 rounded bg-primary-fixed text-[9px] font-bold text-on-primary-fixed">VERIFIED</span>
+                </div>
+                <div class="text-xl font-extrabold font-mono text-primary mt-2 tabular-nums">{{ productionMetrics.verified }}</div>
+                <div class="text-[11px] text-on-surface-variant mt-1">Graded &amp; warehoused</div>
+              </div>
+
+              <div class="p-3 rounded-lg bg-primary-fixed/35 border border-primary/20">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-primary">For Sale</span>
+                  <span class="px-1.5 py-0.5 rounded bg-primary/10 text-[9px] font-bold text-primary">LISTED</span>
+                </div>
+                <div class="text-xl font-extrabold font-mono text-primary mt-2 tabular-nums">{{ productionMetrics.available }}</div>
+                <div class="text-[11px] text-on-surface-variant mt-1">Open exchange lots</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- F. Cooperative Directory (Table View + Card/Grid View) -->
+          <section ref="directorySectionRef" class="bg-surface-container-lowest rounded-xl border border-outline-variant/15 overflow-hidden">
+            <!-- Controls Bar -->
+            <div class="px-3 pt-3 pb-3 flex flex-col gap-2.5 border-b border-outline-variant/25 min-w-0">
+              <div class="coop-directory-toolbar flex flex-wrap items-center justify-between gap-3 min-w-0">
+                <div class="flex items-center gap-1 p-1 bg-surface-container-low rounded-lg w-fit whitespace-nowrap" role="tablist" aria-label="Cooperative Status Filter">
+                  <el-button
+                    text
+                    native-type="button"
+                    role="tab"
+                    :aria-selected="activeTab === 'all'"
+                    :class="activeTab === 'all'
+                      ? 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md bg-primary text-on-primary transition-colors whitespace-nowrap'
+                      : 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors whitespace-nowrap'"
+                    @click="activeTab = 'all'"
+                  >
+                    <el-icon><OfficeBuilding /></el-icon>
+                    <span>All Cooperatives</span>
+                    <span
+                      :class="activeTab === 'all'
+                        ? 'px-1.5 py-0.5 rounded text-[10px] font-mono bg-primary-container text-on-primary tabular-nums'
+                        : 'px-1.5 py-0.5 rounded text-[10px] font-mono bg-surface-container text-on-surface-variant tabular-nums'"
+                    >{{ cooperatives.length }}</span>
+                  </el-button>
+                  <el-button
+                    text
+                    native-type="button"
+                    role="tab"
+                    :aria-selected="activeTab === 'active'"
+                    :class="activeTab === 'active'
+                      ? 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md bg-primary text-on-primary transition-colors whitespace-nowrap'
+                      : 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors whitespace-nowrap'"
+                    @click="activeTab = 'active'"
+                  >
+                    <el-icon><CircleCheck /></el-icon>
+                    <span>Active</span>
+                    <span
+                      :class="activeTab === 'active'
+                        ? 'px-1.5 py-0.5 rounded text-[10px] font-mono bg-primary-container text-on-primary tabular-nums'
+                        : 'px-1.5 py-0.5 rounded text-[10px] font-mono bg-surface-container text-on-surface-variant tabular-nums'"
+                    >{{ activeCooperativeCount }}</span>
+                  </el-button>
+                  <el-button
+                    text
+                    native-type="button"
+                    role="tab"
+                    :aria-selected="activeTab === 'pending'"
+                    :class="activeTab === 'pending'
+                      ? 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-md bg-primary text-on-primary transition-colors whitespace-nowrap'
+                      : 'coop-tab inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors whitespace-nowrap'"
+                    @click="activeTab = 'pending'"
+                  >
+                    <el-icon><Clock /></el-icon>
+                    <span>Pending Review</span>
+                    <span
+                      :class="activeTab === 'pending'
+                        ? 'px-1.5 py-0.5 rounded text-[10px] font-mono bg-primary-container text-on-primary tabular-nums'
+                        : 'px-1.5 py-0.5 rounded text-[10px] font-mono bg-surface-container text-on-surface-variant tabular-nums'"
+                    >{{ pendingCooperativeCount }}</span>
+                  </el-button>
+                </div>
+
+                <div class="coop-directory-filters">
+                  <el-input v-model="searchQuery" size="small" class="coop-filter-input" placeholder="Search name or ID" clearable aria-label="Search cooperatives">
+                    <template #prefix><el-icon><Search /></el-icon></template>
+                  </el-input>
+                  <el-select v-model="districtFilter" size="small" class="coop-filter-select" aria-label="Filter by district">
+                    <el-option label="All Districts" value="all" />
+                    <el-option v-for="district in districts" :key="district" :label="district" :value="district" />
+                  </el-select>
+                  <div class="flex items-center bg-surface-container-low p-0.5 rounded-md">
+                    <el-button
+                      text
+                      native-type="button"
+                      class="coop-view-mode-button"
+                      :class="viewMode === 'table'
+                        ? 'px-2.5 py-1 rounded text-xs font-bold bg-surface-container-lowest text-primary flex items-center gap-1'
+                        : 'px-2.5 py-1 rounded text-xs font-semibold text-on-surface-variant hover:text-on-surface flex items-center gap-1'"
+                      @click="viewMode = 'table'"
+                    >
+                      <span class="material-symbols-outlined text-[15px]">table_rows</span>
+                      <span>Table</span>
+                    </el-button>
+                    <el-button
+                      text
+                      native-type="button"
+                      class="coop-view-mode-button"
+                      :class="viewMode === 'cards'
+                        ? 'px-2.5 py-1 rounded text-xs font-bold bg-surface-container-lowest text-primary flex items-center gap-1'
+                        : 'px-2.5 py-1 rounded text-xs font-semibold text-on-surface-variant hover:text-on-surface flex items-center gap-1'"
+                      @click="viewMode = 'cards'"
+                    >
+                      <span class="material-symbols-outlined text-[15px]">grid_view</span>
+                      <span>Cards</span>
+                    </el-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Table View -->
+            <div v-if="viewMode === 'table'" class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-surface-container-low/70 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/25">
+                    <th class="py-3 px-4"><span class="inline-flex items-center gap-1.5"><el-icon><OfficeBuilding /></el-icon>Cooperative</span></th>
+                    <th class="py-3 px-2.5 whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><el-icon><Tickets /></el-icon>Reg. ID</span></th>
+                    <th class="py-3 px-2.5"><span class="inline-flex items-center gap-1.5"><el-icon><Location /></el-icon>Location</span></th>
+                    <th class="py-3 px-2.5 text-right whitespace-nowrap"><span class="inline-flex items-center justify-end gap-1.5"><el-icon><User /></el-icon>Members</span></th>
+                    <th class="py-3 px-2.5"><span class="inline-flex items-center gap-1.5"><el-icon><Phone /></el-icon>Contact</span></th>
+                    <th class="py-3 px-2.5"><span class="inline-flex items-center gap-1.5"><el-icon><CircleCheck /></el-icon>Status</span></th>
+                    <th class="py-3 px-2.5 whitespace-nowrap"><span class="inline-flex items-center gap-1.5"><el-icon><Calendar /></el-icon>Registered</span></th>
+                    <th class="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-outline-variant/20 text-xs">
+                  <tr
+                    v-for="coop in filteredCooperatives"
+                    :key="coop.id"
+                    class="hover:bg-surface-container-low/50 transition-colors"
+                  >
+                    <td class="py-3 px-4">
+                      <div class="flex items-center gap-2">
+                        <div class="w-7 h-7 rounded-md flex items-center justify-center font-bold text-[11px] shrink-0 bg-surface-container text-on-surface">{{ coop.initials }}</div>
                         <div>
-                            <div class="cp-kicker">Cooperative Network</div>
-                            <h1 class="cp-title mb-0">Cooperative Directory</h1>
-                            <p class="cp-subtitle mb-0">Discover verified coffee cooperatives across producing regions</p>
+                          <div class="font-semibold text-on-surface">{{ coop.name }}</div>
+                          <div class="text-[10px] text-on-surface-variant">{{ coop.subCounty || 'Cooperative' }}</div>
                         </div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <Link :href="route('cooperative.create')" class="btn cp-btn-primary btn-sm"><el-icon><Star /></el-icon> Add Cooperative</Link>
-                            <button class="btn cp-btn-outline btn-sm"><el-icon><Download /></el-icon> Export Directory</button>
-                            <button class="btn cp-btn-ghost btn-sm"><el-icon><ChatDotRound /></el-icon> Ask Advisor</button>
-                        </div>
-                    </div>
-
-                    <!-- Filter bar -->
-                    <div class="cp-filters pb-3">
-                        <div class="cp-search-wrap">
-                            <el-icon class="cp-search-icon"><View /></el-icon>
-                            <input v-model="search" class="cp-search-input" placeholder="Search cooperatives…">
-                        </div>
-                        <select v-model="regionF" class="cp-select">
-                            <option v-for="r in regionOptions" :key="r" :value="r">{{ r === 'All' ? 'All Regions' : r }}</option>
-                        </select>
-                        <select v-model="coffeeTypeF" class="cp-select">
-                            <option value="All">All Coffee Types</option>
-                            <option>Arabica</option>
-                            <option>Robusta</option>
-                            <option>Washed Arabica</option>
-                        </select>
-                        <select v-model="certF" class="cp-select">
-                            <option value="All">All Certifications</option>
-                            <option>Organic</option>
-                            <option>Fairtrade</option>
-                            <option>Rainforest Alliance</option>
-                        </select>
-                        <select v-model="sizeF" class="cp-select">
-                            <option value="All">All Sizes</option>
-                            <option>Small</option>
-                            <option>Medium</option>
-                            <option>Large</option>
-                        </select>
-                        <select v-model="exportF" class="cp-select">
-                            <option value="All">Export Status: All</option>
-                            <option value="Yes">Export Ready</option>
-                            <option value="No">Not Ready</option>
-                        </select>
-                    </div>
-                </div>
+                      </div>
+                    </td>
+                    <td class="py-3 px-2.5 font-mono font-bold text-primary whitespace-nowrap">{{ coop.displayId }}</td>
+                    <td class="py-3 px-2.5 text-on-surface-variant">{{ coop.location }}</td>
+                    <td class="py-3 px-2.5 text-right font-mono font-bold text-on-surface tabular-nums">{{ coop.membersCount }}</td>
+                    <td class="py-3 px-2.5 text-on-surface-variant">{{ coop.contact }}</td>
+                    <td class="py-3 px-2.5">
+                      <span
+                        class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap"
+                        :class="coop.statusClass"
+                      >{{ coop.statusLabel }}</span>
+                    </td>
+                    <td class="py-3 px-2.5 font-mono text-[11px] text-on-surface-variant whitespace-nowrap">{{ coop.registered }}</td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                      <Link :href="route('cooperative.show', coop.id)">
+                        <el-button text native-type="button" class="coop-row-action inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-container-low hover:bg-surface-container-high text-primary font-semibold transition-colors">
+                          <span>View</span>
+                          <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+                        </el-button>
+                      </Link>
+                    </td>
+                  </tr>
+                </tbody>
+                <tbody v-if="filteredCooperatives.length === 0">
+                  <tr><td colspan="8" class="px-4 py-10 text-center text-sm text-on-surface-variant">No cooperatives match these filters.</td></tr>
+                </tbody>
+              </table>
             </div>
 
-            <div class="container-fluid px-3 px-lg-4 py-3">
-
-                <!-- ── 2. Insight Strip ────────────────────────────────── -->
-                <div class="cp-insight mb-3">
-                    <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <div class="cp-insight__left">
-                            <el-icon><Opportunity /></el-icon>
-                            <span>Ugandan cooperatives show strong export-ready volumes with increasing global demand.</span>
-                        </div>
-                        <div class="d-flex gap-2 flex-wrap ms-auto">
-                            <span class="cp-insight-badge cp-insight-badge--green">Verified Network</span>
-                            <span class="cp-insight-badge cp-insight-badge--soft">High Demand</span>
-                            <span class="cp-insight-badge cp-insight-badge--muted">Export Ready</span>
-                        </div>
+            <!-- Card/Grid View -->
+            <div v-else class="p-3 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              <div
+                v-for="coop in filteredCooperatives"
+                :key="coop.id"
+                class="p-3 rounded-xl bg-surface-container-low/50 border border-outline-variant/25 flex flex-col justify-between gap-2.5"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <div
+                      class="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-xs bg-surface-container text-on-surface"
+                    >{{ coop.initials }}</div>
+                    <div>
+                      <div class="font-bold text-sm text-on-surface">{{ coop.name }}</div>
+                      <div class="text-[11px] text-on-surface-variant">{{ coop.location }} · {{ coop.displayId }}</div>
                     </div>
+                  </div>
+                  <span
+                    class="px-2 py-0.5 rounded text-[10px] font-bold uppercase"
+                    :class="coop.statusClass"
+                  >{{ coop.statusLabel }}</span>
                 </div>
-
-                <!-- ── 3. KPI Summary ──────────────────────────────────── -->
-                <div class="row g-2 mb-3">
-                    <div class="col-6 col-sm-4 col-lg">
-                        <div class="cp-kpi h-100">
-                            <span class="cp-kpi__label">Total Cooperatives</span>
-                            <div class="cp-kpi__value">{{ props.cooperatives.length }}</div>
-                            <div class="cp-kpi__sub cp-up">↑ +4% this month</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg">
-                        <div class="cp-kpi h-100">
-                            <span class="cp-kpi__label">Verified</span>
-                            <div class="cp-kpi__value cp-kpi__value--success">{{ totalVerified }}</div>
-                            <div class="cp-kpi__sub">Platform verified</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg">
-                        <div class="cp-kpi h-100">
-                            <span class="cp-kpi__label">Export Ready</span>
-                            <div class="cp-kpi__value cp-kpi__value--primary">{{ totalExport }}</div>
-                            <div class="cp-kpi__sub">Ready to ship</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg">
-                        <div class="cp-kpi h-100">
-                            <span class="cp-kpi__label">Active Sourcing</span>
-                            <div class="cp-kpi__value cp-kpi__value--warning">{{ sourcingRequests.filter(s => s.status === 'Open').length }}</div>
-                            <div class="cp-kpi__sub">Open requests</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg">
-                        <div class="cp-kpi h-100">
-                            <span class="cp-kpi__label">Member Network</span>
-                            <div class="cp-kpi__value" style="font-size:.9375rem;">{{ totalMembers }}</div>
-                            <div class="cp-kpi__sub">Across all cooperatives</div>
-                        </div>
-                    </div>
+                <div class="grid grid-cols-2 gap-2 text-xs bg-surface-container-lowest p-2.5 rounded-lg">
+                  <div>
+                    <span class="text-[10px] text-on-surface-variant block">Members</span>
+                    <span class="font-mono font-bold text-on-surface">{{ coop.membersCount }} members</span>
+                  </div>
                 </div>
-
-                <!-- ── View toggle ─────────────────────────────────────── -->
-                <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-                    <div style="font-size:.875rem; font-weight:600; color:var(--on-surface);">
-                        Showing <strong>{{ filteredRows.length }}</strong> of <strong>{{ directoryRows.length }}</strong> cooperatives
-                    </div>
-                    <div class="cp-view-toggle">
-                        <button class="cp-view-btn" :class="{ 'cp-view-btn--active': viewMode === 'grid' }" @click="viewMode = 'grid'">
-                            <el-icon><CollectionTag /></el-icon> Grid
-                        </button>
-                        <button class="cp-view-btn" :class="{ 'cp-view-btn--active': viewMode === 'table' }" @click="viewMode = 'table'">
-                            <el-icon><DataLine /></el-icon> Table
-                        </button>
-                    </div>
+                <div class="flex items-center justify-between gap-2 pt-1 text-xs">
+                  <Link :href="route('cooperative.show', coop.id)" class="text-primary font-bold hover:underline">View Profile →</Link>
                 </div>
-
-                <!-- ── 4. Grid View ────────────────────────────────────── -->
-                <div v-if="viewMode === 'grid'" class="mb-3">
-                    <div v-if="!filteredRows.length" class="cp-empty">
-                        <div class="cp-empty__icon"><el-icon :size="22"><Warning /></el-icon></div>
-                        <div class="cp-empty__title">No cooperatives match your filters</div>
-                        <p class="cp-empty__text">Try adjusting your search term or filter selections.</p>
-                    </div>
-                    <div v-else class="row g-3">
-                        <div v-for="coop in filteredRows" :key="coop.id" class="col-12 col-sm-6 col-lg-4">
-                            <div class="cp-coop-card h-100">
-                                <!-- Card header -->
-                                <div class="d-flex align-items-start gap-3 mb-3">
-                                    <div class="cp-coop-avatar">{{ coop.initials }}</div>
-                                    <div class="flex-fill min-w-0">
-                                        <div class="cp-coop-name">{{ coop.name }}</div>
-                                        <div class="d-flex align-items-center gap-1 mt-1">
-                                            <el-icon style="font-size:11px; color:var(--on-surface-var);"><Location /></el-icon>
-                                            <span class="cp-coop-location">{{ coop.territory }}</span>
-                                        </div>
-                                    </div>
-                                    <div class="cp-score-badge" :class="coop.score >= 88 ? 'cp-score-badge--high' : 'cp-score-badge--mid'">
-                                        {{ coop.score }}
-                                    </div>
-                                </div>
-                                <!-- Stats row -->
-                                <div class="row g-1 mb-2">
-                                    <div class="col-4"><div class="cp-stat-cell"><span>Members</span><strong>{{ coop.membersLabel }}</strong></div></div>
-                                    <div class="col-4"><div class="cp-stat-cell"><span>Production</span><strong>{{ coop.production }}</strong></div></div>
-                                    <div class="col-4"><div class="cp-stat-cell"><span>Size</span><strong>{{ coop.size }}</strong></div></div>
-                                </div>
-                                <!-- Coffee types -->
-                                <div class="d-flex flex-wrap gap-1 mb-2">
-                                    <span v-for="t in coop.coffeeTypes" :key="t" class="cp-type-chip">{{ t }}</span>
-                                </div>
-                                <!-- Badges -->
-                                <div class="d-flex flex-wrap gap-1 mb-3">
-                                    <span v-for="b in coop.badges" :key="b" class="badge rounded-pill" :class="badgeClass(b)" style="font-size:.6rem; padding:2px 7px;">{{ b }}</span>
-                                </div>
-                                <!-- Actions -->
-                                <div class="d-flex gap-2 mt-auto">
-                                    <Link :href="route('cooperative.show', coop.id)" class="btn cp-btn-primary btn-sm flex-fill">
-                                        <el-icon><View /></el-icon> View Profile
-                                    </Link>
-                                    <button class="btn cp-btn-outline btn-sm flex-fill"><el-icon><ShoppingCart /></el-icon> View Lots</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ── 5. Table View ───────────────────────────────────── -->
-                <div v-if="viewMode === 'table'" class="cp-card cp-table-card p-0 overflow-hidden mb-3">
-                    <div class="table-responsive">
-                        <table class="table align-middle mb-0 cp-table">
-                            <thead>
-                                <tr>
-                                    <th><span class="cp-th"><el-icon><House /></el-icon> Cooperative</span></th>
-                                    <th><span class="cp-th"><el-icon><Location /></el-icon> Location</span></th>
-                                    <th><span class="cp-th"><el-icon><User /></el-icon> Members</span></th>
-                                    <th><span class="cp-th"><el-icon><Box /></el-icon> Production</span></th>
-                                    <th><span class="cp-th"><el-icon><Medal /></el-icon> Quality</span></th>
-                                    <th><span class="cp-th"><el-icon><Checked /></el-icon> Certifications</span></th>
-                                    <th><span class="cp-th"><el-icon><Van /></el-icon> Export</span></th>
-                                    <th class="text-end">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-if="!filteredRows.length">
-                                    <td colspan="8" class="text-center py-4 cp-td-muted">
-                                        <el-icon style="vertical-align:-2px; margin-right:5px;"><Warning /></el-icon>
-                                        No cooperatives match your filters.
-                                    </td>
-                                </tr>
-                                <tr v-for="coop in filteredRows" :key="coop.id" class="cp-table-row">
-                                    <td>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <div class="cp-coop-avatar cp-coop-avatar--sm">{{ coop.initials }}</div>
-                                            <div>
-                                                <div class="cp-item-name">{{ coop.name }}</div>
-                                                <div class="cp-td-muted" style="font-size:.7rem;">{{ coop.code || '—' }}</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="cp-td-muted">{{ coop.territory }}</td>
-                                    <td class="cp-td-muted">{{ coop.membersLabel }}</td>
-                                    <td class="cp-td-muted">{{ coop.production }}</td>
-                                    <td>
-                                        <span class="cp-score-pill" :class="coop.score >= 88 ? 'cp-score-pill--high' : 'cp-score-pill--mid'">{{ coop.score }}</span>
-                                    </td>
-                                    <td>
-                                        <div class="d-flex flex-wrap gap-1">
-                                            <span v-for="b in coop.badges" :key="b" class="badge rounded-pill" :class="badgeClass(b)" style="font-size:.58rem; padding:2px 6px;">{{ b }}</span>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span class="badge rounded-pill" style="font-size:.65rem;"
-                                            :class="coop.exportReady ? 'bg-success-subtle text-success-emphasis border border-success-subtle' : 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle'">
-                                            {{ coop.exportReady ? 'Ready' : 'Not Ready' }}
-                                        </span>
-                                    </td>
-                                    <td class="text-end">
-                                        <div class="cp-row-actions">
-                                            <el-tooltip content="View Profile" placement="top">
-                                                <Link :href="route('cooperative.show', coop.id)" class="cp-act-btn cp-act-btn--view">
-                                                    <el-icon><View /></el-icon>
-                                                </Link>
-                                            </el-tooltip>
-                                            <el-tooltip content="View Lots" placement="top">
-                                                <button type="button" class="cp-act-btn cp-act-btn--outline">
-                                                    <el-icon><ShoppingCart /></el-icon>
-                                                </button>
-                                            </el-tooltip>
-                                        </div>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="cp-table-footer">
-                        <span class="cp-td-muted" style="font-size:.75rem;">Showing {{ filteredRows.length }} of {{ directoryRows.length }} cooperatives</span>
-                        <button class="btn cp-btn-outline btn-sm ms-auto">Load More</button>
-                    </div>
-                </div>
-
-                <!-- ── 6. Featured Cooperatives ────────────────────────── -->
-                <div class="cp-card mb-3">
-                    <div class="cp-card-title mb-3">
-                        <el-icon class="cp-card-icon"><Medal /></el-icon>
-                        Featured Cooperatives
-                    </div>
-                    <div class="row g-3">
-                        <div v-for="feat in featured" :key="feat.label" class="col-12 col-md-4">
-                            <div class="cp-featured-card h-100">
-                                <div class="cp-featured-label">{{ feat.label }}</div>
-                                <div class="cp-featured-name">{{ feat.name }}</div>
-                                <div class="d-flex align-items-center gap-1 mb-2">
-                                    <el-icon style="font-size:11px; color:var(--on-surface-var);"><Location /></el-icon>
-                                    <span class="cp-td-muted" style="font-size:.75rem;">{{ feat.region }}</span>
-                                </div>
-                                <div class="d-flex align-items-center justify-content-between mb-3">
-                                    <span class="cp-type-chip">{{ feat.type }}</span>
-                                    <span class="badge rounded-pill" style="font-size:.65rem;"
-                                        :class="feat.badgeTone === 'success' ? 'bg-success-subtle text-success-emphasis border border-success-subtle'
-                                              : feat.badgeTone === 'primary' ? 'bg-primary-subtle text-primary-emphasis border border-primary-subtle'
-                                              : 'bg-info-subtle text-info-emphasis border border-info-subtle'">
-                                        {{ feat.badge }}
-                                    </span>
-                                </div>
-                                <div class="d-flex align-items-center justify-content-between mb-3">
-                                    <div>
-                                        <div style="font-size:.625rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--on-surface-var);">Cupping Score</div>
-                                        <div class="cp-featured-score">{{ feat.score }}</div>
-                                    </div>
-                                    <button class="btn cp-btn-primary btn-sm">View Profile</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ── Main 2-column grid ──────────────────────────────── -->
-                <div class="row g-3">
-
-                    <!-- Left column -->
-                    <div class="col-12 col-xxl-8">
-                        <div class="d-flex flex-column gap-3">
-
-                            <!-- 7. Regional Breakdown -->
-                            <div class="cp-card">
-                                <div class="cp-card-title mb-3">
-                                    <el-icon class="cp-card-icon"><Location /></el-icon>
-                                    Regional Breakdown
-                                </div>
-                                <div class="row g-2">
-                                    <div v-for="reg in regions" :key="reg.name" class="col-6 col-md-4 col-lg">
-                                        <div class="cp-region-card h-100">
-                                            <div class="cp-region-name">{{ reg.name }}</div>
-                                            <div class="cp-region-coops">{{ reg.coops }} cooperatives</div>
-                                            <div class="row g-1 mt-2">
-                                                <div class="col-12"><div class="cp-stat-cell"><span>Volume</span><strong>{{ reg.volume }}</strong></div></div>
-                                                <div class="col-12"><div class="cp-stat-cell"><span>Quality</span><strong>{{ reg.quality }}</strong></div></div>
-                                            </div>
-                                            <div class="mt-2">
-                                                <span class="badge rounded-pill" style="font-size:.65rem;"
-                                                    :class="reg.tone === 'danger'    ? 'bg-danger-subtle text-danger-emphasis border border-danger-subtle'
-                                                          : reg.tone === 'success'   ? 'bg-success-subtle text-success-emphasis border border-success-subtle'
-                                                          : reg.tone === 'warning'   ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'
-                                                          : 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle'">
-                                                    {{ reg.demand }} Demand
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 9. Available Coffee from Cooperatives -->
-                            <div class="cp-card cp-table-card p-0 overflow-hidden">
-                                <div class="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                                    <div class="cp-card-title">
-                                        <el-icon class="cp-card-icon"><ShoppingCart /></el-icon>
-                                        Available Coffee from Cooperatives
-                                    </div>
-                                    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle" style="font-size:.65rem;">{{ availableLots.length }} cooperatives</span>
-                                </div>
-                                <div class="table-responsive">
-                                    <table class="table align-middle mb-0 cp-table">
-                                        <thead>
-                                            <tr>
-                                                <th><span class="cp-th"><el-icon><House /></el-icon> Cooperative</span></th>
-                                                <th><span class="cp-th"><el-icon><Box /></el-icon> Lots Available</span></th>
-                                                <th><span class="cp-th"><el-icon><Money /></el-icon> Price Range</span></th>
-                                                <th><span class="cp-th"><el-icon><Medal /></el-icon> Quality Score</span></th>
-                                                <th><span class="cp-th"><el-icon><TrendCharts /></el-icon> Demand</span></th>
-                                                <th class="text-end">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="lot in availableLots" :key="lot.coop" class="cp-table-row">
-                                                <td class="cp-item-name">{{ lot.coop }}</td>
-                                                <td>
-                                                    <span class="cp-lots-count">{{ lot.lots }}</span>
-                                                    <span class="cp-td-muted ms-1" style="font-size:.75rem;">lots</span>
-                                                </td>
-                                                <td class="fw-semibold">{{ lot.price }}</td>
-                                                <td>
-                                                    <span class="cp-score-pill" :class="lot.score >= 88 ? 'cp-score-pill--high' : 'cp-score-pill--mid'">{{ lot.score }}</span>
-                                                </td>
-                                                <td>
-                                                    <span class="badge rounded-pill" style="font-size:.65rem;"
-                                                        :class="lot.tone === 'danger'  ? 'bg-danger-subtle text-danger-emphasis border border-danger-subtle'
-                                                              : lot.tone === 'success' ? 'bg-success-subtle text-success-emphasis border border-success-subtle'
-                                                              : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'">
-                                                        {{ lot.demand }}
-                                                    </span>
-                                                </td>
-                                                <td class="text-end">
-                                                    <div class="d-flex gap-1 justify-content-end">
-                                                        <button class="btn btn-sm cp-btn-outline" style="font-size:.75rem;">View Lots</button>
-                                                        <button class="btn btn-sm cp-btn-primary" style="font-size:.75rem;"><el-icon><ShoppingCart /></el-icon> Buy</button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-
-                            <!-- 11. Sourcing Requests -->
-                            <div class="cp-card cp-table-card p-0 overflow-hidden">
-                                <div class="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
-                                    <div class="cp-card-title">
-                                        <el-icon class="cp-card-icon"><CollectionTag /></el-icon>
-                                        Sourcing Requests
-                                    </div>
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:.65rem;">{{ sourcingRequests.filter(s => s.status === 'Open').length }} open</span>
-                                </div>
-                                <div class="table-responsive">
-                                    <table class="table align-middle mb-0 cp-table">
-                                        <thead>
-                                            <tr>
-                                                <th><span class="cp-th"><el-icon><User /></el-icon> Buyer</span></th>
-                                                <th><span class="cp-th"><el-icon><Location /></el-icon> Region</span></th>
-                                                <th><span class="cp-th"><el-icon><CollectionTag /></el-icon> Coffee Type</span></th>
-                                                <th><span class="cp-th"><el-icon><Box /></el-icon> Quantity</span></th>
-                                                <th><span class="cp-th"><el-icon><Checked /></el-icon> Status</span></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr v-for="sr in sourcingRequests" :key="sr.buyer + sr.region" class="cp-table-row">
-                                                <td class="cp-item-name">{{ sr.buyer }}</td>
-                                                <td class="cp-td-muted">{{ sr.region }}</td>
-                                                <td><span class="cp-type-chip">{{ sr.type }}</span></td>
-                                                <td class="cp-td-muted">{{ sr.qty }}</td>
-                                                <td>
-                                                    <span class="badge rounded-pill" style="font-size:.65rem;"
-                                                        :class="sr.tone === 'success'   ? 'bg-success-subtle text-success-emphasis border border-success-subtle'
-                                                              : sr.tone === 'primary'   ? 'bg-primary-subtle text-primary-emphasis border border-primary-subtle'
-                                                              : 'bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle'">
-                                                        {{ sr.status }}
-                                                    </span>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
-
-                    <!-- Right rail -->
-                    <div class="col-12 col-xxl-4">
-                        <div class="cp-rail">
-
-                            <!-- 8. Performance Metrics -->
-                            <div class="cp-card">
-                                <div class="cp-card-title mb-3">
-                                    <el-icon class="cp-card-icon"><TrendCharts /></el-icon>
-                                    Performance Metrics
-                                </div>
-                                <div class="row g-2 mb-3">
-                                    <div class="col-6"><div class="cp-metric-cell"><span>Avg Cupping Score</span><strong>87.4</strong></div></div>
-                                    <div class="col-6"><div class="cp-metric-cell"><span>Export Readiness</span><strong class="cp-up">68%</strong></div></div>
-                                    <div class="col-6"><div class="cp-metric-cell"><span>Yield / Farm</span><strong>2.4 t/ha</strong></div></div>
-                                    <div class="col-6"><div class="cp-metric-cell"><span>Sustainability</span><strong class="cp-up">82%</strong></div></div>
-                                </div>
-                                <div class="cp-chart-label-row mb-1">
-                                    <span class="cp-td-muted" style="font-size:.7rem;">Production Trend</span>
-                                </div>
-                                <div class="cp-mini-chart mb-3">
-                                    <div v-for="(v, i) in perfBars" :key="i" class="cp-mini-bar" :style="{ height: `${v}%` }"></div>
-                                </div>
-                                <div class="cp-chart-label-row mb-1">
-                                    <span class="cp-td-muted" style="font-size:.7rem;">Quality Trend</span>
-                                </div>
-                                <div class="cp-mini-chart cp-mini-chart--quality">
-                                    <div v-for="(v, i) in qualBars" :key="i" class="cp-mini-bar" :style="{ height: `${v}%` }"></div>
-                                </div>
-                            </div>
-
-                            <!-- 10. Certification & Compliance -->
-                            <div class="cp-card">
-                                <div class="cp-card-title mb-3">
-                                    <el-icon class="cp-card-icon"><Checked /></el-icon>
-                                    Certification &amp; Compliance
-                                </div>
-                                <div class="d-flex flex-column gap-3">
-                                    <div v-for="cert in certifications" :key="cert.label">
-                                        <div class="d-flex justify-content-between mb-1">
-                                            <span class="cp-cert-label">{{ cert.label }}</span>
-                                            <span class="fw-700" :class="cert.pct >= 80 ? 'cp-up' : cert.pct >= 40 ? 'cp-warn' : 'cp-down'" style="font-size:.8125rem;">{{ cert.pct }}%</span>
-                                        </div>
-                                        <div class="cp-bar-track">
-                                            <div class="cp-bar-fill"
-                                                :style="{ width: `${cert.pct}%`,
-                                                          background: cert.pct >= 80 ? '#004532' : cert.pct >= 40 ? '#f59e0b' : '#ef4444' }">
-                                            </div>
-                                        </div>
-                                        <div class="cp-td-muted mt-1" style="font-size:.7rem;">{{ cert.count }} / {{ cert.total }} cooperatives</div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 12. AI Insights -->
-                            <div>
-                                <div class="cp-card-title mb-2">
-                                    <el-icon class="cp-card-icon"><Opportunity /></el-icon>
-                                    Cooperative Insights
-                                </div>
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="ins in insights" :key="ins.text" class="cp-insight-card" :class="`cp-insight-card--${ins.tone}`">
-                                        <el-icon class="cp-insight-icon"><Opportunity /></el-icon>
-                                        <p class="cp-insight-text">{{ ins.text }}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 13. Smart Alerts -->
-                            <div class="cp-card">
-                                <div class="cp-card-title mb-3">
-                                    <el-icon class="cp-card-icon"><Bell /></el-icon>
-                                    Smart Alerts
-                                </div>
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="(val, key) in alerts" :key="key" class="cp-alert-row">
-                                        <span>{{ { newCoop: 'New Cooperative Added', certUpdates: 'Certification Updates', exportStatus: 'Export-Ready Status', highDemand: 'High Demand Region' }[key] }}</span>
-                                        <button class="cp-toggle" :class="{ 'cp-toggle--on': alerts[key] }" @click="alerts[key] = !alerts[key]"><i></i></button>
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
-
-                </div><!-- /main grid -->
-                <div class="pb-5"></div>
+              </div>
             </div>
 
-            <!-- ── 14. Floating Chatbot ────────────────────────────────── -->
-            <div class="cp-fab-wrap">
-                <Transition name="cp-chat">
-                    <div v-if="chatOpen" class="cp-chatbot">
-                        <div class="cp-chatbot__head">
-                            <div class="cp-chatbot__identity">
-                                <div class="cp-chatbot__avatar"><el-icon><ChatDotRound /></el-icon></div>
-                                <div>
-                                    <div class="cp-chatbot__name">Cooperative Advisor</div>
-                                    <div class="cp-chatbot__status"><i></i> Online</div>
-                                </div>
-                            </div>
-                            <button class="cp-chatbot__close" @click="chatOpen = false">×</button>
-                        </div>
-                        <div class="cp-chatbot__body">
-                            <div v-for="(msg, i) in chatMsgs" :key="i" class="cp-chat-msg" :class="`cp-chat-msg--${msg.role}`">{{ msg.text }}</div>
-                        </div>
-                        <div class="cp-chatbot__prompts">
-                            <button v-for="p in prompts" :key="p" class="cp-prompt-chip" @click="usePrompt(p)">{{ p }}</button>
-                        </div>
-                        <div class="cp-chatbot__input">
-                            <input v-model="chatInput" placeholder="Ask your advisor…" @keydown.enter="sendChat">
-                            <button @click="sendChat"><el-icon><Promotion /></el-icon></button>
-                        </div>
-                    </div>
-                </Transition>
-                <button class="cp-fab" @click="chatOpen = !chatOpen">
-                    <el-icon><ChatDotRound /></el-icon>
-                </button>
+            <!-- Directory summary -->
+            <div class="px-4 py-3 bg-surface-container-low/40 border-t border-outline-variant/25 flex flex-wrap items-center justify-between gap-4 text-xs">
+              <span class="text-on-surface-variant font-medium">{{ summaryText }}</span>
             </div>
+          </section>
+
+          <!-- G. Cooperative Activity Feed + H. Attention & Data Quality Indicators + Quick Actions -->
+          <section ref="attentionSectionRef" class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+            <!-- Cooperative Activity Feed (6 cols) -->
+            <div class="xl:col-span-6 bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/15 flex flex-col gap-2.5">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="font-headline text-sm font-extrabold text-on-surface">Cooperative Activity Feed</h2>
+                  <p class="text-xs text-on-surface-variant mt-0.5">Recent audit-logged network, membership, and production events.</p>
+                </div>
+                <a href="#" class="text-xs font-bold text-primary hover:underline">Full History →</a>
+              </div>
+
+              <div class="divide-y divide-outline-variant/20 text-xs">
+                <div class="py-2.5 flex items-start justify-between gap-3">
+                  <div class="flex items-start gap-2.5">
+                    <span class="w-7 h-7 rounded-md bg-primary-fixed text-on-primary-fixed flex items-center justify-center shrink-0">
+                      <span class="material-symbols-outlined text-[16px]">verified</span>
+                    </span>
+                    <div>
+                      <div class="font-semibold text-on-surface">Verification updated for <span class="text-primary">Rwenzori Highland Coop</span></div>
+                      <div class="text-[11px] text-on-surface-variant">EUDR polygon sign-off completed by Kato Moses</div>
+                    </div>
+                  </div>
+                  <span class="font-mono text-[10px] text-on-surface-variant whitespace-nowrap">2h ago</span>
+                </div>
+
+                <div class="py-2.5 flex items-start justify-between gap-3">
+                  <div class="flex items-start gap-2.5">
+                    <span class="w-7 h-7 rounded-md bg-surface-container text-on-surface flex items-center justify-center shrink-0">
+                      <span class="material-symbols-outlined text-[16px]">person_add</span>
+                    </span>
+                    <div>
+                      <div class="font-semibold text-on-surface">14 members added to <span class="text-primary">Mt. Elgon Bukwo Union</span></div>
+                      <div class="text-[11px] text-on-surface-variant">Batch import validated against national farmer registry</div>
+                    </div>
+                  </div>
+                  <span class="font-mono text-[10px] text-on-surface-variant whitespace-nowrap">5h ago</span>
+                </div>
+
+                <div class="py-2.5 flex items-start justify-between gap-3">
+                  <div class="flex items-start gap-2.5">
+                    <span class="w-7 h-7 rounded-md bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center shrink-0">
+                      <span class="material-symbols-outlined text-[16px]">inventory_2</span>
+                    </span>
+                    <div>
+                      <div class="font-semibold text-on-surface">Production recorded for <span class="text-primary">Masaka Kalangala Producers</span></div>
+                      <div class="text-[11px] text-on-surface-variant">32,400 kg Fine Robusta Screen 18 logged at washing station</div>
+                    </div>
+                  </div>
+                  <span class="font-mono text-[10px] text-on-surface-variant whitespace-nowrap">1d ago</span>
+                </div>
+
+                <div class="py-2.5 flex items-start justify-between gap-3">
+                  <div class="flex items-start gap-2.5">
+                    <span class="w-7 h-7 rounded-md bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center shrink-0">
+                      <span class="material-symbols-outlined text-[16px]">domain_add</span>
+                    </span>
+                    <div>
+                      <div class="font-semibold text-on-surface">Cooperative registered: <span class="text-primary">Kapchorwa Sebei Union</span></div>
+                      <div class="text-[11px] text-on-surface-variant">Assigned ID COOP-UG-0094 · Awaiting document verification</div>
+                    </div>
+                  </div>
+                  <span class="font-mono text-[10px] text-on-surface-variant whitespace-nowrap">2d ago</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- H. Attention & Data Quality Indicators + Quick Actions (6 cols) -->
+            <div class="xl:col-span-6 flex flex-col gap-3">
+              <div class="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/15 flex flex-col gap-2.5">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h2 class="font-headline text-sm font-extrabold text-on-surface">Attention &amp; Data Quality Indicators</h2>
+                    <p class="text-xs text-on-surface-variant mt-0.5">Live database checks requiring administrative follow-up.</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed text-[10px] font-bold uppercase">17 Total Flags</span>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                  <a href="#" class="p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors flex flex-col gap-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-mono text-base font-extrabold text-secondary">2</span>
+                      <span class="material-symbols-outlined text-[16px] text-secondary">edit_note</span>
+                    </div>
+                    <span class="font-semibold text-on-surface">Incomplete Profiles</span>
+                  </a>
+
+                  <a href="#" class="p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors flex flex-col gap-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-mono text-base font-extrabold text-error">3</span>
+                      <span class="material-symbols-outlined text-[16px] text-error">description</span>
+                    </div>
+                    <span class="font-semibold text-on-surface">Missing Reg. Docs</span>
+                  </a>
+
+                  <a href="#" class="p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors flex flex-col gap-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-mono text-base font-extrabold text-secondary">1</span>
+                      <span class="material-symbols-outlined text-[16px] text-secondary">group_off</span>
+                    </div>
+                    <span class="font-semibold text-on-surface">Zero Members</span>
+                  </a>
+
+                  <a href="#" class="p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors flex flex-col gap-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-mono text-base font-extrabold text-secondary">2</span>
+                      <span class="material-symbols-outlined text-[16px] text-secondary">location_off</span>
+                    </div>
+                    <span class="font-semibold text-on-surface">Missing Geo Data</span>
+                  </a>
+
+                  <a href="#" class="p-2.5 rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors flex flex-col gap-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-mono text-base font-extrabold text-tertiary">4</span>
+                      <span class="material-symbols-outlined text-[16px] text-tertiary">analytics</span>
+                    </div>
+                    <span class="font-semibold text-on-surface">Missing Production</span>
+                  </a>
+
+                  <a href="#" class="p-2.5 rounded-lg bg-secondary-fixed/40 hover:bg-secondary-fixed/70 transition-colors flex flex-col gap-1">
+                    <div class="flex items-center justify-between">
+                      <span class="font-mono text-base font-extrabold text-on-secondary-fixed">5</span>
+                      <span class="material-symbols-outlined text-[16px] text-on-secondary-fixed">pending_actions</span>
+                    </div>
+                    <span class="font-semibold text-on-secondary-fixed">Pending Verification</span>
+                  </a>
+                </div>
+              </div>
+
+              <!-- 3. Cooperative Quick Actions -->
+              <div class="bg-surface-container-lowest rounded-xl p-3 border border-outline-variant/15 flex flex-col gap-2">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Cooperative Quick Actions</div>
+                <div class="flex flex-wrap gap-2 text-xs">
+                  <el-button type="primary" size="small" class="coop-quick-action-primary" @click="openRegisterModal">Register Cooperative</el-button>
+                  <a href="#" class="px-3 py-1.5 rounded-md bg-surface-container-low hover:bg-surface-container text-on-surface font-semibold transition-colors">View Profile</a>
+                  <a href="#" class="px-3 py-1.5 rounded-md bg-surface-container-low hover:bg-surface-container text-on-surface font-semibold transition-colors">Edit Details</a>
+                  <a href="#" class="px-3 py-1.5 rounded-md bg-surface-container-low hover:bg-surface-container text-on-surface font-semibold transition-colors">Manage Members</a>
+                  <a href="#" class="px-3 py-1.5 rounded-md bg-surface-container-low hover:bg-surface-container text-on-surface font-semibold transition-colors">Review Documents</a>
+                  <a href="#" class="px-3 py-1.5 rounded-md bg-surface-container-low hover:bg-surface-container text-on-surface font-semibold transition-colors">Production Records</a>
+                  <a href="#" class="px-3 py-1.5 rounded-md bg-surface-container-low hover:bg-surface-container text-on-surface font-semibold transition-colors">Activity History</a>
+                </div>
+              </div>
+            </div>
+          </section>
 
         </div>
-    </AppLayout>
+
+    <el-dialog
+      v-model="addModalOpen"
+      width="min(600px, calc(100vw - 24px))"
+      align-center
+      destroy-on-close
+      :close-on-click-modal="false"
+      class="coop-dialog"
+    >
+      <template #header>
+        <div class="coop-dialog__heading">
+          <div>
+            <h2>Register Cooperative</h2>
+            <p>Add a coffee cooperative to the Bean Origin network.</p>
+          </div>
+        </div>
+      </template>
+      <el-form id="cooperative-register-form" :model="form" label-position="top" class="coop-dialog__form" novalidate @submit.prevent="saveCooperative">
+        <el-row :gutter="16">
+          <el-col :span="24">
+            <el-form-item label="Cooperative name" :error="form.errors.name">
+              <el-input v-model="form.name" placeholder="Enter cooperative name" autocomplete="organization" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="Registration number" :error="form.errors.registration_number">
+              <el-input v-model="form.registration_number" placeholder="Enter registration number" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="Contact person" :error="form.errors.contact_person">
+              <el-input v-model="form.contact_person" placeholder="Enter contact person" autocomplete="name" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="Telephone" :error="form.errors.telephone">
+              <el-input v-model="form.telephone" placeholder="Enter telephone number" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="Email" :error="form.errors.email">
+              <el-input v-model="form.email" type="email" placeholder="name@example.com" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="District" :error="form.errors.district">
+              <el-input v-model="form.district" placeholder="Enter district" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="Sub-county" :error="form.errors.sub_county">
+              <el-input v-model="form.sub_county" placeholder="Enter sub-county" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="Address" :error="form.errors.address">
+              <el-input v-model="form.address" placeholder="Enter physical address" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="Notes" :error="form.errors.notes">
+              <el-input v-model="form.notes" type="textarea" :rows="3" placeholder="Optional cooperative notes" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button type="primary" native-type="submit" form="cooperative-register-form" :loading="form.processing">Register Cooperative</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="uploadModalOpen"
+      width="min(560px, calc(100vw - 24px))"
+      align-center
+      destroy-on-close
+      :close-on-click-modal="false"
+      class="coop-dialog"
+    >
+      <template #header>
+        <div class="coop-dialog__heading">
+          <div>
+            <h2>Upload Cooperatives List</h2>
+            <p>Choose a spreadsheet containing the cooperative records to import.</p>
+          </div>
+        </div>
+      </template>
+      <div class="coop-upload">
+        <el-upload
+          drag
+          action="#"
+          accept=".csv,.xlsx,.xls"
+          :auto-upload="false"
+          :limit="1"
+          :show-file-list="false"
+          :on-change="handleFileSelect"
+        >
+          <el-icon class="coop-upload__icon"><UploadFilled /></el-icon>
+          <div class="el-upload__text">{{ selectedFileName || 'Drop your CSV or XLSX file here' }}</div>
+          <div class="coop-upload__hint">Required columns: Name, District, Region, Contact, Members, Variety</div>
+          <template #tip>
+            <div class="el-upload__tip">CSV, XLSX or XLS files are supported.</div>
+          </template>
+        </el-upload>
+      </div>
+      <template #footer>
+        <el-button type="primary" :disabled="!selectedFileName" @click="closeUploadModal">Import List</el-button>
+      </template>
+    </el-dialog>
+  </div>
+  </MainLayout>
 </template>
 
-<style scoped>
-/* ── Tokens ────────────────────────────────────────────────────────────────── */
-.cp-page {
-    --green:          #004532;
-    --green-grad:     #065f46;
-    --on-green:       #ffffff;
-    --on-surface:     #111827;
-    --on-surface-var: #6b7280;
-    --surface-white:  #ffffff;
-    --surface-low:    #f8fafc;
-    --surface-mid:    #f1f5f9;
-    --surface-high:   #eef2f0;
-    font-family: 'Manrope', system-ui, sans-serif;
-    background: var(--surface, #f7f9fb);
-    color: var(--on-surface);
-    min-height: 100%;
+<style>
+.cooperative-page {
+  width: 100%;
+  min-width: 0;
+  margin-top: -16px;
+  color: var(--dp-on-surface);
+  font-family: var(--dp-font-sans);
+  --dp-primary: #000000;
+  --dp-primary-container: #262626;
+  /* Keep browser-native and Element Plus controls on the shared app palette. */
+  --el-color-primary: #000000;
+  --el-color-primary-rgb: 0, 0, 0;
+  --el-color-primary-light-3: #404040;
+  --el-color-primary-light-5: #737373;
+  --el-color-primary-light-7: #a6a6a6;
+  --el-color-primary-light-8: #bfbfbf;
+  --el-color-primary-light-9: var(--dp-surface-container);
+  --el-color-primary-dark-2: var(--dp-primary-container);
+  --el-color-info: #000000;
+  --el-color-info-rgb: 0, 0, 0;
+  --el-color-info-light-3: #404040;
+  --el-color-info-light-5: #737373;
+  --el-color-info-light-7: #a6a6a6;
+  --el-color-info-light-8: #bfbfbf;
+  --el-color-info-light-9: var(--dp-surface-container);
+  --el-color-info-dark-2: #000000;
+  --color-on-primary-container: var(--dp-on-primary-container);
+  --color-inverse-surface: var(--dp-on-surface);
+  --color-secondary-container: var(--dp-secondary-container);
+  --color-outline: var(--dp-outline);
+  --color-outline-variant: var(--dp-outline-variant);
+  --color-primary-fixed-dim: var(--dp-secondary);
+  --color-primary: var(--dp-primary);
+  --color-error-container: var(--dp-error-container);
+  --color-on-tertiary-container: var(--dp-on-surface-variant);
+  --color-secondary-fixed-dim: var(--dp-secondary);
+  --color-on-tertiary-fixed: var(--dp-on-primary-fixed);
+  --color-surface-container-high: var(--dp-surface-container-high);
+  --color-secondary: var(--dp-on-surface-variant);
+  --color-on-surface-variant: var(--dp-on-surface-variant);
+  --color-on-tertiary: var(--dp-on-primary);
+  --color-on-secondary-fixed-variant: var(--dp-on-secondary-container);
+  --color-surface-dim: var(--dp-surface-container-highest);
+  --color-surface-container: var(--dp-surface-container);
+  --color-surface: var(--dp-surface);
+  --color-inverse-on-surface: var(--dp-surface-container-low);
+  --color-surface-container-low: var(--dp-surface-container-low);
+  --color-on-secondary-fixed: var(--dp-on-secondary-container);
+  --color-surface-tint: var(--dp-primary);
+  --color-error: var(--dp-error);
+  --color-on-secondary: var(--dp-on-primary);
+  --color-tertiary: var(--dp-on-surface-variant);
+  --color-surface-bright: var(--dp-surface);
+  --color-surface-variant: var(--dp-surface-container-highest);
+  --color-on-secondary-container: var(--dp-on-secondary-container);
+  --color-on-error: var(--dp-on-primary);
+  --color-surface-container-highest: var(--dp-surface-container-highest);
+  --color-inverse-primary: var(--dp-secondary);
+  --color-tertiary-container: var(--dp-on-surface-variant);
+  --color-background: var(--dp-surface);
+  --color-primary-container: var(--dp-primary-container);
+  --color-tertiary-fixed-dim: var(--dp-surface-container-high);
+  --color-on-surface: var(--dp-on-surface);
+  --color-secondary-fixed: var(--dp-secondary-container);
+  --color-on-primary-fixed-variant: var(--dp-on-primary-fixed);
+  --color-surface-container-lowest: var(--dp-on-primary);
+  --color-primary-fixed: var(--dp-primary-fixed);
+  --color-on-primary-fixed: var(--dp-on-primary-fixed);
+  --color-on-primary: var(--dp-on-primary);
+  --color-on-error-container: var(--dp-on-error-container);
+  --color-on-tertiary-fixed-variant: var(--dp-on-surface-variant);
+  --color-on-background: var(--dp-on-surface);
+  --color-tertiary-fixed: var(--dp-primary-fixed);
+  font-family: var(--dp-font-sans);
 }
 
-/* ── Header ────────────────────────────────────────────────────────────────── */
-.cp-header   { background: var(--surface-white); border-bottom: 1px solid var(--surface-high); }
-.cp-kicker   { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--green); margin-bottom: 4px; line-height: 1.4; }
-.cp-title    { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
-.cp-subtitle { font-size: 0.8125rem; color: var(--on-surface-var); margin-top: 2px; }
+.cooperative-page .el-button + .el-button { margin-left: 0; }
+.cooperative-page .coop-toolbar-button.el-button {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-family: var(--dp-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  gap: 6px;
+}
+.cooperative-page .coop-toolbar-button.el-button.is-plain {
+  color: var(--dp-on-surface);
+  border-color: var(--dp-outline-variant);
+  background: var(--dp-surface-container-lowest);
+}
+.cooperative-page .coop-toolbar-button--primary.el-button--primary,
+.cooperative-page .coop-quick-action-primary.el-button--primary {
+  color: #ffffff;
+  border-color: #000000;
+  background: #000000;
+}
+.cooperative-page .coop-toolbar-button--primary.el-button--primary:hover,
+.cooperative-page .coop-quick-action-primary.el-button--primary:hover {
+  color: #ffffff;
+  border-color: #262626;
+  background: #262626;
+}
+.cooperative-page .coop-toolbar-icon-button.el-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--dp-on-surface);
+  border-color: var(--dp-outline-variant);
+  background: var(--dp-surface-container-lowest);
+}
+.cooperative-page .coop-tab.el-button {
+  height: auto;
+  min-height: 28px;
+  padding: 6px 12px;
+  border: 0;
+  font-family: var(--dp-font-sans);
+  font-size: 12px;
+}
+.cooperative-page .coop-view-mode-button.el-button,
+.cooperative-page .coop-row-action.el-button,
+.cooperative-page .coop-card-action.el-button,
+.cooperative-page .coop-pagination-button.el-button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-family: var(--dp-font-sans);
+  font-size: 12px;
+}
+.cooperative-page .coop-quick-action-primary.el-button {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-family: var(--dp-font-sans);
+  font-size: 12px;
+}
+.coop-action-dropdown.el-dropdown-menu {
+  min-width: 208px;
+  padding: 4px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-family: var(--dp-font-sans, Inter, sans-serif);
+}
+.coop-action-dropdown .el-dropdown-menu__item {
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 5px;
+  color: #121516;
+  font-size: 12px;
+  line-height: 1;
+}
+.coop-action-dropdown .el-dropdown-menu__item:hover,
+.coop-action-dropdown .el-dropdown-menu__item:focus {
+  color: #000000;
+  background: #f5f6f7;
+}
 
-/* ── Filter bar ────────────────────────────────────────────────────────────── */
-.cp-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cp-search-wrap  { position: relative; display: flex; align-items: center; }
-.cp-search-icon  { position: absolute; left: 8px; font-size: 13px; color: var(--on-surface-var); pointer-events: none; }
-.cp-search-input { height: 32px; border: 1px solid var(--surface-high); border-radius: 7px; padding: 0 10px 0 28px; font-size: 0.8125rem; outline: none; color: var(--on-surface); background: var(--surface-white); width: 180px; }
-.cp-search-input:focus { border-color: var(--green); }
-.cp-select { height: 32px; border: 1px solid var(--surface-high); border-radius: 7px; padding: 0 10px; font-size: 0.8125rem; color: var(--on-surface); background: var(--surface-white); outline: none; cursor: pointer; }
-.cp-select:focus { border-color: var(--green); }
+@media (max-width: 1279.98px) {
+  .cooperative-page { margin-top: -8px; }
+}
 
-/* ── Buttons ───────────────────────────────────────────────────────────────── */
-.cp-btn-primary { background: var(--green); border-color: var(--green); color: var(--on-green); border-radius: 6px; font-size: 0.8125rem; font-weight: 600; padding: 6px 14px; display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
-.cp-btn-primary:hover { background: var(--green-grad); border-color: var(--green-grad); color: #fff; }
-.cp-btn-outline { background: var(--surface-white); border-color: var(--surface-high); color: var(--on-surface); border-radius: 6px; font-size: 0.8125rem; font-weight: 600; padding: 6px 14px; display: inline-flex; align-items: center; gap: 5px; }
-.cp-btn-outline:hover { background: var(--surface-low); }
-.cp-btn-ghost   { background: var(--surface-mid); border-color: transparent; color: var(--on-surface); border-radius: 6px; font-size: 0.8125rem; font-weight: 600; padding: 6px 14px; display: inline-flex; align-items: center; gap: 5px; }
+.cooperative-page a {
+  color: var(--dp-primary);
+  text-decoration: none;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.cooperative-page a:hover {
+  color: var(--dp-primary-container);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cooperative-page a:focus-visible {
+  outline: 2px solid var(--dp-primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
 
-/* ── Insight strip ─────────────────────────────────────────────────────────── */
-.cp-insight { background: linear-gradient(135deg, var(--green), var(--green-grad)); color: #fff; border-radius: 10px; padding: 12px 16px; }
-.cp-insight__left { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; font-weight: 600; }
-.cp-insight-badge { display: inline-flex; align-items: center; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; padding: 3px 10px; }
-.cp-insight-badge--green { background: rgba(255,255,255,0.18); color: #fff; }
-.cp-insight-badge--soft  { background: rgba(166,242,209,0.2);  color: #a6f2d1; }
-.cp-insight-badge--muted { background: rgba(255,255,255,0.1);  color: rgba(255,255,255,0.8); }
+.cooperative-page :is(input, select, textarea, button) {
+  accent-color: var(--dp-primary);
+}
 
-/* ── KPI Cards ─────────────────────────────────────────────────────────────── */
-.cp-kpi { background: var(--surface-white); border: 1px solid var(--surface-high); border-radius: 10px; padding: 0.875rem; }
-.cp-kpi__label { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-surface-var); display: block; }
-.cp-kpi__value { font-size: 1.25rem; font-weight: 800; color: var(--on-surface); line-height: 1; margin: 4px 0 2px; }
-.cp-kpi__value--success { color: var(--green); }
-.cp-kpi__value--primary { color: #0369a1; }
-.cp-kpi__value--warning { color: #92400e; }
-.cp-kpi__sub   { font-size: 0.625rem; color: var(--on-surface-var); }
+.cooperative-page :is(input, select, textarea):focus-visible {
+  outline-color: var(--dp-primary);
+}
+.cooperative-page .coop-filter-input,
+.cooperative-page .coop-filter-select { width: 100%; min-width: 0; }
+.cooperative-page .coop-production-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .95fr);
+  width: min(100%, 360px);
+  min-width: 0;
+}
+.cooperative-page .coop-directory-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .9fr) auto;
+  align-items: center;
+  gap: 6px;
+  width: min(100%, 440px);
+  min-width: 0;
+}
+.cooperative-page .coop-directory-toolbar > * { min-width: 0; }
+.cooperative-page .coop-directory-filters > * { min-width: 0; }
+.cooperative-page .coop-filter-input .el-input__wrapper,
+.cooperative-page .coop-filter-select .el-select__wrapper {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  background: var(--dp-surface-container-low);
+  box-shadow: 0 0 0 1px #dbe1e6 inset !important;
+  border-radius: 6px;
+}
+.cooperative-page .coop-filter-input .el-input__wrapper:hover,
+.cooperative-page .coop-filter-select .el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px #cfd7de inset !important;
+}
+.cooperative-page .coop-filter-input .el-input__wrapper.is-focus,
+.cooperative-page .coop-filter-select .el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1px #dbe1e6 inset !important;
+}
+.cooperative-page .coop-filter-input .el-input__inner,
+.cooperative-page .coop-filter-select .el-select__placeholder,
+.cooperative-page .coop-filter-select .el-select__selected-item {
+  color: var(--dp-on-surface);
+  font-size: 12px !important;
+}
 
-/* ── View toggle ───────────────────────────────────────────────────────────── */
-.cp-view-toggle { display: flex; gap: 3px; background: var(--surface-low); border-radius: 8px; padding: 3px; }
-.cp-view-btn { font-size: 0.75rem; font-weight: 600; padding: 4px 12px; border-radius: 6px; border: none; background: transparent; color: var(--on-surface-var); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.12s; }
-.cp-view-btn:hover { background: var(--surface-mid); }
-.cp-view-btn--active { background: var(--surface-white); color: var(--green); box-shadow: 0 1px 3px rgba(0,0,0,.08); font-weight: 700; }
+.cooperative-page .font-headline,
+.cooperative-page .font-display,
+.cooperative-page .font-body,
+.cooperative-page .font-label {
+  font-family: var(--dp-font-sans);
+}
 
-/* ── Empty state ───────────────────────────────────────────────────────────── */
-.cp-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 48px 20px; background: var(--surface-low); border-radius: 12px; border: 1px solid var(--surface-high); }
-.cp-empty__icon { width: 52px; height: 52px; border-radius: 50%; background: var(--surface-white); border: 1px solid var(--surface-high); color: var(--on-surface-var); display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
-.cp-empty__title { font-size: 1rem; font-weight: 700; color: var(--on-surface); margin-bottom: 4px; }
-.cp-empty__text { font-size: 0.8125rem; color: var(--on-surface-var); margin: 0; max-width: 320px; line-height: 1.5; }
+.cooperative-page .material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
 
-/* ── Cooperative card (grid) ───────────────────────────────────────────────── */
-.cp-coop-card { background: var(--surface-white); border: 1px solid var(--surface-high); border-radius: 12px; padding: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,.04); display: flex; flex-direction: column; transition: box-shadow 0.15s; }
-.cp-coop-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.08); border-color: rgba(0,69,50,0.2); }
-.cp-coop-avatar { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, #d1fae5, #6ee7b7); color: #065f46; font-weight: 800; font-size: 0.9375rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.cp-coop-avatar--sm { width: 32px; height: 32px; border-radius: 8px; font-size: 0.8125rem; }
-.cp-coop-name { font-size: 0.9375rem; font-weight: 700; color: var(--on-surface); line-height: 1.3; }
-.cp-coop-location { font-size: 0.75rem; color: var(--on-surface-var); }
-.cp-score-badge { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.6875rem; font-weight: 800; flex-shrink: 0; }
-.cp-score-badge--high { background: #dcfce7; color: #166534; }
-.cp-score-badge--mid  { background: #fef3c7; color: #92400e; }
-.cp-stat-cell { background: var(--surface-low); border-radius: 6px; padding: 5px 8px; }
-.cp-stat-cell span   { font-size: 0.5625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-surface-var); display: block; }
-.cp-stat-cell strong { font-size: 0.8125rem; font-weight: 700; color: var(--on-surface); display: block; }
-.cp-type-chip { display: inline-flex; background: rgba(0,69,50,0.08); color: var(--green); border-radius: 999px; font-size: 0.6875rem; font-weight: 700; padding: 2px 8px; }
+.cooperative-page .production-capacity-card {
+  background-color: #000000 !important;
+}
 
-/* ── Cards ─────────────────────────────────────────────────────────────────── */
-.cp-card { background: var(--surface-white); border: 1px solid var(--surface-high); border-radius: 12px; padding: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
-.cp-card-title { display: inline-flex; align-items: center; gap: 7px; font-size: 0.9375rem; font-weight: 700; color: var(--on-surface); }
+/* Custom color utility mappings */
+.cooperative-page .bg-surface { background-color: var(--dp-surface); }
+.cooperative-page .bg-surface-container-lowest { background-color: var(--dp-surface-container-lowest); }
+.cooperative-page .bg-surface-container-lowest\/90 { background-color: rgb(255 255 255 / 0.9); }
+.cooperative-page .bg-surface-container-low { background-color: var(--dp-surface-container-low); }
+.cooperative-page .bg-surface-container-low\/70 { background-color: rgb(245 246 247 / 0.7); }
+.cooperative-page .bg-surface-container-low\/60 { background-color: rgb(245 246 247 / 0.6); }
+.cooperative-page .bg-surface-container-low\/50 { background-color: rgb(245 246 247 / 0.5); }
+.cooperative-page .bg-surface-container-low\/40 { background-color: rgb(245 246 247 / 0.4); }
+.cooperative-page .bg-surface-container { background-color: var(--dp-surface-container); }
+.cooperative-page .bg-surface-container-high { background-color: var(--dp-surface-container-high); }
+.cooperative-page .bg-surface-tint { background-color: var(--dp-primary); }
+.cooperative-page .bg-primary { background-color: var(--dp-primary); }
+.cooperative-page .coop-tab[aria-selected="true"] {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+.cooperative-page .coop-pagination-active {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+.cooperative-page .bg-primary\/10 { background-color: rgb(0 0 0 / 0.1); }
+.cooperative-page .bg-primary\/35 { background-color: rgb(0 0 0 / 0.35); }
+.cooperative-page .bg-primary\/45 { background-color: rgb(0 0 0 / 0.45); }
+.cooperative-page .bg-primary\/60 { background-color: rgb(0 0 0 / 0.6); }
+.cooperative-page .bg-primary\/70 { background-color: rgb(0 0 0 / 0.7); }
+.cooperative-page .bg-primary\/85 { background-color: rgb(0 0 0 / 0.85); }
+.cooperative-page .bg-primary-container { background-color: var(--dp-primary-container); }
+.cooperative-page .bg-primary-fixed { background-color: var(--dp-primary-fixed); }
+.cooperative-page .bg-primary-fixed\/35 { background-color: rgb(241 242 243 / 0.35); }
+.cooperative-page .bg-primary-fixed\/40 { background-color: rgb(241 242 243 / 0.4); }
+.cooperative-page .bg-primary-fixed\/50 { background-color: rgb(241 242 243 / 0.5); }
+.cooperative-page .bg-primary-fixed-dim { background-color: var(--dp-secondary); }
+.cooperative-page .bg-secondary { background-color: var(--dp-secondary); }
+.cooperative-page .bg-secondary-fixed { background-color: var(--dp-secondary-container); }
+.cooperative-page .bg-secondary-fixed\/40 { background-color: rgb(229 250 231 / 0.4); }
+.cooperative-page .bg-secondary-fixed\/70 { background-color: rgb(229 250 231 / 0.7); }
+.cooperative-page .bg-tertiary-fixed { background-color: var(--dp-primary-fixed); }
+.cooperative-page .bg-outline-variant\/30 { background-color: rgb(229 231 235 / 0.3); }
+.cooperative-page .bg-inverse-surface\/50 { background-color: rgb(18 21 22 / 0.5); }
 
-/* ── Table cards (Directory / Available Coffee / Sourcing Requests) ──────── */
-.cp-table-card { border-radius: 14px; box-shadow: 0 1px 2px rgba(17, 24, 39, .03), 0 12px 28px -18px rgba(17, 24, 39, .14); }
-.cp-card-icon  { width: 24px; height: 24px; border-radius: 6px; background: rgba(0,69,50,0.08); color: var(--green); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+.cooperative-page .hover\:bg-surface-container-lowest:hover { background-color: var(--dp-on-primary); }
+.cooperative-page .hover\:bg-surface-container-low:hover { background-color: var(--dp-surface-container-low); }
+.cooperative-page .hover\:bg-surface-container-low\/50:hover { background-color: rgb(245 246 247 / 0.5); }
+.cooperative-page .hover\:bg-surface-container:hover { background-color: var(--dp-surface-container); }
+.cooperative-page .hover\:bg-surface-container-high:hover { background-color: var(--dp-surface-container-high); }
+.cooperative-page .hover\:bg-primary:hover { background-color: var(--dp-primary); }
+.cooperative-page .hover\:bg-secondary-fixed\/70:hover { background-color: rgb(229 250 231 / 0.7); }
+.cooperative-page .focus\:bg-surface-container-high:focus { background-color: var(--dp-surface-container-high); }
 
-/* ── Featured ──────────────────────────────────────────────────────────────── */
-.cp-featured-card { background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 10px; padding: 0.875rem; display: flex; flex-direction: column; }
-.cp-featured-label { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--green); margin-bottom: 4px; }
-.cp-featured-name  { font-size: 0.9375rem; font-weight: 700; color: var(--on-surface); margin-bottom: 4px; }
-.cp-featured-score { font-size: 1.25rem; font-weight: 800; color: var(--green); }
+.cooperative-page .text-on-surface { color: var(--dp-on-surface); }
+.cooperative-page .text-on-surface-variant { color: var(--dp-on-surface-variant); }
+.cooperative-page .text-primary { color: #000000 !important; }
+.cooperative-page .text-primary\/15 { color: rgb(0 0 0 / 0.15); }
+.cooperative-page .text-primary-container { color: var(--dp-primary-container); }
+.cooperative-page .text-on-primary { color: var(--dp-on-primary); }
+.cooperative-page .text-on-primary-container { color: var(--dp-on-primary-container); }
+.cooperative-page .text-on-primary-fixed { color: var(--dp-on-primary-fixed); }
+.cooperative-page .text-secondary { color: var(--dp-on-secondary-container); }
+.cooperative-page .text-on-secondary-fixed { color: var(--dp-on-secondary-container); }
+.cooperative-page .text-tertiary { color: var(--dp-on-surface-variant); }
+.cooperative-page .text-on-tertiary-fixed { color: var(--dp-on-primary-fixed); }
+.cooperative-page .text-error { color: var(--dp-error); }
+.cooperative-page .text-white\/15 { color: rgb(255 255 255 / 0.15); }
+.cooperative-page .text-outline { color: var(--dp-outline); }
+.cooperative-page .text-outline-variant { color: var(--dp-outline-variant); }
+.cooperative-page .text-secondary-fixed { color: var(--dp-secondary-container); }
+.cooperative-page .text-surface-container-high { color: var(--dp-surface-container-high); }
 
-/* ── Regional cards ────────────────────────────────────────────────────────── */
-.cp-region-card { background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 10px; padding: 0.875rem; }
-.cp-region-name  { font-size: 0.9375rem; font-weight: 800; color: var(--on-surface); margin-bottom: 2px; }
-.cp-region-coops { font-size: 0.75rem; color: var(--on-surface-var); margin-bottom: 4px; }
+.cooperative-page .hover\:text-on-surface:hover { color: var(--dp-on-surface); }
+.cooperative-page .hover\:text-primary:hover { color: var(--dp-primary); }
+.cooperative-page .placeholder\:text-on-surface-variant::placeholder { color: var(--dp-on-surface-variant); }
 
-/* ── Table ─────────────────────────────────────────────────────────────────── */
-.cp-table thead th { background: var(--surface-low); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-surface-var); padding: 8px 12px; border-bottom-color: var(--surface-high); white-space: nowrap; }
-.cp-table tbody td { padding: 9px 12px; font-size: 0.8125rem; border-color: var(--surface-low); vertical-align: middle; }
-.cp-table-row { transition: background 0.1s; }
-.cp-table-row:hover { background: var(--surface-low); }
-.cp-item-name { font-size: 0.8125rem; font-weight: 600; color: var(--on-surface); }
-.cp-td-muted  { color: var(--on-surface-var); font-size: 0.8125rem; }
-.cp-table-footer { display: flex; align-items: center; padding: 10px 16px; border-top: 1px solid var(--surface-low); background: var(--surface-low); }
-.cp-score-pill { display: inline-flex; border-radius: 999px; font-size: 0.6875rem; font-weight: 800; padding: 2px 8px; }
-.cp-score-pill--high { background: #dcfce7; color: #166534; }
-.cp-score-pill--mid  { background: #fef3c7; color: #92400e; }
-.cp-lots-count { font-size: 1rem; font-weight: 800; color: var(--green); }
-.cp-up   { color: #166534; font-weight: 700; }
-.cp-warn { color: #92400e; font-weight: 700; }
-.cp-down { color: #b91c1c; font-weight: 700; }
-.fw-700 { font-weight: 700; }
+.cooperative-page .border-primary { border-color: var(--dp-primary); }
+.cooperative-page .border-primary\/20 { border-color: rgb(0 0 0 / 0.2); }
+.cooperative-page .hover\:border-primary\/50:hover { border-color: rgb(0 0 0 / 0.5); }
+.cooperative-page .border-outline-variant { border-color: var(--dp-outline-variant); }
+.cooperative-page .border-outline-variant\/15 { border-color: rgb(229 231 235 / 0.15); }
+.cooperative-page .border-outline-variant\/20 { border-color: rgb(229 231 235 / 0.2); }
+.cooperative-page .border-outline-variant\/25 { border-color: rgb(229 231 235 / 0.25); }
+.cooperative-page .border-outline-variant\/30 { border-color: rgb(229 231 235 / 0.3); }
+.cooperative-page .divide-outline-variant\/20 > :not([hidden]) ~ :not([hidden]) { border-color: rgb(229 231 235 / 0.2); }
+.cooperative-page .focus-visible\:ring-primary:focus-visible { --tw-ring-color: var(--dp-primary); }
+.cooperative-page .focus\:ring-primary:focus { --tw-ring-color: var(--dp-primary); }
 
-/* ── Table header icons ────────────────────────────────────────────────────── */
-.cp-th { display: inline-flex; align-items: center; gap: 5px; }
-.cp-th :deep(.el-icon) { font-size: 12px; color: #9ca3af; }
+/* Border radius tokens */
+.cooperative-page .rounded { border-radius: 0.125rem; }
+.cooperative-page .rounded-md { border-radius: 0.375rem; }
+.cooperative-page .rounded-lg,
+.cooperative-page .rounded-xl { border-radius: var(--dp-card-radius); }
+.cooperative-page .rounded-full { border-radius: 0.75rem; }
 
-/* ── Row actions (directory table) ───────────────────────────────────────── */
-.cp-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
-.cp-act-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; text-decoration: none; border: none; background: transparent; cursor: pointer; transition: background .15s ease; }
-.cp-act-btn--view { color: var(--green); }
-.cp-act-btn--view:hover { background: rgba(0, 69, 50, .08); }
-.cp-act-btn--outline { color: var(--on-surface-var); }
-.cp-act-btn--outline:hover { background: var(--surface-mid); color: var(--on-surface); }
+/* Element Plus dialogs use the same compact, restrained treatment as the
+   other application forms. Dialog content is teleported outside the page. */
+.coop-dialog.el-dialog {
+  --el-color-primary: #000000;
+  --el-color-primary-rgb: 0, 0, 0;
+  --el-color-primary-light-3: #404040;
+  --el-color-primary-light-5: #737373;
+  --el-color-primary-light-7: #a6a6a6;
+  --el-color-primary-light-8: #bfbfbf;
+  --el-color-primary-light-9: #f1f2f3;
+  --el-color-primary-dark-2: #262626;
+  --el-color-info: #000000;
+  --el-color-info-rgb: 0, 0, 0;
+  --el-color-info-light-3: #404040;
+  --el-color-info-light-5: #737373;
+  --el-color-info-light-7: #a6a6a6;
+  --el-color-info-light-8: #bfbfbf;
+  --el-color-info-light-9: #f1f2f3;
+  --el-color-info-dark-2: #000000;
+  --el-dialog-padding-primary: 0px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.coop-dialog .el-dialog__header {
+  margin: 0;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--dp-outline-variant, #e5e7eb);
+}
+.coop-dialog .el-dialog__body { padding: 18px 24px 4px; }
+.coop-dialog .el-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--dp-outline-variant, #e5e7eb);
+}
+.coop-dialog__heading h2 {
+  margin: 0;
+  color: var(--dp-on-surface, #121516);
+  font: 700 16px/1.4 var(--dp-font-sans, Inter, sans-serif);
+}
+.coop-dialog__heading p {
+  margin: 3px 0 0;
+  color: var(--dp-on-surface-variant, #4b5457);
+  font: 400 13px/1.5 var(--dp-font-sans, Inter, sans-serif);
+}
+.coop-dialog .el-form-item { margin-bottom: 20px; }
+.coop-dialog .el-form-item__error {
+  padding-top: 6px;
+  line-height: 1.4;
+}
+.coop-dialog .el-form-item__label {
+  color: var(--dp-on-surface, #121516);
+  margin-top: 8px;
+  padding-bottom: 5px;
+  font-weight: 600;
+}
+.coop-dialog .el-input__wrapper,
+.coop-dialog .el-select__wrapper {
+  min-height: 38px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--dp-outline-variant, #e5e7eb) inset;
+}
+.coop-dialog .el-input__wrapper:hover,
+.coop-dialog .el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--dp-outline, #6f7677) inset;
+}
+.coop-dialog .el-input__wrapper.is-focus,
+.coop-dialog .el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 1.5px var(--dp-primary, #000) inset;
+}
+.coop-upload .el-upload { width: 100%; }
+.coop-upload .el-upload-dragger {
+  width: 100%;
+  padding: 28px 16px;
+  border-color: var(--dp-outline-variant, #e5e7eb);
+  border-radius: 6px;
+  background: var(--dp-surface-container-low, #f5f6f7);
+}
+.coop-upload .el-upload-dragger:hover { border-color: var(--dp-primary, #000); }
+.coop-upload__icon { color: var(--dp-primary, #000); font-size: 28px; }
+.coop-upload__hint,
+.coop-upload .el-upload__tip {
+  color: var(--dp-on-surface-variant, #4b5457);
+  font: 400 12px/1.5 var(--dp-font-sans, Inter, sans-serif);
+}
 
-/* ── Performance / mini charts ─────────────────────────────────────────────── */
-.cp-metric-cell { background: var(--surface-low); border-radius: 8px; padding: 8px 10px; }
-.cp-metric-cell span   { font-size: 0.5625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--on-surface-var); display: block; margin-bottom: 2px; }
-.cp-metric-cell strong { font-size: 0.9375rem; font-weight: 800; color: var(--on-surface); }
-.cp-mini-chart { display: flex; align-items: flex-end; gap: 3px; height: 44px; background: var(--surface-low); border-radius: 8px; padding: 5px; }
-.cp-mini-chart--quality .cp-mini-bar { background: #059669; }
-.cp-mini-bar   { flex: 1; background: var(--green); border-radius: 2px 2px 0 0; opacity: 0.75; }
-.cp-chart-label-row { display: flex; }
+@media (max-width: 640px) {
+  .cooperative-page .coop-production-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .cooperative-page .coop-directory-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .coop-dialog .el-dialog__header { padding: 18px 18px 14px; }
+  .coop-dialog .el-dialog__body { padding: 16px 18px 2px; }
+  .coop-dialog .el-dialog__footer { padding: 12px 18px 18px; }
+}
 
-/* ── Certification bars ────────────────────────────────────────────────────── */
-.cp-cert-label { font-size: 0.8125rem; font-weight: 600; color: var(--on-surface); }
-.cp-bar-track  { height: 6px; background: var(--surface-high); border-radius: 999px; overflow: hidden; }
-.cp-bar-fill   { height: 100%; border-radius: 999px; transition: width 0.6s ease; }
-
-/* ── AI Insights ───────────────────────────────────────────────────────────── */
-.cp-insight-card { display: flex; align-items: flex-start; gap: 9px; padding: 0.875rem; border-radius: 10px; border: 1px solid; }
-.cp-insight-card--success { background: #f0fdf4; border-color: #bbf7d0; }
-.cp-insight-card--primary { background: #f0f9ff; border-color: #bae6fd; }
-.cp-insight-card--warning { background: #fffbeb; border-color: #fde68a; }
-.cp-insight-icon { font-size: 14px; color: var(--green); flex-shrink: 0; margin-top: 1px; }
-.cp-insight-text { font-size: 0.8125rem; font-weight: 600; color: var(--on-surface); line-height: 1.5; margin: 0; }
-
-/* ── Alerts ────────────────────────────────────────────────────────────────── */
-.cp-alert-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 7px 0; border-bottom: 1px solid var(--surface-low); font-size: 0.8125rem; }
-.cp-alert-row:last-child { border-bottom: none; }
-.cp-toggle { width: 32px; height: 18px; border-radius: 999px; border: none; padding: 2px; background: var(--surface-high); cursor: pointer; transition: background 0.2s; flex-shrink: 0; }
-.cp-toggle i { display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
-.cp-toggle--on { background: var(--green); }
-.cp-toggle--on i { transform: translateX(14px); }
-
-/* ── Right rail ────────────────────────────────────────────────────────────── */
-.cp-rail { display: flex; flex-direction: column; gap: 1rem; position: sticky; top: 60px; }
-
-/* ── Chatbot ───────────────────────────────────────────────────────────────── */
-.cp-fab-wrap { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 300; display: flex; flex-direction: column; align-items: flex-end; gap: 0.75rem; }
-.cp-fab { width: 48px; height: 48px; border-radius: 50%; border: none; background: var(--green); color: #fff; font-size: 20px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,69,50,0.35); cursor: pointer; }
-.cp-fab:hover { background: var(--green-grad); }
-.cp-chatbot { width: 310px; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--surface-high); box-shadow: 0 8px 30px rgba(0,0,0,0.14); display: flex; flex-direction: column; }
-.cp-chatbot__head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--green); color: #fff; }
-.cp-chatbot__identity { display: flex; align-items: center; gap: 10px; }
-.cp-chatbot__avatar { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; font-size: 14px; }
-.cp-chatbot__name { font-size: 0.875rem; font-weight: 700; }
-.cp-chatbot__status { display: flex; align-items: center; gap: 5px; font-size: 0.625rem; opacity: 0.8; }
-.cp-chatbot__status i { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; display: inline-block; }
-.cp-chatbot__close { border: none; background: none; color: rgba(255,255,255,0.8); font-size: 20px; line-height: 1; cursor: pointer; }
-.cp-chatbot__body { padding: 10px; background: var(--surface-low); max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.cp-chat-msg { font-size: 0.8125rem; padding: 8px 10px; border-radius: 10px; line-height: 1.5; max-width: 90%; }
-.cp-chat-msg--bot  { background: #fff; color: var(--on-surface); border-radius: 10px 10px 10px 2px; }
-.cp-chat-msg--user { background: var(--green); color: #fff; align-self: flex-end; border-radius: 10px 10px 2px 10px; }
-.cp-chatbot__prompts { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px; border-top: 1px solid var(--surface-high); }
-.cp-prompt-chip { font-size: 0.6875rem; padding: 3px 9px; border-radius: 999px; background: var(--surface-low); border: 1px solid var(--surface-high); color: var(--on-surface); cursor: pointer; white-space: nowrap; }
-.cp-prompt-chip:hover { background: var(--surface-mid); }
-.cp-chatbot__input { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--surface-high); }
-.cp-chatbot__input input { flex: 1; border: 1px solid var(--surface-high); border-radius: 7px; padding: 6px 9px; font-size: 0.8125rem; outline: none; }
-.cp-chatbot__input input:focus { border-color: var(--green); }
-.cp-chatbot__input button { border: none; background: var(--green); color: #fff; border-radius: 7px; width: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; }
-.cp-chat-enter-active, .cp-chat-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
-.cp-chat-enter-from, .cp-chat-leave-to { opacity: 0; transform: translateY(8px); }
-
-/* ── Responsive ────────────────────────────────────────────────────────────── */
-@media (max-width: 1399.98px) { .cp-rail { position: static; } }
-@media (max-width: 767.98px)  {
-    .cp-chatbot { width: calc(100vw - 3rem); max-width: 310px; }
-    .cp-filters { gap: 6px; }
-    .cp-search-input { width: 140px; }
+@media (max-width: 380px) {
+  .cooperative-page .coop-production-filters,
+  .cooperative-page .coop-directory-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

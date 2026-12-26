@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import { Plus, Delete, CircleCheck, Warning, Clock, Calendar as CalendarIcon, Close, Files } from '@element-plus/icons-vue';
 
@@ -130,7 +130,7 @@ function confirmDeleteTask() {
 </script>
 
 <template>
-    <AppLayout title="Tasks" full-width flush :show-banner="false">
+    <MainLayout title="Tasks">
         <Head title="Tasks" />
 
         <div class="tp-page">
@@ -289,7 +289,6 @@ function confirmDeleteTask() {
 
             <template #footer>
                 <div class="tp-modal__footer">
-                    <button type="button" class="tp-btn-outline" @click="dialogOpen = false">Cancel</button>
                     <button type="button" class="tp-btn-primary" :disabled="form.processing" @click="saveTask">
                         <el-icon v-if="!form.processing"><Plus /></el-icon>
                         {{ form.processing ? 'Saving…' : 'Create Task' }}
@@ -305,7 +304,7 @@ function confirmDeleteTask() {
             confirm-text="Delete"
             @confirm="confirmDeleteTask"
         />
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
@@ -316,7 +315,7 @@ function confirmDeleteTask() {
     --on-surface: #111827;
     --on-surface-var: #6b7280;
     --surface-low: #f8fafc;
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
     background: var(--surface, #f7f9fb);
     color: var(--on-surface);
     min-height: 100%;
@@ -437,7 +436,7 @@ function confirmDeleteTask() {
     --el-table-border-color: var(--border);
     --el-table-header-bg-color: var(--surface-low);
     --el-table-header-text-color: var(--on-surface-var);
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
 }
 .tp-table :deep(.el-table__header) th {
     font-size: 0.6875rem;
@@ -489,7 +488,7 @@ function confirmDeleteTask() {
     padding: 0;
     overflow: hidden;
     box-shadow: 0 20px 50px rgba(0, 20, 15, 0.22);
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
 }
 
 :deep(.el-dialog.tp-modal .el-dialog__header) {

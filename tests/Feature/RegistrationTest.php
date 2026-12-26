@@ -55,6 +55,8 @@ class RegistrationTest extends TestCase
             'last_name' => 'User',
             'email' => 'test@example.com',
         ]);
+        $registeredUser = \App\Models\User::query()->where('email', 'test@example.com')->firstOrFail();
+        $this->assertDatabaseMissing('inventories', ['user_id' => $registeredUser->id]);
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
     }

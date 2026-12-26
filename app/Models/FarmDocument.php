@@ -21,6 +21,8 @@ class FarmDocument extends Model
         'title',
         'document_type',
         'file_path',
+        'storage_disk',
+        'farm_certification_id',
         'original_name',
         'mime_type',
         'file_size',
@@ -43,5 +45,10 @@ class FarmDocument extends Model
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function certification(): BelongsTo
+    {
+        return $this->belongsTo(FarmCertification::class, 'farm_certification_id');
     }
 }

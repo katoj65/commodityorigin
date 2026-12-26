@@ -3,53 +3,152 @@
 namespace App\Http\Controllers\Buy;
 
 use App\Http\Controllers\Controller;
+use App\Models\CoffeeGrade;
+use App\Models\CropVarietyMetadata;
+use App\Models\Currency;
 use App\Models\LotRequest;
-use App\Services\BuyService;
+use App\Models\ProcessingMetadata;
+use App\Services\MarketService;
+use App\Services\BuyerRequestWorkflowService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class BuyController extends Controller
 {
-    public function __construct(private readonly BuyService $buy)
+    public function __construct(
+        private readonly BuyerRequestWorkflowService $requests,
+        private readonly MarketService $markets,
+    )
     {
     }
 
     /**
      * Display a listing of the resource.
      */
-    public function index(): Response
+    public function index(): RedirectResponse
     {
-        return Inertia::render('Market/MarketPage');
+        return redirect()->route('buyer-requests.index');
     }
 
     /**
-     * Submit a new coffee request on behalf of the authenticated buyer.
+     * Legacy endpoint retained for admin-operated request creation.
      */
     public function store(Request $request): RedirectResponse
     {
+        Gate::authorize('create', LotRequest::class);
         $validated = $request->validate([
-            'crop_type' => ['required', 'string', 'max:255'],
+            'crop_type' => ['required', 'string', 'max:100', Rule::exists('crop_variety_metadata', 'name')->where('is_active', true)],
             'variety' => ['nullable', 'string', 'max:255'],
-            'grade' => ['nullable', 'string', 'max:255'],
-            'amount' => ['nullable', 'numeric', 'min:0'],
-            'quantity' => ['required', 'numeric', 'min:0.01'],
-            'notes' => ['nullable', 'string', 'max:2000'],
+            'grade' => ['nullable', 'string', 'max:100', Rule::exists('coffee_grades', 'name')->where('is_active', true)],
+            'quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'unit' => ['nullable', Rule::in(['kg', 'KG', 'MT', 'mt'])],
+            'notes' => ['nullable', 'string', 'max:3000'],
         ]);
 
-        $this->buy->submitRequest($validated, $request->user()->id);
+        $lotRequest = $this->requests->publish([
+            ...$validated,
+            'submission_token' => (string) Str::uuid(),
+            'unit' => $validated['unit'] ?? 'kg',
+        ], $request->user());
 
-        return back()->with('success', 'Your coffee request has been submitted.');
+        return redirect()->route('buyer-requests.show', $lotRequest)
+            ->with('success', 'The buyer request has been published.');
     }
 
     /**
      * Display the specified resource.
      */
-    public function show(string $id)
+    public function show(Request $request, int $marketId): Response
     {
-        //
+        $market = $this->markets->inspectionListing($marketId);
+        abort_unless($market, 404);
+
+        $summary = $this->markets->exchangeInspectionSummary($market);
+        $lot = $market->lot;
+        $eligibility = $this->markets->purchaseEligibility($market, (int) $request->user()->id);
+        $available = $eligibility['available_quantity'];
+        $minimum = (float) ($market->minimum_order_quantity ?? 0);
+        $canSubmit = $eligibility['can_buy'];
+
+        $cropTypes = CropVarietyMetadata::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name')->all();
+        $grades = CoffeeGrade::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name')->all();
+        $processingMethods = ProcessingMetadata::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name')->all();
+        $currencies = Currency::query()->where('is_active', true)->orderBy('sort_order')->pluck('code')->all();
+        $cropType = collect($cropTypes)->first(fn (string $type): bool => strcasecmp($type, (string) ($market->type ?? '')) === 0) ?? '';
+        $grade = collect($grades)->first(fn (string $value): bool => strcasecmp($value, (string) ($lot?->grade ?? '')) === 0) ?? '';
+        $processingMethod = collect($processingMethods)->first(fn (string $value): bool => strcasecmp($value, (string) ($market->process ?: $lot?->process ?? '')) === 0) ?? '';
+
+        $unavailableReason = $eligibility['reason'];
+
+        return Inertia::render('Buy/BuyerPage', [
+            'listing' => [
+                'id' => (int) $market->id,
+                'title' => $market->title,
+                'reference' => $summary['lot_code'] ?: 'Listing #'.$market->id,
+                'status' => $market->status,
+                'pricing_type' => $market->pricing_type,
+                'type' => $market->type,
+                'origin' => $market->origin ?: $lot?->origin,
+                'region' => $lot?->region,
+                'grade' => $lot?->grade,
+                'screen' => $lot?->screen,
+                'process' => $market->process ?: $lot?->process,
+                'quantity' => (float) ($market->quantity ?? 0),
+                'reserved_quantity' => (float) ($market->reserved_quantity ?? 0),
+                'available_quantity' => $available,
+                'unit' => $market->unit ?: 'kg',
+                'minimum_order_quantity' => $minimum,
+                'price_per_unit' => $market->price_per_unit !== null ? (float) $market->price_per_unit : null,
+                'currency' => $market->currency,
+                'delivery_location' => $market->delivery_location,
+                'delivery_terms' => $market->delivery_terms,
+                'delivery_method' => $market->delivery_method,
+                'incoterm' => $market->incoterm,
+                'payment_terms' => $market->payment_terms,
+                'available_from' => $market->available_from,
+                'created_at' => $market->created_at?->toDateString(),
+            ],
+            'lot' => $lot ? [
+                'reference' => $lot->lot_number,
+                'name' => $lot->lot_name,
+                'variety' => $lot->variety,
+                'grade' => $lot->grade,
+                'screen' => $lot->screen,
+                'process' => $lot->process,
+                'origin' => $lot->origin,
+                'region' => $lot->region,
+                'harvest_year' => $lot->year_of_harvest,
+                'moisture' => $lot->moisture,
+                'defects_percentage' => $lot->defects_percentage,
+                'quality_score' => $lot->quality_score,
+                'packaging_type' => $lot->packaging_type,
+            ] : null,
+            'seller' => [
+                'name' => $market->user?->name,
+            ],
+            'canSubmit' => $canSubmit,
+            'unavailableReason' => $unavailableReason,
+            'cropTypes' => $cropTypes,
+            'grades' => $grades,
+            'processingMethods' => $processingMethods,
+            'currencies' => $currencies,
+            'defaults' => [
+                'crop_type' => $cropType,
+                'variety' => $lot?->variety,
+                'grade' => $grade,
+                'screen_size' => $lot?->screen,
+                'processing_method' => $processingMethod,
+                'origin' => $market->origin ?: $lot?->origin,
+                'incoterm' => $market->incoterm,
+                'destination' => $market->delivery_location,
+                'currency' => in_array($market->currency, $currencies, true) ? $market->currency : ($currencies[0] ?? ''),
+            ],
+        ]);
     }
 
     /**
@@ -68,37 +167,20 @@ class BuyController extends Controller
         //
     }
 
-    public function guestBuyCoffee(): Response
-    {
-        return Inertia::render('Market/MarketPage');
-    }
-
     /**
-     * Display the buyer page — submit coffee requests and browse open
-     * requests from other buyers to discover and respond to.
+     * Redirect the legacy buyer workspace to the administrator request desk.
      */
-    public function buyer(Request $request): Response
+    public function buyer(Request $request): RedirectResponse
     {
-        $userId = $request->user()->id;
-
-        return Inertia::render('Buy/BuyerPage', [
-            'myRequests' => $this->buy->requestsForUser($userId),
-            'openRequests' => $this->buy->openRequests($userId),
-        ]);
+        return redirect()->route('buyer-requests.index');
     }
 
-    /**
-     * Respond to another buyer's open coffee request (approve, reject, or
-     * mark fulfilled).
-     */
-    public function respond(Request $request, LotRequest $lotRequest): RedirectResponse
+    public function respond(LotRequest $lotRequest): RedirectResponse
     {
-        $validated = $request->validate([
-            'status' => ['required', Rule::in(['approved', 'rejected', 'fulfilled'])],
-        ]);
+        Gate::authorize('view', $lotRequest);
 
-        $this->buy->respond($lotRequest, $validated['status'], $request->user()->id);
-
-        return back()->with('success', 'Response recorded.');
+        return redirect()->route('buyer-requests.show', $lotRequest)
+            ->with('info', 'Record the seller offer from the request details page.');
     }
+
 }

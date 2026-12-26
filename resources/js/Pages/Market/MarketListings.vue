@@ -1,263 +1,420 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
-import {
-    PriceTag, Location, Coffee, SetUp, Star, Box, Coin, TrendCharts, View, ShoppingCart, Sell,
-} from '@element-plus/icons-vue';
-import MarketPage from './MarketPage.vue';
+import { computed, ref, watch } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { DataAnalysis, Location, Search, ShoppingCart, Shop, Sell, TrendCharts, Trophy, Files, List, Medal } from '@element-plus/icons-vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
+import FilterForm from '@/Components/Marketplace/FilterForm.vue';
+import BuyerRequestDialog from '@/Components/Modals/BuyerRequestDialog.vue';
 
 const props = defineProps({
     markets: { type: Array, default: () => [] },
-    calendarEvents: { type: Array, default: () => [] },
-    exchangeRates: { type: Array, default: () => [] },
+    featuredLots: { type: Array, default: () => [] },
+    analysis: { type: Object, default: () => ({}) },
+    canCreateBuyerRequest: { type: Boolean, default: false },
+    buyerRequestOptions: { type: Object, default: () => ({}) },
 });
 
-function goToListing(row) {
-    router.visit(route('market.show', row.id));
+const requestDialogOpen = ref(false);
+const searchDraft = ref('');
+const typeDraft = ref('');
+const originDraft = ref('');
+const search = ref('');
+const selectedType = ref('');
+const selectedOrigin = ref('');
+const currentPage = ref(1);
+const pageSize = 10;
+
+const typeOptions = computed(() => [...new Set(props.markets.map((item) => item.type).filter(Boolean))].sort());
+const originOptions = computed(() => [...new Set(props.markets.map((item) => item.origin).filter(Boolean))].sort());
+const featuredIds = computed(() => new Set(props.featuredLots.map((item) => Number(item.id))));
+const stats = computed(() => {
+    const listings = props.markets;
+    const liveCount = listings.length;
+    const availableCount = listings.filter((item) => Number(item.available_quantity ?? 0) > 0).length;
+    const arabicaCount = listings.filter((item) => String(item.type || '').toLowerCase() === 'arabica').length;
+    const robustaCount = listings.filter((item) => String(item.type || '').toLowerCase() === 'robusta').length;
+    const originsCount = new Set(listings.map((item) => String(item.origin || '').trim().toLowerCase()).filter(Boolean)).size;
+    const qualityCount = listings.filter((item) => Number(item.quality_score || 0) > 0).length;
+    return [
+        { label: 'Live listings', value: liveCount.toLocaleString(), detail: 'Currently published', icon: 'bi-shop-window' },
+        { label: 'Available lots', value: availableCount.toLocaleString(), detail: 'With listed quantity available', icon: 'bi-box-seam' },
+        { label: 'Arabica listings', value: arabicaCount.toLocaleString(), detail: 'Arabica coffee on the market', icon: 'bi-flower1' },
+        { label: 'Robusta listings', value: robustaCount.toLocaleString(), detail: 'Robusta coffee on the market', icon: 'bi-flower2' },
+        { label: 'Origins', value: originsCount.toLocaleString(), detail: 'Distinct recorded origins', icon: 'bi-geo-alt' },
+        { label: 'Quality assessed', value: qualityCount.toLocaleString(), detail: 'Listings with a recorded score', icon: 'bi-patch-check' },
+    ];
+});
+
+const filteredMarkets = computed(() => {
+    const query = search.value.trim().toLowerCase();
+    return props.markets.filter((item) => {
+        if (selectedType.value && item.type !== selectedType.value) return false;
+        if (selectedOrigin.value && item.origin !== selectedOrigin.value) return false;
+        if (!query) return true;
+        return [item.lot_code, item.name, item.type, item.origin, item.process].filter(Boolean).join(' ').toLowerCase().includes(query);
+    });
+});
+
+const pageMarkets = computed(() => {
+    const start = (currentPage.value - 1) * pageSize;
+    return filteredMarkets.value.slice(start, start + pageSize);
+});
+
+const typeSummary = computed(() => props.analysis.types || []);
+const originSummary = computed(() => props.analysis.origins || []);
+const largestOriginVolume = computed(() => Math.max(0, ...originSummary.value.map((item) => Number(item.total_volume_kg) || 0)));
+
+watch([search, selectedType, selectedOrigin], () => { currentPage.value = 1; });
+
+function applyFilters() {
+    search.value = searchDraft.value.trim();
+    selectedType.value = typeDraft.value;
+    selectedOrigin.value = originDraft.value;
 }
 
-const searchQuery = ref('');
+function clearFilters() {
+    searchDraft.value = '';
+    typeDraft.value = '';
+    originDraft.value = '';
+    search.value = '';
+    selectedType.value = '';
+    selectedOrigin.value = '';
+}
 
-/* ══════════════════════════════════════════════════════════════════════
-   Live market listings — real data
-   ══════════════════════════════════════════════════════════════════════ */
-const resolveDemandTone = (demand) => {
-    const d = (demand ?? '').toLowerCase();
-    if (d === 'very high') return 'primary';
-    if (d === 'high') return 'success';
-    if (d === 'stable') return 'warning';
-    if (d === 'low') return 'danger';
-    return 'info';
-};
+function inspectListing(id) {
+    router.visit(route('inspection.listing', id));
+}
 
-const qualityTone = (score) => {
-    if (score >= 85) return 'green';
-    if (score >= 70) return 'amber';
-    return 'red';
-};
+function buyListing(id) {
+    router.visit(route('buy.listing', id));
+}
 
-const demandBadgeTone = {
-    primary: 'green-solid',
-    success: 'green',
-    warning: 'amber',
-    danger: 'red',
-    info: 'muted',
-};
+function formatQuantity(value) {
+    const quantity = Number(value);
+    return Number.isFinite(quantity) ? quantity.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—';
+}
 
-const demandBadgeClass = (demandTone) => `mkt-badge--${demandBadgeTone[demandTone] ?? 'muted'}`;
+function priceLabel(item) {
+    if (item.price_per_kg == null || Number(item.price_per_kg) <= 0) return 'Price on request';
+    return `${item.currency || 'USD'} ${Number(item.price_per_kg).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / kg`;
+}
 
-const listings = computed(() => props.markets.map((m) => ({
-    id: m.id,
-    lot_code: m.lot_code,
-    name: m.name || m.lot_code,
-    origin: m.origin || '—',
-    type: m.type,
-    process: m.process,
-    qualityScore: Number(m.quality_score || 0),
-    quantity: Number(m.quantity || 0),
-    pricePerKg: Number(m.price_per_kg || 0),
-    demand: m.demand || 'Active',
-    demandTone: resolveDemandTone(m.demand),
-    badges: m.badges || [],
-    image: m.image || null,
-})));
+function shareWidth(share) {
+    return `${Math.min(Math.max(Number(share) || 0, 0), 100)}%`;
+}
 
-const uniqueOrigins = computed(() => [...new Set(listings.value.map((l) => l.origin).filter(Boolean))]);
-
-const filters = reactive({ origin: '', type: '', grade: '', certification: '', market: '', maxPrice: '', availability: '', buyerRegion: '', exportRegion: '' });
-
-const filteredListings = computed(() => listings.value.filter((l) => {
-    if (filters.origin && l.origin !== filters.origin) return false;
-    if (filters.type && l.type !== filters.type) return false;
-    if (filters.maxPrice && l.pricePerKg > Number(filters.maxPrice)) return false;
-    if (searchQuery.value) {
-        const q = searchQuery.value.toLowerCase();
-        const hay = `${l.name} ${l.origin} ${l.type}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-    }
-    return true;
-}));
-
-const clearFilters = () => Object.assign(filters, { origin: '', type: '', grade: '', certification: '', market: '', maxPrice: '', availability: '', buyerRegion: '', exportRegion: '' });
-
-/* ── Pagination ───────────────────────────────────────────────────────── */
-const currentPage = ref(1);
-const pageSize = ref(25);
-
-const pagedListings = computed(() => {
-    const start = (currentPage.value - 1) * pageSize.value;
-    return filteredListings.value.slice(start, start + pageSize.value);
-});
-
-watch(filteredListings, () => { currentPage.value = 1; });
+function originVolumeWidth(value) {
+    return shareWidth(largestOriginVolume.value > 0 ? (Number(value || 0) / largestOriginVolume.value) * 100 : 0);
+}
 </script>
 
 <template>
-    <MarketPage v-model:search-query="searchQuery">
-        <div class="mkt-body">
-            <div class="mkt-card">
-                <el-table :data="pagedListings" class="mkt-el-table" stripe row-key="id" empty-text="No lots match your search." @row-click="goToListing">
-                    <el-table-column width="72">
-                        <template #default="{ row }">
-                            <div class="mkt-thumb">
-                                <img v-if="row.image" :src="`/storage/${row.image}`" :alt="row.name">
-                                <svg v-else class="mkt-thumb-icon" viewBox="0 0 24 24">
-                                    <ellipse cx="9" cy="12" rx="5" ry="7" transform="rotate(-25 9 12)" fill="#4b2e1d" />
-                                    <path d="M9 6 C7 9, 11 15, 9 18" stroke="#c9a27a" stroke-width="1.1" fill="none" transform="rotate(-25 9 12)" />
-                                    <ellipse cx="16.5" cy="14.5" rx="4" ry="5.5" transform="rotate(20 16.5 14.5)" fill="#6b4226" />
-                                    <path d="M16.5 10 C15 12.5, 18 16, 16.5 19" stroke="#d8b48f" stroke-width="1" fill="none" transform="rotate(20 16.5 14.5)" />
-                                </svg>
-                            </div>
-                        </template>
-                    </el-table-column>
-                    <el-table-column label="Lot" min-width="160">
-                        <template #header><el-icon class="mkt-th-icon"><PriceTag /></el-icon>Lot</template>
-                        <template #default="{ row }">
-                            <div class="mkt-item-name">{{ row.lot_code }}</div>
-                            <div class="mkt-muted" style="font-size:.7rem;">{{ row.name }}</div>
-                        </template>
-                    </el-table-column>
-                    <el-table-column label="Origin" min-width="120">
-                        <template #header><el-icon class="mkt-th-icon"><Location /></el-icon>Origin</template>
-                        <template #default="{ row }">{{ row.origin }}</template>
-                    </el-table-column>
-                    <el-table-column label="Type" min-width="100" align="center">
-                        <template #header><el-icon class="mkt-th-icon"><Coffee /></el-icon>Type</template>
-                        <template #default="{ row }"><span class="mkt-badge mkt-badge--muted">{{ row.type }}</span></template>
-                    </el-table-column>
-                    <el-table-column label="Process" min-width="110">
-                        <template #header><el-icon class="mkt-th-icon"><SetUp /></el-icon>Process</template>
-                        <template #default="{ row }">{{ row.process }}</template>
-                    </el-table-column>
-                    <el-table-column label="Quality" min-width="100" align="center">
-                        <template #header><el-icon class="mkt-th-icon"><Star /></el-icon>Quality</template>
-                        <template #default="{ row }"><span class="mkt-badge" :class="`mkt-badge--${qualityTone(row.qualityScore)}`">{{ row.qualityScore.toFixed(1) }}</span></template>
-                    </el-table-column>
-                    <el-table-column label="Quantity" min-width="110" align="right" header-align="left">
-                        <template #header><el-icon class="mkt-th-icon"><Box /></el-icon>Quantity</template>
-                        <template #default="{ row }"><span class="mkt-num">{{ row.quantity.toLocaleString() }} kg</span></template>
-                    </el-table-column>
-                    <el-table-column label="Price" min-width="110" align="right" header-align="left">
-                        <template #header><el-icon class="mkt-th-icon"><Coin /></el-icon>Price</template>
-                        <template #default="{ row }"><span class="mkt-num fw-semibold">${{ row.pricePerKg.toFixed(2) }}/kg</span></template>
-                    </el-table-column>
-                    <el-table-column label="Demand" min-width="110" align="center">
-                        <template #header><el-icon class="mkt-th-icon"><TrendCharts /></el-icon>Demand</template>
-                        <template #default="{ row }">
-                            <span class="mkt-badge" :class="demandBadgeClass(row.demandTone)">{{ row.demand }}</span>
-                        </template>
-                    </el-table-column>
-                    <el-table-column width="70" align="right">
-                        <template #default="{ row }">
-                            <Link :href="route('market.show', row.id)" class="mkt-icon-link" title="View listing" @click.stop><el-icon><View /></el-icon></Link>
-                        </template>
-                    </el-table-column>
-                </el-table>
-
-                <div v-if="filteredListings.length" class="mkt-pagination">
-                    <el-pagination
-                        v-model:current-page="currentPage"
-                        v-model:page-size="pageSize"
-                        :total="filteredListings.length"
-                        :page-sizes="[25, 50, 100]"
-                        layout="total, sizes, prev, pager, next"
-                        background
-                    />
+    <MainLayout title="Coffee Market">
+        <Head title="Coffee Market" />
+        <div class="market-workspace">
+            <header class="market-header">
+                <div>
+                    <div class="market-title-row">
+                        <h1 class="dp-display-md">Coffee Market</h1>
+                        <el-tag type="success" effect="plain" round><i class="bi bi-circle-fill market-live-dot" aria-hidden="true" /> Live listings</el-tag>
+                    </div>
+                    <p class="dp-body-md market-muted">Browse available coffee, compare market terms and continue to inspection or purchase.</p>
                 </div>
-            </div>
+                <div class="market-header__actions">
+                    <el-button v-if="canCreateBuyerRequest" type="primary" @click="requestDialogOpen = true"><el-icon><ShoppingCart /></el-icon>New sourcing request</el-button>
+                    <el-button @click="router.visit(route('inventory.index'))"><el-icon><Sell /></el-icon>Sell coffee</el-button>
+                </div>
+            </header>
+
+            <nav class="market-tabs" aria-label="Market sections">
+                <div class="market-tabs__links">
+                    <Link :href="route('market.index')" class="market-tab" :class="{ 'is-active': route().current('market.index') }"><el-icon><List /></el-icon>Listings</Link>
+                    <Link :href="route('market.request')" class="market-tab" :class="{ 'is-active': route().current('market.request') }"><el-icon><ShoppingCart /></el-icon>Requests</Link>
+                    <Link :href="route('market.offer')" class="market-tab" :class="{ 'is-active': route().current('market.offer') }"><el-icon><Sell /></el-icon>Offers</Link>
+                    <Link :href="route('auction.index')" class="market-tab" :class="{ 'is-active': route().current('auction.*') }"><el-icon><Trophy /></el-icon>Auctions</Link>
+                    <Link :href="route('market.analysis')" class="market-tab" :class="{ 'is-active': route().current('market.analysis') }"><el-icon><DataAnalysis /></el-icon>Analysis</Link>
+                    <Link :href="route('market.compare')" class="market-tab" :class="{ 'is-active': route().current('market.compare') }"><el-icon><TrendCharts /></el-icon>Compare</Link>
+                </div>
+                <span class="market-tabs__note"><el-icon><Files /></el-icon>Physical coffee market</span>
+            </nav>
+
+            <section class="market-stats" aria-label="Market summary">
+                <article v-for="stat in stats" :key="stat.label" class="market-stat">
+                    <div class="market-stat__top"><span class="market-stat__label">{{ stat.label }}</span><span class="market-stat__icon"><i class="bi" :class="stat.icon" aria-hidden="true"></i></span></div>
+                    <strong class="market-stat__value">{{ stat.value }}</strong>
+                    <div class="market-stat__meta"><span>{{ stat.detail }}</span></div>
+                </article>
+            </section>
+
+            <section class="market-card market-listings" aria-label="Available coffee listings">
+                <div class="market-card__heading">
+                    <div>
+                        <h2><el-icon><Shop /></el-icon>Available coffee</h2>
+                        <p>Compare listing identity, origin, quality, available quantity and current asking price.</p>
+                    </div>
+                    <span class="market-count">{{ filteredMarkets.length }} listings</span>
+                </div>
+
+                <FilterForm variant="table" apply-label="Search" clear-label="Reset" @submit="applyFilters" @clear="clearFilters">
+                    <label class="market-filter-search">
+                        <span>Search coffee</span>
+                        <el-input v-model="searchDraft" clearable placeholder="Lot, coffee, origin or process">
+                            <template #prefix><el-icon><Search /></el-icon></template>
+                        </el-input>
+                    </label>
+                    <label>
+                        <span>Coffee type</span>
+                        <el-select v-model="typeDraft" clearable placeholder="All types"><el-option v-for="item in typeOptions" :key="item" :label="item" :value="item" /></el-select>
+                    </label>
+                    <label>
+                        <span>Origin</span>
+                        <el-select v-model="originDraft" clearable placeholder="All origins"><el-option v-for="item in originOptions" :key="item" :label="item" :value="item" /></el-select>
+                    </label>
+                </FilterForm>
+
+                <div class="market-table-wrap">
+                    <table class="market-table" aria-label="Coffee market listings">
+                        <thead>
+                            <tr>
+                                <th><span><i class="bi bi-cup-hot" aria-hidden="true"></i>Coffee / lot</span></th>
+                                <th><span><i class="bi bi-geo-alt" aria-hidden="true"></i>Origin and process</span></th>
+                                <th><span><i class="bi bi-award" aria-hidden="true"></i>Quality</span></th>
+                                <th><span><i class="bi bi-box-seam" aria-hidden="true"></i>Available</span></th>
+                                <th><span><i class="bi bi-currency-dollar" aria-hidden="true"></i>Asking price</span></th>
+                                <th class="market-table__actions-head"><span><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-if="!pageMarkets.length"><td colspan="6" class="market-table__empty">No live listings match your search.</td></tr>
+                            <tr v-for="item in pageMarkets" :key="item.id">
+                                <td data-label="Coffee / lot">
+                                    <div class="market-coffee-cell">
+                                        <strong>{{ item.name || item.type || 'Coffee listing' }}</strong>
+                                        <span><i class="bi bi-upc-scan" aria-hidden="true" />{{ item.lot_code || `Listing #${item.id}` }} <el-tag v-if="featuredIds.has(Number(item.id))" size="small" effect="plain">Featured</el-tag></span>
+                                    </div>
+                                </td>
+                                <td data-label="Origin and process">
+                                    <strong class="market-origin"><el-icon><Location /></el-icon>{{ item.origin || 'Origin not recorded' }}</strong>
+                                    <small>{{ item.process || 'Processing not recorded' }}</small>
+                                </td>
+                                <td data-label="Quality">
+                                    <span class="market-quality"><el-icon><Medal /></el-icon>{{ Number(item.quality_score) > 0 ? `${Number(item.quality_score).toFixed(1)} score` : 'Not recorded' }}</span>
+                                    <small>{{ item.type || 'Coffee type not recorded' }}</small>
+                                </td>
+                                <td data-label="Available">
+                                    <strong class="market-quantity">{{ formatQuantity(item.available_quantity ?? item.quantity) }} {{ item.unit || 'kg' }}</strong>
+                                    <small>of {{ formatQuantity(item.quantity) }} {{ item.unit || 'kg' }} listed</small>
+                                </td>
+                                <td data-label="Asking price"><strong class="market-price">{{ priceLabel(item) }}</strong></td>
+                                <td data-label="Actions" class="market-table__actions">
+                                    <el-button size="small" @click="inspectListing(item.id)">Inspect</el-button>
+                                    <el-button size="small" type="primary" @click="buyListing(item.id)"><el-icon><ShoppingCart /></el-icon>Buy now</el-button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-if="filteredMarkets.length" class="market-pagination">
+                    <span>{{ filteredMarkets.length }} matching listings</span>
+                    <el-pagination v-model:current-page="currentPage" :page-size="pageSize" :total="filteredMarkets.length" layout="prev, pager, next" background />
+                </div>
+
+                <div class="market-mobile-list">
+                    <article v-for="item in pageMarkets" :key="`mobile-${item.id}`" class="market-mobile-item">
+                        <div class="market-mobile-item__head">
+                            <div><strong>{{ item.name || item.type || 'Coffee listing' }}</strong><small>{{ item.lot_code || `Listing #${item.id}` }}</small></div>
+                            <el-tag v-if="featuredIds.has(Number(item.id))" size="small" effect="plain">Featured</el-tag>
+                        </div>
+                        <div class="market-mobile-item__facts">
+                            <div><small>Origin</small><strong>{{ item.origin || 'Not recorded' }}</strong></div>
+                            <div><small>Available</small><strong>{{ formatQuantity(item.available_quantity ?? item.quantity) }} {{ item.unit || 'kg' }}</strong></div>
+                            <div><small>Quality</small><strong>{{ Number(item.quality_score) > 0 ? Number(item.quality_score).toFixed(1) : 'Not recorded' }}</strong></div>
+                            <div><small>Price</small><strong>{{ priceLabel(item) }}</strong></div>
+                        </div>
+                        <div class="market-mobile-item__actions"><el-button size="small" @click="inspectListing(item.id)">Inspect</el-button><el-button type="primary" size="small" @click="buyListing(item.id)">Buy now</el-button></div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="market-insights" aria-label="Market composition">
+                <article class="market-card market-insight-card">
+                    <div class="market-card__heading"><div><h2><el-icon><DataAnalysis /></el-icon>Coffee by type</h2><p>Published listing share by recorded type.</p></div></div>
+                    <div v-if="typeSummary.length" class="market-breakdown">
+                        <div v-for="(item, index) in typeSummary" :key="item.label" class="market-breakdown__row" :class="{ 'is-leading': index === 0 }">
+                            <div class="market-breakdown__top">
+                                <div class="market-breakdown__identity">
+                                    <span class="market-breakdown__rank">{{ String(index + 1).padStart(2, '0') }}</span>
+                                    <strong>{{ item.label }}</strong>
+                                </div>
+                                <strong class="market-breakdown__share">{{ Number(item.share || 0).toLocaleString(undefined, { maximumFractionDigits: 1 }) }}%</strong>
+                            </div>
+                            <div class="market-breakdown__track" role="img" :aria-label="`${item.label}: ${item.count} listings, ${item.share}% of the market`"><span :style="{ width: shareWidth(item.share) }" /></div>
+                            <div class="market-breakdown__meta">
+                                <span>{{ item.count }} {{ Number(item.count) === 1 ? 'listing' : 'listings' }}</span>
+                                <span>Listed volume <strong>{{ formatQuantity(item.total_volume_kg) }} kg</strong></span>
+                            </div>
+                        </div>
+                    </div>
+                    <p v-else class="market-empty-copy">Market type insights will appear when listings are available.</p>
+                </article>
+                <article class="market-card market-insight-card">
+                    <div class="market-card__heading"><div><h2><el-icon><Location /></el-icon>Leading origins</h2><p>Origins with the most listed coffee by volume.</p></div></div>
+                    <div v-if="originSummary.length" class="market-origin-list">
+                        <div v-for="(item, index) in originSummary" :key="item.label" class="market-origin-row">
+                            <span class="market-origin-row__rank">{{ String(index + 1).padStart(2, '0') }}</span>
+                            <div class="market-origin-row__main">
+                                <div class="market-origin-row__identity"><strong>{{ item.label }}</strong><small>{{ item.count }} {{ Number(item.count) === 1 ? 'listing' : 'listings' }}</small></div>
+                                <div class="market-origin-row__track" role="img" :aria-label="`${item.label}: ${formatQuantity(item.total_volume_kg)} kilograms listed`"><span :style="{ width: originVolumeWidth(item.total_volume_kg) }" /></div>
+                            </div>
+                            <div class="market-origin-row__volume"><small>Listed</small><strong>{{ formatQuantity(item.total_volume_kg) }} <span>kg</span></strong></div>
+                        </div>
+                    </div>
+                    <p v-else class="market-empty-copy">Origin insights will appear when listings are available.</p>
+                </article>
+            </section>
         </div>
-    </MarketPage>
+
+        <BuyerRequestDialog v-model="requestDialogOpen" :options="buyerRequestOptions" />
+    </MainLayout>
 </template>
 
 <style scoped>
-.mkt-muted { color: var(--on-surface-var); }
-.mkt-item-name { font-size: .8125rem; font-weight: 600; color: var(--on-surface); }
-
-/* ── Body ─────────────────────────────────────────────────────────────── */
-.mkt-body { padding: .75rem 0 3rem; }
-
-.mkt-section__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: .875rem; padding: 0 1.5rem; }
-.mkt-kicker { font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--green); margin-bottom: 2px; }
-.mkt-title { font-size: 1.0625rem; font-weight: 800; letter-spacing: -.02em; margin: 0; }
-.mkt-count { font-size: .75rem; color: var(--on-surface-var); }
-.mkt-section__actions { display: flex; align-items: center; gap: 14px; }
-
-.mkt-btn-group { display: inline-flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--green); }
-.mkt-btn-group__item { display: inline-flex; align-items: center; gap: 5px; padding: 7px 18px; font-size: .75rem; font-weight: 700; letter-spacing: .01em; text-decoration: none; color: var(--green); background: #fff; transition: background .15s ease, color .15s ease; white-space: nowrap; }
-.mkt-btn-group__item :deep(.el-icon) { font-size: 13px; }
-.mkt-btn-group__item + .mkt-btn-group__item { border-left: 1px solid var(--green); }
-.mkt-btn-group__item:hover { background: #f0f5f3; }
-.mkt-btn-group__item--solid { background: var(--green); color: #fff; }
-.mkt-btn-group__item--solid:hover { background: var(--green-dark); }
-
-/* ── Table card — boxed, elevated container ─────────────────────────────── */
-.mkt-card {
-    margin: 0 1.5rem;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-    background: #fff;
-    box-shadow: 0 1px 2px rgba(17, 24, 39, .03), 0 12px 28px -18px rgba(17, 24, 39, .14);
+.market-workspace { display: flex; flex-direction: column; gap: var(--dp-page-section-gap, 16px); color: var(--dp-on-surface); }
+.market-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
+.market-header h1 { margin: 0; font-family: var(--dp-font-sans); font-size: clamp(1.7rem, 2vw, 2.1rem); font-weight: 750; line-height: 1.2; }
+.market-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.market-title-row :deep(.el-tag) { display: inline-flex; align-items: center; gap: 6px; color: var(--dp-on-surface); border-color: var(--dp-outline-variant); font-size: 11px; font-weight: 700; }
+.market-live-dot { color: var(--dp-primary); font-size: 7px; }
+.market-header p { margin: 7px 0 0; color: var(--dp-on-surface-variant); line-height: 1.5; }
+.market-muted { color: var(--dp-on-surface-variant); }
+.market-header__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.market-header__actions :deep(.el-button) { margin: 0; font-weight: 650; }
+.market-tabs { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 10px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface-container-low); }
+.market-tabs__links { display: flex; min-width: 0; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+.market-tabs__links::-webkit-scrollbar { display: none; }
+.market-tab { display: inline-flex; min-height: 36px; flex: none; align-items: center; gap: 7px; padding: 0 11px; border-radius: 7px; color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.market-tab :deep(.el-icon) { font-size: 14px; }
+.market-tab:hover { color: var(--dp-primary); background: var(--dp-surface-container-low); }
+.market-tab.is-active { color: var(--dp-on-primary); background: var(--dp-primary); }
+.market-tabs__note { display: inline-flex; flex: none; align-items: center; gap: 6px; padding-left: 12px; border-left: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface-variant); font-size: 11px; }
+.market-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.market-stat { display: flex; min-width: 0; min-height: 112px; flex-direction: column; gap: 0; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--dp-surface-container-lowest); }
+.market-stat__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.market-stat__label { color: var(--dp-on-surface-variant); font-size: .8125rem; font-weight: 650; }
+.market-stat__value { display: block; margin-top: 5px; overflow: hidden; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 1.5rem; line-height: 1.1; font-weight: 800; letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap; }
+.market-stat__value--sm { font-size: 1.05rem; letter-spacing: -.01em; }
+.market-stat__value small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 600; }
+.market-stat__value--tone { color: var(--dp-primary); }
+.market-stat__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; color: var(--dp-on-surface-variant); font-size: .75rem; }
+.market-stat__meta strong { color: var(--dp-on-surface-variant); font-family: var(--dp-font-mono); font-size: .6875rem; font-weight: 700; }
+.market-stat__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 14px; }
+.market-card { min-width: 0; overflow: hidden; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface-container-lowest); }
+.market-card__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px; }
+.market-card__heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--dp-on-surface); font-size: 1.05rem; font-weight: 750; line-height: 1.3; }
+.market-card__heading h2 :deep(.el-icon) { color: var(--dp-primary); }
+.market-card__heading p { margin: 4px 0 0; color: var(--dp-on-surface-variant); font-size: 12px; line-height: 1.45; }
+.market-count { flex: none; color: var(--dp-on-surface-variant); font-size: 11px; font-weight: 650; }
+.market-listings > .market-card__heading { padding-bottom: 12px; }
+.market-listings :deep(.market-filter-form--table) { grid-template-columns: minmax(0, 1.4fr) minmax(150px, .8fr) minmax(150px, .8fr) max-content max-content; }
+.market-table-wrap { width: 100%; overflow: hidden; border-top: 1px solid var(--dp-outline-variant); }
+.market-table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.market-table thead { background: var(--dp-surface-container-low); }
+.market-table th { padding: 10px 8px; color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 750; letter-spacing: .035em; text-transform: uppercase; }
+.market-table th > span { display: flex; min-width: 0; align-items: center; gap: 5px; }
+.market-table th > span > i { flex: 0 0 auto; color: var(--dp-primary); font-size: 12px; }
+.market-table th:first-child { width: 20%; }
+.market-table th:nth-child(2) { width: 18%; }
+.market-table th:nth-child(3) { width: 12%; }
+.market-table th:nth-child(4) { width: 14%; }
+.market-table th:nth-child(5) { width: 17%; }
+.market-table th:last-child { width: 19%; }
+.market-table td { padding: 10px 8px; border-top: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface); vertical-align: middle; overflow-wrap: anywhere; }
+.market-table tbody tr:hover { background: var(--dp-surface-container-low); }
+.market-coffee-cell { display: flex; flex-direction: column; gap: 5px; }
+.market-coffee-cell > strong { color: var(--dp-on-surface); font-size: 13px; line-height: 1.35; }
+.market-coffee-cell > span { display: flex; align-items: center; gap: 5px; color: var(--dp-on-surface-variant); font-family: var(--dp-font-mono); font-size: 10px; }
+.market-coffee-cell :deep(.el-tag) { height: 18px; margin-left: 2px; font-size: 9px; }
+.market-origin,.market-quality { display: flex; align-items: center; gap: 5px; color: var(--dp-on-surface); font-size: 12px; font-weight: 700; }
+.market-origin :deep(.el-icon),.market-quality :deep(.el-icon) { flex: none; color: var(--dp-primary); }
+.market-table td small { display: block; margin-top: 4px; color: var(--dp-on-surface-variant); font-size: 10px; line-height: 1.35; }
+.market-quantity,.market-price { color: var(--dp-on-surface); font-size: 12px; font-family: var(--dp-font-mono); font-weight: 700; }
+.market-table__actions-head { text-align: right; }
+.market-table__actions-head > span { justify-content: flex-end; }
+.market-table__actions { text-align: right; white-space: nowrap; }
+.market-table__actions :deep(.el-button) { min-height: 28px; height: 28px; margin: 0 0 0 3px; padding: 0 7px; font-size: 11px; font-weight: 650; }
+.market-table__empty { padding: 30px !important; color: var(--dp-on-surface-variant) !important; text-align: center; }
+.market-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 13px; border-top: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface-variant); font-size: 11px; }
+.market-pagination :deep(.el-pagination) { margin-left: auto; }
+.market-mobile-list { display: none; }
+.market-insights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dp-card-gap, 12px); }
+.market-insight-card { padding-bottom: 12px; }
+.market-breakdown,.market-origin-list { display: flex; flex-direction: column; padding: 0 16px 5px; }
+.market-breakdown__row { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--dp-outline-variant); }
+.market-breakdown__row:last-child { border-bottom: 0; }
+.market-breakdown__top,.market-breakdown__identity,.market-breakdown__meta { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
+.market-breakdown__identity { justify-content: flex-start; }
+.market-breakdown__identity > strong { color: var(--dp-on-surface); font-size: 13px; font-weight: 750; }
+.market-breakdown__rank { display: grid; width: 25px; height: 25px; flex: 0 0 25px; place-items: center; border-radius: 6px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 9px; font-weight: 750; }
+.market-breakdown__share { color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 12px; font-weight: 750; }
+.market-breakdown__track { height: 6px; overflow: hidden; border-radius: 99px; background: var(--dp-surface-container-high); }
+.market-breakdown__track span { display: block; height: 100%; border-radius: inherit; background: var(--dp-primary); }
+.market-breakdown__row.is-leading .market-breakdown__track span { background: var(--dp-secondary); }
+.market-breakdown__meta { color: var(--dp-on-surface-variant); font-size: 10px; }
+.market-breakdown__meta > span:last-child { text-align: right; }
+.market-breakdown__meta strong { margin-left: 3px; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 10px; }
+.market-origin-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) max-content; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--dp-outline-variant); }
+.market-origin-row:last-child { border-bottom: 0; }
+.market-origin-row__rank { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 6px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 10px; font-weight: 750; }
+.market-origin-row__main { display: flex; min-width: 0; flex-direction: column; gap: 7px; }
+.market-origin-row__identity { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 8px; }
+.market-origin-row__identity strong { overflow: hidden; color: var(--dp-on-surface); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.market-origin-row__volume { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.market-origin-row__volume strong { color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 11px; white-space: nowrap; }
+.market-origin-row__volume strong span { color: var(--dp-on-surface-variant); font-family: var(--dp-font-sans); font-size: 10px; font-weight: 600; }
+.market-origin-row small,.market-empty-copy { color: var(--dp-on-surface-variant); font-size: 11px; }
+.market-origin-row__track { height: 5px; overflow: hidden; border-radius: 999px; background: var(--dp-surface-container-high); }
+.market-origin-row__track span { display: block; height: 100%; border-radius: inherit; background: var(--dp-primary); }
+.market-empty-copy { margin: 0; padding: 0 16px 10px; }
+@media (max-width: 980px) {
+    .market-tabs__note { display: none; }
+    .market-listings :deep(.market-filter-form--table) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .market-listings :deep(.market-filter-form--table) .market-filter-search { grid-column: span 3; }
+    .market-table-wrap { display: none; }
+    .market-mobile-list { display: grid; gap: 8px; padding: 10px; border-top: 1px solid var(--dp-outline-variant); }
+    .market-mobile-item { display: flex; flex-direction: column; gap: 10px; padding: 11px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-lowest); }
+    .market-mobile-item__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .market-mobile-item__head > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+    .market-mobile-item__head strong { color: var(--dp-on-surface); font-size: 13px; }
+    .market-mobile-item__head small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-mono); font-size: 10px; }
+    .market-mobile-item__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .market-mobile-item__facts > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; padding: 8px; border-radius: 6px; background: var(--dp-surface-container-low); }
+    .market-mobile-item__facts small { color: var(--dp-on-surface-variant); font-size: 10px; }
+    .market-mobile-item__facts strong { color: var(--dp-on-surface); font-size: 11px; overflow-wrap: anywhere; }
+    .market-mobile-item__actions { display: flex; gap: 7px; }
+    .market-mobile-item__actions :deep(.el-button) { flex: 1; margin: 0; }
 }
-
-/* ── Element Plus table, reskinned to match the market design system ──── */
-.mkt-el-table { --el-table-border-color: var(--border); --el-table-header-bg-color: var(--surface-low); --el-table-header-text-color: var(--on-surface-var); --el-table-row-hover-bg-color: #f3f6f5; --el-table-text-color: var(--on-surface); font-family: inherit; }
-.mkt-el-table :deep(.el-table__row) { cursor: pointer; }
-.mkt-el-table :deep(.el-table__cell) { padding: 11px 0; }
-.mkt-el-table :deep(.cell) { padding: 0 12px; font-size: .8125rem; line-height: 1.45; }
-.mkt-el-table :deep(th.el-table__cell) { font-size: .6875rem; font-weight: 600; letter-spacing: .04em; }
-.mkt-el-table :deep(th.el-table__cell .cell) { display: flex; align-items: center; white-space: nowrap; }
-.mkt-el-table :deep(.el-table__cell:first-child .cell) { padding-left: 1.25rem; }
-.mkt-el-table :deep(.el-table__cell:last-child .cell) { padding-right: 1.25rem; }
-.mkt-el-table :deep(.el-table__inner-wrapper::before) { display: none; }
-.mkt-el-table :deep(.el-table__body td.el-table__cell) { transition: background-color .12s ease; }
-.mkt-el-table :deep(.el-table__body tr.el-table__row--striped td.el-table__cell) { background: #fafaf9; }
-.mkt-el-table :deep(.el-table__body tr:hover > td.el-table__cell) { background: var(--el-table-row-hover-bg-color); }
-.mkt-el-table :deep(.el-table__empty-block) { min-height: 160px; }
-.mkt-el-table :deep(.el-table__empty-text) { color: var(--on-surface-var); font-size: .8125rem; }
-.mkt-th-icon { width: 16px; height: 16px; margin-right: 5px; color: var(--green); opacity: .8; }
-.mkt-num { font-variant-numeric: tabular-nums; }
-.mkt-icon-link { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--border); color: var(--on-surface-var); text-decoration: none; transition: all .15s ease; }
-.mkt-icon-link:hover { background: var(--surface-low); color: var(--green); border-color: var(--green); box-shadow: 0 1px 3px rgba(0, 69, 50, .12); }
-
-.mkt-thumb { width: 40px; height: 40px; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #f1e6d8; border: 1px solid #e6d5bf; }
-.mkt-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.mkt-thumb-icon { width: 28px; height: 28px; }
-
-.mkt-pagination { padding: 1rem 1.25rem 1.25rem; border-top: 1px solid var(--border); }
-.mkt-pagination :deep(.el-pagination) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; width: 100%; font-family: inherit; }
-.mkt-pagination :deep(.el-pagination__total) { margin-right: auto; font-size: .8125rem; font-weight: 600; color: var(--on-surface-var); }
-.mkt-pagination :deep(.el-pagination__sizes) { margin-right: 4px; }
-.mkt-pagination :deep(.el-select__wrapper) { border-radius: 8px; box-shadow: 0 0 0 1px var(--border) inset; min-height: 32px; font-size: .75rem; }
-.mkt-pagination :deep(.el-select__wrapper.is-focused) { box-shadow: 0 0 0 1px var(--green) inset; }
-.mkt-pagination :deep(.btn-prev),
-.mkt-pagination :deep(.btn-next) { width: 32px; height: 32px; border-radius: 9px; background: #fff; border: 1px solid var(--border); color: var(--on-surface-var); transition: all .15s ease; }
-.mkt-pagination :deep(.btn-prev:hover:not(:disabled)),
-.mkt-pagination :deep(.btn-next:hover:not(:disabled)) { border-color: var(--green); color: var(--green); background: #f0f5f3; }
-.mkt-pagination :deep(.btn-prev:disabled),
-.mkt-pagination :deep(.btn-next:disabled) { opacity: .4; background: #fff; border-color: var(--border); color: var(--on-surface-var); }
-.mkt-pagination :deep(.el-pager) { display: flex; align-items: center; gap: 4px; }
-.mkt-pagination :deep(.el-pager li) { min-width: 32px; height: 32px; border-radius: 9px; background: #fff; border: 1px solid var(--border); color: var(--on-surface); font-size: .8125rem; font-weight: 600; transition: all .15s ease; }
-.mkt-pagination :deep(.el-pager li:hover) { border-color: var(--green); color: var(--green); background: #f0f5f3; }
-.mkt-pagination :deep(.el-pager li.is-active) { background: var(--green); border-color: var(--green); color: #fff; box-shadow: 0 2px 6px rgba(0, 69, 50, .25); }
-
-/* ── Badges ───────────────────────────────────────────────────────────── */
-.mkt-badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; font-size: .6875rem; font-weight: 600; padding: 3px 10px 3px 8px; line-height: 1.5; white-space: nowrap; }
-.mkt-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
-.mkt-badge--green { background: #ecfdf5; color: #059669; }
-.mkt-badge--green-solid { background: var(--green); color: #fff; }
-.mkt-badge--amber { background: #fffbeb; color: #d97706; }
-.mkt-badge--red { background: #fef2f2; color: #dc2626; }
-.mkt-badge--muted { background: #f5f5f4; color: #78716c; }
-
-/* ── Responsive ───────────────────────────────────────────────────────── */
-@media (max-width: 767.98px) {
-    .mkt-section__head { padding: 0 1.25rem; }
-    .mkt-card { margin: 0 1.25rem; border-radius: 12px; }
-    .mkt-el-table :deep(.el-table__cell:first-child .cell) { padding-left: 1rem; }
-    .mkt-el-table :deep(.el-table__cell:last-child .cell) { padding-right: 1rem; }
-    .mkt-pagination { padding: 1rem 1rem 1.25rem; }
-    .mkt-pagination :deep(.el-pagination) { justify-content: center; }
-    .mkt-pagination :deep(.el-pagination__total) { margin-right: 0; width: 100%; text-align: center; order: -1; }
+@media (max-width: 700px) {
+    .market-header { align-items: flex-start; flex-direction: column; }
+    .market-header__actions { width: 100%; }
+    .market-header__actions :deep(.el-button) { flex: 1; }
+    .market-tabs { padding: 4px; }
+    .market-tabs__links { width: 100%; }
+    .market-tab { padding: 0 9px; }
+    .market-insights { grid-template-columns: 1fr; }
 }
+@media (max-width: 480px) {
+    .market-stats { gap: 8px; }
+    .market-stat { min-height: 108px; padding: 10px; }
+    .market-stat__top { align-items: flex-start; }
+    .market-stat__label { font-size: .75rem; line-height: 1.25; }
+    .market-stat__meta { line-height: 1.35; }
+    .market-stat__value { font-size: 1.15rem; }
+    .market-listings > .market-card__heading { align-items: flex-start; flex-direction: column; gap: 6px; }
+    .market-listings :deep(.market-filter-form--table) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .market-listings :deep(.market-filter-form--table) .market-filter-search { grid-column: 1 / -1; }
+    .market-pagination { align-items: flex-start; flex-direction: column; }
+    .market-pagination :deep(.el-pagination) { margin-left: 0; }
+}
+@media (max-width: 1280px) { .market-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .market-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

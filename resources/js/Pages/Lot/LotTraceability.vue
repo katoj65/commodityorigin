@@ -1,764 +1,646 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
+import {
+    ArrowRight,
+    Box,
+    Check,
+    Clock,
+    Coffee,
+    Connection,
+    CopyDocument,
+    Download,
+    Files,
+    FullScreen,
+    HotWater,
+    Link as LinkIcon,
+    Location,
+    Lock,
+    Medal,
+    Odometer,
+    OfficeBuilding,
+    Operation,
+    Position,
+    Printer,
+    Share,
+    Star,
+    Ticket,
+    Trophy,
+    User,
+    WarningFilled,
+} from '@element-plus/icons-vue';
 
 const props = defineProps({
-    lot:    { type: Object, default: () => ({}) },
-    batch:  { type: Object, default: () => ({}) },
-    season: { type: Object, default: () => ({}) },
+    lot: { type: Object, default: () => ({}) },
+    blockchain: { type: Object, default: null },
+    batches: { type: Array, default: () => [] },
+    timeline: { type: Array, default: () => [] },
+    stats: { type: Object, default: () => ({ batches: 0, collections: 0, farms: 0, farmers: 0 }) },
 });
 
-const fmt = (v, d = 0) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+/* ── Formatters ─────────────────────────────────────────────────────────── */
+const fmt = (v, d = 2) => {
+    if (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) return '—';
+    return Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+};
+const fmtQty = (v, unit = 'kg', d = 2) => (v === null || v === undefined || v === '') ? '—' : `${fmt(v, d)} ${unit}`;
+const pct = (v) => (v === null || v === undefined || v === '') ? '—' : `${fmt(v, 1)}%`;
 
-const lotNumber     = computed(() => props.lot.lot_number    || 'LOT-2026-001');
-const lotName       = computed(() => props.lot.lot_name      || 'Bugisu Premium Export Lot');
-const lotStatus     = computed(() => props.lot.status        || 'Active');
-const coffeeType    = computed(() => props.batch?.variety    || 'Arabica – Bourbon');
-const process       = computed(() => props.lot.process       || 'Washed');
-const grade         = computed(() => props.lot.grade         || 'AA');
-const netWeight     = computed(() => fmt(props.lot.net_weight_kg, 2));
-const qualityScore  = computed(() => Number(props.lot.quality_score || 87.5));
-const batchNumber   = computed(() => props.batch?.batch_number || 'BCH-2025-042');
-const seasonName    = computed(() => props.season?.name      || 'Main Harvest 2025/26');
-const warehouse     = computed(() => props.batch?.warehouse_location || 'Kampala Dry Mill');
+/* ── Lot display ────────────────────────────────────────────────────────── */
+const lotTitle = computed(() => props.lot.lot_name || props.lot.lot_number || 'Lot');
+const statusMap = {
+    draft: { label: 'Draft', tone: 'warning' },
+    ready: { label: 'Ready', tone: 'info' },
+    listing_ready: { label: 'Listing Ready', tone: 'success' },
+    tokenisation_ready: { label: 'Tokenised', tone: 'success' },
+    live: { label: 'Live', tone: 'success' },
+};
+const statusInfo = computed(() => statusMap[props.lot.status] || { label: props.lot.status || 'Lot', tone: 'info' });
 
-const timeline = computed(() => [
-    {
-        stage: 'Season',
-        icon: '🌱',
-        color: 'green',
-        done: true,
-        title: seasonName.value,
-        code: 'SZN-2025-01',
-        fields: [
-            { label: 'Season Code',   value: 'SZN-2025-01' },
-            { label: 'Start Date',    value: props.season?.start_date || '01 Mar 2025' },
-            { label: 'End Date',      value: props.season?.end_date   || '30 Nov 2025' },
-            { label: 'Status',        value: props.season?.status     || 'Completed' },
-        ],
-    },
-    {
-        stage: 'Harvest',
-        icon: '🌾',
-        color: 'amber',
-        done: true,
-        title: 'Main Harvest Cycle',
-        code: 'HRV-2025-011',
-        fields: [
-            { label: 'Harvest ID',       value: 'HRV-2025-011' },
-            { label: 'Harvest Date',     value: '15 Aug 2025' },
-            { label: 'Quantity',         value: '4,200 kg' },
-            { label: 'Harvest Quality',  value: '87.2 SCA' },
-        ],
-    },
-    {
-        stage: 'Batch',
-        icon: '⚙️',
-        color: 'blue',
-        done: true,
-        title: batchNumber.value,
-        code: batchNumber.value,
-        fields: [
-            { label: 'Batch ID',           value: batchNumber.value },
-            { label: 'Processing Method',  value: props.batch?.processing_method || 'Washed' },
-            { label: 'Drying Method',      value: 'Raised Bed' },
-            { label: 'Moisture Content',   value: (props.batch?.moisture_content || 11.2) + '%' },
-            { label: 'Batch Quantity',     value: fmt(props.batch?.weight, 2) + ' kg' },
-        ],
-    },
-    {
-        stage: 'Lot',
-        icon: '📦',
-        color: 'primary',
-        done: true,
-        current: true,
-        title: lotNumber.value,
-        code: lotNumber.value,
-        fields: [
-            { label: 'Lot ID',           value: lotNumber.value },
-            { label: 'Lot Quantity',     value: netWeight.value + ' kg' },
-            { label: 'Quality Score',    value: qualityScore.value.toFixed(1) + ' SCA' },
-            { label: 'Packaging Type',   value: props.lot.packaging_type || 'GrainPro' },
-            { label: 'Export Readiness', value: '83%' },
-        ],
-    },
-    {
-        stage: 'Market',
-        icon: '🏪',
-        color: 'teal',
-        done: false,
-        title: 'Market Listing',
-        code: 'MKT-2026-ACTIVE',
-        fields: [
-            { label: 'Listing Date',       value: props.lot.created_at || '01 Mar 2026' },
-            { label: 'Current Status',     value: lotStatus.value },
-            { label: 'Buyer Interest',     value: 'High' },
-            { label: 'Market Value',       value: 'Shs. ' + fmt(props.lot.price_per_kg, 2) + '/kg' },
-        ],
-    },
-]);
+const originFacts = computed(() => [
+    { icon: Coffee, label: props.lot.variety },
+    { icon: Location, label: props.lot.origin },
+    { icon: Position, label: props.lot.region },
+    { icon: Odometer, label: props.lot.altitude ? `${fmt(props.lot.altitude, 0)} m` : null },
+    { icon: Clock, label: props.lot.year_of_harvest ? `${props.lot.year_of_harvest} harvest` : null },
+].filter((f) => f.label));
 
-const ownershipHistory = [
-    { role: 'Farmer',      org: 'John Wamala',         date: '01 Mar 2025', done: true  },
-    { role: 'Cooperative', org: 'Bugisu Cooperative',  date: '15 Aug 2025', done: true  },
-    { role: 'Processor',   org: 'Uganda Coffee Mill',  date: '20 Sep 2025', done: true  },
-    { role: 'Exporter',    org: 'Origin Exports Ltd',  date: '01 Feb 2026', done: true  },
-    { role: 'Buyer',       org: 'Pending',             date: '—',           done: false },
-];
+const specs = computed(() => [
+    { label: 'Variety', value: props.lot.variety, icon: Coffee },
+    { label: 'Origin', value: props.lot.origin, icon: Location },
+    { label: 'Region', value: props.lot.region, icon: Position },
+    { label: 'Altitude', value: props.lot.altitude ? `${fmt(props.lot.altitude, 0)} m` : null, icon: Odometer },
+    { label: 'Year of Harvest', value: props.lot.year_of_harvest, icon: Clock },
+    { label: 'Process', value: props.lot.process, icon: HotWater },
+    { label: 'Grade', value: props.lot.grade, icon: Medal },
+    { label: 'Screen', value: props.lot.screen, icon: Operation },
+    { label: 'Moisture', value: pct(props.lot.moisture), icon: WarningFilled },
+    { label: 'Defects', value: pct(props.lot.defects_percentage), icon: WarningFilled },
+    { label: 'Packaging', value: props.lot.packaging_type, icon: Box },
+    { label: 'Acidity', value: props.lot.acidity || null, icon: Star },
+    { label: 'Body', value: props.lot.body || null, icon: Star },
+    { label: 'Flavor', value: props.lot.flavor || null, icon: Star },
+    { label: 'Aroma', value: props.lot.aroma || null, icon: Star },
+    { label: 'Balance', value: props.lot.balance !== null && props.lot.balance !== undefined ? fmt(props.lot.balance) : null, icon: Star },
+    { label: 'Aftertaste', value: props.lot.aftertaste || null, icon: Star },
+].filter((s) => s.value !== null && s.value !== undefined && s.value !== '—'));
 
-const documents = [
-    { name: 'Harvest Report',       icon: '📋', available: true  },
-    { name: 'Batch Report',         icon: '📄', available: true  },
-    { name: 'Lot Report',           icon: '📑', available: true  },
-    { name: 'Sustainability Report', icon: '🌿', available: true  },
-    { name: 'Quality Certificate',  icon: '🏅', available: true  },
-    { name: 'Export Permit',        icon: '📜', available: false },
-];
+/* ── Journey timeline ───────────────────────────────────────────────────── */
+const stageMeta = {
+    collection: { label: 'Collected', tone: 'success', icon: Coffee },
+    batching: { label: 'Batched', tone: 'accent', icon: Box },
+    lotting: { label: 'Lot Created', tone: 'info', icon: Ticket },
+    blockchain: { label: 'Blockchain', tone: 'blockchain', icon: Lock },
+};
+const timeline = computed(() => (props.timeline || []).map((e) => ({
+    ...e,
+    stageLabel: stageMeta[e.stage]?.label || e.stage,
+    tone: stageMeta[e.stage]?.tone || 'neutral',
+    icon: stageMeta[e.stage]?.icon || Files,
+})));
 
-const sustainabilityScore = ref(78);
-const fabOpen = ref(false);
+/* ── Blockchain hash copy ─────────────────────────────────────────────── */
+const hashCopied = ref(false);
+let copyResetTimer = null;
+function copyHash() {
+    if (!props.blockchain?.hash || !navigator.clipboard) return;
+    navigator.clipboard.writeText(props.blockchain.hash).then(() => {
+        hashCopied.value = true;
+        clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(() => { hashCopied.value = false; }, 1500);
+    });
+}
+const shortHash = (hash) => (hash ? `${hash.slice(0, 10)}…${hash.slice(-8)}` : '—');
 
-const stageColor = (c) => ({
-    green:   'lt-stage--green',
-    amber:   'lt-stage--amber',
-    blue:    'lt-stage--blue',
-    primary: 'lt-stage--primary',
-    teal:    'lt-stage--teal',
-}[c] || '');
+/* ── Share / copy link ────────────────────────────────────────────────── */
+const linkCopied = ref(false);
+let linkResetTimer = null;
+function shareLink() {
+    if (navigator.share) {
+        navigator.share({ title: lotTitle.value, url: props.lot.qr_url }).catch(() => {});
+        return;
+    }
+    if (!navigator.clipboard || !props.lot.qr_url) return;
+    navigator.clipboard.writeText(props.lot.qr_url).then(() => {
+        linkCopied.value = true;
+        clearTimeout(linkResetTimer);
+        linkResetTimer = setTimeout(() => { linkCopied.value = false; }, 1500);
+    });
+}
+
+function printPage() {
+    window.print();
+}
 </script>
 
 <template>
-    <AppLayout title="Traceability Record" full-width flush :show-banner="false">
-        <div class="lt-root">
-
-            <!-- ── Page Header ─────────────────────────────────────────────── -->
+    <MainLayout title="Lot Traceability">
+        <div class="lt-page">
+            <!-- ── Page header ──────────────────────────────────────────── -->
             <div class="lt-page-header">
-                <div class="container-fluid px-3 px-lg-4">
-                    <div class="d-flex flex-column flex-lg-row align-items-lg-start justify-content-between gap-3 py-3">
-                        <div>
-                            <div class="d-flex flex-wrap gap-2 mb-2">
-                                <span class="lt-badge lt-badge--green">✓ Verified</span>
-                                <span class="lt-badge lt-badge--green">🔗 Traceable</span>
-                                <span class="lt-badge lt-badge--amber">⛓ Blockchain Verified</span>
-                                <span class="lt-badge lt-badge--blue">📦 Export Ready</span>
+                <div class="lt-page-header__text">
+                    <h1 class="lt-page-title">Traceability Record</h1>
+                    <p class="lt-page-description">
+                        The complete, verifiable origin of this lot — traced from farm collection through batching to the final lot.
+                    </p>
+                </div>
+                <div class="lt-page-header__actions">
+                    <button type="button" class="lt-btn lt-btn--outline" @click="printPage">
+                        <el-icon><Printer /></el-icon> Print
+                    </button>
+                    <a :href="route('lot.qr.download', lot.id)" class="lt-btn lt-btn--outline">
+                        <el-icon><Download /></el-icon> QR Code
+                    </a>
+                    <button type="button" class="lt-btn lt-btn--primary" @click="shareLink">
+                        <el-icon><component :is="linkCopied ? Check : Share" /></el-icon> {{ linkCopied ? 'Copied!' : 'Share' }}
+                    </button>
+                </div>
+            </div>
+
+            <!-- ── Hero: lot identity + origin facts ───────────────────────── -->
+            <div class="lt-hero">
+                <div class="lt-hero__main">
+                    <div class="lt-hero__photo">
+                        <img v-if="lot.image" :src="`/storage/${lot.image}`" :alt="lotTitle" />
+                        <el-icon v-else :size="30"><Ticket /></el-icon>
+                    </div>
+                    <div class="lt-hero__intro">
+                        <span class="lt-badge" :class="`lt-badge--${statusInfo.tone}`"><span class="lt-badge__dot"></span>{{ statusInfo.label }}</span>
+                        <h2 class="lt-hero__title">{{ lotTitle }}</h2>
+                        <span class="lt-hero__code lt-mono">{{ lot.lot_number }}</span>
+                    </div>
+                </div>
+                <div v-if="originFacts.length" class="lt-hero__facts">
+                    <span v-for="(fact, i) in originFacts" :key="i" class="lt-fact">
+                        <el-icon><component :is="fact.icon" /></el-icon>{{ fact.label }}
+                    </span>
+                </div>
+                <div class="lt-hero__chips">
+                    <span class="lt-chip"><el-icon><Connection /></el-icon> Traceable</span>
+                    <span class="lt-chip"><el-icon><OfficeBuilding /></el-icon> {{ stats.farms }} {{ stats.farms === 1 ? 'Farm' : 'Farms' }}</span>
+                    <span class="lt-chip"><el-icon><User /></el-icon> {{ stats.farmers }} {{ stats.farmers === 1 ? 'Farmer' : 'Farmers' }}</span>
+                    <span class="lt-chip"><el-icon><Coffee /></el-icon> {{ stats.collections }} Collections</span>
+                    <span class="lt-chip"><el-icon><Box /></el-icon> {{ stats.batches }} {{ stats.batches === 1 ? 'Batch' : 'Batches' }}</span>
+                </div>
+            </div>
+
+            <!-- ── Specifications + Verification row ───────────────────────── -->
+            <div class="lt-row lt-row--2col">
+                <div class="lt-tile">
+                    <h2 class="lt-tile__title"><el-icon><Operation /></el-icon> Specifications</h2>
+                    <div v-if="specs.length" class="lt-spec-grid">
+                        <div v-for="spec in specs" :key="spec.label" class="lt-spec">
+                            <span class="lt-spec__icon"><el-icon><component :is="spec.icon" /></el-icon></span>
+                            <div class="lt-spec__body">
+                                <span class="lt-spec__label">{{ spec.label }}</span>
+                                <strong class="lt-spec__value">{{ spec.value }}</strong>
                             </div>
-                            <h1 class="lt-page-title mb-1">Traceability Record</h1>
-                            <p class="lt-page-sub mb-0">View the complete journey of this coffee from production to market.</p>
                         </div>
-                        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
-                            <Link :href="route('lot.show', lot.id)" class="lt-btn lt-btn--outline">← Lot Profile</Link>
-                            <button class="lt-btn lt-btn--outline">⬇ Download Report</button>
-                            <button class="lt-btn lt-btn--outline">⬇ Download QR</button>
-                            <button class="lt-btn lt-btn--primary">↗ Share Record</button>
+                    </div>
+                    <p v-else class="lt-empty">No specification data recorded for this lot yet.</p>
+                    <div v-if="props.lot.flavors?.length" class="lt-flavor-notes">
+                        <span class="lt-spec__label">Flavor Notes</span>
+                        <div class="lt-flavor-notes__chips">
+                            <span v-for="name in props.lot.flavors" :key="name" class="lt-chip">{{ name }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lt-tile">
+                    <h2 class="lt-tile__title"><el-icon><Lock /></el-icon> Verify This Lot</h2>
+                    <div class="lt-verify">
+                        <div class="lt-verify__qr">
+                            <div v-if="lot.qr_code" class="lt-verify__qr-code" v-html="lot.qr_code"></div>
+                            <div v-else class="lt-verify__qr-code lt-verify__qr-code--empty"><el-icon :size="24"><FullScreen /></el-icon></div>
+                            <span class="lt-verify__qr-caption"><el-icon><FullScreen /></el-icon>Scan to reopen this record</span>
+                        </div>
+
+                        <div v-if="blockchain" class="lt-chain">
+                            <div class="lt-chain__status">
+                                <span class="lt-badge lt-badge--success"><span class="lt-badge__dot"></span>{{ blockchain.status }}</span>
+                                <span class="lt-chain__network">{{ blockchain.network }}</span>
+                            </div>
+                            <div class="lt-chain__row">
+                                <span class="lt-chain__label">Block</span>
+                                <span class="lt-chain__value lt-mono">#{{ blockchain.block_number }}</span>
+                            </div>
+                            <div class="lt-chain__row">
+                                <span class="lt-chain__label">Hash</span>
+                                <button type="button" class="lt-chain__hash lt-mono" :title="blockchain.hash" @click="copyHash">
+                                    {{ shortHash(blockchain.hash) }}
+                                    <el-icon :size="12"><component :is="hashCopied ? Check : CopyDocument" /></el-icon>
+                                </button>
+                            </div>
+                            <div class="lt-chain__row">
+                                <span class="lt-chain__label">Confirmations</span>
+                                <span class="lt-chain__value lt-mono">{{ blockchain.confirmations }}</span>
+                            </div>
+                            <div class="lt-chain__row">
+                                <span class="lt-chain__label">Committed</span>
+                                <span class="lt-chain__value">{{ blockchain.committed_by?.name ? `by ${blockchain.committed_by.name}` : '—' }}</span>
+                            </div>
+                        </div>
+                        <div v-else class="lt-chain lt-chain--pending">
+                            <p>This lot has not been committed to the traceability blockchain yet.</p>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="container-fluid px-3 px-lg-4 pb-5 mt-4">
-                <div class="row g-4">
-
-                    <!-- ── LEFT: Timeline + Main content ──────────────────── -->
-                    <div class="col-12 col-lg-8">
-
-                        <!-- Overview Card -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Lot Overview</p>
-                                <span class="lt-badge lt-badge--green" style="font-size:0.5625rem;">{{ lotStatus }}</span>
+            <!-- ── Journey timeline ─────────────────────────────────────────── -->
+            <div class="lt-tile lt-tile--full">
+                <h2 class="lt-tile__title"><el-icon><Connection /></el-icon> Traceability Timeline</h2>
+                <div v-if="timeline.length" class="lt-timeline">
+                    <component
+                        :is="event.href ? Link : 'div'"
+                        v-for="event in timeline"
+                        :key="`${event.stage}-${event.date}-${event.title}`"
+                        :href="event.href || undefined"
+                        class="lt-timeline__node"
+                        :class="[`lt-timeline__node--${event.tone}`, { 'lt-timeline__node--linked': event.href }]"
+                    >
+                        <span class="lt-timeline__dot"><el-icon :size="11"><component :is="event.icon" /></el-icon></span>
+                        <span class="lt-timeline__line"></span>
+                        <div class="lt-timeline__body">
+                            <div class="lt-timeline__meta">
+                                <span class="lt-timeline__stage">{{ event.stageLabel }}</span>
+                                <span class="lt-timeline__date lt-mono">{{ event.date }}</span>
                             </div>
-                            <div class="lt-card-body">
-                                <div class="row g-3">
-                                    <div class="col-12 col-md-6">
-                                        <p class="lt-section-label mb-2">Lot Information</p>
-                                        <div class="lt-kv-list">
-                                            <div class="lt-kv"><span>Lot Name</span><strong>{{ lotName }}</strong></div>
-                                            <div class="lt-kv"><span>Lot ID</span><strong class="lt-mono">{{ lotNumber }}</strong></div>
-                                            <div class="lt-kv"><span>QR Reference</span><strong class="lt-mono">{{ lotNumber }}</strong></div>
-                                            <div class="lt-kv"><span>Coffee Type</span><strong>{{ coffeeType }}</strong></div>
-                                            <div class="lt-kv"><span>Current Owner</span><strong>Origin Exports Ltd</strong></div>
-                                        </div>
-                                    </div>
-                                    <div class="col-12 col-md-6">
-                                        <p class="lt-section-label mb-2">Quick Statistics</p>
-                                        <div class="row g-2">
-                                            <div v-for="kpi in [
-                                                { label: 'Farmers',       value: '24' },
-                                                { label: 'Farms',         value: '8'  },
-                                                { label: 'Harvests',      value: '4'  },
-                                                { label: 'Batches',       value: '1'  },
-                                                { label: 'Quantity',      value: netWeight + ' kg' },
-                                                { label: 'Quality Score', value: qualityScore.toFixed(1) + ' SCA' },
-                                            ]" :key="kpi.label" class="col-6">
-                                                <div class="lt-kpi-card">
-                                                    <div class="lt-kpi-val">{{ kpi.value }}</div>
-                                                    <div class="lt-kpi-label">{{ kpi.label }}</div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                            <div class="lt-timeline__title">{{ event.title }}</div>
+                            <div v-if="event.subtitle" class="lt-timeline__subtitle lt-mono">{{ event.subtitle }}</div>
                         </div>
-
-                        <!-- Traceability Timeline -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Main Traceability Timeline</p>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="lt-timeline">
-                                    <div v-for="(step, i) in timeline" :key="step.stage" class="lt-tl-item" :class="{ 'lt-tl-item--current': step.current }">
-                                        <!-- Spine -->
-                                        <div class="lt-tl-left">
-                                            <div class="lt-tl-node" :class="[stageColor(step.color), step.done ? 'lt-tl-node--done' : '']">
-                                                <span>{{ step.icon }}</span>
-                                            </div>
-                                            <div v-if="i < timeline.length - 1" class="lt-tl-spine" :class="step.done ? 'lt-tl-spine--done' : ''"></div>
-                                        </div>
-                                        <!-- Content -->
-                                        <div class="lt-tl-body">
-                                            <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
-                                                <div>
-                                                    <div class="d-flex align-items-center gap-2 mb-1">
-                                                        <span class="lt-stage-tag" :class="stageColor(step.color)">{{ step.stage }}</span>
-                                                        <span v-if="step.current" class="lt-current-tag">Current</span>
-                                                        <span v-if="step.done" class="lt-verified-tag">✓ Verified</span>
-                                                    </div>
-                                                    <h6 class="lt-tl-title mb-0">{{ step.title }}</h6>
-                                                    <p class="lt-tl-code mb-0">{{ step.code }}</p>
-                                                </div>
-                                                <button class="lt-btn lt-btn--ghost lt-btn--sm flex-shrink-0">View Details</button>
-                                            </div>
-                                            <div class="row g-2 mt-1">
-                                                <div v-for="field in step.fields" :key="field.label" class="col-6 col-sm-4">
-                                                    <div class="lt-field-cell">
-                                                        <span class="lt-field-cell__label">{{ field.label }}</span>
-                                                        <strong class="lt-field-cell__val">{{ field.value }}</strong>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Origin Information -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Origin &amp; Production Area</p>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="row g-4">
-                                    <div class="col-12 col-md-5">
-                                        <p class="lt-section-label mb-2">Origin Information</p>
-                                        <div class="lt-kv-list">
-                                            <div class="lt-kv"><span>Country</span><strong>Uganda</strong></div>
-                                            <div class="lt-kv"><span>Region</span><strong>Eastern Uganda</strong></div>
-                                            <div class="lt-kv"><span>District</span><strong>Mbale</strong></div>
-                                            <div class="lt-kv"><span>Cooperative</span><strong>Bugisu Cooperative Union</strong></div>
-                                            <div class="lt-kv"><span>Farm Count</span><strong>8 Farms</strong></div>
-                                            <div class="lt-kv"><span>Farmer Count</span><strong>24 Farmers</strong></div>
-                                        </div>
-                                    </div>
-                                    <div class="col-12 col-md-7">
-                                        <p class="lt-section-label mb-2">Production Area</p>
-                                        <div class="lt-map-placeholder">
-                                            <div class="lt-map-inner">
-                                                <div class="lt-map-pin">📍</div>
-                                                <p class="lt-map-text">Mt. Elgon, Mbale District</p>
-                                                <p class="lt-map-sub">1,800 – 2,100 m altitude</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Quality Journey -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Quality Journey</p>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="lt-quality-chain">
-                                    <div v-for="(stage, idx) in [
-                                        { label: 'Harvest Score', value: 85.8, sub: 'Raw cherry' },
-                                        { label: 'Batch Score',   value: 86.5, sub: 'Post-processing' },
-                                        { label: 'Lot Score',     value: qualityScore, sub: 'Final grade' },
-                                    ]" :key="stage.label" class="lt-qj-step">
-                                        <div class="lt-qj-card" :class="idx === 2 ? 'lt-qj-card--active' : ''">
-                                            <div class="lt-qj-score">{{ stage.value.toFixed(1) }}</div>
-                                            <div class="lt-qj-label">{{ stage.label }}</div>
-                                            <div class="lt-qj-sub">{{ stage.sub }}</div>
-                                        </div>
-                                        <div v-if="idx < 2" class="lt-qj-arrow">↓</div>
-                                    </div>
-                                </div>
-                                <!-- Sparkline -->
-                                <div class="lt-chart-wrap mt-3">
-                                    <svg viewBox="0 0 300 48" style="width:100%;display:block;">
-                                        <defs>
-                                            <linearGradient id="ltGrad" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="0%" stop-color="#004532" stop-opacity="0.14"/>
-                                                <stop offset="100%" stop-color="#004532" stop-opacity="0"/>
-                                            </linearGradient>
-                                        </defs>
-                                        <polyline points="0,38 100,28 200,22 300,12"
-                                            fill="none" stroke="#004532" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-                                        <polygon points="0,38 100,28 200,22 300,12 300,48 0,48" fill="url(#ltGrad)"/>
-                                    </svg>
-                                    <div class="d-flex justify-content-between px-1 mt-1" style="font-size:0.6875rem;color:#6b7280;">
-                                        <span>Harvest</span><span>Batch</span><span>Lot</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Ownership History -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Ownership History</p>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="lt-ownership">
-                                    <div v-for="(owner, idx) in ownershipHistory" :key="owner.role" class="lt-own-item">
-                                        <div class="lt-own-left">
-                                            <div class="lt-own-node" :class="owner.done ? 'lt-own-node--done' : ''">
-                                                {{ owner.role.charAt(0) }}
-                                            </div>
-                                            <div v-if="idx < ownershipHistory.length - 1" class="lt-own-spine" :class="owner.done ? 'lt-own-spine--done' : ''"></div>
-                                        </div>
-                                        <div class="lt-own-body">
-                                            <div class="d-flex align-items-center justify-content-between">
-                                                <div>
-                                                    <div class="lt-own-role">{{ owner.role }}</div>
-                                                    <div class="lt-own-org">{{ owner.org }}</div>
-                                                </div>
-                                                <div class="text-end">
-                                                    <div class="lt-own-date">{{ owner.date }}</div>
-                                                    <span class="lt-badge" :class="owner.done ? 'lt-badge--green' : 'lt-badge--muted'" style="font-size:0.5625rem;">
-                                                        {{ owner.done ? 'Transferred' : 'Pending' }}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Media Gallery -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Media Gallery</p>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="row g-3">
-                                    <div v-for="label in ['Farm', 'Harvest', 'Processing', 'Lot']" :key="label" class="col-6 col-md-3">
-                                        <div class="lt-gallery-card">
-                                            <div class="lt-gallery-thumb">☕</div>
-                                            <div class="lt-gallery-label">{{ label }} Images</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Related Records -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Related Records</p>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="row g-3">
-                                    <div v-for="rec in [
-                                        { label: 'Related Harvest', code: 'HRV-2025-011', icon: '🌾' },
-                                        { label: 'Related Batch',   code: batchNumber,    icon: '⚙️' },
-                                        { label: 'Related Lot',     code: lotNumber,      icon: '📦' },
-                                    ]" :key="rec.label" class="col-12 col-md-4">
-                                        <div class="lt-related-card">
-                                            <div class="lt-related-icon">{{ rec.icon }}</div>
-                                            <div class="lt-related-info">
-                                                <div class="lt-related-label">{{ rec.label }}</div>
-                                                <div class="lt-related-code lt-mono">{{ rec.code }}</div>
-                                            </div>
-                                            <button class="lt-btn lt-btn--ghost lt-btn--sm">View</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div><!-- /col-lg-8 -->
-
-                    <!-- ── RIGHT: Sidebar ──────────────────────────────────── -->
-                    <div class="col-12 col-lg-4 lt-sidebar">
-
-                        <!-- QR Verification -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">QR Verification</p>
-                            </div>
-                            <div class="lt-card-body text-center">
-                                <svg class="lt-qr-svg mb-3" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" fill="#004532">
-                                    <rect x="2" y="2" width="22" height="22" rx="2" fill="none" stroke="#004532" stroke-width="2.5"/>
-                                    <rect x="7" y="7" width="12" height="12" rx="1"/>
-                                    <rect x="56" y="2" width="22" height="22" rx="2" fill="none" stroke="#004532" stroke-width="2.5"/>
-                                    <rect x="61" y="7" width="12" height="12" rx="1"/>
-                                    <rect x="2" y="56" width="22" height="22" rx="2" fill="none" stroke="#004532" stroke-width="2.5"/>
-                                    <rect x="7" y="61" width="12" height="12" rx="1"/>
-                                    <rect x="28" y="2" width="4" height="4"/><rect x="34" y="2" width="4" height="4"/>
-                                    <rect x="46" y="2" width="4" height="4"/><rect x="28" y="8" width="4" height="4"/>
-                                    <rect x="40" y="8" width="4" height="4"/><rect x="52" y="8" width="4" height="4"/>
-                                    <rect x="34" y="14" width="4" height="4"/><rect x="46" y="14" width="4" height="4"/>
-                                    <rect x="28" y="20" width="4" height="4"/><rect x="40" y="20" width="4" height="4"/>
-                                    <rect x="28" y="30" width="4" height="4"/><rect x="34" y="30" width="4" height="4"/>
-                                    <rect x="46" y="30" width="4" height="4"/><rect x="52" y="30" width="4" height="4"/>
-                                    <rect x="28" y="36" width="4" height="4"/><rect x="40" y="36" width="4" height="4"/>
-                                    <rect x="52" y="36" width="4" height="4"/><rect x="34" y="42" width="4" height="4"/>
-                                    <rect x="40" y="42" width="4" height="4"/><rect x="46" y="42" width="4" height="4"/>
-                                    <rect x="28" y="48" width="4" height="4"/><rect x="52" y="48" width="4" height="4"/>
-                                    <rect x="34" y="56" width="4" height="4"/><rect x="46" y="56" width="4" height="4"/>
-                                    <rect x="52" y="56" width="4" height="4"/><rect x="28" y="62" width="4" height="4"/>
-                                    <rect x="40" y="62" width="4" height="4"/><rect x="34" y="68" width="4" height="4"/>
-                                    <rect x="46" y="68" width="4" height="4"/><rect x="52" y="68" width="4" height="4"/>
-                                </svg>
-                                <p class="lt-qr-hint mb-3">Scan to verify authenticity and traceability information.</p>
-                                <div class="lt-kv-list mb-3 text-start">
-                                    <div class="lt-kv"><span>QR Reference</span><strong class="lt-mono">{{ lotNumber }}</strong></div>
-                                    <div class="lt-kv"><span>Verification</span><span class="lt-badge lt-badge--green" style="font-size:0.5625rem;">Verified</span></div>
-                                    <div class="lt-kv"><span>Last Verified</span><strong>01 Mar 2026</strong></div>
-                                </div>
-                                <div class="d-flex gap-2">
-                                    <button class="lt-btn lt-btn--outline flex-fill lt-btn--sm">⬇ Download QR</button>
-                                    <button class="lt-btn lt-btn--ghost flex-fill lt-btn--sm">🖨 Print QR</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Blockchain Verification -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Blockchain Record</p>
-                                <span class="lt-badge lt-badge--amber" style="font-size:0.5625rem;">⛓ Immutable</span>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="lt-kv-list mb-3">
-                                    <div class="lt-kv"><span>Transaction ID</span><strong class="lt-mono" style="font-size:0.6875rem;">0x4a2b…9f3c</strong></div>
-                                    <div class="lt-kv"><span>Record Date</span><strong>22 Feb 2026</strong></div>
-                                    <div class="lt-kv"><span>Network</span><strong>Arbitrum L2</strong></div>
-                                    <div class="lt-kv"><span>Status</span><span class="lt-badge lt-badge--green" style="font-size:0.5625rem;">✓ Verified</span></div>
-                                </div>
-                                <div class="d-flex gap-2">
-                                    <button class="lt-btn lt-btn--primary flex-fill lt-btn--sm">View Record</button>
-                                    <button class="lt-btn lt-btn--outline flex-fill lt-btn--sm">Verify TX</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Sustainability -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Sustainability</p>
-                                <div class="lt-sus-score">
-                                    <span class="lt-sus-score__num">{{ sustainabilityScore }}</span>
-                                    <span class="lt-sus-score__label">/100</span>
-                                </div>
-                            </div>
-                            <div class="lt-card-body">
-                                <p class="lt-sub-section mb-2">Environmental</p>
-                                <div class="lt-sus-list mb-3">
-                                    <div class="lt-sus-row" v-for="item in ['Water Conservation','Soil Management','Climate Smart Practices']" :key="item">
-                                        <span>{{ item }}</span><span class="lt-badge lt-badge--green" style="font-size:0.5rem;">Active</span>
-                                    </div>
-                                </div>
-                                <p class="lt-sub-section mb-2">Social</p>
-                                <div class="lt-sus-list mb-3">
-                                    <div class="lt-sus-row"><span>Farmer Participation</span><strong>24 farmers</strong></div>
-                                    <div class="lt-sus-row"><span>Women Participation</span><strong>38%</strong></div>
-                                    <div class="lt-sus-row"><span>Community Programs</span><strong>3 active</strong></div>
-                                </div>
-                                <p class="lt-sub-section mb-2">Compliance</p>
-                                <div class="lt-sus-list">
-                                    <div class="lt-sus-row"><span>Organic Status</span><span class="lt-badge lt-badge--green" style="font-size:0.5rem;">Certified</span></div>
-                                    <div class="lt-sus-row"><span>Fairtrade Status</span><span class="lt-badge lt-badge--green" style="font-size:0.5rem;">Certified</span></div>
-                                    <div class="lt-sus-row"><span>Certifications</span><strong>3 active</strong></div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Documents & Evidence -->
-                        <div class="lt-card mb-4">
-                            <div class="lt-card-head">
-                                <p class="lt-eyebrow mb-0">Documents &amp; Evidence</p>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="doc in documents" :key="doc.name"
-                                        class="lt-doc-row"
-                                        :class="doc.available ? '' : 'lt-doc-row--missing'">
-                                        <span class="lt-doc-icon">{{ doc.icon }}</span>
-                                        <span class="lt-doc-name">{{ doc.name }}</span>
-                                        <div class="d-flex gap-1 ms-auto">
-                                            <button v-if="doc.available" class="lt-btn lt-btn--ghost lt-btn--sm">View</button>
-                                            <button v-if="doc.available" class="lt-btn lt-btn--ghost lt-btn--sm">⬇</button>
-                                            <span v-else class="lt-badge lt-badge--muted" style="font-size:0.5rem;">Missing</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- AI Insights -->
-                        <div class="lt-card lt-card--ai mb-4">
-                            <div class="lt-card-head lt-card-head--ai">
-                                <p class="lt-eyebrow mb-0">AI Traceability Analysis</p>
-                            </div>
-                            <div class="lt-card-body">
-                                <div class="d-flex flex-column gap-2">
-                                    <div v-for="insight in [
-                                        { text: 'Full traceability available from farm to market.',        tone: 'ok'   },
-                                        { text: 'Export-ready verification completed successfully.',       tone: 'ok'   },
-                                        { text: 'Sustainability metrics above platform average.',          tone: 'ok'   },
-                                        { text: 'Export permit not yet uploaded — required for shipping.', tone: 'warn' },
-                                    ]" :key="insight.text" class="lt-insight-item" :class="`lt-insight-item--${insight.tone}`">
-                                        {{ insight.text }}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div><!-- /sidebar -->
-                </div><!-- /row -->
-            </div><!-- /container -->
-
-            <!-- ── Floating Actions ─────────────────────────────────────────── -->
-            <div class="lt-fab-group">
-                <transition name="lt-fab-pop">
-                    <div v-if="fabOpen" class="lt-fab-menu">
-                        <button class="lt-fab-item">📷 Scan QR</button>
-                        <button class="lt-fab-item">⬇ Download Report</button>
-                        <button class="lt-fab-item">✉ Contact Supplier</button>
-                    </div>
-                </transition>
-                <button class="lt-fab" @click="fabOpen = !fabOpen">
-                    <span style="font-size:1.25rem;">{{ fabOpen ? '×' : '+' }}</span>
-                </button>
+                        <el-icon v-if="event.href" class="lt-timeline__chevron"><ArrowRight /></el-icon>
+                    </component>
+                </div>
+                <p v-else class="lt-empty">No traceability events recorded yet.</p>
             </div>
 
+            <!-- ── Origin chain: per-batch breakdown ────────────────────────── -->
+            <div class="lt-tile lt-tile--full">
+                <h2 class="lt-tile__title"><el-icon><Files /></el-icon> Origin Chain</h2>
+                <p class="lt-tile__hint">Every batch this lot draws from, and the farm collections and farms behind each one.</p>
+
+                <div v-if="batches.length" class="lt-batch-stack">
+                    <article v-for="batch in batches" :key="batch.id" class="lt-batch-card">
+                        <div class="lt-batch-card__head">
+                            <div class="lt-batch-card__icon"><el-icon><Box /></el-icon></div>
+                            <div class="lt-batch-card__intro">
+                                <Link :href="route('batch.show', batch.id)" class="lt-batch-card__number lt-mono">{{ batch.batch_number }}</Link>
+                                <span class="lt-batch-card__meta">
+                                    {{ batch.variety || 'Variety pending' }}
+                                    <span v-if="batch.processing_method"> · {{ batch.processing_method }}</span>
+                                    <span v-if="batch.warehouse_location"> · <el-icon class="lt-inline-icon"><Location /></el-icon>{{ batch.warehouse_location }}</span>
+                                </span>
+                            </div>
+                            <span v-if="batch.allocation_kg" class="lt-batch-card__stat">
+                                <strong class="lt-mono">{{ fmtQty(batch.allocation_kg) }}</strong>
+                                <span>Drawn</span>
+                            </span>
+                        </div>
+
+                        <div class="lt-batch-card__facts">
+                            <span v-if="batch.cup_score" class="lt-fact lt-fact--sm"><el-icon><Trophy /></el-icon>{{ fmt(batch.cup_score, 1) }} cup score</span>
+                            <span v-if="batch.moisture_content" class="lt-fact lt-fact--sm"><el-icon><WarningFilled /></el-icon>{{ pct(batch.moisture_content) }} moisture</span>
+                            <span v-if="batch.screen_size" class="lt-fact lt-fact--sm"><el-icon><Operation /></el-icon>Screen {{ batch.screen_size }}</span>
+                            <span v-if="batch.drying_method" class="lt-fact lt-fact--sm"><el-icon><HotWater /></el-icon>{{ batch.drying_method }}</span>
+                            <span v-if="batch.processing_date" class="lt-fact lt-fact--sm"><el-icon><Clock /></el-icon>{{ batch.processing_date }}</span>
+                        </div>
+
+                        <div v-if="(batch.collections || []).length" class="lt-collection-list">
+                            <Link
+                                v-for="collection in batch.collections"
+                                :key="collection.id"
+                                :href="route('farm-collection.show', collection.id)"
+                                class="lt-collection-row"
+                            >
+                                <span class="lt-collection-row__icon"><el-icon><Coffee /></el-icon></span>
+                                <span class="lt-collection-row__body">
+                                    <span class="lt-collection-row__code lt-mono">
+                                        {{ collection.collection_code }}
+                                        <span v-if="collection.initial_grade" class="lt-grade-pill">{{ collection.initial_grade }}</span>
+                                    </span>
+                                    <span class="lt-collection-row__meta">
+                                        {{ collection.farm?.name || 'Unknown farm' }}
+                                        <span v-if="collection.farm?.location"> · {{ collection.farm.location }}</span>
+                                        <span v-if="collection.farm?.elevation_m"> · {{ collection.farm.elevation_m }}m</span>
+                                    </span>
+                                </span>
+                                <span v-if="collection.quantity" class="lt-collection-row__stat">
+                                    <strong class="lt-mono">{{ fmtQty(collection.quantity, collection.unit || 'kg') }}</strong>
+                                </span>
+                                <el-icon class="lt-collection-row__chevron"><ArrowRight /></el-icon>
+                            </Link>
+                        </div>
+                        <p v-else class="lt-empty lt-empty--sm">No farm collections linked to this batch.</p>
+                    </article>
+                </div>
+                <p v-else class="lt-empty">No batches are linked to this lot yet — traceability begins once a batch is attached.</p>
+            </div>
+
+            <!-- ── Recorded by ──────────────────────────────────────────────── -->
+            <div class="lt-tile lt-tile--full lt-tile--footer">
+                <div class="lt-recorder">
+                    <div class="lt-recorder__avatar"><el-icon><User /></el-icon></div>
+                    <div class="lt-recorder__body">
+                        <span class="lt-recorder__label">Recorded by</span>
+                        <span class="lt-recorder__name">{{ lot.recorded_by?.name || 'Unknown' }}</span>
+                    </div>
+                </div>
+                <div class="lt-recorder__meta">
+                    <el-icon><Clock /></el-icon>
+                    <span class="lt-mono">{{ lot.created_at }}</span>
+                </div>
+                <a :href="lot.qr_url" class="lt-recorder__link lt-mono">
+                    <el-icon><LinkIcon /></el-icon>{{ lot.qr_url }}
+                </a>
+            </div>
         </div>
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
-/* ── Tokens ────────────────────────────────────────────────────────────────── */
-.lt-root {
-    --primary:          #004532;
-    --primary-grad:     #065f46;
-    --primary-fixed:    #a6f2d1;
-    --on-primary:       #ffffff;
-    --on-primary-fixed: #002116;
-    --secondary-fixed:  #fedcbe;
-    --surface:          #f7f9fb;
-    --surface-low:      #f2f4f6;
-    --surface-high:     #eef2f0;
-    --on-surface:       #111827;
-    --on-surface-var:   #6b7280;
-    font-family: 'Manrope', system-ui, sans-serif;
-    background: var(--surface, #f7f9fb);
-    color: var(--on-surface);
+/* ── Tokens (mirrors LotProfile.vue's .lp-page palette) ─────────────────── */
+.lt-page {
+    --bg: #FFFFFF;
+    --surface: #FFFFFF;
+    --surface-muted: #FAFAFA;
+    --surface-elevated: #F4F4F5;
+    --border: #E4E4E7;
+    --primary: #000000;
+    --text: #18181B;
+    --text-2: #52525B;
+    --text-muted: #A1A1AA;
+    --accent: #EA580C;
+    --accent-soft: #FFF1E8;
+    --success: #15803D;
+    --success-soft: #F0FDF4;
+    --warning: #B45309;
+    --warning-soft: #FEF3E2;
+    --error: #B91C1C;
+    --info: #1D4ED8;
+    --blockchain: #6D28D9;
+    --blockchain-soft: #F3EEFF;
+    --font-sans: Inter, system-ui, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
     min-height: 100%;
-}
-
-/* ── Page header ───────────────────────────────────────────────────────────── */
-.lt-page-header   { background: #fff; border-bottom: 1px solid var(--surface-high); }
-.lt-page-title    { font-size: 1.125rem; font-weight: 800; letter-spacing: -0.02em; color: var(--on-surface); }
-.lt-page-sub      { font-size: 0.8125rem; color: var(--on-surface-var); }
-
-/* ── Card system ───────────────────────────────────────────────────────────── */
-.lt-card {
-    background: #ffffff;
-    border: 1px solid var(--surface-high);
-    border-radius: 0.75rem;
-    overflow: hidden;
-}
-.lt-card-head {
-    padding: 1rem 1.5rem;
-    border-bottom: 1px solid var(--surface-high);
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: column;
+    gap: 16px;
 }
-.lt-card-body { padding: 1.5rem; }
+.lt-mono { font-family: var(--font-mono); }
 
-.lt-card--ai            { background: #f6fdf9; border-color: #c8e6d4; }
-.lt-card-head--ai       { border-bottom-color: #c8e6d4; }
+/* ── Page header ──────────────────────────────────────────────────────── */
+.lt-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 8px; }
+.lt-page-header__text { min-width: 0; }
+.lt-page-title { font-size: 1.5rem; line-height: 30px; font-weight: 700; letter-spacing: -0.015em; color: var(--text); margin: 0 0 6px; }
+.lt-page-description { font-size: 13.5px; line-height: 20px; color: var(--text-2); margin: 0; max-width: 58ch; }
+.lt-page-header__actions { display: flex; gap: 8px; flex-shrink: 0; }
 
-/* ── Buttons ───────────────────────────────────────────────────────────────── */
 .lt-btn {
-    font-family: 'Manrope', system-ui, sans-serif;
-    font-size: 0.8125rem; font-weight: 700;
-    border-radius: 6px; padding: 8px 16px; border: none;
-    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
-    text-decoration: none; transition: opacity 0.15s, background 0.15s;
+    display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap;
+    height: 32px; padding: 0 13px; border-radius: 6px;
+    font-size: 12.5px; font-weight: 600; border: 1px solid transparent;
+    cursor: pointer; transition: opacity 120ms ease; text-decoration: none;
 }
-.lt-btn--primary  { background: linear-gradient(135deg, var(--primary), var(--primary-grad)); color: var(--on-primary); }
+.lt-btn--outline { background: var(--surface-muted); color: var(--text); border-color: var(--border); }
+.lt-btn--outline:hover { background: var(--surface-elevated); }
+.lt-btn--primary { background: var(--primary); color: #fff; }
 .lt-btn--primary:hover { opacity: 0.88; }
-.lt-btn--outline  { background: #fff; border: 1px solid var(--surface-high); color: var(--on-surface); }
-.lt-btn--outline:hover { background: var(--surface-low); }
-.lt-btn--ghost    { background: transparent; color: var(--on-surface-var); border: 1px solid transparent; }
-.lt-btn--ghost:hover { background: var(--surface-low); color: var(--on-surface); }
-.lt-btn--sm       { font-size: 0.75rem; padding: 5px 12px; }
 
-/* ── Badges ────────────────────────────────────────────────────────────────── */
-.lt-badge         { display: inline-flex; align-items: center; gap: 4px; font-size: 0.6875rem; font-weight: 700; border-radius: 999px; padding: 4px 10px; letter-spacing: 0.04em; }
-.lt-badge--green  { background: var(--primary-fixed); color: var(--on-primary-fixed); }
-.lt-badge--amber  { background: #fef3c7; color: #92400e; }
-.lt-badge--blue   { background: #dbeafe; color: #1e40af; }
-.lt-badge--muted  { background: var(--surface-high); color: var(--on-surface-var); }
-
-/* ── Labels ────────────────────────────────────────────────────────────────── */
-.lt-eyebrow       { font-size: 0.625rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--on-surface-var); margin: 0; }
-.lt-section-label { font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-surface-var); margin: 0; }
-.lt-sub-section   { font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.10em; text-transform: uppercase; color: var(--primary); margin: 0; }
-.lt-mono          { font-family: 'IBM Plex Mono', monospace; }
-
-/* ── KV list ───────────────────────────────────────────────────────────────── */
-.lt-kv-list       { display: flex; flex-direction: column; gap: 0; }
-.lt-kv            { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.8125rem; padding: 8px 0; border-bottom: 1px solid var(--surface-high); }
-.lt-kv:last-child { border-bottom: none; }
-.lt-kv span:first-child { color: var(--on-surface-var); flex-shrink: 0; }
-.lt-kv strong     { color: var(--on-surface); font-weight: 600; text-align: right; }
-
-/* ── KPI cards ─────────────────────────────────────────────────────────────── */
-.lt-kpi-card      { background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 8px; padding: 10px 12px; text-align: center; }
-.lt-kpi-val       { font-size: 1rem; font-weight: 800; color: var(--primary); letter-spacing: -0.02em; }
-.lt-kpi-label     { font-size: 0.6875rem; color: var(--on-surface-var); font-weight: 600; margin-top: 2px; }
-
-/* ── Timeline ──────────────────────────────────────────────────────────────── */
-.lt-timeline      { display: flex; flex-direction: column; gap: 0; }
-.lt-tl-item       { display: flex; gap: 16px; padding-bottom: 2rem; }
-.lt-tl-item:last-child { padding-bottom: 0; }
-.lt-tl-item--current .lt-tl-body { background: #f0faf5; border: 1px solid #c8e6d4; border-radius: 12px; padding: 16px; margin: -4px; }
-.lt-tl-left       { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; width: 40px; }
-.lt-tl-node       { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-high); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink: 0; border: 2px solid transparent; }
-.lt-tl-node--done { border-color: var(--primary); background: var(--primary-fixed); }
-.lt-tl-spine      { flex: 1; width: 2px; background: var(--surface-high); margin-top: 4px; min-height: 24px; }
-.lt-tl-spine--done { background: var(--primary-fixed); }
-.lt-tl-body       { flex: 1; min-width: 0; }
-.lt-tl-title      { font-size: 0.9375rem; font-weight: 700; color: var(--on-surface); }
-.lt-tl-code       { font-size: 0.75rem; color: var(--on-surface-var); font-family: 'IBM Plex Mono', monospace; margin-top: 2px; }
-
-.lt-stage-tag     { font-size: 0.5625rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; border-radius: 4px; padding: 2px 8px; }
-.lt-stage--green  .lt-tl-node, .lt-stage-tag.lt-stage--green  { background: #dcfce7; color: #166534; }
-.lt-stage--amber  .lt-tl-node, .lt-stage-tag.lt-stage--amber  { background: #fef3c7; color: #92400e; }
-.lt-stage--blue   .lt-tl-node, .lt-stage-tag.lt-stage--blue   { background: #dbeafe; color: #1e40af; }
-.lt-stage--primary .lt-tl-node, .lt-stage-tag.lt-stage--primary { background: var(--primary-fixed); color: var(--on-primary-fixed); }
-.lt-stage--teal   .lt-tl-node, .lt-stage-tag.lt-stage--teal   { background: #ccfbf1; color: #134e4a; }
-
-.lt-current-tag   { font-size: 0.5625rem; font-weight: 800; background: var(--primary); color: var(--on-primary); border-radius: 4px; padding: 2px 8px; letter-spacing: 0.06em; text-transform: uppercase; }
-.lt-verified-tag  { font-size: 0.5625rem; font-weight: 700; background: #dcfce7; color: #166534; border-radius: 4px; padding: 2px 8px; }
-
-.lt-field-cell    { background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 6px; padding: 8px 10px; }
-.lt-field-cell__label { display: block; font-size: 0.625rem; font-weight: 700; color: var(--on-surface-var); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
-.lt-field-cell__val   { display: block; font-size: 0.8125rem; font-weight: 700; color: var(--on-surface); }
-
-/* ── Origin map placeholder ────────────────────────────────────────────────── */
-.lt-map-placeholder { background: #f8fdf9; border-radius: 12px; border: 1px solid var(--surface-high); min-height: 140px; display: flex; align-items: center; justify-content: center; }
-.lt-map-inner       { text-align: center; }
-.lt-map-pin         { font-size: 2rem; margin-bottom: 6px; }
-.lt-map-text        { font-size: 0.875rem; font-weight: 700; color: var(--primary); margin: 0; }
-.lt-map-sub         { font-size: 0.75rem; color: var(--on-surface-var); margin: 0; }
-
-/* ── Quality journey ───────────────────────────────────────────────────────── */
-.lt-quality-chain   { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.lt-qj-step         { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 240px; }
-.lt-qj-card         { background: #fff; border: 1px solid var(--surface-high); border-radius: 10px; padding: 12px 20px; text-align: center; width: 100%; }
-.lt-qj-card--active { background: #f0faf5; border-color: #a6f2d1; }
-.lt-qj-score        { font-size: 1.375rem; font-weight: 900; color: var(--primary); letter-spacing: -0.02em; }
-.lt-qj-label        { font-size: 0.75rem; font-weight: 700; color: var(--on-surface); }
-.lt-qj-sub          { font-size: 0.6875rem; color: var(--on-surface-var); }
-.lt-qj-arrow        { font-size: 1.25rem; color: var(--surface-high); line-height: 1.2; }
-.lt-chart-wrap      { background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 8px; padding: 12px 8px 6px; }
-
-/* ── Ownership ─────────────────────────────────────────────────────────────── */
-.lt-ownership       { display: flex; flex-direction: column; gap: 0; }
-.lt-own-item        { display: flex; gap: 14px; padding-bottom: 1.25rem; }
-.lt-own-item:last-child { padding-bottom: 0; }
-.lt-own-left        { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; width: 36px; }
-.lt-own-node        { width: 36px; height: 36px; border-radius: 50%; background: var(--surface-high); color: var(--on-surface-var); font-size: 0.8125rem; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1px solid var(--surface-high); }
-.lt-own-node--done  { background: var(--primary-fixed); color: var(--on-primary-fixed); border-color: #a6f2d1; }
-.lt-own-spine       { flex: 1; width: 2px; background: var(--surface-high); min-height: 16px; margin-top: 4px; }
-.lt-own-spine--done { background: var(--primary-fixed); }
-.lt-own-body        { flex: 1; }
-.lt-own-role        { font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-surface-var); }
-.lt-own-org         { font-size: 0.875rem; font-weight: 700; color: var(--on-surface); margin-top: 1px; }
-.lt-own-date        { font-size: 0.75rem; color: var(--on-surface-var); }
-
-/* ── Gallery ───────────────────────────────────────────────────────────────── */
-.lt-gallery-card    { border: 1px solid var(--surface-high); border-radius: 10px; overflow: hidden; }
-.lt-gallery-thumb   { background: #f8fdf9; height: 80px; display: flex; align-items: center; justify-content: center; font-size: 2rem; border-bottom: 1px solid var(--surface-high); }
-.lt-gallery-label   { font-size: 0.75rem; font-weight: 700; color: var(--on-surface-var); padding: 8px 10px; text-align: center; }
-
-/* ── Related records ───────────────────────────────────────────────────────── */
-.lt-related-card    { background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
-.lt-related-icon    { font-size: 1.5rem; flex-shrink: 0; }
-.lt-related-info    { flex: 1; min-width: 0; }
-.lt-related-label   { font-size: 0.75rem; font-weight: 700; color: var(--on-surface-var); }
-.lt-related-code    { font-size: 0.8125rem; font-weight: 700; color: var(--on-surface); }
-
-/* ── QR sidebar ────────────────────────────────────────────────────────────── */
-.lt-qr-svg          { width: 100px; height: 100px; display: block; margin: 0 auto; }
-.lt-qr-hint         { font-size: 0.8125rem; color: var(--on-surface-var); line-height: 1.5; }
-
-/* ── Sustainability ────────────────────────────────────────────────────────── */
-.lt-sus-score       { display: flex; align-items: baseline; gap: 2px; }
-.lt-sus-score__num  { font-size: 1.375rem; font-weight: 900; color: var(--primary); }
-.lt-sus-score__label{ font-size: 0.75rem; color: var(--on-surface-var); }
-.lt-sus-list        { display: flex; flex-direction: column; gap: 0; }
-.lt-sus-row         { display: flex; justify-content: space-between; align-items: center; font-size: 0.8125rem; padding: 7px 0; border-bottom: 1px solid var(--surface-high); }
-.lt-sus-row:last-child { border-bottom: none; }
-.lt-sus-row span:first-child { color: var(--on-surface-var); }
-.lt-sus-row strong  { color: var(--on-surface); font-weight: 600; }
-
-/* ── Documents ─────────────────────────────────────────────────────────────── */
-.lt-doc-row         { display: flex; align-items: center; gap: 10px; background: var(--surface-low); border: 1px solid var(--surface-high); border-radius: 8px; padding: 10px 12px; font-size: 0.8125rem; }
-.lt-doc-row--missing { background: #fffbf5; border-color: #fde8c8; }
-.lt-doc-icon        { font-size: 1rem; flex-shrink: 0; }
-.lt-doc-name        { flex: 1; font-weight: 600; color: var(--on-surface); }
-
-/* ── AI Insights ───────────────────────────────────────────────────────────── */
-.lt-insight-item    { font-size: 0.8125rem; line-height: 1.6; padding: 9px 12px 9px 32px; border-radius: 6px; position: relative; color: var(--on-surface); border: 1px solid transparent; }
-.lt-insight-item::before { content: ''; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 8px; height: 8px; border-radius: 50%; }
-.lt-insight-item--ok   { background: #f6fdf9; border-color: #c8e6d4; }
-.lt-insight-item--ok::before { background: var(--primary); }
-.lt-insight-item--warn { background: #fffbf0; border-color: #fde68a; }
-.lt-insight-item--warn::before { background: #f59e0b; }
-
-/* ── Sidebar sticky ────────────────────────────────────────────────────────── */
-.lt-sidebar         { position: sticky; top: 1rem; align-self: flex-start; }
-
-/* ── FAB ───────────────────────────────────────────────────────────────────── */
-.lt-fab-group       { position: fixed; bottom: 28px; right: 28px; z-index: 400; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.lt-fab             { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), var(--primary-grad)); color: var(--on-primary); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: opacity 0.15s; }
-.lt-fab:hover       { opacity: 0.9; }
-.lt-fab-menu        { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-.lt-fab-item        { background: #fff; border: 1px solid var(--surface-high); border-radius: 999px; font-family: 'Manrope', sans-serif; font-size: 0.8125rem; font-weight: 700; color: var(--on-surface); padding: 8px 16px; cursor: pointer; white-space: nowrap; }
-.lt-fab-item:hover  { background: var(--surface-low); }
-
-.lt-fab-pop-enter-active, .lt-fab-pop-leave-active { transition: opacity 0.15s, transform 0.15s; }
-.lt-fab-pop-enter-from, .lt-fab-pop-leave-to       { opacity: 0; transform: translateY(8px); }
-
-/* ── Responsive ────────────────────────────────────────────────────────────── */
-@media (max-width: 992px) {
-    .lt-sidebar { position: static; }
+/* ── Hero ─────────────────────────────────────────────────────────────── */
+.lt-hero {
+    background: var(--surface-muted); border: 1px solid var(--border); border-radius: 6px;
+    padding: 20px; display: flex; flex-direction: column; gap: 16px;
 }
-@media (max-width: 640px) {
-    .lt-tl-item--current .lt-tl-body { margin: 0; }
-    .lt-fab-group { bottom: 16px; right: 16px; }
+.lt-hero__main { display: flex; align-items: center; gap: 16px; }
+.lt-hero__photo {
+    width: 64px; height: 64px; border-radius: 10px; flex-shrink: 0;
+    background: var(--surface-elevated); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted); overflow: hidden;
+}
+.lt-hero__photo img { width: 100%; height: 100%; object-fit: cover; }
+.lt-hero__intro { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.lt-hero__title { font-size: 22px; line-height: 27px; font-weight: 700; letter-spacing: -0.015em; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-hero__code { font-size: 12px; color: var(--text-muted); }
+
+.lt-badge {
+    display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+    height: 22px; padding: 0 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 600;
+    background: var(--surface-elevated); border: 1px solid var(--border); color: var(--text-2);
+}
+.lt-badge__dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.lt-badge--success { color: var(--success); background: var(--success-soft); border-color: transparent; }
+.lt-badge--warning { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
+.lt-badge--info { color: var(--info); background: #EFF6FF; border-color: transparent; }
+
+.lt-hero__facts, .lt-hero__chips { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.lt-hero__facts { padding-top: 14px; border-top: 1px solid var(--border); }
+.lt-hero__chips { padding-top: 14px; border-top: 1px solid var(--border); }
+
+.lt-fact, .lt-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 26px; padding: 0 10px; border-radius: 999px;
+    background: var(--surface-elevated); border: 1px solid var(--border);
+    font-size: 12px; font-weight: 600; color: var(--text-2);
+}
+.lt-fact .el-icon, .lt-chip .el-icon { font-size: 12px; color: var(--text-muted); }
+.lt-fact--sm { height: 24px; padding: 0 9px; font-size: 11.5px; }
+
+/* ── Row / tile layout ────────────────────────────────────────────────── */
+.lt-row { display: grid; gap: 14px; }
+.lt-row--2col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.lt-tile { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 18px; }
+.lt-tile--full { width: 100%; }
+.lt-tile--footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.lt-tile__title {
+    font-size: 13px; font-weight: 700; color: var(--text);
+    margin: 0 0 14px; display: flex; align-items: center; gap: 6px;
+    text-transform: uppercase; letter-spacing: 0.05em;
+}
+.lt-tile__title .el-icon { font-size: 13px; }
+.lt-tile__hint { font-size: 12.5px; color: var(--text-muted); margin: -8px 0 14px; }
+.lt-empty { font-size: 13px; color: var(--text-muted); margin: 0; }
+.lt-empty--sm { font-size: 12px; margin-top: 8px; }
+
+/* ── Specifications ───────────────────────────────────────────────────── */
+.lt-spec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.lt-spec { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.lt-spec__icon {
+    width: 28px; height: 28px; border-radius: 6px; flex-shrink: 0;
+    background: var(--surface-elevated); color: var(--text-2);
+    display: flex; align-items: center; justify-content: center; font-size: 13px;
+}
+.lt-spec__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lt-spec__label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.lt-flavor-notes { margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--border); }
+.lt-flavor-notes__chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lt-spec__value { font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Verify (QR + blockchain) ─────────────────────────────────────────── */
+.lt-verify { display: flex; flex-direction: column; gap: 16px; }
+.lt-verify__qr { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-bottom: 4px; }
+.lt-verify__qr-code {
+    width: 92px; height: 92px; padding: 8px; border-radius: 10px;
+    background: #fff; border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+}
+.lt-verify__qr-code :deep(svg) { width: 100%; height: 100%; display: block; }
+.lt-verify__qr-code--empty { color: var(--text-muted); background: var(--surface-elevated); }
+.lt-verify__qr-caption { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.lt-verify__qr-caption .el-icon { font-size: 11px; }
+
+.lt-chain { display: flex; flex-direction: column; gap: 12px; }
+.lt-chain__status { display: flex; align-items: center; justify-content: space-between; }
+.lt-chain__network { font-size: 11.5px; color: var(--text-muted); }
+.lt-chain__row { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border); }
+.lt-chain__label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+.lt-chain__value { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.lt-chain__hash {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: none; border: none; padding: 0; cursor: pointer;
+    font-size: 12px; font-weight: 600; color: var(--text);
+}
+.lt-chain__hash:hover { color: var(--blockchain); }
+.lt-chain__hash .el-icon { color: var(--text-muted); }
+.lt-chain--pending {
+    text-align: center; padding: 8px 0 0;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+}
+.lt-chain--pending p { font-size: 12.5px; margin: 0; }
+
+/* ── Traceability timeline ────────────────────────────────────────────── */
+.lt-timeline { display: flex; flex-direction: column; }
+.lt-timeline__node {
+    position: relative;
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 0 4px 32px;
+    text-decoration: none; color: inherit;
+}
+.lt-timeline__node:last-child { padding-bottom: 0; }
+.lt-timeline__node:last-child .lt-timeline__line { display: none; }
+.lt-timeline__dot {
+    position: relative; z-index: 1; flex-shrink: 0;
+    width: 24px; height: 24px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface-elevated); color: var(--text-2);
+    border: 2px solid var(--surface);
+    box-shadow: 0 0 0 1px var(--border);
+}
+.lt-timeline__node--success .lt-timeline__dot { background: var(--success-soft); color: var(--success); }
+.lt-timeline__node--accent .lt-timeline__dot { background: var(--accent-soft); color: #C2410C; }
+.lt-timeline__node--info .lt-timeline__dot { background: #EFF6FF; color: var(--info); }
+.lt-timeline__node--blockchain .lt-timeline__dot { background: var(--blockchain-soft); color: var(--blockchain); }
+.lt-timeline__line {
+    position: absolute; left: 15.5px; top: 24px; bottom: 0;
+    width: 1px; background: var(--border);
+}
+.lt-timeline__body { flex: 1; min-width: 0; padding-top: 1px; }
+.lt-timeline__meta { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.lt-timeline__stage {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--text-muted);
+}
+.lt-timeline__date { font-size: 11px; color: var(--text-muted); }
+.lt-timeline__title { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.lt-timeline__subtitle { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.lt-timeline__chevron {
+    flex-shrink: 0; margin-top: 3px; font-size: 12px; color: var(--text-muted);
+    opacity: 0; transform: translateX(-3px); transition: opacity 120ms ease, transform 120ms ease;
+}
+.lt-timeline__node--linked { cursor: pointer; border-radius: 8px; transition: background 120ms ease; }
+.lt-timeline__node--linked:hover { background: var(--surface-muted); }
+.lt-timeline__node--linked:hover .lt-timeline__chevron { opacity: 1; transform: translateX(0); }
+
+/* ── Origin chain: batch cards ─────────────────────────────────────────── */
+.lt-batch-stack { display: flex; flex-direction: column; gap: 14px; }
+.lt-batch-card { border: 1px solid var(--border); border-radius: 6px; padding: 16px; background: var(--surface); }
+.lt-batch-card__head { display: flex; align-items: center; gap: 12px; }
+.lt-batch-card__icon {
+    width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0;
+    background: var(--surface-elevated); color: var(--text-2);
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+}
+.lt-batch-card__intro { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.lt-batch-card__number { font-size: 14px; font-weight: 700; color: var(--text); text-decoration: none; }
+.lt-batch-card__number:hover { text-decoration: underline; }
+.lt-batch-card__meta { display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--text-muted); }
+.lt-inline-icon { font-size: 11px; margin-left: 2px; }
+.lt-batch-card__stat { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.lt-batch-card__stat strong { font-size: 13px; color: var(--text); text-transform: none; letter-spacing: 0; }
+
+.lt-batch-card__facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+
+.lt-collection-list { display: flex; flex-direction: column; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.lt-collection-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 9px 4px; border-radius: 6px;
+    text-decoration: none; color: inherit;
+    transition: background 120ms ease;
+}
+.lt-collection-row:hover { background: var(--surface-muted); }
+.lt-collection-row:hover .lt-collection-row__chevron { opacity: 1; transform: translateX(0); }
+.lt-collection-row__icon {
+    width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
+    background: var(--warning-soft); color: var(--warning);
+    display: flex; align-items: center; justify-content: center; font-size: 12px;
+}
+.lt-collection-row__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lt-collection-row__code { font-size: 12.5px; font-weight: 700; color: var(--text); }
+.lt-grade-pill {
+    display: inline-flex; align-items: center; vertical-align: middle; margin-left: 6px;
+    padding: 1px 7px; border-radius: 999px;
+    background: var(--accent-soft); color: #9A3412;
+    font-family: var(--font-sans); font-size: 10px; font-weight: 700;
+}
+.lt-collection-row__meta { font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-collection-row__stat { flex-shrink: 0; font-size: 12px; }
+.lt-collection-row__chevron {
+    flex-shrink: 0; font-size: 12px; color: var(--text-muted);
+    opacity: 0; transform: translateX(-3px); transition: opacity 120ms ease, transform 120ms ease;
+}
+
+/* ── Recorded by footer ───────────────────────────────────────────────── */
+.lt-recorder { display: flex; align-items: center; gap: 10px; }
+.lt-recorder__avatar {
+    width: 32px; height: 32px; border-radius: 999px; flex-shrink: 0;
+    background: var(--accent-soft); color: #C2410C;
+    display: flex; align-items: center; justify-content: center; font-size: 14px;
+}
+.lt-recorder__body { display: flex; flex-direction: column; gap: 1px; }
+.lt-recorder__label { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.lt-recorder__name { font-size: 13px; font-weight: 700; color: var(--text); }
+.lt-recorder__meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); }
+.lt-recorder__meta .el-icon { font-size: 12px; color: var(--text-muted); }
+.lt-recorder__link {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--text-muted); text-decoration: none;
+    max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lt-recorder__link:hover { color: var(--text); text-decoration: underline; }
+
+/* ── Responsive ───────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+    .lt-row--2col { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 639.98px) {
+    .lt-page-header { flex-direction: column; align-items: stretch; }
+    .lt-page-header__actions { flex-wrap: wrap; }
+    .lt-spec-grid { grid-template-columns: 1fr; }
+    .lt-tile--footer { flex-direction: column; align-items: flex-start; }
+}
+
+/* ── Print ────────────────────────────────────────────────────────────── */
+@media print {
+    .lt-page-header__actions { display: none; }
 }
 </style>

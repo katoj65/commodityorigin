@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DocumentMetadata;
 use App\Models\Farm;
 use App\Models\FarmDocument;
 use Illuminate\Database\Eloquent\Collection;
@@ -18,7 +19,22 @@ class FarmDocumentService
      */
     public function all(): Collection
     {
-        return FarmDocument::query()->with(['farm', 'uploader'])->latest()->get();
+        return FarmDocument::query()->whereNull('farm_certification_id')->with(['farm.creator', 'farm.legacyUser', 'uploader'])->latest()->get();
+    }
+
+    /**
+     * Active document type options for the farm document upload form.
+     *
+     * @return \Illuminate\Support\Collection<int, string>
+     */
+    public function documentTypeOptions(): \Illuminate\Support\Collection
+    {
+        return DocumentMetadata::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
     }
 
     /**
@@ -36,6 +52,7 @@ class FarmDocumentService
             'title' => $data['title'],
             'document_type' => $data['document_type'] ?? null,
             'file_path' => $path,
+            'storage_disk' => 'public',
             'original_name' => $file->getClientOriginalName(),
             'mime_type' => $file->getClientMimeType(),
             'file_size' => $file->getSize(),
@@ -47,7 +64,7 @@ class FarmDocumentService
      */
     public function delete(FarmDocument $document): void
     {
-        Storage::disk('public')->delete($document->file_path);
+        Storage::disk($document->storage_disk ?: 'public')->delete($document->file_path);
         $document->delete();
     }
 }

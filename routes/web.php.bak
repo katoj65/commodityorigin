@@ -1,0 +1,574 @@
+<?php
+
+use App\Http\Controllers\About\AboutController;
+use App\Http\Controllers\Agent\AgentController;
+use App\Http\Controllers\AI\AiChatController;
+use App\Http\Controllers\Analysis\AnalysisController;
+use App\Http\Controllers\Auction\AuctionController;
+use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\Batch\BatchController;
+use App\Http\Controllers\Bid\BidController;
+use App\Http\Controllers\Business\BusinessController;
+use App\Http\Controllers\Buy\BuyController;
+use App\Http\Controllers\Calendar\CalendarController;
+use App\Http\Controllers\Checkout\CheckoutController;
+use App\Http\Controllers\Contact\ContactController;
+use App\Http\Controllers\Cooperative\CooperativeController;
+use App\Http\Controllers\Country\CountryController;
+use App\Http\Controllers\Currency\CurrencyController;
+use App\Http\Controllers\Documentation\DocumentationController;
+use App\Http\Controllers\Escrow\EscrowController;
+use App\Http\Controllers\Exchange\ExchangeController;
+use App\Http\Controllers\Exchange\ExchangeSnapshotController;
+use App\Http\Controllers\Farm\FarmController;
+use App\Http\Controllers\Farm\GeocodeController;
+use App\Http\Controllers\FarmCollection\FarmCollectionController;
+use App\Http\Controllers\Farmer\FarmerController;
+use App\Http\Controllers\Forecast\ForecastController;
+use App\Http\Controllers\Gallery\GalleryController;
+use App\Http\Controllers\Home\Dashboard as DashboardController;
+use App\Http\Controllers\Home\HomeController;
+use App\Http\Controllers\HowItWorks\HowItWorksController;
+use App\Http\Controllers\Input\AgriculturalInputController;
+use App\Http\Controllers\Inspection\InspectionController;
+use App\Http\Controllers\Logistics\LogisticsController;
+use App\Http\Controllers\Lot\LotController;
+use App\Http\Controllers\Market\MarketController;
+use App\Http\Controllers\MarketIntelligence\MarketIntelligenceController;
+use App\Http\Controllers\Notification\NotificationController;
+use App\Http\Controllers\Order\OrderController;
+use App\Http\Controllers\Origin\OriginController;
+use App\Http\Controllers\Profile\ProfileController;
+use App\Http\Controllers\Purchase\PurchaseController;
+use App\Http\Controllers\Rfq\RfqController;
+use App\Http\Controllers\Search\SearchController;
+use App\Http\Controllers\Season\SeasonController;
+use App\Http\Controllers\Sell\SellController;
+use App\Http\Controllers\Settings\SettingsController;
+use App\Http\Controllers\Inventory\InventoryController;
+use App\Http\Controllers\Store\StoreController;
+use App\Http\Controllers\Task\TaskController;
+use App\Http\Controllers\Wallet\WalletController;
+use App\Http\Controllers\Weather\WeatherForecastController;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+
+// Public landing page.
+Route::get('/', [HomeController::class, 'index'])->name('home');
+
+// Design preview — a literal port of a Stitch mockup, kept isolated from
+// the real app shell so it can be inspected without touching production
+// pages. Not linked from anywhere; visit directly.
+Route::get('/test/design', fn () => Inertia::render('Test/DesignPreview'))->name('test.design');
+Route::get('/origins', [OriginController::class, 'index'])->name('origin.index');
+
+// "Continue with Google" — backs both the Login and Register pages'
+// Google buttons (see GoogleAuthController). Guest-only: a logged-in
+// user has no reason to run the OAuth handshake again.
+Route::middleware('guest')->prefix('auth/google')->name('auth.google.')->group(function () {
+    Route::get('/redirect', [GoogleAuthController::class, 'redirect'])->name('redirect');
+    Route::get('/callback', [GoogleAuthController::class, 'callback'])->name('callback');
+});
+
+// How It Works — public explainer page, dedicated route prefix.
+Route::prefix('how-it-works')->name('how-it-works.')->group(function () {
+    Route::get('/', [HowItWorksController::class, 'index'])->name('index');
+});
+
+// About — public about page, dedicated route prefix.
+Route::prefix('about')->name('about.')->group(function () {
+    Route::get('/', [AboutController::class, 'index'])->name('index');
+});
+
+// Exchange snapshot — public live exchange preview, dedicated route prefix.
+Route::prefix('exchange-snapshot')->name('exchange-snapshot.')->group(function () {
+    Route::get('/', [ExchangeSnapshotController::class, 'index'])->name('index');
+});
+
+// Market Intelligence — public news/updates feed, dedicated route prefix.
+Route::prefix('market-intelligence')->name('market-intelligence.')->group(function () {
+    Route::get('/', [MarketIntelligenceController::class, 'index'])->name('index');
+});
+
+// Authenticated application routes.
+Route::middleware([
+    'auth',
+    config('jetstream.auth_session'),
+    'profile.complete',
+])->group(function () {
+
+    // Main dashboard.
+    Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
+
+    // KPI drill-down pages — one per headline KPI on the general dashboard.
+    Route::get('/dashboard/{kpi}', [DashboardController::class, 'kpi'])->name('dashboard.kpi');
+
+    // Live Market overview — moved inside the app shell (was public).
+    Route::get('/live-market', [MarketController::class, 'liveMarket'])->name('market.live');
+
+    // Exchange — institutional trading floor terminal, dedicated route prefix.
+    Route::prefix('exchange')->name('exchange.')->group(function () {
+        Route::get('/', [ExchangeController::class, 'index'])->name('index');
+        Route::get('/offers', [ExchangeController::class, 'offers'])->name('offers');
+        Route::get('/offers/{offer}', [ExchangeController::class, 'offerProfile'])->name('offers.show');
+        Route::post('/offers/{offer}/submit', [ExchangeController::class, 'submitOffer'])->name('offers.submit');
+    });
+
+    // System settings.
+    Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+    Route::post('/settings/price-indexes', [SettingsController::class, 'storePriceIndex'])->name('settings.price-indexes.store');
+    Route::delete('/settings/price-indexes/{priceIndex}', [SettingsController::class, 'destroyPriceIndex'])->name('settings.price-indexes.destroy');
+
+    // Request for Quote (RFQ).
+    Route::prefix('rfq')->name('rfq.')->group(function () {
+        Route::get('/', [RfqController::class, 'index'])->name('index');
+        Route::post('/', [RfqController::class, 'store'])->name('store');
+        Route::delete('/{lotRequest}', [RfqController::class, 'destroy'])->name('destroy');
+        Route::post('/specifications', [RfqController::class, 'storeSpecification'])->name('specifications.store');
+        Route::put('/specifications/{specification}', [RfqController::class, 'updateSpecification'])->name('specifications.update');
+    });
+
+    // Apps (agents) directory.
+    Route::prefix('apps')->name('apps.')->group(function () {
+        Route::get('/', [AgentController::class, 'index'])->name('index');
+        Route::post('/', [AgentController::class, 'store'])->name('store');
+    });
+
+    // Agent details, management (admin only), and subscriptions.
+    Route::prefix('agent')->name('agent.')->group(function () {
+        Route::get('/{agent}', [AgentController::class, 'show'])->name('show');
+        Route::patch('/{agent}', [AgentController::class, 'update'])->name('update');
+        Route::delete('/{agent}', [AgentController::class, 'destroy'])->name('destroy');
+        Route::post('/{agent}/functions', [AgentController::class, 'storeFunction'])->name('functions.store');
+        Route::patch('/{agent}/functions/{function}', [AgentController::class, 'updateFunction'])->name('functions.update');
+        Route::delete('/{agent}/functions/{function}', [AgentController::class, 'destroyFunction'])->name('functions.destroy');
+        Route::post('/{agent}/subscribe', [AgentController::class, 'userSubscription'])->name('subscribe');
+        Route::delete('/{agent}/subscribe', [AgentController::class, 'unsubscribe'])->name('unsubscribe');
+    });
+
+    // AI chat.
+    Route::prefix('chat')->name('chat.')->group(function () {
+        Route::get('/', [AiChatController::class, 'index'])->name('index');
+        Route::post('/', [AiChatController::class, 'store'])->name('store');
+        Route::patch('/{chat}', [AiChatController::class, 'update'])->name('update');
+        Route::delete('/{chat}', [AiChatController::class, 'destroy'])->name('destroy');
+    });
+
+    // Calendar.
+    Route::prefix('calendar')->name('calendar.')->group(function () {
+        Route::get('/', [CalendarController::class, 'index'])->name('index');
+        Route::post('/', [CalendarController::class, 'store'])->name('store');
+        Route::patch('/{calendar}', [CalendarController::class, 'update'])->name('update');
+        Route::delete('/{calendar}', [CalendarController::class, 'destroy'])->name('destroy');
+    });
+
+    // Tasks.
+    Route::prefix('task')->name('task.')->group(function () {
+        Route::get('/', [TaskController::class, 'index'])->name('index');
+        Route::post('/', [TaskController::class, 'store'])->name('store');
+        Route::get('/{task}', [TaskController::class, 'show'])->name('show');
+        Route::patch('/{task}', [TaskController::class, 'update'])->name('update');
+        Route::delete('/{task}', [TaskController::class, 'destroy'])->name('destroy');
+    });
+
+    // Contacts — every user's personal address book.
+    Route::prefix('contact')->name('contact.')->group(function () {
+        Route::get('/', [ContactController::class, 'index'])->name('index');
+        Route::post('/', [ContactController::class, 'store'])->name('store');
+        Route::get('/{contact}', [ContactController::class, 'show'])->name('show');
+        Route::patch('/{contact}', [ContactController::class, 'update'])->name('update');
+        Route::delete('/{contact}', [ContactController::class, 'destroy'])->name('destroy');
+    });
+
+    // Market forecast.
+    Route::prefix('forecast')->name('forecast.')->group(function () {
+        Route::get('/', [ForecastController::class, 'index'])->name('index');
+        Route::post('/', [ForecastController::class, 'store'])->name('store');
+        Route::patch('/{forecast}', [ForecastController::class, 'update'])->name('update');
+        Route::delete('/{forecast}', [ForecastController::class, 'destroy'])->name('destroy');
+    });
+
+    // Countries directory.
+    Route::prefix('country')->name('country.')->group(function () {
+        Route::get('/', [CountryController::class, 'index'])->name('index');
+        Route::post('/', [CountryController::class, 'store'])->name('store');
+        Route::patch('/{country}', [CountryController::class, 'update'])->name('update');
+        Route::delete('/{country}', [CountryController::class, 'destroy'])->name('destroy');
+    });
+
+    // User profile routes. GET /user/profile intentionally reuses Jetstream's
+    // own route name and URI — since routes/web.php is loaded after
+    // Jetstream registers its routes, this same-URI/method registration
+    // replaces Jetstream's vendor UserProfileController entirely, letting
+    // our own controller decide (by role) which Vue page to render.
+    Route::get('/user/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::post('/profile', [ProfileController::class, 'store'])->name('profile.store');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile/business', [ProfileController::class, 'updateBusiness'])->name('profile.business.update');
+    Route::delete('/profile/business', [ProfileController::class, 'destroyBusiness'])->name('profile.business.destroy');
+    Route::post('/profile/role', [ProfileController::class, 'updateRole'])->name('profile.role');
+    Route::post('/profile/currency', [ProfileController::class, 'updateCurrency'])->name('profile.currency');
+
+    // Farmer workspace routes. Access is enforced by FarmerPolicy: open to
+    // every authenticated user; update/delete are admin-or-owner only.
+    Route::prefix('farmer')->name('farmer.')->group(function () {
+        Route::get('/', [FarmerController::class, 'index'])->name('index');
+        Route::get('/create', [FarmerController::class, 'create'])->name('create');
+        Route::post('/', [FarmerController::class, 'store'])->name('store');
+        Route::post('/import', [FarmerController::class, 'import'])->name('import');
+        Route::get('/{farmer}', [FarmerController::class, 'show'])->name('show');
+        Route::patch('/{farmer}', [FarmerController::class, 'update'])->name('update');
+        Route::delete('/{farmer}', [FarmerController::class, 'destroy'])->name('destroy');
+    });
+
+    // Cooperative workspace routes.
+    Route::prefix('cooperatives')->name('cooperative.')->middleware('auth')->group(function () {
+        Route::get('/', [CooperativeController::class, 'index'])->name('index');
+        Route::get('/create', [CooperativeController::class, 'create'])->name('create');
+        Route::post('/', [CooperativeController::class, 'store'])->name('store');
+        Route::get('/{cooperative}', [CooperativeController::class, 'show'])->name('show');
+    });
+
+    // Agricultural input store — visible to every logged-in user; only
+    // admins may add, edit, or remove inputs. Registered as its own
+    // top-level group *before* the `farm` group below (which has a
+    // `/{farm}` wildcard route) so that `/farm/inputs` resolves here
+    // instead of being greedily captured as `{farm} = "inputs"`.
+    Route::prefix('farm/inputs')->name('farm.inputs.')->group(function () {
+        Route::get('/', [AgriculturalInputController::class, 'index'])->name('index');
+        Route::post('/', [AgriculturalInputController::class, 'store'])->name('store');
+        Route::patch('/{agriculturalInput}', [AgriculturalInputController::class, 'update'])->name('update');
+        Route::delete('/{agriculturalInput}', [AgriculturalInputController::class, 'destroy'])->name('destroy');
+    });
+
+    // Farm workspace routes. Access is enforced by FarmPolicy: admins have
+    // full access, everyone else must be subscribed to the Farmer Agent.
+    Route::prefix('farm')->name('farm.')->group(function () {
+        Route::get('/', [FarmController::class, 'index'])->name('index');
+        Route::get('/farm-list', [FarmController::class, 'myFarms'])->name('mine');
+        Route::get('/find-by-code', [FarmController::class, 'findByCode'])->name('find-by-code');
+        Route::get('/weather', [WeatherForecastController::class, 'index'])->name('weather');
+        Route::post('/', [FarmController::class, 'store'])->name('store');
+        Route::get('/{farm}', [FarmController::class, 'show'])->name('show');
+        Route::patch('/{farm}', [FarmController::class, 'update'])->name('update');
+        Route::post('/{farm}/collections', [FarmController::class, 'storeCollection'])->name('collections.store');
+        Route::post('/{farm}/collections/import', [FarmController::class, 'importCollections'])->name('collections.import');
+        Route::patch('/{farm}/collections/{collection}', [FarmController::class, 'updateCollection'])->name('collections.update');
+        Route::delete('/{farm}/collections/{collection}', [FarmController::class, 'destroyCollection'])->name('collections.destroy');
+        Route::post('/{farm}/documents', [FarmController::class, 'storeDocument'])->name('documents.store');
+        Route::delete('/{farm}/documents/{document}', [FarmController::class, 'destroyDocument'])->name('documents.destroy');
+        Route::post('/{farm}/sustainability-practices', [FarmController::class, 'storeSustainabilityPractice'])->name('sustainability-practices.store');
+        Route::delete('/{farm}/sustainability-practices/{practice}', [FarmController::class, 'destroySustainabilityPractice'])->name('sustainability-practices.destroy');
+        Route::post('/{farm}/soil-profiles', [FarmController::class, 'storeSoilProfile'])->name('soil-profiles.store');
+        Route::delete('/{farm}/soil-profiles/{profile}', [FarmController::class, 'destroySoilProfile'])->name('soil-profiles.destroy');
+        Route::post('/geocode', GeocodeController::class)->name('geocode');
+        Route::delete('/{farm}', [FarmController::class, 'destroy'])->name('destroy');
+    });
+
+    // Farm Collection detail routes.
+    Route::prefix('inventory/farm-collections')->name('farm-collection.')->group(function () {
+        Route::get('/', [FarmCollectionController::class, 'index'])->name('index');
+        Route::get('/find-by-code', [FarmCollectionController::class, 'findByCode'])->name('find-by-code');
+        Route::get('/{collection}', [FarmCollectionController::class, 'show'])->name('show');
+        Route::post('/{collection}/activities', [FarmCollectionController::class, 'storeActivity'])->name('activities.store');
+        Route::delete('/{collection}/activities/{activity}', [FarmCollectionController::class, 'destroyActivity'])->name('activities.destroy');
+    });
+
+    // Lot workspace routes.
+    Route::prefix('lot')->name('lot.')->middleware('role:farmer,admin,buyer')->group(function () {
+        Route::get('/', [LotController::class, 'index'])->name('index');
+        Route::get('/create', [LotController::class, 'create'])->name('create');
+        Route::post('/request', [LotController::class, 'storeLotRequest'])->name('request.store')->middleware('role:farmer,admin,buyer');
+        Route::get('/requests', [LotController::class, 'lotRequestIndex'])->name('requests.index')->middleware('role:farmer,admin,buyer');
+        Route::get('/request/{lotRequest}', [LotController::class, 'showLotRequest'])->name('request.show')->middleware('role:farmer,admin,buyer');
+        Route::put('/request/{lotRequest}', [LotController::class, 'updateLotRequest'])->name('request.update')->middleware('role:farmer,admin,buyer');
+        Route::delete('/request/{lotRequest}', [LotController::class, 'destroyLotRequest'])->name('request.destroy')->middleware('role:farmer,admin,buyer');
+    });
+
+    // Lot create/view/publish/attach-batch: open to any authenticated
+    // user — anyone can create a lot; only its creator (or an admin) can
+    // edit or delete it, enforced by LotPolicy, not by role.
+    Route::prefix('lot')->name('lot.')->group(function () {
+        Route::post('/', [LotController::class, 'store'])->name('store');
+        Route::get('/{lot}/traceability', [LotController::class, 'lotTraceability'])->name('traceability');
+        Route::get('/{lot}/qr-code', [LotController::class, 'downloadQr'])->name('qr.download');
+        Route::get('/{lot}', [LotController::class, 'show'])->name('show');
+        Route::patch('/{lot}', [LotController::class, 'update'])->name('update');
+        Route::delete('/{lot}', [LotController::class, 'destroy'])->name('destroy');
+        Route::post('/{lot}/publish', [LotController::class, 'publish'])->name('publish');
+        Route::delete('/{lot}/publish', [LotController::class, 'unpublish'])->name('unpublish');
+        Route::post('/{lot}/images', [LotController::class, 'storeImages'])->name('images.store');
+        Route::delete('/{lot}/images/{image}', [LotController::class, 'destroyImage'])->name('images.destroy');
+        Route::post('/{lot}/batches', [LotController::class, 'attachBatch'])->name('batches.store');
+        Route::delete('/{lot}/batches/{batch}', [LotController::class, 'detachBatch'])->name('batches.destroy');
+        Route::post('/{lot}/activities', [LotController::class, 'storeActivity'])->name('activities.store');
+        Route::delete('/{lot}/activities/{activity}', [LotController::class, 'destroyActivity'])->name('activities.destroy');
+        Route::post('/{lot}/sustainability-verifications', [LotController::class, 'storeSustainabilityVerification'])->name('sustainability-verifications.store');
+        Route::delete('/{lot}/sustainability-verifications/{sustainabilityVerification}', [LotController::class, 'destroySustainabilityVerification'])->name('sustainability-verifications.destroy');
+    });
+
+    // Batch workspace routes: creating a lot from a batch stays a
+    // production-side action (farmer/admin only).
+    Route::prefix('batch')->name('batch.')->middleware('auth')->group(function () {
+        Route::get('/{batch}/create-lot', [LotController::class, 'createLot'])->name('create-lot');
+        Route::post('/{batch}/create-lot', [LotController::class, 'storeFromBatch'])->name('store-lot');
+    });
+
+    // Batch create/view/update/delete: open to any authenticated user —
+    // ownership (or admin) is enforced by BatchPolicy, not by role, since a
+    // batch's own owner needs to reach and edit it regardless of role. The
+    // directory (index) is scoped to the creator's own batches in
+    // BatchService, so it's safe to open the same way.
+    Route::prefix('batch')->name('batch.')->group(function () {
+        Route::get('/', [BatchController::class, 'index'])->name('index');
+        Route::get('/create', [BatchController::class, 'create'])->name('create');
+        Route::post('/', [BatchController::class, 'store'])->name('store');
+        Route::get('/find-by-number', [BatchController::class, 'findByNumber'])->name('find-by-number');
+        Route::patch('/{batch}', [BatchController::class, 'update'])->name('update');
+        Route::delete('/{batch}', [BatchController::class, 'destroy'])->name('destroy');
+        Route::get('/{batch}', [BatchController::class, 'show'])->name('show');
+        Route::post('/{batch}/farm-collections', [BatchController::class, 'attachFarmCollection'])->name('farm-collections.store');
+        Route::post('/{batch}/storage', [BatchController::class, 'storeStorage'])->name('storage.store');
+        Route::post('/{batch}/activities', [BatchController::class, 'storeActivity'])->name('activities.store');
+        Route::delete('/{batch}/activities/{activity}', [BatchController::class, 'destroyActivity'])->name('activities.destroy');
+    });
+
+    // Season workspace routes.
+    Route::prefix('season')->name('season.')->middleware('auth')->group(function () {
+        Route::get('/', [SeasonController::class, 'index'])->name('index');
+        Route::get('/create', [SeasonController::class, 'create'])->name('create');
+        Route::post('/', [SeasonController::class, 'store'])->name('store');
+        Route::patch('/{season}', [SeasonController::class, 'update'])->name('update');
+        Route::delete('/{season}', [SeasonController::class, 'destroy'])->name('destroy');
+        Route::get('/{season}', [SeasonController::class, 'show'])->name('show');
+    });
+
+    // Bid workspace routes.
+    Route::prefix('bid')->name('bid.')->middleware('role:buyer,admin')->group(function () {
+        Route::get('/', [BidController::class, 'index'])->name('index');
+        Route::get('/confirmation/status', [BidController::class, 'bidStatus'])->name('status');
+        Route::post('/store', [BidController::class, 'storeBid'])->name('store');
+        Route::get('/{lot}', [BidController::class, 'placeBid'])->name('place');
+    });
+
+    // Auction workspace routes. Any authenticated user may browse and
+    // watch the exchange; bidding itself is still gated separately by
+    // the bid.* routes above (role:buyer,admin). The specific pages
+    // (live/my-bids/active-buyers) must be registered before the {lot}
+    // wildcard below, or it would swallow them as a lot lookup.
+    Route::prefix('auction')->name('auction.')->group(function () {
+        Route::get('/', [AuctionController::class, 'index'])->name('index');
+        Route::get('/live', [AuctionController::class, 'live'])->name('live');
+        Route::get('/my-bids', [AuctionController::class, 'myBids'])->name('mybids');
+        Route::get('/active-buyers', [AuctionController::class, 'activeBuyers'])->name('buyers');
+        Route::get('/{lot}', [AuctionController::class, 'show'])->name('show');
+    });
+
+    // Checkout workspace routes. Any authenticated user may buy.
+    Route::prefix('checkout')->name('checkout.')->group(function () {
+        Route::get('/', [CheckoutController::class, 'index'])->name('index');
+        Route::post('/items', [CheckoutController::class, 'store'])->name('items.store');
+        Route::patch('/items/{cartItem}', [CheckoutController::class, 'update'])->name('items.update');
+        Route::delete('/items/{cartItem}', [CheckoutController::class, 'destroy'])->name('items.destroy');
+        Route::get('/confirmation', [CheckoutController::class, 'confirmation'])->name('confirmation');
+        Route::post('/confirmation', [CheckoutController::class, 'placeOrder'])->name('placeOrder');
+        Route::get('/order-confirmed', [CheckoutController::class, 'orderConfirmed'])->name('orderConfirmed');
+    });
+
+    // Orders — buyers post requests and sellers post offers open; the
+    // other side expresses intent to fulfill them, and the creator
+    // confirms exactly one intent to lock in their counterparty.
+    Route::prefix('orders')->name('orders.')->group(function () {
+        Route::get('/', [OrderController::class, 'index'])->name('index');
+        Route::post('/', [OrderController::class, 'store'])->name('store');
+        Route::get('/{order}', [OrderController::class, 'show'])->name('show');
+        Route::post('/{order}/intents', [OrderController::class, 'storeIntent'])->name('intents.store');
+        Route::post('/{order}/intents/{intent}/confirm', [OrderController::class, 'confirmIntent'])->name('intents.confirm');
+        Route::delete('/{order}/intents/{intent}', [OrderController::class, 'destroyIntent'])->name('intents.destroy');
+        Route::post('/{order}/inspections', [InspectionController::class, 'store'])->name('inspections.store');
+        Route::post('/{order}/inspections/{inspection}/acknowledge', [InspectionController::class, 'acknowledge'])->name('inspections.acknowledge');
+        Route::post('/{order}/inspections/{inspection}/complete', [InspectionController::class, 'complete'])->name('inspections.complete');
+        Route::post('/{order}/withdraw', [OrderController::class, 'withdraw'])->name('withdraw');
+        Route::post('/{order}/repost', [OrderController::class, 'repost'])->name('repost');
+        Route::patch('/{order}', [OrderController::class, 'update'])->name('update');
+        Route::delete('/{order}', [OrderController::class, 'destroy'])->name('destroy');
+    });
+
+    // Purchases — a simple, read-only receipt per checkout for the buyer's
+    // own history. Separate from the request/offer Order workflow above.
+    Route::prefix('purchases')->name('purchases.')->group(function () {
+        Route::get('/', [PurchaseController::class, 'index'])->name('index');
+        Route::get('/{userOrder}', [PurchaseController::class, 'show'])->name('show');
+        Route::patch('/{userOrder}/cancel', [PurchaseController::class, 'cancel'])->name('cancel');
+    });
+
+    // Inspections — the shared list of coffee-quality inspections tied to
+    // confirmed orders; requested by the seller, approved by the buyer.
+    Route::prefix('inspections')->name('inspections.')->group(function () {
+        Route::get('/', [InspectionController::class, 'index'])->name('index');
+    });
+
+    // Logistics Intelligence — corridor comparison, freight/landed-cost
+    // calculator, and real port congestion telemetry.
+    Route::prefix('logistics')->name('logistics.')->group(function () {
+        Route::get('/', [LogisticsController::class, 'index'])->name('index');
+        Route::get('/providers', [LogisticsController::class, 'providers'])->name('providers');
+        Route::post('/providers/search', [LogisticsController::class, 'searchProviders'])->name('providers.search');
+        Route::get('/consignment-tracker', [LogisticsController::class, 'consignmentTracker'])->name('consignment-tracker');
+        Route::post('/quote-requests', [LogisticsController::class, 'storeQuoteRequest'])->name('quote-requests.store');
+        Route::post('/freight-cost-calculator', [LogisticsController::class, 'calculateFreightCost'])->name('freight-cost-calculator.calculate');
+    });
+
+    // Escrow — the ledger of held/released order funds. Accounts are
+    // created and released automatically when an admin activates shipping
+    // on an order — see OrderController::update().
+    Route::prefix('escrow')->name('escrow.')->group(function () {
+        Route::get('/', [EscrowController::class, 'index'])->name('index');
+    });
+
+    // Documentation — the shared knowledge base, visible to every logged-in
+    // user; only the uploader may edit or delete their own document.
+    Route::prefix('documentation')->name('documentation.')->group(function () {
+        Route::get('/', [DocumentationController::class, 'index'])->name('index');
+        Route::post('/', [DocumentationController::class, 'store'])->name('store');
+        Route::patch('/{documentation}', [DocumentationController::class, 'update'])->name('update');
+        Route::delete('/{documentation}', [DocumentationController::class, 'destroy'])->name('destroy');
+    });
+
+    // Gallery — shared photo gallery visible to every logged-in user; only
+    // admins may upload, edit, or delete images.
+    Route::prefix('gallery')->name('gallery.')->group(function () {
+        Route::get('/', [GalleryController::class, 'index'])->name('index');
+        Route::post('/', [GalleryController::class, 'store'])->name('store');
+        Route::patch('/{galleryImage}', [GalleryController::class, 'update'])->name('update');
+        Route::delete('/{galleryImage}', [GalleryController::class, 'destroy'])->name('destroy');
+    });
+
+    // Business directory — every registered business profile, visible to
+    // every logged-in user.
+    Route::prefix('businesses')->name('businesses.')->group(function () {
+        Route::get('/', [BusinessController::class, 'index'])->name('index');
+    });
+
+    // Business members workspace — a dedicated page for managing a
+    // business's registered members, filled in directly by the business
+    // (like a cooperative registering its member farmers) rather than by
+    // invitation. Scoped to the caller's own business by default; admins
+    // may target another business via `?business={id}`. Creating,
+    // editing, and deleting members is restricted to the business's
+    // owner or an admin — enforced in the controller.
+    Route::prefix('business')->name('business.')->group(function () {
+        Route::get('/members', [BusinessController::class, 'membersPage'])->name('members.index');
+        Route::post('/members', [BusinessController::class, 'storeMember'])->name('members.store');
+        Route::post('/members/import', [BusinessController::class, 'importMembers'])->name('members.import');
+        Route::patch('/members/{businessMember}', [BusinessController::class, 'updateMember'])->name('members.update');
+        Route::delete('/members/{businessMember}', [BusinessController::class, 'destroyMember'])->name('members.destroy');
+    });
+
+    // Store workspace — every user may register one store, which must be
+    // verified by an admin before it can be opened (items added). Once
+    // open, item status changes are logged automatically so every item
+    // stays traceable.
+    Route::prefix('store')->name('store.')->group(function () {
+        Route::get('/', [StoreController::class, 'show'])->name('show');
+        Route::get('/market', [StoreController::class, 'market'])->name('market');
+        // Re-checks the caller's own account password, so it's throttled
+        // the same way the real login form is.
+        Route::post('/', [StoreController::class, 'save'])->middleware('throttle:6,1')->name('save');
+        Route::post('/{store}/verify', [StoreController::class, 'verify'])->name('verify');
+        Route::post('/{store}/reject', [StoreController::class, 'reject'])->name('reject');
+        Route::post('/items', [StoreController::class, 'storeItem'])->name('items.store');
+        Route::post('/items/import', [StoreController::class, 'importItems'])->name('items.import');
+        Route::get('/items/{storeItem}', [StoreController::class, 'showItem'])->name('items.show');
+        Route::patch('/items/{storeItem}', [StoreController::class, 'updateItem'])->name('items.update');
+        Route::patch('/items/{storeItem}/status', [StoreController::class, 'updateItemStatus'])->name('items.status');
+        Route::delete('/items/{storeItem}', [StoreController::class, 'destroyItem'])->name('items.destroy');
+    });
+
+    // Inventory — new landing page the sidebar's "Inventory" link points
+    // to, separate from the store.* routes above.
+    Route::prefix('inventory')->name('inventory.')->group(function () {
+        Route::get('/', [InventoryController::class, 'index'])->name('index');
+        Route::get('/batches', [StoreController::class, 'batches'])->name('batches');
+        Route::get('/lots', [StoreController::class, 'lots'])->name('lots');
+        Route::get('/tokenised', [StoreController::class, 'tokenised'])->name('tokenised');
+    });
+
+    // Currencies — every logged-in user may browse them to set their own
+    // settlement currency; only admins may create, edit, or delete them.
+    Route::prefix('currencies')->name('currencies.')->group(function () {
+        Route::get('/', [CurrencyController::class, 'index'])->name('index');
+        Route::post('/', [CurrencyController::class, 'store'])->name('store');
+        Route::patch('/{currency}', [CurrencyController::class, 'update'])->name('update');
+        Route::delete('/{currency}', [CurrencyController::class, 'destroy'])->name('destroy');
+    });
+
+    // Notifications — the in-app channel of the notification system.
+    Route::prefix('notifications')->name('notifications.')->group(function () {
+        Route::get('/', [NotificationController::class, 'index'])->name('index');
+        Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
+        Route::patch('/{notification}/read', [NotificationController::class, 'markRead'])->name('read');
+        Route::delete('/{notification}', [NotificationController::class, 'destroy'])->name('destroy');
+    });
+
+    // Marketplace routes.
+    Route::prefix('market')->name('market.')->group(function () {
+        Route::get('/', [MarketController::class, 'index'])->name('index');
+        Route::get('/active', [MarketController::class, 'activeMarket'])->name('active');
+        Route::get('/auction', [MarketController::class, 'auction'])->name('auction');
+        Route::get('/analysis', [MarketController::class, 'analyseMarket'])->name('analysis');
+        Route::get('/request', [MarketController::class, 'request'])->name('request');
+        Route::get('/compare', [MarketController::class, 'compareCountries'])->name('compare');
+        Route::get('/offer', [MarketController::class, 'offers'])->name('offer');
+        Route::get('/filter-options', [MarketController::class, 'filterOptions'])->name('filter.options');
+        Route::get('/filter', [MarketController::class, 'filter'])->name('filter');
+        Route::get('/pricing-sheet', [MarketController::class, 'pricingSheet'])->name('pricing-sheet');
+        Route::get('/{market}', [MarketController::class, 'show'])->name('show');
+        Route::patch('/{market}', [MarketController::class, 'update'])->name('update');
+        Route::delete('/{market}', [MarketController::class, 'destroy'])->name('destroy');
+        Route::post('/{market}/images', [MarketController::class, 'storeImages'])->name('images.store');
+        Route::delete('/{market}/images/{image}', [MarketController::class, 'destroyImage'])->name('images.destroy');
+        Route::post('/{market}/buy', [MarketController::class, 'buy'])->name('buy');
+    });
+
+    // Buyer workspace routes.
+    Route::prefix('buyer')->name('buyer.')->middleware('role:buyer,admin')->group(function () {
+        Route::get('/', [BuyController::class, 'index'])->name('index');
+    });
+
+    // Buy — coffee requests (buyers submit, sellers discover & respond).
+    Route::prefix('buy')->name('buy.')->group(function () {
+        Route::get('/', [BuyController::class, 'buyer'])->name('index');
+        Route::post('/', [BuyController::class, 'store'])->name('store');
+        Route::post('/{lotRequest}/respond', [BuyController::class, 'respond'])->name('respond');
+    });
+
+    // Seller workspace routes.
+    Route::prefix('seller')->name('seller.')->middleware('auth')->group(function () {
+        Route::get('/', [SellController::class, 'index'])->name('index');
+    });
+
+    Route::get('/sell-coffee', [SellController::class, 'sellCoffee'])->name('seller.sell-coffee');
+
+    // Analysis workspace routes.
+    Route::prefix('analysis')->name('analysis.')->middleware('role:investor,admin')->group(function () {
+        Route::get('/', [AnalysisController::class, 'index'])->name('index');
+    });
+
+    // Wallet workspace routes.
+    Route::prefix('wallet')->name('wallet.')->group(function () {
+        Route::get('/', [WalletController::class, 'index'])->name('index');
+        Route::post('/deposit', [WalletController::class, 'deposit'])->name('deposit');
+        Route::post('/transfer', [WalletController::class, 'transfer'])->name('transfer');
+        Route::post('/withdraw', [WalletController::class, 'withdraw'])->name('withdraw');
+    });
+
+    // Search — market items, plus a signed-in user's search history.
+    Route::prefix('search')->name('search.')->group(function () {
+        Route::get('/', [SearchController::class, 'index'])->name('index');
+        Route::get('/suggest', [SearchController::class, 'suggest'])->name('suggest');
+        Route::delete('/history', [SearchController::class, 'clearHistory'])->name('history.clear');
+        Route::delete('/history/{log}', [SearchController::class, 'destroy'])->name('history.destroy');
+    });
+
+});

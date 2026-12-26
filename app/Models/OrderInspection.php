@@ -23,6 +23,8 @@ class OrderInspection extends Model
         'order_id',
         'requested_by',
         'status',
+        'result',
+        'findings',
         'buyer_acknowledged_at',
         'completed_by',
         'completed_at',

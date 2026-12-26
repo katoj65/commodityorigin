@@ -26,7 +26,7 @@ class OrderService
     public function ordersForUser(int $userId): Collection
     {
         return Order::query()
-            ->with(['buyer', 'seller'])
+            ->with(['buyer', 'seller', 'items.market.lot', 'items.lot'])
             ->where(fn (Builder $query) => $query->where('buyer_id', $userId)->orWhere('seller_id', $userId))
             ->latest()
             ->get();
@@ -46,7 +46,7 @@ class OrderService
         }
 
         return Order::query()
-            ->with('seller')
+            ->with(['seller', 'items.market.lot', 'items.lot'])
             ->where('buyer_id', $buyerId)
             ->whereIn('id', $ids)
             ->latest()
@@ -62,7 +62,8 @@ class OrderService
     public function openOrdersExcluding(int $userId): Collection
     {
         return Order::query()
-            ->with(['buyer', 'seller'])
+            ->with(['buyer', 'seller', 'items.market.lot', 'items.lot'])
+            ->where('status', 'open')
             ->where(fn (Builder $query) => $query->where('buyer_id', '!=', $userId)->orWhereNull('buyer_id'))
             ->where(fn (Builder $query) => $query->where('seller_id', '!=', $userId)->orWhereNull('seller_id'))
             ->latest()

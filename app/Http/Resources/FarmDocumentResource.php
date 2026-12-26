@@ -23,7 +23,8 @@ class FarmDocumentResource extends JsonResource
             'original_name' => $this->original_name,
             'mime_type' => $this->mime_type,
             'file_size' => $this->file_size,
-            'file_url' => Storage::disk('public')->url($this->file_path),
+            'file_url' => ($this->storage_disk ?: 'public') === 'public' ? Storage::disk('public')->url($this->file_path) : null,
+            'is_private' => ($this->storage_disk ?: 'public') !== 'public',
             'uploaded_by' => $this->whenLoaded('uploader', fn (): ?string => $this->uploader?->name),
             'created_at' => optional($this->created_at)?->toDateTimeString(),
         ];

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import { Box, CollectionTag, Files, Tickets, Van } from '@element-plus/icons-vue';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
 import InputError from '@/Components/InputError.vue';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
 
@@ -24,7 +24,6 @@ const props = defineProps({
         default: () => ({
             packaging_types: [],
             processing_methods: [],
-            target_markets: [],
         }),
     },
     canSubmit: {
@@ -48,17 +47,28 @@ const form = useForm({
     bag_weight_kg: props.defaults.bag_weight_kg ?? '',
     grade: props.defaults.grade ?? '',
     process: props.defaults.process ?? '',
-    warehouse: props.defaults.warehouse ?? '',
     packaging_type: props.defaults.packaging_type ?? props.options.packaging_types[0] ?? 'GrainPro',
-    screen_size: props.defaults.screen_size ?? '',
-    aroma_score: props.defaults.aroma_score ?? 8.75,
-    acidity_score: props.defaults.acidity_score ?? 9.0,
-    body_score: props.defaults.body_score ?? 8.25,
-    target_market: props.defaults.target_market ?? 'All',
-    price_per_kg: props.defaults.price_per_kg ?? '',
-    tokenize: props.defaults.tokenize ?? true,
+    quality_score: props.defaults.quality_score ?? '',
+    acidity: props.defaults.acidity ?? '',
+    body: props.defaults.body ?? '',
+    flavor: props.defaults.flavor ?? '',
+    aroma: props.defaults.aroma ?? '',
+    balance: props.defaults.balance ?? '',
+    aftertaste: props.defaults.aftertaste ?? '',
+    price: props.defaults.price ?? '',
     notes: '',
     submission_intent: 'create',
+    publish_as_offer: false,
+    offer_currency: props.options.currencies?.[0] || 'USD',
+    pricing_type: 'fixed',
+    offered_quantity: '',
+    minimum_order_quantity: '',
+    delivery_location: '',
+    offer_incoterm: '',
+    offer_payment_terms: '',
+    expected_availability_date: '',
+    offer_expires_at: '',
+    commercial_notes: '',
 });
 
 const formatNumber = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', {
@@ -67,7 +77,6 @@ const formatNumber = (value, digits = 0) => Number(value || 0).toLocaleString('e
 });
 
 const formatCurrency = (value) => `Shs. ${formatNumber(value, 2)}`;
-const formatScore = (value) => (value === '' || value === null || value === undefined ? '—' : formatNumber(value, 2));
 
 const overviewBadges = [
     'BATCH REQUIRED',
@@ -93,8 +102,8 @@ const projectedAllocated = computed(() => (
     Number(props.sourceBatch.allocated_qty_kg || 0) + Number(form.allocation_kg || 0)
 ));
 
-const suggestedPriceLow = computed(() => Number(form.price_per_kg || 0) * 0.944);
-const suggestedPriceHigh = computed(() => Number(form.price_per_kg || 0) * 1.056);
+const suggestedPriceLow = computed(() => Number(form.price || 0) * 0.944);
+const suggestedPriceHigh = computed(() => Number(form.price || 0) * 1.056);
 const hasValue = (value) => String(value ?? '').trim().length > 0;
 const sourceMetaItems = computed(() => [
     { label: 'Season', value: props.sourceBatch.season || 'Pending' },
@@ -110,14 +119,8 @@ const requiredForSubmit = computed(() => ({
     bag_weight_kg: Number(form.bag_weight_kg || 0) >= 1,
     grade: hasValue(form.grade),
     process: hasValue(form.process),
-    warehouse: hasValue(form.warehouse),
     packaging_type: hasValue(form.packaging_type),
-    screen_size: hasValue(form.screen_size),
-    aroma_score: hasValue(form.aroma_score) && Number(form.aroma_score) >= 0 && Number(form.aroma_score) <= 10,
-    acidity_score: hasValue(form.acidity_score) && Number(form.acidity_score) >= 0 && Number(form.acidity_score) <= 10,
-    body_score: hasValue(form.body_score) && Number(form.body_score) >= 0 && Number(form.body_score) <= 10,
-    target_market: hasValue(form.target_market),
-    price_per_kg: Number(form.price_per_kg || 0) > 0,
+    price: Number(form.price || 0) > 0,
     within_batch_total: Number(form.allocation_kg || 0) <= Number(props.sourceBatch.batch_total_kg || 0),
 }));
 
@@ -125,10 +128,9 @@ const readinessItems = computed(() => [
     { label: 'Verified Batch Origin', complete: true },
     { label: 'Quantity within limits', complete: Number(form.allocation_kg || 0) > 0 },
     { label: 'Packaging specs confirmed', complete: Boolean(form.packaging_type) },
-    { label: 'Warehouse release document', complete: Boolean(form.warehouse) && props.canSubmit },
 ]);
 
-const validateForm = () => {
+const validateForm = (validateOffer = form.publish_as_offer) => {
     form.clearErrors();
 
     const errors = {};
@@ -142,14 +144,17 @@ const validateForm = () => {
     if (!requiredForSubmit.value.bag_weight_kg) errors.bag_weight_kg = 'Bag weight must be at least 1 kg.';
     if (!requiredForSubmit.value.grade) errors.grade = 'Grade is required.';
     if (!requiredForSubmit.value.process) errors.process = 'Processing method is required.';
-    if (!requiredForSubmit.value.warehouse) errors.warehouse = 'Warehouse is required.';
     if (!requiredForSubmit.value.packaging_type) errors.packaging_type = 'Packaging type is required.';
-    if (!requiredForSubmit.value.screen_size) errors.screen_size = 'Screen size is required.';
-    if (!requiredForSubmit.value.aroma_score) errors.aroma_score = 'Aroma score must be between 0 and 10.';
-    if (!requiredForSubmit.value.acidity_score) errors.acidity_score = 'Acidity score must be between 0 and 10.';
-    if (!requiredForSubmit.value.body_score) errors.body_score = 'Body score must be between 0 and 10.';
-    if (!requiredForSubmit.value.target_market) errors.target_market = 'Target market is required.';
-    if (!requiredForSubmit.value.price_per_kg) errors.price_per_kg = 'Price per kg is required.';
+    if (!requiredForSubmit.value.price) errors.price = 'Price per kg is required.';
+
+    if (validateOffer) {
+        if (!(Number(form.price) > 0)) errors.price = 'Asking price must be greater than zero.';
+        if (!hasValue(form.offer_currency)) errors.offer_currency = 'Choose a currency for this offer.';
+        if (!hasValue(form.pricing_type)) errors.pricing_type = 'Choose a pricing basis.';
+        if (!(Number(form.offered_quantity) > 0)) errors.offered_quantity = 'Offered quantity must be greater than zero.';
+        if (Number(form.offered_quantity) > Number(form.allocation_kg)) errors.offered_quantity = 'Offered quantity cannot exceed the lot quantity.';
+        if (Number(form.minimum_order_quantity || 0) > Number(form.offered_quantity || 0)) errors.minimum_order_quantity = 'Minimum order cannot exceed offered quantity.';
+    }
 
     if (!props.canSubmit) {
         errors.batch = props.submissionBlockedMessage || 'Batch must be linked before creating a lot.';
@@ -168,18 +173,24 @@ const onImageChange = (event) => {
     form.image = file ?? null;
 };
 
+const onPublishAsOfferChange = (enabled) => {
+    form.clearErrors('price', 'offer_currency', 'pricing_type', 'offered_quantity', 'minimum_order_quantity');
+    if (enabled && !hasValue(form.offered_quantity) && Number(form.allocation_kg) > 0) {
+        form.offered_quantity = form.allocation_kg;
+    }
+};
+
 const submit = (intent = 'create') => {
-    if (!validateForm()) {
+    if (!validateForm(intent !== 'draft' && form.publish_as_offer)) {
         return;
     }
 
-    form.submission_intent = intent;
-    form.net_weight_kg = Number(form.allocation_kg || 0);
-    form.price_per_kg = Number(form.price_per_kg || 0);
-
-    if (intent === 'create_and_tokenise') {
-        form.tokenize = true;
+    if (intent === 'draft') {
+        form.publish_as_offer = false;
     }
+    form.submission_intent = intent === 'draft' ? 'draft' : (form.publish_as_offer ? 'create_and_list' : 'create');
+    form.net_weight_kg = Number(form.allocation_kg || 0);
+    form.price = Number(form.price || 0);
 
     form.post(route('batch.store-lot', props.batch.id), {
         forceFormData: true,
@@ -188,7 +199,7 @@ const submit = (intent = 'create') => {
 </script>
 
 <template>
-    <AppLayout title="Create Lot" full-width flush :show-banner="false">
+    <MainLayout title="Create Lot">
         <Head title="Create Lot" />
 
         <div class="create-lot-page">
@@ -371,12 +382,6 @@ const submit = (intent = 'create') => {
                         </div>
 
                         <div class="lot-field lot-field--span-all">
-                            <label for="warehouse">Warehouse</label>
-                            <el-input id="warehouse" v-model="form.warehouse" class="lot-form-control" placeholder="e.g. Kampala Dry Mill" />
-                            <InputError class="mt-2 text-sm" :message="form.errors.warehouse" />
-                        </div>
-
-                        <div class="lot-field lot-field--span-all">
                             <label for="description">Lot description</label>
                             <el-input
                                 id="description"
@@ -417,11 +422,6 @@ const submit = (intent = 'create') => {
                                     <InputError class="mt-2 text-sm" :message="form.errors.grade" />
                                 </div>
                                 <div class="lot-field">
-                                    <label for="screen_size">Screen size</label>
-                                    <el-input id="screen_size" v-model="form.screen_size" class="lot-form-control" placeholder="e.g. 17/18" />
-                                    <InputError class="mt-2 text-sm" :message="form.errors.screen_size" />
-                                </div>
-                                <div class="lot-field">
                                     <label for="process">Processing</label>
                                     <el-select id="process" v-model="form.process" class="lot-form-control" placeholder="Select lot processing method">
                                         <el-option
@@ -433,35 +433,58 @@ const submit = (intent = 'create') => {
                                     </el-select>
                                     <InputError class="mt-2 text-sm" :message="form.errors.process" />
                                 </div>
+                                <div class="lot-field">
+                                    <label for="quality_score">Quality score <small>(optional)</small></label>
+                                    <el-input id="quality_score" v-model="form.quality_score" class="lot-form-control" type="number" min="0" max="100" step="0.01" placeholder="e.g. 87.5" />
+                                    <InputError class="mt-2 text-sm" :message="form.errors.quality_score" />
+                                </div>
                             </div>
                         </div>
+                    </section>
 
+                    <section class="lot-form-columns lot-form-columns--spacious">
                         <div class="lot-column">
-                            <div class="lot-column__title">SENSORY PROFILE</div>
-                            <div class="lot-slider-stack">
-                                <div class="lot-slider-field">
-                                    <div class="lot-slider-field__top">
-                                        <label for="aroma_score">Aroma</label>
-                                        <span>{{ formatScore(form.aroma_score) }}</span>
-                                    </div>
-                                    <el-input id="aroma_score" v-model="form.aroma_score" class="lot-form-control" type="number" placeholder="0.00 - 10.00" />
-                                    <InputError class="mt-2 text-sm" :message="form.errors.aroma_score" />
+                            <div class="lot-column__title">Cupping Profile <small>(optional)</small></div>
+                            <div class="lot-field-grid">
+                                <div class="lot-field">
+                                    <label for="acidity">Acidity</label>
+                                    <el-select id="acidity" v-model="form.acidity" class="lot-form-control" filterable clearable placeholder="Select an acidity">
+                                        <el-option v-for="option in props.options.acidities" :key="option.slug" :label="option.name" :value="option.slug" />
+                                    </el-select>
+                                    <InputError class="mt-2 text-sm" :message="form.errors.acidity" />
                                 </div>
-                                <div class="lot-slider-field">
-                                    <div class="lot-slider-field__top">
-                                        <label for="acidity_score">Acidity</label>
-                                        <span>{{ formatScore(form.acidity_score) }}</span>
-                                    </div>
-                                    <el-input id="acidity_score" v-model="form.acidity_score" class="lot-form-control" type="number" placeholder="0.00 - 10.00" />
-                                    <InputError class="mt-2 text-sm" :message="form.errors.acidity_score" />
+                                <div class="lot-field">
+                                    <label for="body">Body</label>
+                                    <el-select id="body" v-model="form.body" class="lot-form-control" filterable clearable placeholder="Select a body">
+                                        <el-option v-for="option in props.options.bodies" :key="option.slug" :label="option.name" :value="option.slug" />
+                                    </el-select>
+                                    <InputError class="mt-2 text-sm" :message="form.errors.body" />
                                 </div>
-                                <div class="lot-slider-field">
-                                    <div class="lot-slider-field__top">
-                                        <label for="body_score">Body</label>
-                                        <span>{{ formatScore(form.body_score) }}</span>
-                                    </div>
-                                    <el-input id="body_score" v-model="form.body_score" class="lot-form-control" type="number" placeholder="0.00 - 10.00" />
-                                    <InputError class="mt-2 text-sm" :message="form.errors.body_score" />
+                                <div class="lot-field">
+                                    <label for="flavor">Flavor</label>
+                                    <el-select id="flavor" v-model="form.flavor" class="lot-form-control" filterable clearable placeholder="Select a flavor">
+                                        <el-option v-for="option in props.options.flavors" :key="option.slug" :label="option.name" :value="option.slug" />
+                                    </el-select>
+                                    <InputError class="mt-2 text-sm" :message="form.errors.flavor" />
+                                </div>
+                                <div class="lot-field">
+                                    <label for="aroma">Aroma</label>
+                                    <el-select id="aroma" v-model="form.aroma" class="lot-form-control" filterable clearable placeholder="Select an aroma">
+                                        <el-option v-for="option in props.options.aromas" :key="option.slug" :label="option.name" :value="option.slug" />
+                                    </el-select>
+                                    <InputError class="mt-2 text-sm" :message="form.errors.aroma" />
+                                </div>
+                                <div class="lot-field">
+                                    <label for="balance">Balance</label>
+                                    <el-input id="balance" v-model="form.balance" class="lot-form-control" type="number" min="0" max="10" step="0.01" placeholder="e.g. 8.0" />
+                                    <InputError class="mt-2 text-sm" :message="form.errors.balance" />
+                                </div>
+                                <div class="lot-field">
+                                    <label for="aftertaste">Aftertaste</label>
+                                    <el-select id="aftertaste" v-model="form.aftertaste" class="lot-form-control" filterable clearable placeholder="Select an aftertaste">
+                                        <el-option v-for="option in props.options.aftertastes" :key="option.slug" :label="option.name" :value="option.slug" />
+                                    </el-select>
+                                    <InputError class="mt-2 text-sm" :message="form.errors.aftertaste" />
                                 </div>
                             </div>
                         </div>
@@ -474,21 +497,92 @@ const submit = (intent = 'create') => {
                                 <span>Buyer-facing listing setup</span>
                             </div>
 
-                            <div class="lot-field-grid">
-                                <div class="lot-field">
-                                    <label for="target_market">Target market</label>
-                                    <el-select id="target_market" v-model="form.target_market" class="lot-form-control" placeholder="Select target market">
-                                        <el-option label="All Markets" value="All" />
-                                        <el-option v-for="market in props.options.target_markets" :key="market.id" :label="market.name" :value="market.name" />
-                                    </el-select>
-                                    <InputError class="mt-2 text-sm" :message="form.errors.target_market" />
-                                </div>
+                            <div class="lot-offer-toggle">
+                                <el-checkbox v-model="form.publish_as_offer" @change="onPublishAsOfferChange">
+                                    Publish this lot as an offer
+                                </el-checkbox>
+                                <p>The physical lot remains the inventory source. Publishing creates a linked commercial listing.</p>
+                            </div>
 
+                            <div v-if="form.publish_as_offer" class="lot-offer-fields">
+                                <div class="lot-field-grid">
+                                    <div class="lot-field">
+                                        <label for="asking-price">Asking price per kg</label>
+                                        <el-input id="asking-price" v-model="form.price" class="lot-form-control" type="number" min="0.01" step="0.01" placeholder="Enter asking price" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.price" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-currency">Currency</label>
+                                        <el-select id="offer-currency" v-model="form.offer_currency" class="lot-form-control" placeholder="Select currency">
+                                            <el-option v-for="currency in options.currencies || []" :key="currency" :label="currency" :value="currency" />
+                                        </el-select>
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offer_currency" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="pricing-type">Pricing basis</label>
+                                        <el-select id="pricing-type" v-model="form.pricing_type" class="lot-form-control" placeholder="Select pricing basis">
+                                            <el-option label="Fixed asking price" value="fixed" />
+                                            <el-option label="Negotiable" value="negotiable" />
+                                        </el-select>
+                                        <InputError class="mt-2 text-sm" :message="form.errors.pricing_type" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offered-quantity">Offered quantity (kg)</label>
+                                        <el-input id="offered-quantity" v-model="form.offered_quantity" class="lot-form-control" type="number" min="0.01" :max="form.allocation_kg" step="0.01" placeholder="Defaults to lot quantity" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offered_quantity" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="minimum-order">Minimum order (kg) <span>Optional</span></label>
+                                        <el-input id="minimum-order" v-model="form.minimum_order_quantity" class="lot-form-control" type="number" min="0.01" :max="form.offered_quantity" step="0.01" placeholder="No minimum" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.minimum_order_quantity" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-packaging">Packaging</label>
+                                        <el-input id="offer-packaging" :model-value="form.packaging_type" class="lot-form-control" disabled />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="delivery-location">Delivery location <span>Optional</span></label>
+                                        <el-input id="delivery-location" v-model="form.delivery_location" class="lot-form-control" placeholder="Port, warehouse or destination" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.delivery_location" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-incoterm">Incoterm <span>Optional</span></label>
+                                        <el-select id="offer-incoterm" v-model="form.offer_incoterm" class="lot-form-control" clearable placeholder="Select an Incoterm">
+                                            <el-option v-for="item in options.incoterms || []" :key="item.slug" :label="item.name" :value="item.slug" />
+                                        </el-select>
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offer_incoterm" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-payment">Payment terms <span>Optional</span></label>
+                                        <el-select id="offer-payment" v-model="form.offer_payment_terms" class="lot-form-control" clearable placeholder="Select payment terms">
+                                            <el-option v-for="item in options.payment_terms || []" :key="item.slug" :label="item.name" :value="item.slug" />
+                                        </el-select>
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offer_payment_terms" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="availability-date">Expected availability <span>Optional</span></label>
+                                        <el-date-picker id="availability-date" v-model="form.expected_availability_date" class="lot-form-control" type="date" value-format="YYYY-MM-DD" placeholder="Select date" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.expected_availability_date" />
+                                    </div>
+                                    <div class="lot-field">
+                                        <label for="offer-expiry">Offer valid until <span>Optional</span></label>
+                                        <el-date-picker id="offer-expiry" v-model="form.offer_expires_at" class="lot-form-control" type="date" value-format="YYYY-MM-DD" placeholder="No expiry" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.offer_expires_at" />
+                                    </div>
+                                    <div class="lot-field lot-field--wide">
+                                        <label for="commercial-notes">Commercial notes <span>Optional</span></label>
+                                        <el-input id="commercial-notes" v-model="form.commercial_notes" class="lot-form-control" type="textarea" :rows="3" maxlength="2000" placeholder="Additional commercial terms for buyers" />
+                                        <InputError class="mt-2 text-sm" :message="form.errors.commercial_notes" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-if="!form.publish_as_offer" class="lot-field-grid lot-field-grid--single">
                                 <div class="lot-field">
-                                    <label for="price_per_kg">Price per kg <span style="color:#c0392b">*</span></label>
+                                    <label for="price">Price per kg <span style="color:#c0392b">*</span></label>
                                     <el-input
-                                        id="price_per_kg"
-                                        v-model="form.price_per_kg"
+                                        id="price"
+                                        v-model="form.price"
                                         class="lot-form-control"
                                         type="number"
                                         min="0"
@@ -497,25 +591,7 @@ const submit = (intent = 'create') => {
                                     >
                                         <template #prefix>Shs.</template>
                                     </el-input>
-                                    <InputError class="mt-2 text-sm" :message="form.errors.price_per_kg" />
-                                </div>
-                            </div>
-                        </article>
-
-                        <article class="lot-bottom-card">
-                            <div class="lot-content-section__title lot-content-section__title--compact">
-                                <h2>Tokenisation Settings</h2>
-                                <el-switch v-model="form.tokenize" class="lot-switch" />
-                            </div>
-
-                            <div class="lot-token-grid">
-                                <div class="lot-token-card">
-                                    <span>Network</span>
-                                    <strong>Ethereum L2 (Arbitrum)</strong>
-                                </div>
-                                <div class="lot-token-card">
-                                    <span>Asset Class</span>
-                                    <strong>RWA / Physical Commodity</strong>
+                                    <InputError class="mt-2 text-sm" :message="form.errors.price" />
                                 </div>
                             </div>
                         </article>
@@ -603,13 +679,13 @@ const submit = (intent = 'create') => {
                             class="lot-sidebar-cta lot-sidebar-cta--primary"
                             :loading="form.processing"
                         >
-                            Create Lot
+                            {{ form.publish_as_offer ? 'Create Lot & Publish Offer' : 'Create Lot' }}
                         </SubmitButton>
                     </section>
                 </aside>
             </form>
         </div>
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
@@ -639,7 +715,7 @@ const submit = (intent = 'create') => {
 
 .lot-page-topbar__copy p {
     color: #75808f;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
     margin: 6px 0 0;
 }
 
@@ -672,7 +748,7 @@ const submit = (intent = 'create') => {
 .lot-page-action {
     border-radius: 8px;
     cursor: pointer;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
     font-weight: 600;
     padding: 11px 16px;
     transition: 0.2s ease;
@@ -785,7 +861,7 @@ const submit = (intent = 'create') => {
 .lot-bottom-card {
     background: #ffffff;
     border: 1px solid #eef2f0;
-    border-radius: 18px;
+    border-radius: 6px;
     box-shadow: 0 10px 22px rgba(18, 34, 49, 0.03);
 }
 
@@ -813,7 +889,7 @@ const submit = (intent = 'create') => {
 
 .lot-section-head__copy p {
     color: #5f6d79;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
     line-height: 1.6;
     margin: 0;
 }
@@ -823,7 +899,7 @@ const submit = (intent = 'create') => {
     border: 1px solid #b4dfc4;
     border-radius: 999px;
     color: #0d6a3f;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.12em;
@@ -848,7 +924,7 @@ const submit = (intent = 'create') => {
 .lot-allocation-card__left label,
 .lot-slider-field label {
     color: #334155;
-    font-family: 'Source Sans 3', sans-serif;
+    font-family: var(--dp-font-sans);
     font-size: 14px;
     font-style: normal;
     font-weight: 400;
@@ -858,10 +934,9 @@ const submit = (intent = 'create') => {
 }
 
 .lot-static-select,
-.lot-stat-card span,
-.lot-token-card span {
+.lot-stat-card span {
     color: #94a3b8;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.16em;
@@ -875,7 +950,7 @@ const submit = (intent = 'create') => {
     border-radius: 14px;
     color: #111827;
     display: flex;
-    font-family: 'Source Sans 3', sans-serif;
+    font-family: var(--dp-font-sans);
     font-size: 15px;
     font-weight: 600;
     justify-content: space-between;
@@ -894,7 +969,8 @@ const submit = (intent = 'create') => {
 
 .lot-stat-card {
     background: #ffffff;
-    border-radius: 10px;
+    border: 1px solid #eef2f0;
+    border-radius: 6px;
     padding: 14px 16px;
 }
 
@@ -944,7 +1020,7 @@ const submit = (intent = 'create') => {
 
 .lot-source-meta-item span {
     color: #8090a0;
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     font-size: 10px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -952,14 +1028,14 @@ const submit = (intent = 'create') => {
 
 .lot-source-meta-item strong {
     color: #152432;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
     font-weight: 600;
     line-height: 1.35;
 }
 
 .lot-source-warning {
     color: #9b5d27;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
     margin: 14px 0 0;
 }
 
@@ -985,7 +1061,7 @@ const submit = (intent = 'create') => {
 
 .lot-content-section__title span {
     color: #6d7786;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
 }
 
 .lot-content-section__title--compact h2 {
@@ -1169,7 +1245,7 @@ const submit = (intent = 'create') => {
     border-radius: 14px;
     color: #111827;
     cursor: pointer;
-    font-size: 13px;
+    font-size: var(--dp-content-font-size);
     min-height: 48px;
     padding: 12px 14px;
     width: 100%;
@@ -1231,45 +1307,44 @@ const submit = (intent = 'create') => {
     border-top: 1px solid #e1e6eb;
     display: grid;
     gap: 24px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     padding-top: 24px;
+}
+
+.lot-bottom-row .lot-field-grid--single {
+    max-width: 320px;
 }
 
 .lot-bottom-card {
     padding: 18px;
 }
 
-.lot-token-grid {
-    display: grid;
-    gap: 12px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-top: 18px;
+.lot-offer-toggle {
+    margin: 0 0 14px;
+    padding: 11px 12px;
+    border: 1px solid #e1e6eb;
+    border-radius: 6px;
+    background: #f8faf9;
 }
 
-.lot-token-card {
-    background: #f4f6f8;
-    border-radius: 10px;
-    display: grid;
-    gap: 6px;
-    padding: 14px;
+.lot-offer-toggle p {
+    margin: 5px 0 0 24px;
+    color: #65716c;
+    font-size: 12px;
+    line-height: 1.45;
 }
 
-.lot-token-card strong {
-    color: #13212f;
-    font-size: 14px;
+.lot-offer-fields {
+    margin-bottom: 15px;
+    padding: 12px;
+    border: 1px solid #e1e6eb;
+    border-radius: 6px;
 }
 
-.lot-switch {
-    align-items: center;
-    display: inline-flex;
-}
-
-.lot-switch :deep(.el-switch__core) {
-    --el-switch-on-color: #0f5c3a;
-    --el-switch-off-color: #d6dde4;
-    min-width: 46px;
-    height: 26px;
-    border: 0;
+.lot-offer-fields .lot-field label span {
+    color: #737d78;
+    font-size: 11px;
+    font-weight: 400;
 }
 
 .lot-sidebar {
@@ -1302,6 +1377,7 @@ const submit = (intent = 'create') => {
 .lot-metric-box {
     align-items: center;
     background: rgba(255, 255, 255, 0.74);
+    border: 1px solid #eef2f0;
     border-radius: 10px;
     display: flex;
     justify-content: space-between;
@@ -1385,7 +1461,7 @@ const submit = (intent = 'create') => {
 .lot-mini-news-card {
     background: #fbfcfd;
     border: 1px solid #ebeff3;
-    border-radius: 10px;
+    border-radius: 6px;
     display: grid;
     gap: 6px;
     padding: 14px;
@@ -1510,8 +1586,6 @@ const submit = (intent = 'create') => {
     .lot-source-meta-grid,
     .lot-allocation-card,
     .lot-form-columns,
-    .lot-bottom-row,
-    .lot-token-grid,
     .lot-mini-news-grid,
     .lot-recommendation__actions {
         grid-template-columns: 1fr;

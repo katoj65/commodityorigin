@@ -2,12 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\CertificationMetadata;
 use App\Models\CropVarietyMetadata;
 use App\Models\Farm;
-use App\Models\Farmer;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class FarmService
 {
@@ -20,26 +21,42 @@ class FarmService
     }
 
     /**
-     * Get every farm, with its farmer, newest first.
+     * Get every farm with its creator, legacy account link, and managed farmer.
      */
     public function list(): Collection
     {
         return $this->query()
-            ->with('farmer')
+            ->with(['creator', 'legacyUser', 'farmer'])
             ->latest()
             ->get();
     }
 
     /**
-     * Get every farm created by the given user, with its farmer and
-     * harvest count, newest first.
+     * Find a farm by its farm code — strictly by code, regardless of who
+     * created it. Not an authorization check: a match here doesn't imply
+     * the caller may act on the farm (e.g. record a collection against
+     * it) — that's still enforced separately by FarmPolicy::update() when
+     * the farm is actually used.
+     */
+    public function findByCode(string $farmCode): ?Farm
+    {
+        return $this->query()
+            ->where('farm_code', $farmCode)
+            ->first();
+    }
+
+    /**
+     * Get farms created by the user, plus legacy rows still linked through
+     * farms.user_id, newest first.
      */
     public function listForUser(int $userId): Collection
     {
         return $this->query()
-            ->where('created_by_user_id', $userId)
-            ->with('farmer')
-            ->withCount('harvests')
+            ->where(function (Builder $query) use ($userId): void {
+                $query->where('created_by_user_id', $userId)
+                    ->orWhere('user_id', $userId);
+            })
+            ->with(['certifications', 'cropVarieties', 'creator', 'legacyUser', 'farmer'])
             ->latest()
             ->get();
     }
@@ -58,96 +75,159 @@ class FarmService
     }
 
     /**
-     * Shape a farmer's details for the farm creation form.
-     *
-     * @return array<string, mixed>
+     * Get every active crop variety (id, name, description) — used for the
+     * farm-level "Varietals" multi-select, distinct from the plain name
+     * list returned by activeVarietyOptions().
      */
-    public function farmerSummary(Farmer $farmer): array
+    public function activeVarietyMetadata(): Collection
     {
-        return [
-            'id' => $farmer->id,
-            'first_name' => $farmer->first_name,
-            'last_name' => $farmer->last_name,
-            'district' => $farmer->district,
-            'sub_county' => $farmer->sub_county,
-            'coffee_type' => $farmer->coffee_type,
-            'cooperative' => $farmer->cooperative,
-        ];
+        return CropVarietyMetadata::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'name', 'description']);
     }
 
     /**
-     * Get the farmer record linked to a user, creating one from their
-     * account details if they don't have one yet.
+     * Get every active certification (id, name, description) — used for
+     * the farm-level "Quality & Compliance" multi-select.
      */
-    public function farmerForUser(User $user): Farmer
+    public function activeCertificationOptions(): Collection
     {
-        return Farmer::query()->firstOrCreate(
-            ['user_id' => $user->id],
-            [
-                'first_name' => $user->first_name,
-                'last_name' => $user->last_name,
-                'telephone' => $user->telephone,
-                'email' => $user->email,
-                // The users table has no equivalent for these required
-                // farmer columns; the farmer can fill them in later.
-                'district' => 'Not specified',
-                'coffee_type' => 'Not specified',
-            ],
-        );
+        return CertificationMetadata::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(['id', 'slug', 'name', 'description']);
     }
 
     /**
-     * Register a new farmer on behalf of someone else (the person
-     * submitting the farm isn't the farmer).
+     * Create a new farm. Crop varieties are synced as a many-to-many relation;
+     * legacy certification catalogue selections create pending records without
+     * overwriting any existing certification status or audit data.
      *
      * @param  array<string, mixed>  $data
      */
-    public function registerFarmer(array $data): Farmer
+    public function create(array $data, int $administratorId): Farm
     {
-        return Farmer::query()->create($data);
+        $cropVarietyIds = $data['crop_variety_ids'] ?? null;
+        $certificationIds = $data['certification_ids'] ?? null;
+        unset($data['crop_variety_ids'], $data['certification_ids']);
+
+        return DB::transaction(function () use ($data, $administratorId, $cropVarietyIds, $certificationIds): Farm {
+            $farm = Farm::query()->create([
+                ...$data,
+                'created_by_user_id' => $administratorId,
+                'farm_code' => $this->generateFarmCode(),
+            ]);
+
+            if ($cropVarietyIds !== null) {
+                $farm->cropVarieties()->sync($cropVarietyIds);
+            }
+            if ($certificationIds !== null) {
+                $this->attachNewCertificationMetadata($farm, $certificationIds, $administratorId);
+            }
+
+            return $farm;
+        });
     }
 
     /**
-     * Create a new farm.
-     *
-     * @param  array<string, mixed>  $data
+     * Generate a unique, human-readable farm code (e.g. FRM-2026-AB12CD) —
+     * farms never accept one from the caller, so every farm gets one.
      */
-    public function create(array $data): Farm
+    protected function generateFarmCode(): string
     {
-        return Farm::query()->create($data);
+        do {
+            $code = sprintf('FRM-%d-%s', now()->year, strtoupper(Str::random(6)));
+        } while (Farm::query()->where('farm_code', $code)->exists());
+
+        return $code;
     }
 
     /**
-     * Find a single farm by id, with its farmer.
+     * Find a farm with explicit creator, legacy account, farmer, and agronomy relations.
      */
     public function show(Farm $farm): Farm
     {
         $farm->load([
+            'creator',
+            'legacyUser',
             'farmer',
-            'harvests' => fn ($query) => $query->latest('harvest_date'),
-            'documents' => fn ($query) => $query->with('uploader')->latest(),
+            'soil',
+            'climateZone',
+            'cropVarieties',
+            'cropDistributions.crop',
+            'cropDistributions.cropVariety',
+            'certifications',
+            'certificationRecords.metadata',
+            'certificationRecords.creator',
+            'certificationRecords.document',
+            'documents' => fn ($query) => $query->whereNull('farm_certification_id')->with('uploader')->latest(),
+            'collections' => fn ($query) => $query->latest('collection_date'),
         ]);
 
         return $farm;
     }
 
     /**
-     * Update an existing farm.
+     * Update farm details and crop varieties. Legacy certification catalogue
+     * IDs only attach previously unrecorded certifications; managed records
+     * are changed through their dedicated workflow.
      *
      * @param  array<string, mixed>  $data
      */
-    public function update(Farm $farm, array $data): Farm
+    public function update(Farm $farm, array $data, ?int $administratorId = null): Farm
     {
-        $farm->update($data);
+        $cropVarietyIds = $data['crop_variety_ids'] ?? null;
+        $certificationIds = $data['certification_ids'] ?? null;
+        unset($data['crop_variety_ids'], $data['certification_ids']);
+
+        return DB::transaction(function () use ($farm, $data, $cropVarietyIds, $certificationIds, $administratorId): Farm {
+            $farm->update($data);
+
+            if ($cropVarietyIds !== null) {
+                $farm->cropVarieties()->sync($cropVarietyIds);
+            }
+            if ($certificationIds !== null) {
+                $this->attachNewCertificationMetadata($farm, $certificationIds, $administratorId);
+            }
+
+            return $farm;
+        });
+    }
+
+    /** Attach legacy catalogue selections without overwriting certification records or status. */
+    private function attachNewCertificationMetadata(Farm $farm, array $certificationIds, ?int $administratorId): void
+    {
+        $certificationIds = collect($certificationIds)->map(fn ($id) => (int) $id)->unique()->values();
+        $existingIds = DB::table('farm_certifications')->where('farm_id', $farm->id)
+            ->whereIn('certification_metadata_id', $certificationIds)->pluck('certification_metadata_id')->map(fn ($id) => (int) $id);
+
+        $metadata = CertificationMetadata::query()->whereIn('id', $certificationIds)->whereNotIn('id', $existingIds)->get(['id', 'name']);
+
+        foreach ($metadata as $certification) {
+            $farm->certifications()->attach($certification->id, [
+                'certification_name' => $certification->name,
+                'status' => 'pending',
+                'created_by_user_id' => $administratorId,
+            ]);
+        }
+    }
+
+    /** Archive a farm without deleting its related collection and traceability history. */
+    public function archive(Farm $farm): Farm
+    {
+        $farm->forceFill(['archived_at' => now()])->save();
 
         return $farm;
     }
 
-    /**
-     * Delete a farm.
-     */
-    public function destroy(Farm $farm): void
+    /** Restore an archived farm without changing its previous active/inactive status. */
+    public function restore(Farm $farm): Farm
     {
-        $farm->delete();
+        $farm->forceFill(['archived_at' => null])->save();
+
+        return $farm;
     }
 }

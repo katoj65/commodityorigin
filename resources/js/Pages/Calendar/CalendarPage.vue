@@ -1,11 +1,14 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import CreateEventModal from '@/Components/Modals/CreateEventModal.vue';
 import CreateTaskModal from '@/Components/Modals/CreateTaskModal.vue';
-import { Plus, Delete, Edit, WarnTriangleFilled, Clock, Calendar as CalendarIcon, CircleCheck, Check, List, Odometer } from '@element-plus/icons-vue';
+import {
+    Plus, Delete, Check,
+    ArrowLeft, ArrowRight,
+} from '@element-plus/icons-vue';
 
 const props = defineProps({
     events: { type: Array, default: () => [] },
@@ -18,6 +21,16 @@ function todayStr() {
 
 const activeDate = ref(new Date());
 const selectedDay = ref(todayStr());
+const calendarRef = ref(null);
+const viewMode = ref('month');
+
+function shortDate(dateStr) {
+    return new Date(`${dateStr}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function fullDate(dateStr) {
+    return new Date(`${dateStr}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
 
 const eventsByDay = computed(() => {
     const map = {};
@@ -26,23 +39,6 @@ const eventsByDay = computed(() => {
     }
     return map;
 });
-
-const dueToday = computed(() => (eventsByDay.value[todayStr()] ?? []).filter((e) => e.status === 'pending'));
-
-/* ── Overview stats ──────────────────────────────────────────────────── */
-const thisWeekCount = computed(() => {
-    const start = new Date(`${todayStr()}T00:00:00`);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 7);
-    return props.events.filter((e) => {
-        const d = new Date(`${e.event_date}T00:00:00`);
-        return d >= start && d < end;
-    }).length;
-});
-
-const overdueCount = computed(() => props.events.filter((e) => e.status === 'pending' && e.event_date < todayStr()).length);
-
-const completedCount = computed(() => props.events.filter((e) => e.status === 'completed').length);
 
 function selectDay(day) {
     selectedDay.value = day;
@@ -55,7 +51,41 @@ function jumpToDay(day) {
 
 const sortedEvents = computed(() => [...props.events].sort((a, b) => a.event_date.localeCompare(b.event_date)));
 
-/* ── Tasks (sidebar widget) ──────────────────────────────────────────── */
+/* Events falling within the currently active month for the Agenda view */
+const activeMonthEvents = computed(() => {
+    const year = activeDate.value.getFullYear();
+    const month = String(activeDate.value.getMonth() + 1).padStart(2, '0');
+    const prefix = `${year}-${month}`;
+    return sortedEvents.value.filter((e) => e.event_date.startsWith(prefix));
+});
+
+/* Selected-day inspector */
+const selectedDayEvents = computed(() => (eventsByDay.value[selectedDay.value] ?? []).sort((a, b) => a.title.localeCompare(b.title)));
+
+function selectedDayLabel() {
+    const date = new Date(`${selectedDay.value}T00:00:00`);
+    return date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+function eventTone(ev) {
+    if (ev.status === 'completed') return 'green';
+    return ev.event_date < todayStr() ? 'red' : 'neutral';
+}
+
+/* Upcoming events over the next 7 days */
+const upcomingEvents = computed(() => {
+    const today = todayStr();
+    const weekOut = new Date(`${today}T00:00:00`);
+    weekOut.setDate(weekOut.getDate() + 7);
+    const weekOutStr = weekOut.toISOString().slice(0, 10);
+    return sortedEvents.value
+        .filter((e) => e.event_date >= today && e.event_date <= weekOutStr)
+        .slice(0, 6);
+});
+
+const activeMonthLabel = computed(() => activeDate.value.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }));
+
+/* Tasks sidebar widget */
 const sortedTasks = computed(() => [...props.tasks].sort((a, b) => a.task_date.localeCompare(b.task_date)));
 
 function taskTone(task) {
@@ -69,6 +99,20 @@ const tasksProgressPct = computed(() => (
     props.tasks.length ? Math.round((completedTasksCount.value / props.tasks.length) * 100) : 0
 ));
 
+const togglingTaskId = ref(null);
+function toggleTask(task) {
+    togglingTaskId.value = task.id;
+    router.patch(route('task.update', task.id), {
+        title: task.title,
+        description: task.description,
+        task_date: task.task_date,
+        status: task.status === 'completed' ? 'pending' : 'completed',
+    }, {
+        preserveScroll: true,
+        onFinish: () => { togglingTaskId.value = null; },
+    });
+}
+
 function relativeDayLabel(day) {
     const diff = Math.round((new Date(`${day}T00:00:00`) - new Date(`${todayStr()}T00:00:00`)) / 86400000);
     if (diff === 0) return 'Today';
@@ -77,19 +121,14 @@ function relativeDayLabel(day) {
     return diff > 0 ? `In ${diff} days` : `${Math.abs(diff)} days ago`;
 }
 
-function dateBadge(day) {
-    const d = new Date(`${day}T00:00:00`);
-    return {
-        month: d.toLocaleDateString('en-US', { month: 'short' }),
-        day: d.getDate(),
-    };
-}
-
-/* ── Create / edit event dialog ───────────────────────────────────────── */
+/* Create or edit event dialog */
 const eventDialogOpen = ref(false);
 const editingEvent = ref(null);
 
-function openCreateEventDialog() {
+function openCreateEventDialog(day = null) {
+    if (typeof day === 'string') {
+        selectedDay.value = day;
+    }
     editingEvent.value = null;
     eventDialogOpen.value = true;
 }
@@ -99,7 +138,7 @@ function openEditEventDialog(event) {
     eventDialogOpen.value = true;
 }
 
-/* ── Create task dialog ──────────────────────────────────────────────── */
+/* Create task dialog */
 const taskDialogOpen = ref(false);
 
 function openCreateTaskDialog() {
@@ -120,225 +159,383 @@ function confirmDeleteEvent() {
     pendingDelete.value = null;
 }
 
-const typeTone = (type) => ({
-    task: 'clp-dot--green',
-    deadline: 'clp-dot--red',
-    harvest: 'clp-dot--amber',
-    market: 'clp-dot--blue',
-}[type] ?? 'clp-dot--muted');
+const typeDotClass = (type) => ({
+    task: 'bg-[#16a34a]',
+    deadline: 'bg-[#dc2626]',
+    harvest: 'bg-[#d97706]',
+    market: 'bg-[#2563eb]',
+}[type] ?? 'bg-[#64748b]');
+
+const typeChipClass = (type) => ({
+    task: 'bg-[#f0fdf4] text-[#15803d] border border-[#bbf7d0]',
+    deadline: 'bg-[#fef2f2] text-[#b91c1c] border border-[#fecaca]',
+    harvest: 'bg-[#fffbeb] text-[#b45309] border border-[#fde68a]',
+    market: 'bg-[#eff6ff] text-[#1d4ed8] border border-[#bfdbfe]',
+}[type] ?? 'bg-white text-[#334155] border border-[#e2e8f0]');
 
 const typeLabel = (type) => {
     if (!type) return 'Event';
     const known = { task: 'Task', deadline: 'Deadline', harvest: 'Harvest', market: 'Market' };
     return known[type] ?? (type.charAt(0).toUpperCase() + type.slice(1));
 };
-
 </script>
 
 <template>
-    <AppLayout title="Calendar" full-width flush :show-banner="false">
+    <MainLayout title="Calendar">
         <Head title="Calendar" />
 
-        <div class="clp-page">
+        <div class="clp-page min-h-full bg-white text-[#0f172a] mt-3">
 
-            <!-- ── Page Header ───────────────────────────────────────────── -->
-            <div class="clp-page-header">
-                <div class="clp-page-header__row">
-                    <div class="clp-page-header__left">
-                        <h1 class="clp-title">Calendar Activities</h1>
-                        <p class="clp-subtitle">Plan events, track deadlines, and stay ahead of every decision across your trading operations.</p>
-                    </div>
-                    <div class="clp-page-header__actions">
-                        <button type="button" class="clp-btn-outline" @click="openCreateTaskDialog">
-                            <el-icon><List /></el-icon> Add Task
-                        </button>
-                        <button type="button" class="clp-btn-primary" @click="openCreateEventDialog">
-                            <el-icon><Plus /></el-icon> New Event
-                        </button>
-                    </div>
-                </div>
-
-                <div v-if="dueToday.length" class="clp-ongoing">
-                    <div class="clp-ongoing__icon">
-                        <el-icon :size="14"><WarnTriangleFilled /></el-icon>
-                    </div>
-                    <span class="clp-ongoing__label">{{ dueToday.length }} event{{ dueToday.length > 1 ? 's' : '' }} ongoing today</span>
-                    <div class="clp-ongoing__chips">
+            <!-- 1. GOOGLE-STYLE CALENDAR TOP BAR -->
+            <header class="w-full bg-white border-b border-[#e2e8f0] py-4 px-6 sm:px-10 lg:px-16">
+                <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 sm:gap-5">
                         <button
-                            v-for="ev in dueToday"
-                            :key="ev.id"
                             type="button"
-                            class="clp-ongoing__chip"
-                            @click="openEditEventDialog(ev)"
+                            class="px-3.5 py-1.5 rounded-lg bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#10261f] text-xs font-bold transition cursor-pointer shrink-0"
+                            @click="calendarRef?.selectDate('today'); selectedDay = todayStr()"
                         >
-                            <span class="clp-dot" :class="typeTone(ev.type)"></span>
-                            {{ ev.title }}
+                            Today
+                        </button>
+
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button
+                                type="button"
+                                title="Previous month"
+                                class="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#10261f] transition cursor-pointer"
+                                @click="calendarRef?.selectDate('prev-month')"
+                            >
+                                <el-icon :size="14"><ArrowLeft /></el-icon>
+                            </button>
+                            <button
+                                type="button"
+                                title="Next month"
+                                class="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#475569] hover:bg-[#f1f5f9] hover:text-[#10261f] transition cursor-pointer"
+                                @click="calendarRef?.selectDate('next-month')"
+                            >
+                                <el-icon :size="14"><ArrowRight /></el-icon>
+                            </button>
+                        </div>
+
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[#10261f] whitespace-nowrap">
+                            {{ activeMonthLabel }}
+                        </h1>
+                    </div>
+
+                    <div class="flex items-center gap-2.5 shrink-0">
+                        <!-- Month / Agenda Switcher -->
+                        <div class="inline-flex items-center p-0.5 rounded-lg bg-white border border-[#e2e8f0]">
+                            <button
+                                type="button"
+                                class="px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                                :class="viewMode === 'month' ? 'bg-[#10261f] text-white' : 'text-[#64748b] hover:text-[#10261f]'"
+                                @click="viewMode = 'month'"
+                            >
+                                Month
+                            </button>
+                            <button
+                                type="button"
+                                class="px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                                :class="viewMode === 'agenda' ? 'bg-[#10261f] text-white' : 'text-[#64748b] hover:text-[#10261f]'"
+                                @click="viewMode = 'agenda'"
+                            >
+                                Agenda
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="px-3.5 py-2 rounded-lg bg-[#10261f] hover:bg-[#18382c] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                            @click="openCreateEventDialog()"
+                        >
+                            <el-icon :size="13"><Plus /></el-icon>
+                            <span>Create</span>
                         </button>
                     </div>
                 </div>
-            </div>
+            </header>
 
-            <!-- ── Body: 70% calendar+events / 30% overview+tasks ─────────── -->
-            <div class="clp-body">
+            <!-- 2. MAIN WORKSPACE: CALENDAR GRID + RIGHT SIDEBAR -->
+            <div class="w-full mt-4 py-6 lg:py-8 px-6 sm:px-10 lg:px-16 bg-white">
+                <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
 
-                <div class="clp-grid">
-                    <!-- 70% -->
-                    <div class="clp-col-main">
-                        <div class="clp-main-card">
-                            <el-calendar v-model="activeDate">
+                    <!-- Left: Monthly Calendar or Agenda View (8 cols) -->
+                    <div class="lg:col-span-8">
+                        <!-- Month Grid View -->
+                        <div v-show="viewMode === 'month'" class="clp-main-card rounded-2xl bg-white border border-[#e2e8f0] overflow-hidden">
+                            <el-calendar ref="calendarRef" v-model="activeDate">
                                 <template #date-cell="{ data }">
                                     <div
-                                        class="clp-cell"
-                                        :class="{ 'clp-cell--selected': data.day === selectedDay, 'clp-cell--other': data.type !== 'current-month' }"
+                                        class="group clp-cell h-full min-h-[120px] p-2.5 flex flex-col justify-between transition-colors cursor-pointer"
+                                        :class="{
+                                            'bg-[#f8fafc] ring-1 ring-inset ring-[#10261f]/25': data.day === selectedDay,
+                                            'opacity-40': data.type !== 'current-month',
+                                            'hover:bg-[#f8fafc]/70': data.day !== selectedDay,
+                                        }"
                                         @click="selectDay(data.day)"
                                     >
-                                        <span class="clp-cell__num">{{ data.date.getDate() }}</span>
-                                        <div v-if="eventsByDay[data.day]?.length" class="clp-cell__dots">
+                                        <div class="flex items-center justify-between w-full">
                                             <span
-                                                v-for="ev in eventsByDay[data.day].slice(0, 3)"
+                                                v-if="data.day === todayStr()"
+                                                class="w-6 h-6 rounded-full bg-[#10261f] text-white text-xs font-bold inline-flex items-center justify-center"
+                                            >
+                                                {{ data.date.getDate() }}
+                                            </span>
+                                            <span
+                                                v-else
+                                                class="w-6 h-6 rounded-full text-xs font-medium inline-flex items-center justify-center"
+                                                :class="data.day === selectedDay ? 'bg-[#e2e8f0]/70 text-[#10261f] font-bold' : 'text-[#334155]'"
+                                            >
+                                                {{ data.date.getDate() }}
+                                            </span>
+
+                                            <button
+                                                type="button"
+                                                title="Add event on this day"
+                                                class="w-5 h-5 rounded-md border border-[#e2e8f0] bg-white text-[#64748b] hover:text-[#10261f] hover:border-[#cbd5e1] opacity-0 group-hover:opacity-100 inline-flex items-center justify-center transition cursor-pointer"
+                                                @click.stop="openCreateEventDialog(data.day)"
+                                            >
+                                                <el-icon :size="10"><Plus /></el-icon>
+                                            </button>
+                                        </div>
+
+                                        <div v-if="eventsByDay[data.day]?.length" class="flex flex-col gap-1 mt-2 w-full">
+                                            <button
+                                                v-for="ev in eventsByDay[data.day].slice(0, 2)"
                                                 :key="ev.id"
-                                                class="clp-dot"
-                                                :class="typeTone(ev.type)"
-                                            ></span>
+                                                type="button"
+                                                class="w-full px-2 py-1 rounded-md text-[11px] font-semibold text-left inline-flex items-center gap-1.5 transition hover:brightness-95 cursor-pointer"
+                                                :class="typeChipClass(ev.type)"
+                                                :title="ev.title"
+                                                @click.stop="openEditEventDialog(ev)"
+                                            >
+                                                <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="typeDotClass(ev.type)"></span>
+                                                <span class="truncate">{{ ev.title }}</span>
+                                            </button>
+                                            <span v-if="eventsByDay[data.day].length > 2" class="text-[10.5px] font-semibold text-[#64748b] px-1.5">
+                                                +{{ eventsByDay[data.day].length - 2 }} more
+                                            </span>
                                         </div>
                                     </div>
                                 </template>
                             </el-calendar>
+                        </div>
 
-                            <div class="clp-divider"></div>
-
-                            <div class="clp-events-head">
-                                <div class="clp-panel-title"><el-icon><Clock /></el-icon> Events</div>
-                                <span class="clp-count-badge">{{ sortedEvents.length }}</span>
+                        <!-- Agenda List View -->
+                        <div v-if="viewMode === 'agenda'" class="rounded-2xl bg-white border border-[#e2e8f0] overflow-hidden">
+                            <div class="px-6 py-4 border-b border-[#e2e8f0] flex items-center justify-between">
+                                <h2 class="text-sm font-bold text-[#10261f]">{{ activeMonthLabel }} Agenda</h2>
+                                <span class="text-xs font-mono text-[#64748b]">{{ activeMonthEvents.length }} events</span>
                             </div>
 
-                            <el-table :data="sortedEvents" class="clp-events-table" @row-click="(row) => jumpToDay(row.event_date)">
-                                <el-table-column width="120">
-                                    <template #header><span class="clp-th"><el-icon><CalendarIcon /></el-icon> Date</span></template>
-                                    <template #default="{ row }">
-                                        <div class="clp-cell-date">
-                                            <span class="clp-cell-date__badge">{{ dateBadge(row.event_date).month }} {{ dateBadge(row.event_date).day }}</span>
-                                            <span class="clp-cell-date__relative">{{ relativeDayLabel(row.event_date) }}</span>
+                            <div v-if="activeMonthEvents.length" class="divide-y divide-[#f1f5f9]">
+                                <div
+                                    v-for="ev in activeMonthEvents"
+                                    :key="ev.id"
+                                    class="px-6 py-3.5 bg-white hover:bg-[#f8fafc] transition flex items-center justify-between gap-4 cursor-pointer"
+                                    @click="openEditEventDialog(ev)"
+                                >
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="typeDotClass(ev.type)"></span>
+                                        <div class="min-w-0">
+                                            <div class="text-sm font-semibold text-[#10261f] truncate">{{ ev.title }}</div>
+                                            <div v-if="ev.description" class="text-xs text-[#64748b] truncate mt-0.5">{{ ev.description }}</div>
                                         </div>
-                                    </template>
-                                </el-table-column>
+                                    </div>
 
-                                <el-table-column min-width="200">
-                                    <template #header><span class="clp-th">Event</span></template>
-                                    <template #default="{ row }">
-                                        <div class="clp-cell-event">
-                                            <span class="clp-dot" :class="typeTone(row.type)"></span>
-                                            <div class="clp-cell-event__body">
-                                                <div class="clp-cell-event__title">{{ row.title }}</div>
-                                                <div class="clp-cell-event__type">{{ typeLabel(row.type) }}</div>
-                                            </div>
-                                        </div>
-                                    </template>
-                                </el-table-column>
-
-                                <el-table-column width="90" align="right">
-                                    <template #header><span class="clp-th clp-th--right">Actions</span></template>
-                                    <template #default="{ row }">
-                                        <div class="clp-row__actions" @click.stop>
-                                            <button type="button" class="clp-icon-btn" aria-label="Edit event" @click="openEditEventDialog(row)">
-                                                <el-icon><Edit /></el-icon>
-                                            </button>
-                                            <button type="button" class="clp-icon-btn clp-icon-btn--danger" aria-label="Delete event" @click="deleteEvent(row)">
-                                                <el-icon><Delete /></el-icon>
-                                            </button>
-                                        </div>
-                                    </template>
-                                </el-table-column>
-
-                                <template #empty>
-                                    <div class="clp-empty">No events yet — create one to get started.</div>
-                                </template>
-                            </el-table>
+                                    <div class="flex items-center gap-3 shrink-0">
+                                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" :class="typeChipClass(ev.type)">
+                                            {{ typeLabel(ev.type) }}
+                                        </span>
+                                        <span class="text-xs font-mono text-[#475569] min-w-[92px] text-right">
+                                            {{ fullDate(ev.event_date) }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-else class="py-14 px-6 text-center text-xs text-[#64748b]">
+                                No events scheduled in {{ activeMonthLabel }}.
+                            </div>
                         </div>
                     </div>
 
-                    <!-- 30% -->
-                    <div class="clp-col-side">
-                        <div class="clp-side-card">
-                            <div class="clp-side-card__title"><el-icon :size="15"><Odometer /></el-icon> Overview</div>
-                            <div class="clp-metric-list">
-                                <div class="clp-metric">
-                                    <span class="clp-metric__icon"><el-icon :size="14"><Files /></el-icon></span>
-                                    <span class="clp-metric__body">
-                                        <span class="clp-metric__label">Total Events</span>
-                                        <strong class="clp-metric__val">{{ sortedEvents.length }}</strong>
-                                    </span>
+                    <!-- Right: Selected Day, Upcoming, and Tasks (4 cols) -->
+                    <aside class="lg:col-span-4 flex flex-col gap-6">
+
+                        <!-- Selected Day Inspector -->
+                        <div class="rounded-2xl bg-white border border-[#e2e8f0] p-6">
+                            <div class="flex items-start justify-between gap-3 pb-4 border-b border-[#f1f5f9]">
+                                <div>
+                                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#64748b]">Selected Day</div>
+                                    <h2 class="text-base font-bold text-[#10261f] mt-0.5">{{ selectedDayLabel() }}</h2>
                                 </div>
-                                <div class="clp-metric">
-                                    <span class="clp-metric__icon" :class="dueToday.length ? 'clp-metric__icon--amber' : ''"><el-icon :size="14"><Clock /></el-icon></span>
-                                    <span class="clp-metric__body">
-                                        <span class="clp-metric__label">Due Today</span>
-                                        <strong class="clp-metric__val" :class="dueToday.length ? 'clp-text-amber' : ''">{{ dueToday.length }}</strong>
-                                    </span>
+                                <span class="px-2.5 py-0.5 rounded-full bg-white border border-[#e2e8f0] text-[#334155] text-[11px] font-semibold whitespace-nowrap">
+                                    {{ selectedDayEvents.length }}
+                                </span>
+                            </div>
+
+                            <div v-if="selectedDayEvents.length" class="flex flex-col gap-2.5 my-4">
+                                <div
+                                    v-for="ev in selectedDayEvents"
+                                    :key="ev.id"
+                                    class="group p-3 rounded-xl bg-white border border-[#e2e8f0] hover:border-[#cbd5e1] transition cursor-pointer"
+                                    @click="openEditEventDialog(ev)"
+                                >
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-2 h-2 rounded-full shrink-0" :class="typeDotClass(ev.type)"></span>
+                                        <span class="flex-1 min-w-0 text-xs font-bold text-[#10261f] truncate">{{ ev.title }}</span>
+                                        <button
+                                            type="button"
+                                            aria-label="Delete event"
+                                            class="w-6 h-6 rounded-md inline-flex items-center justify-center text-[#64748b] opacity-0 group-hover:opacity-100 hover:bg-[#fef2f2] hover:text-[#dc2626] transition cursor-pointer"
+                                            @click.stop="deleteEvent(ev)"
+                                        >
+                                            <el-icon :size="12"><Delete /></el-icon>
+                                        </button>
+                                    </div>
+                                    <p v-if="ev.description" class="text-xs text-[#475569] mt-1.5 leading-relaxed">
+                                        {{ ev.description }}
+                                    </p>
+                                    <div class="mt-2">
+                                        <span
+                                            class="inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold"
+                                            :class="{
+                                                'bg-[#f0fdf4] text-[#15803d] border border-[#bbf7d0]': eventTone(ev) === 'green',
+                                                'bg-[#fef2f2] text-[#b91c1c] border border-[#fecaca]': eventTone(ev) === 'red',
+                                                'bg-white text-[#475569] border border-[#e2e8f0]': eventTone(ev) === 'neutral',
+                                            }"
+                                        >
+                                            {{ ev.status === 'completed' ? 'Completed' : (eventTone(ev) === 'red' ? 'Overdue' : typeLabel(ev.type)) }}
+                                        </span>
+                                    </div>
                                 </div>
-                                <div class="clp-metric">
-                                    <span class="clp-metric__icon"><el-icon :size="14"><CalendarIcon /></el-icon></span>
-                                    <span class="clp-metric__body">
-                                        <span class="clp-metric__label">This Week</span>
-                                        <strong class="clp-metric__val">{{ thisWeekCount }}</strong>
-                                    </span>
-                                </div>
-                                <div class="clp-metric">
-                                    <span class="clp-metric__icon" :class="overdueCount ? 'clp-metric__icon--red' : ''"><el-icon :size="14"><WarnTriangleFilled /></el-icon></span>
-                                    <span class="clp-metric__body">
-                                        <span class="clp-metric__label">Overdue</span>
-                                        <strong class="clp-metric__val" :class="overdueCount ? 'clp-text-red' : ''">{{ overdueCount }}</strong>
-                                    </span>
-                                </div>
-                                <div class="clp-metric">
-                                    <span class="clp-metric__icon clp-metric__icon--green"><el-icon :size="14"><CircleCheck /></el-icon></span>
-                                    <span class="clp-metric__body">
-                                        <span class="clp-metric__label">Completed</span>
-                                        <strong class="clp-metric__val clp-text-green">{{ completedCount }}</strong>
+                            </div>
+                            <p v-else class="text-xs text-[#64748b] py-4">
+                                No events on this day.
+                            </p>
+
+                            <button
+                                type="button"
+                                class="w-full py-2.5 px-4 rounded-xl bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#10261f] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                                @click="openCreateEventDialog()"
+                            >
+                                <el-icon :size="13"><Plus /></el-icon>
+                                <span>Add Event ({{ shortDate(selectedDay) }})</span>
+                            </button>
+                        </div>
+
+                        <!-- Upcoming This Week -->
+                        <div class="rounded-2xl bg-white border border-[#e2e8f0] p-6">
+                            <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#f1f5f9]">
+                                <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">Upcoming</h2>
+                                <span class="text-[11px] font-mono text-[#64748b]">7 days</span>
+                            </div>
+
+                            <div v-if="upcomingEvents.length" class="divide-y divide-[#f1f5f9] mt-1">
+                                <div
+                                    v-for="ev in upcomingEvents"
+                                    :key="ev.id"
+                                    class="flex items-center justify-between gap-3 py-2.5 hover:bg-[#f8fafc] px-2 -mx-2 rounded-lg transition cursor-pointer"
+                                    @click="jumpToDay(ev.event_date)"
+                                >
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <span class="w-2 h-2 rounded-full shrink-0" :class="typeDotClass(ev.type)"></span>
+                                        <div class="min-w-0">
+                                            <div class="text-xs font-bold text-[#10261f] truncate">{{ ev.title }}</div>
+                                            <div class="text-[11px] text-[#64748b]">{{ typeLabel(ev.type) }}</div>
+                                        </div>
+                                    </div>
+                                    <span class="text-[11px] font-mono text-[#475569] shrink-0">
+                                        {{ relativeDayLabel(ev.event_date) }}
                                     </span>
                                 </div>
                             </div>
+                            <p v-else class="text-xs text-[#64748b] pt-4">
+                                Nothing scheduled this week.
+                            </p>
                         </div>
 
-                        <div class="clp-side-card">
-                            <div class="clp-side-card__title-row">
-                                <div class="clp-side-card__title"><el-icon :size="15"><List /></el-icon> Tasks</div>
-                                <div class="clp-tasks-head__actions">
-                                    <button type="button" class="clp-mini-btn" title="Add task" @click="openCreateTaskDialog">
+                        <!-- Tasks Checklist -->
+                        <div class="rounded-2xl bg-white border border-[#e2e8f0] p-6">
+                            <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#f1f5f9]">
+                                <h2 class="text-xs font-bold uppercase tracking-wider text-[#10261f]">Tasks</h2>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[11px] font-mono text-[#64748b]">
+                                        {{ completedTasksCount }}/{{ sortedTasks.length }}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        title="Add task"
+                                        class="w-6 h-6 rounded-lg bg-white border border-[#e2e8f0] hover:bg-[#10261f] hover:border-[#10261f] text-[#10261f] hover:text-white inline-flex items-center justify-center transition cursor-pointer"
+                                        @click="openCreateTaskDialog"
+                                    >
                                         <el-icon :size="12"><Plus /></el-icon>
                                     </button>
-                                    <Link :href="route('task.index')" class="clp-side-card__link">View All</Link>
                                 </div>
                             </div>
 
-                            <div v-if="sortedTasks.length" class="clp-tasks-progress">
-                                <div class="clp-tasks-progress__bar">
-                                    <div class="clp-tasks-progress__fill" :style="{ width: tasksProgressPct + '%' }"></div>
-                                </div>
-                                <span class="clp-tasks-progress__label">{{ completedTasksCount }}/{{ sortedTasks.length }} done</span>
-                            </div>
-
-                            <div v-if="!sortedTasks.length" class="clp-empty">No tasks yet.</div>
-
-                            <div v-else class="clp-tasks-list">
+                            <!-- Completion Progress Bar -->
+                            <div v-if="sortedTasks.length" class="w-full h-1.5 rounded-full bg-[#f1f5f9] overflow-hidden my-3.5">
                                 <div
-                                    v-for="t in sortedTasks.slice(0, 6)"
+                                    class="h-full rounded-full bg-[#10261f] transition-all duration-300"
+                                    :style="{ width: `${tasksProgressPct}%` }"
+                                ></div>
+                            </div>
+
+                            <div v-if="sortedTasks.length" class="divide-y divide-[#f1f5f9]">
+                                <div
+                                    v-for="t in sortedTasks"
                                     :key="t.id"
-                                    class="clp-task-row"
-                                    :class="{ 'clp-task-row--done': t.status === 'completed' }"
+                                    class="flex items-center gap-2.5 py-2.5 px-2 -mx-2 rounded-lg hover:bg-[#f8fafc] transition"
                                 >
-                                    <span class="clp-task-check" :class="`clp-task-check--${taskTone(t)}`">
+                                    <button
+                                        type="button"
+                                        :disabled="togglingTaskId === t.id"
+                                        aria-label="Toggle task complete"
+                                        class="w-5 h-5 rounded-full border inline-flex items-center justify-center shrink-0 transition cursor-pointer"
+                                        :class="{
+                                            'bg-[#10261f] border-[#10261f] text-white': taskTone(t) === 'green',
+                                            'bg-[#fef2f2] border-[#fca5a5] text-[#dc2626]': taskTone(t) === 'red',
+                                            'bg-white border-[#cbd5e1] text-[#64748b] hover:border-[#10261f]': taskTone(t) === 'amber',
+                                        }"
+                                        @click="toggleTask(t)"
+                                    >
                                         <el-icon v-if="t.status === 'completed'" :size="11"><Check /></el-icon>
-                                    </span>
-                                    <div class="clp-task-row__body">
-                                        <div class="clp-task-row__title">{{ t.title }}</div>
-                                        <div class="clp-task-row__date" :class="{ 'clp-text-red': taskTone(t) === 'red' }">{{ relativeDayLabel(t.task_date) }}</div>
+                                    </button>
+
+                                    <div class="flex-1 min-w-0">
+                                        <div
+                                            class="text-xs font-bold truncate"
+                                            :class="t.status === 'completed' ? 'line-through text-[#94a3b8] font-medium' : 'text-[#10261f]'"
+                                        >
+                                            {{ t.title }}
+                                        </div>
+                                        <div
+                                            class="text-[11px] font-mono mt-0.5"
+                                            :class="taskTone(t) === 'red' ? 'text-[#dc2626] font-semibold' : 'text-[#64748b]'"
+                                        >
+                                            {{ relativeDayLabel(t.task_date) }}
+                                        </div>
                                     </div>
-                                    <span v-if="taskTone(t) === 'red'" class="clp-badge clp-badge--red">Overdue</span>
+
+                                    <span v-if="taskTone(t) === 'red'" class="px-2 py-0.5 rounded-full bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-[10px] font-bold">
+                                        Overdue
+                                    </span>
                                 </div>
                             </div>
+                            <p v-else class="text-xs text-[#64748b] pt-4">
+                                No tasks yet.
+                            </p>
+
+                            <Link
+                                :href="route('task.index')"
+                                class="block mt-3 pt-3 border-t border-[#f1f5f9] text-center text-xs font-bold text-[#10261f] hover:underline no-underline"
+                            >
+                                View All Tasks
+                            </Link>
                         </div>
-                    </div>
+
+                    </aside>
                 </div>
             </div>
         </div>
@@ -357,654 +554,29 @@ const typeLabel = (type) => {
         <ConfirmDialog
             v-model="confirmOpen"
             title="Delete Event"
-            :message="pendingDelete ? `Delete “${pendingDelete.title}”? This can't be undone.` : ''"
+            :message="pendingDelete ? `Delete “${pendingDelete.title}”? This action cannot be undone.` : ''"
             confirm-text="Delete"
             @confirm="confirmDeleteEvent"
         />
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
-.clp-page {
-    --green: #004532;
-    --green-dark: #002e20;
-    --border: #eef2f0;
-    --on-surface: #111827;
-    --on-surface-var: #6b7280;
-    --surface-low: #f8fafc;
-    font-family: 'Manrope', system-ui, sans-serif;
-    background: var(--surface, #f7f9fb);
-    color: var(--on-surface);
-    min-height: 100%;
+/* Remove outer padding between MainLayout wrapper and page content */
+:global(main:has(.clp-page)),
+:global(.main-content:has(.clp-page)) {
+    padding: 0 !important;
+    background-color: #ffffff !important;
 }
 
-/* ── Page header ─────────────────────────────────────────────────────── */
-.clp-page-header {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    padding: 1.75rem 1.5rem;
-    background: #fff;
-    border-bottom: 1px solid var(--border);
-}
-
-.clp-page-header__row {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 1rem;
-}
-
-/* ── Ongoing-today banner ────────────────────────────────────────────── */
-.clp-ongoing {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px 12px;
-    padding: 10px 14px;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #fffbeb, #fef3c7);
-    border: 1px solid #fde68a;
-}
-
-.clp-ongoing__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background: #f59e0b;
-    color: #fff;
-    flex-shrink: 0;
-    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.15);
-}
-
-.clp-ongoing__label {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: #92400e;
-    white-space: nowrap;
-}
-
-.clp-ongoing__chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.clp-ongoing__chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    border: 1px solid #fde68a;
-    background: #fff;
-    color: #78350f;
-    font-size: 0.75rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.12s ease, box-shadow 0.12s ease;
-}
-
-.clp-ongoing__chip:hover {
-    background: #fffbeb;
-    box-shadow: 0 2px 6px rgba(245, 158, 11, 0.18);
-}
-
-.clp-ongoing__chip .clp-dot { margin-top: 0; }
-
-.clp-page-header__left {
-    max-width: 560px;
-}
-
-.clp-kicker {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: var(--green);
-    margin-bottom: 4px;
-}
-
-.clp-title {
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    margin: 0 0 0.25rem;
-}
-
-.clp-subtitle {
-    font-size: 0.875rem;
-    color: var(--on-surface-var);
-    margin: 0;
-    line-height: 1.6;
-}
-
-.clp-page-header__actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding-top: 4px;
-}
-
-.clp-text-green { color: #166534; }
-.clp-text-amber { color: #92400e; }
-.clp-text-red   { color: #b91c1c; }
-
-/* ── Body ────────────────────────────────────────────────────────────── */
-.clp-body {
-    padding: 1.25rem 1.5rem 3rem;
-}
-
-.clp-empty {
-    font-size: 0.8125rem;
-    color: var(--on-surface-var);
-    padding: 1rem 0;
-    text-align: center;
-}
-
-/* ── Two-column layout: 70% calendar+events / 30% overview+tasks ───────── */
-.clp-grid {
-    display: grid;
-    grid-template-columns: 7fr 3fr;
-    gap: 1.25rem;
-    align-items: start;
-}
-
-.clp-main-card {
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-}
-
-.clp-divider {
-    height: 1px;
-    background: var(--border);
-}
-
-.clp-events-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 1rem 1.25rem;
-    background: var(--surface-low);
-    border-bottom: 1px solid var(--border);
-}
-
-.clp-panel-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 0.875rem;
-    font-weight: 800;
-    color: var(--on-surface);
-}
-
-/* ── Side column: Overview + Tasks cards ─────────────────────────────── */
-.clp-col-side {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-}
-
-.clp-side-card {
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 1.25rem;
-}
-
-.clp-side-card__title {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 0.875rem;
-    font-weight: 800;
-    color: var(--on-surface);
-}
-
-.clp-side-card__title-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 4px;
-}
-
-.clp-side-card__title :deep(.el-icon) { color: var(--green); }
-
-.clp-side-card__link {
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: var(--green);
-    text-decoration: none;
-}
-
-.clp-side-card__link:hover { color: var(--green-dark); }
-
-.clp-tasks-head__actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.clp-mini-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 7px;
-    border: 1px solid var(--border);
-    background: #fff;
-    color: var(--on-surface-var);
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-
-.clp-mini-btn:hover {
-    border-color: var(--green);
-    color: var(--green);
-    background: #f0f5f3;
-}
-
-.clp-tasks-progress {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 0.75rem;
-}
-
-.clp-tasks-progress__bar {
-    flex: 1;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--surface-low);
-    overflow: hidden;
-}
-
-.clp-tasks-progress__fill {
-    height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(90deg, var(--green), #16a34a);
-    transition: width 0.2s ease;
-}
-
-.clp-tasks-progress__label {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    color: var(--on-surface-var);
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-}
-
-.clp-metric-list {
-    display: flex;
-    flex-direction: column;
-    margin-top: 0.5rem;
-}
-
-.clp-metric {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 8px;
-    margin: 0 -8px;
-    border-radius: 10px;
-    transition: background 0.15s ease;
-}
-
-.clp-metric:hover { background: var(--surface-low); }
-
-.clp-metric__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
-    flex-shrink: 0;
-    background: rgba(0, 69, 50, 0.08);
-    color: var(--green);
-    transition: background 0.15s ease, color 0.15s ease;
-}
-
-.clp-metric__icon--amber { background: #fef3c7; color: #92400e; }
-.clp-metric__icon--red { background: #fee2e2; color: #991b1b; }
-.clp-metric__icon--green { background: #dcfce7; color: #166534; }
-
-.clp-metric__body {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-width: 0;
-}
-
-.clp-metric__label {
-    font-size: 0.8125rem;
-    color: var(--on-surface-var);
-    font-weight: 600;
-}
-
-.clp-metric__val {
-    font-size: 1rem;
-    font-weight: 800;
-    color: var(--on-surface);
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-}
-
-.clp-tasks-list {
-    display: flex;
-    flex-direction: column;
-    margin-top: 0.75rem;
-}
-
-.clp-task-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px;
-    margin: 0 -8px;
-    border-radius: 10px;
-    transition: background 0.15s ease;
-}
-
-.clp-task-row:hover { background: var(--surface-low); }
-
-.clp-task-check {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    border: 1.5px solid #d1d5db;
-    color: #fff;
-    flex-shrink: 0;
-    transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.clp-task-check--green { background: var(--green); border-color: var(--green); }
-.clp-task-check--red { border-color: #fca5a5; }
-.clp-task-check--amber { border-color: #fcd34d; }
-
-.clp-task-row__body {
-    flex: 1;
-    min-width: 0;
-}
-
-.clp-task-row__title {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--on-surface);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    transition: color 0.15s ease;
-}
-
-.clp-task-row--done .clp-task-row__title {
-    color: var(--on-surface-var);
-    text-decoration: line-through;
-    font-weight: 600;
-}
-
-.clp-task-row__date {
-    font-size: 0.6875rem;
-    color: var(--on-surface-var);
-    margin-top: 1px;
-}
-
-.clp-count-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 22px;
-    height: 20px;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: rgba(0, 69, 50, 0.08);
-    color: var(--green);
-    font-size: 0.6875rem;
-    font-weight: 800;
-}
-
-.clp-row__actions {
-    display: flex;
-    gap: 4px;
-    flex-shrink: 0;
-}
-
-/* ── Events table — Element Plus, reskinned ─────────────────────────────── */
-.clp-events-table {
-    --el-table-border-color: var(--border);
-    --el-table-header-bg-color: var(--surface-low);
-    --el-table-header-text-color: var(--on-surface-var);
-    font-family: 'Manrope', system-ui, sans-serif;
-}
-
-.clp-events-table :deep(.el-table__row) { cursor: pointer; }
-.clp-events-table :deep(.el-table__cell) { padding: 12px 0; }
-.clp-events-table :deep(.el-table__inner-wrapper::before) { display: none; }
-.clp-events-table :deep(.el-table__header-wrapper th:first-child .cell),
-.clp-events-table :deep(.el-table__body-wrapper td:first-child .cell) { padding-left: 1.25rem; }
-.clp-events-table :deep(.el-table__header-wrapper th:last-child .cell),
-.clp-events-table :deep(.el-table__body-wrapper td:last-child .cell) { padding-right: 1.25rem; }
-
-.clp-th { display: inline-flex; align-items: center; gap: 6px; }
-.clp-th :deep(.el-icon) { font-size: 13px; color: #9ca3af; }
-.clp-th--right { justify-content: flex-end; }
-
-.clp-cell-date {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.clp-cell-date__badge {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--on-surface);
-}
-
-.clp-cell-date__relative {
-    font-size: 0.6875rem;
-    color: var(--on-surface-var);
-}
-
-.clp-cell-event {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.clp-cell-event .clp-dot { margin-top: 0; flex-shrink: 0; }
-
-.clp-cell-event__body { min-width: 0; }
-
-.clp-cell-event__title {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--on-surface);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.clp-cell-event__type {
-    font-size: 0.6875rem;
-    color: var(--on-surface-var);
-    margin-top: 1px;
-}
-
-.clp-icon-btn {
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: #fff;
-    color: var(--on-surface-var);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    font-size: 12px;
-}
-
-.clp-icon-btn:hover {
-    background: var(--surface-low);
-}
-
-.clp-icon-btn--danger:hover {
-    background: #fee2e2;
-    border-color: #fca5a5;
-    color: #991b1b;
-}
-
-.clp-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--green);
-    flex-shrink: 0;
-    margin-top: 4px;
-}
-
-.clp-dot--green { background: #16a34a; }
-.clp-dot--red { background: #dc2626; }
-.clp-dot--amber { background: #d97706; }
-.clp-dot--blue { background: #2563eb; }
-.clp-dot--muted { background: #9ca3af; }
-
-.clp-badge {
-    display: inline-flex;
-    border-radius: 999px;
-    font-size: 0.625rem;
-    font-weight: 700;
-    padding: 2px 8px;
-    background: #f3f4f6;
-    color: #6b7280;
-    border: 1px solid #d1d5db;
-}
-
-.clp-badge--red {
-    background: #fee2e2;
-    color: #991b1b;
-    border-color: #fca5a5;
-}
-
-.clp-btn-primary {
-    background: linear-gradient(135deg, #004532, #065f46);
-    border: 1px solid transparent;
-    color: #fff;
-    border-radius: 8px;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    padding: 8px 16px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    text-decoration: none;
-    transition: opacity 0.15s ease;
-}
-
-.clp-btn-primary:hover {
-    opacity: 0.9;
-}
-
-.clp-btn-primary:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
-
-.clp-btn-outline {
-    background: #fff;
-    border: 1px solid #e5e7eb;
-    color: #111827;
-    border-radius: 8px;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    padding: 8px 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    cursor: pointer;
-    text-decoration: none;
-    transition: background 0.15s ease;
-}
-
-.clp-btn-outline:hover {
-    background: #f8fafc;
-}
-
-/* ── Calendar cell ────────────────────────────────────────────────────── */
-.clp-cell {
-    height: 100%;
-    min-height: 88px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 10px 12px;
-    cursor: pointer;
-    transition: background 0.12s;
-}
-
-.clp-cell:hover {
-    background: var(--surface-low);
-}
-
-.clp-cell--selected {
-    background: rgba(0, 69, 50, 0.06);
-    box-shadow: inset 0 0 0 1.5px var(--green);
-}
-
-.clp-cell--other {
-    opacity: 0.4;
-}
-
-.clp-cell__num {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--on-surface);
-}
-
-.clp-cell--selected .clp-cell__num {
-    color: var(--green);
-    font-weight: 800;
-}
-
-.clp-cell__dots {
-    display: flex;
-    gap: 3px;
-    margin-top: 6px;
-}
-
-/* ── Element Plus calendar overrides ────────────────────────────────────
-   Native Element Plus grid: bordered day cells, like a spreadsheet. The
-   calendar's own border shorthand must be a full `width style color`
-   value — a bare color silently drops the border. */
-.clp-main-card :deep(.el-calendar) {
-    --el-calendar-border: 1px solid var(--border);
-}
-
+/* Hide Element Plus default header so the unified top bar controls navigation */
 .clp-main-card :deep(.el-calendar__header) {
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--border);
+    display: none;
 }
 
-.clp-main-card :deep(.el-calendar__title) {
-    font-weight: 700;
-    color: var(--on-surface);
+.clp-main-card :deep(.el-calendar) {
+    --el-calendar-border: 1px solid #f1f5f9;
+    background: #ffffff;
 }
 
 .clp-main-card :deep(.el-calendar__body) {
@@ -1021,48 +593,27 @@ const typeLabel = (type) => {
 }
 
 .clp-main-card :deep(.el-calendar-table td) {
-    border-color: var(--border);
+    border-color: #f1f5f9;
 }
 
 .clp-main-card :deep(.el-calendar-table thead tr) {
-    background: var(--surface-low);
+    background: #ffffff;
 }
 
 .clp-main-card :deep(.el-calendar-table th) {
-    padding: 13px 12px;
-    font-size: 0.6875rem;
-    font-weight: 800;
+    padding: 10px 8px;
+    font-size: 11px;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--on-surface-var);
-    text-align: left;
-    border-bottom: 1px solid var(--border);
-    border-right: 1px solid var(--border);
+    letter-spacing: 0.06em;
+    color: #64748b;
+    text-align: center;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    border-right: 1px solid #f1f5f9;
 }
 
 .clp-main-card :deep(.el-calendar-table th:last-child) {
     border-right: none;
-}
-
-.clp-main-card :deep(.el-calendar-table th:first-child),
-.clp-main-card :deep(.el-calendar-table th:last-child) {
-    color: var(--green);
-}
-
-/* ── Responsive ───────────────────────────────────────────────────────── */
-@media (max-width: 991.98px) {
-    .clp-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 767.98px) {
-    .clp-page-header {
-        padding: 1.25rem;
-    }
-
-    .clp-body {
-        padding: 1.25rem 1.25rem 3rem;
-    }
 }
 </style>

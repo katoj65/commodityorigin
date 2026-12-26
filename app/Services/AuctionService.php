@@ -29,7 +29,7 @@ class AuctionService
     {
         return Lot::query()
             ->where('status', '!=', 'draft')
-            ->with(['batch.season.creator', 'user', 'bids.user', 'sensoryProfile'])
+            ->with(['lotBatches.batch', 'user', 'bids.user', 'sensoryProfile'])
             ->latest()
             ->get();
     }
@@ -43,17 +43,18 @@ class AuctionService
     {
         return Lot::query()
             ->where('status', 'draft')
-            ->with(['batch.season', 'user'])
+            ->with(['lotBatches.batch', 'user'])
             ->latest()
             ->get();
     }
 
     /**
-     * Headline KPIs for the auction overview hero.
+     * Headline KPIs for the auction overview hero — including the acting
+     * user's own bid count, for the "My Bids" KPI tile.
      *
      * @return array<string, mixed>
      */
-    public function overview(): array
+    public function overview(int $userId): array
     {
         $live = $this->liveLots();
         $drafts = $this->draftLots();
@@ -70,7 +71,11 @@ class AuctionService
             'active_buyers' => $activeBuyers,
             'lots_available' => $live->count(),
             'total_auction_value' => round($totalAuctionValue, 2),
+            'total_volume_kg' => (float) $live->sum('net_weight_kg'),
+            'total_bids' => $bids->count(),
+            'bids_today' => $bids->filter(fn (Bid $bid) => $bid->created_at?->isToday())->count(),
             'highest_bid_today' => $highestBidToday !== null ? round((float) $highestBidToday, 2) : null,
+            'my_bids_count' => $bids->where('user_id', $userId)->count(),
             'average_winning_price' => null,
             'ai_summary' => $this->buildSummary($live, $bids, $activeBuyers, $totalAuctionValue),
         ];
@@ -85,6 +90,110 @@ class AuctionService
     {
         return $this->liveLots()
             ->take($limit)
+            ->map(fn (Lot $lot) => $this->shapeFeatured($lot))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Lots approaching the end of their auction window — approximated as the
+     * oldest live lots, since the app doesn't yet track explicit end times.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function endingSoon(int $limit = 4): array
+    {
+        return $this->liveLots()
+            ->sortBy('created_at')
+            ->take($limit)
+            ->map(fn (Lot $lot) => $this->shapeFeatured($lot))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Lots still in draft — not yet open for bidding.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function upcoming(): array
+    {
+        return $this->draftLots()
+            ->map(fn (Lot $lot) => $this->shapeFeatured($lot))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Bids placed by a given user, newest first.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function myBids(int $userId): array
+    {
+        return Bid::query()
+            ->with('lot')
+            ->where('user_id', $userId)
+            ->latest()
+            ->get()
+            ->map(fn (Bid $bid) => [
+                'id' => $bid->id,
+                'lot_id' => $bid->lot_id,
+                'lot_number' => $bid->lot?->lot_number ?? '—',
+                'amount' => (float) $bid->bid_amount,
+                'quantity' => (float) $bid->quantity,
+                'status' => $bid->status,
+                'placed_ago' => optional($bid->created_at)?->diffForHumans(),
+            ])
+            ->all();
+    }
+
+    /**
+     * Every distinct buyer who has placed a bid, with their bidding stats,
+     * ranked by total bid value — the full roster behind the "Active
+     * Buyers" KPI (leaderboard() only surfaces the top 5, for a widget).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function activeBuyers(): array
+    {
+        return Bid::query()
+            ->with('user')
+            ->get()
+            ->groupBy('user_id')
+            ->filter(fn (Collection $group) => $group->first()->user !== null)
+            ->map(function (Collection $group) {
+                $user = $group->first()->user;
+                $lastBid = $group->sortByDesc('created_at')->first();
+
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'role' => $user->role,
+                    'bids_placed' => $group->count(),
+                    'lots_bid_on' => $group->pluck('lot_id')->unique()->count(),
+                    'total_bid_value' => (float) $group->sum('bid_amount'),
+                    'highest_bid' => (float) $group->max('bid_amount'),
+                    'last_bid_ago' => optional($lastBid->created_at)?->diffForHumans(),
+                ];
+            })
+            ->sortByDesc('total_bid_value')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Lots listed by a given user.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function myAuctions(int $userId): array
+    {
+        return Lot::query()
+            ->where('user_id', $userId)
+            ->with(['bids.user', 'lotBatches.batch'])
+            ->latest()
+            ->get()
             ->map(fn (Lot $lot) => $this->shapeFeatured($lot))
             ->values()
             ->all();
@@ -378,7 +487,7 @@ class AuctionService
      */
     public function lotDetail(int $lotId): ?array
     {
-        $lot = Lot::query()->with(['batch.season.creator', 'user', 'bids.user', 'sensoryProfile', 'storageProfile'])->find($lotId);
+        $lot = Lot::query()->with(['lotBatches.batch', 'user', 'bids.user', 'sensoryProfile', 'storageProfile'])->find($lotId);
 
         if (! $lot) {
             return null;
@@ -454,8 +563,8 @@ class AuctionService
             'lot_name' => $lot->lot_name,
             'image' => $lot->image,
             'origin_country' => $this->originLabel($lot),
-            'region' => $lot->batch?->season?->region,
-            'grower' => $lot->batch?->season?->creator?->name ?? $lot->user?->name,
+            'region' => $lot->region,
+            'grower' => $lot->user?->name,
             'variety' => $lot->batch?->variety,
             'grade' => $lot->grade,
             'process' => $lot->process,
@@ -485,8 +594,8 @@ class AuctionService
             'id' => $lot->id,
             'lot_number' => $lot->lot_number,
             'origin' => $this->originLabel($lot),
-            'region' => $lot->batch?->season?->region,
-            'grower' => $lot->batch?->season?->creator?->name ?? $lot->user?->name,
+            'region' => $lot->region,
+            'grower' => $lot->user?->name,
             'variety' => $lot->batch?->variety,
             'grade' => $lot->grade,
             'moisture_content' => $lot->batch?->moisture_content !== null ? (float) $lot->batch->moisture_content : null,

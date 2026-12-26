@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import { Promotion } from '@element-plus/icons-vue';
 import InputError from '@/Components/InputError.vue';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
@@ -40,7 +40,7 @@ const submit = () => {
         preserveScroll: true,
         preserveState:  true,
         onSuccess: () => {
-            ElMessage.success('Saved successfully.');
+            ElNotification({ title: 'Purchase request saved', message: 'Your purchase request was saved successfully.', type: 'success' });
             emit('success');
             close();
         },

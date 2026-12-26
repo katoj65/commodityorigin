@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElNotification } from 'element-plus';
 import { useForm, usePage } from '@inertiajs/vue3';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
 import InputError from '@/Components/InputError.vue';
@@ -59,7 +59,7 @@ const submitProfile = () => {
         preserveScroll: true,
         preserveState: true,
         onSuccess: () => {
-            ElMessage.success('Profile saved successfully.');
+            ElNotification({ title: 'Profile saved', message: 'Your profile details were saved successfully.', type: 'success' });
             emit('success');
             closeDialog();
             hydrateForm();

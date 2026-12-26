@@ -6,40 +6,61 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Farmer extends Model
 {
     use HasFactory;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
-     */
     protected $fillable = [
         'user_id',
+        'cooperative_id',
+        'cooperative_joined_at',
+        'membership_category',
+        'membership_status',
+        'membership_notes',
+        'farmer_number',
         'first_name',
+        'middle_name',
         'last_name',
-        'telephone',
+        'gender',
+        'date_of_birth',
+        'tel',
         'email',
+        'country',
+        'region',
         'district',
-        'sub_county',
-        'coffee_type',
-        'cooperative',
-        'farm_size',
-        'notes',
+        'county',
+        'subcounty',
+        'parish',
+        'village',
+        'national_id',
+        'status',
+        'verification_status',
     ];
 
-    /**
-     * Get the user who owns the farmer record.
-     */
+    protected $casts = [
+        'date_of_birth' => 'date',
+        'cooperative_joined_at' => 'date',
+    ];
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    public function registration(): HasOne
+    {
+        return $this->hasOne(FarmerRegistration::class);
+    }
+
+    public function cooperative(): BelongsTo
+    {
+        return $this->belongsTo(Cooperative::class);
+    }
+
     /**
-     * Get the farms attached to this farmer.
+     * Farms recorded under this managed farmer profile.
      */
     public function farms(): HasMany
     {

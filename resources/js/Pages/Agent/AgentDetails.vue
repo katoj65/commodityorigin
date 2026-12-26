@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import AppLayout from '@/Layouts/AppLayout.vue';
+import MainLayout from '@/Layouts/MainLayout.vue';
 import { ArrowLeft, Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
 import { resolveIcon } from '@/utils/icon';
 
@@ -35,6 +35,7 @@ const editForm = useForm({
     icon: props.agent.icon,
     agent_type: props.agent.agent_type,
     action: props.agent.action,
+    route: props.agent.route,
     status: props.agent.status,
     description: props.agent.description,
 });
@@ -129,7 +130,7 @@ function deleteFunction(fn) {
 </script>
 
 <template>
-    <AppLayout :title="agent.name" full-width flush :show-banner="false">
+    <MainLayout :title="agent.name">
         <Head :title="agent.name" />
 
         <div class="agd-page">
@@ -187,6 +188,7 @@ function deleteFunction(fn) {
                             <div class="agd-card__title">Details</div>
                             <div class="agd-detail-row"><span>Agent Type</span><strong>{{ agent.agent_type }}</strong></div>
                             <div class="agd-detail-row"><span>Action</span><strong>{{ agent.action }}</strong></div>
+                            <div class="agd-detail-row"><span>Route</span><strong>{{ agent.route || '—' }}</strong></div>
                             <div class="agd-detail-row"><span>Status</span><strong>{{ statusLabel(agent.status) }}</strong></div>
                             <div class="agd-detail-row"><span>Created</span><strong>{{ agent.created_at }}</strong></div>
                             <div class="agd-detail-row"><span>Updated</span><strong>{{ agent.updated_at }}</strong></div>
@@ -291,6 +293,12 @@ function deleteFunction(fn) {
                     </div>
 
                     <div class="agd-field">
+                        <label class="agd-field__label">Route <span class="agd-field__optional">(optional — where the app opens, e.g. /lot or https://…)</span></label>
+                        <el-input v-model="editForm.route" class="agd-input" :class="{ 'agd-input--error': editForm.errors.route }" />
+                        <span v-if="editForm.errors.route" class="agd-field__error">{{ editForm.errors.route }}</span>
+                    </div>
+
+                    <div class="agd-field">
                         <label class="agd-field__label">Status</label>
                         <el-select v-model="editForm.status" placeholder="Select" style="width:100%" class="agd-input">
                             <el-option label="Pending" value="pending" />
@@ -307,7 +315,6 @@ function deleteFunction(fn) {
                     </div>
 
                     <div class="agd-modal__footer">
-                        <button type="button" class="btn btn-sm agd-btn-outline" @click="editDialogOpen = false">Cancel</button>
                         <button type="submit" class="btn btn-sm agd-btn-primary" :disabled="editForm.processing">
                             {{ editForm.processing ? 'Saving…' : 'Save Changes' }}
                         </button>
@@ -363,7 +370,6 @@ function deleteFunction(fn) {
                     </div>
 
                     <div class="agd-modal__footer">
-                        <button type="button" class="btn btn-sm agd-btn-outline" @click="addFnDialogOpen = false">Cancel</button>
                         <button type="submit" class="btn btn-sm agd-btn-primary" :disabled="fnForm.processing">
                             {{ fnForm.processing ? 'Adding…' : 'Add Function' }}
                         </button>
@@ -419,7 +425,6 @@ function deleteFunction(fn) {
                     </div>
 
                     <div class="agd-modal__footer">
-                        <button type="button" class="btn btn-sm agd-btn-outline" @click="editFnDialogOpen = false">Cancel</button>
                         <button type="submit" class="btn btn-sm agd-btn-primary" :disabled="editFnForm.processing">
                             {{ editFnForm.processing ? 'Saving…' : 'Save Changes' }}
                         </button>
@@ -428,7 +433,7 @@ function deleteFunction(fn) {
             </el-dialog>
 
         </div>
-    </AppLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
@@ -438,7 +443,7 @@ function deleteFunction(fn) {
     --on-surface: #111827;
     --on-surface-var: #6b7280;
     --surface-low: #f8fafc;
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
     background: var(--surface, #f7f9fb);
     color: var(--on-surface);
     min-height: 100%;
@@ -449,10 +454,10 @@ function deleteFunction(fn) {
 .agd-back-link { display: inline-flex; align-items: center; gap: 5px; font-size: .75rem; font-weight: 600; color: var(--on-surface-var); text-decoration: none; }
 .agd-back-link:hover { color: var(--green); }
 .agd-icon { width: 44px; height: 44px; border-radius: 10px; background: rgba(0,69,50,0.08); color: var(--green); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.agd-title { font-size: 1.125rem; font-weight: 800; letter-spacing: -.02em; }
+.agd-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
 .agd-subtitle { font-size: .8125rem; color: var(--on-surface-var); }
 
-.agd-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+.agd-card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 1.25rem; }
 .agd-card__title { font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--on-surface-var); margin-bottom: 12px; }
 .agd-desc { font-size: .8125rem; color: var(--on-surface); line-height: 1.6; }
 
@@ -472,7 +477,7 @@ function deleteFunction(fn) {
     border-radius: 6px;
     background: var(--surface-low);
     color: var(--on-surface-var);
-    font-family: 'IBM Plex Mono', monospace;
+    font-family: var(--dp-font-mono);
     font-size: .6875rem;
     font-weight: 700;
     display: flex;
@@ -484,7 +489,7 @@ function deleteFunction(fn) {
 .agd-fn-row__text { flex: 1; min-width: 0; }
 .agd-fn-row__name { font-size: .8125rem; font-weight: 700; color: var(--on-surface); }
 .agd-fn-row__desc { font-size: .75rem; color: var(--on-surface-var); }
-.agd-fn-row__slug { font-family: 'IBM Plex Mono', monospace; font-size: .6875rem; color: var(--on-surface-var); background: var(--surface-low); border-radius: 5px; padding: 3px 8px; flex-shrink: 0; }
+.agd-fn-row__slug { font-family: var(--dp-font-mono); font-size: .6875rem; color: var(--on-surface-var); background: var(--surface-low); border-radius: 5px; padding: 3px 8px; flex-shrink: 0; }
 .agd-fn-row__actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .agd-fn-icon-btn { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--on-surface-var); transition: all .12s ease; }
 .agd-fn-icon-btn:hover { background: var(--surface-low); color: var(--on-surface); }
@@ -514,7 +519,7 @@ function deleteFunction(fn) {
     padding: 0;
     overflow: hidden;
     box-shadow: 0 20px 50px rgba(0, 20, 15, .22);
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: var(--dp-font-sans);
 }
 :deep(.el-dialog.agd-modal .el-dialog__header) { padding: 0; margin: 0; }
 :deep(.el-dialog.agd-modal .el-dialog__body) { padding: 0; }

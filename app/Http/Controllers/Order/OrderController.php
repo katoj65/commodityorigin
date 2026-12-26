@@ -6,9 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\OrderInspectionResource;
 use App\Http\Resources\OrderIntentResource;
 use App\Http\Resources\OrderResource;
+use App\Models\Auction;
+use App\Models\CropGradeMetadata;
+use App\Models\CropVarietyMetadata;
+use App\Models\LotRequest;
 use App\Models\Order;
 use App\Models\OrderIntent;
 use App\Services\EscrowService;
+use App\Services\CoffeeExchangeTradeService;
+use App\Services\CheckoutService;
+use App\Services\LotRequestActivityService;
+use App\Services\MarketService;
 use App\Services\NotificationService;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
@@ -27,13 +35,19 @@ class OrderController extends Controller
         private readonly OrderService $orders,
         private readonly NotificationService $notifications,
         private readonly EscrowService $escrow,
+        private readonly MarketService $market,
+        private readonly CoffeeExchangeTradeService $exchangeTrades,
+        private readonly LotRequestActivityService $requestActivity,
+        private readonly CheckoutService $checkout,
     ) {
     }
 
     /**
      * Display the orders page — every order the authenticated user placed
      * or is fulfilling, plus every other request and offer on the
-     * marketplace, at any status, visible to the whole community.
+     * marketplace, at any status, visible to the whole community. Wrapped
+     * in the Trade hub's TradeLayout shell (as the "My Trades" tab), so it
+     * needs the same tab-bar counts TradeController::index() uses.
      */
     public function index(Request $request): Response
     {
@@ -43,6 +57,19 @@ class OrderController extends Controller
             'orders' => OrderResource::collection($this->orders->ordersForUser($userId))->resolve(),
             'openOrders' => OrderResource::collection($this->orders->openOrdersExcluding($userId))->resolve(),
             'authUserId' => $userId,
+            'marketCount' => $this->market->liveCount(),
+            'auctionCount' => Auction::query()->count(),
+            'requestCount' => LotRequest::query()->count(),
+            'cropTypeOptions' => CropVarietyMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->pluck('name'),
+            'gradeOptions' => CropGradeMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->pluck('name'),
         ]);
     }
 
@@ -79,11 +106,16 @@ class OrderController extends Controller
      */
     public function show(Request $request, Order $order): Response
     {
+        if ($order->type === 'coffee_exchange_trade') {
+            return redirect()->route('exchange.trades.show', $order);
+        }
+
         $userId = $request->user()->id;
         $isParty = in_array($userId, [$order->buyer_id, $order->seller_id], true);
+        abort_unless($isParty || $request->user()->isAdmin() || $order->status === 'open', 403);
         $creatorId = $order->type === 'offer' ? $order->seller_id : $order->buyer_id;
 
-        $order->load(['buyer', 'seller.profile', 'inspection.requestedBy', 'inspection.completedBy']);
+        $order->load(['buyer', 'seller.profile', 'items.market.lot', 'items.lot', 'inspection.requestedBy', 'inspection.completedBy']);
         $payload = OrderResource::make($order)->resolve();
 
         if (! $isParty) {
@@ -303,6 +335,7 @@ class OrderController extends Controller
      */
     public function repost(Request $request, Order $order): RedirectResponse
     {
+        abort_unless($order->type !== 'coffee_exchange_trade', 404);
         $creatorId = $order->type === 'offer' ? $order->seller_id : $order->buyer_id;
 
         if ($creatorId !== $request->user()->id) {
@@ -372,28 +405,59 @@ class OrderController extends Controller
             throw ValidationException::withMessages(['status' => 'This order can no longer be cancelled once inspection has begun.']);
         }
 
-        if (! $isBuyer && ! $isSeller && $status === 'shipped') {
+        if ($order->type === 'coffee_exchange_trade'
+            && $status !== 'cancelled'
+            && ! (! $isBuyer && ! $isSeller && $status === 'shipped' && $order->status === 'processing')) {
+            throw ValidationException::withMessages(['status' => 'Coffee Exchange trade status can only advance through inspection, shipment, and delivery actions.']);
+        }
+
+        if ($order->type === 'coffee_exchange_trade' && $status === 'shipped' && ! $order->shipmentEvents()->where('status', 'dispatched')->exists()) {
+            throw ValidationException::withMessages(['status' => 'The seller must record dispatch and tracking details before shipping can be activated.']);
+        }
+
+        if (! $isBuyer && ! $isSeller && $status === 'shipped' && $order->type !== 'coffee_exchange_trade') {
             $this->escrow->holdAndRelease($order, $user->id);
         }
 
-        $this->orders->update($order, $validated);
+        if ($order->type === 'coffee_exchange_trade' && $status === 'cancelled') {
+            $order = $this->exchangeTrades->cancelTrade($order, $user);
+        } elseif ($status === 'cancelled' && $order->items()->exists()) {
+            $order = $this->checkout->cancelCoffeeOrder($order);
+        } else {
+            $this->orders->update($order, $validated);
+        }
 
         $recipientIds = ! $isBuyer && ! $isSeller
             ? [$order->buyer_id, $order->seller_id]
             : [$isBuyer ? $order->seller_id : $order->buyer_id];
 
-        foreach ($recipientIds as $recipientId) {
-            $this->notifications->notify(
-                userId: $recipientId,
-                type: "order.{$status}",
-                category: 'orders',
-                title: $status === 'cancelled' ? 'Order cancelled' : 'Order '.$status,
-                body: "{$order->order_number} ({$order->crop_type}) is now {$status}.",
-                priority: $status === 'cancelled' ? 'high' : 'normal',
-                actionUrl: route('orders.index'),
-                data: ['order_id' => $order->id, 'order_number' => $order->order_number],
-                source: $order,
+        if ($order->type === 'coffee_exchange_trade') {
+            $this->requestActivity->record(
+                $order->lotRequest,
+                $user,
+                'trade_'.$status,
+                'Coffee Exchange trade '.$order->order_number.' moved to '.$status.'.',
+                null,
+                $status,
+                null,
+                ['order_id' => $order->id],
             );
+        }
+
+        if ($order->type !== 'coffee_exchange_trade') {
+            foreach ($recipientIds as $recipientId) {
+                $this->notifications->notify(
+                    userId: $recipientId,
+                    type: "order.{$status}",
+                    category: 'orders',
+                    title: $status === 'cancelled' ? 'Order cancelled' : 'Order '.$status,
+                    body: "{$order->order_number} ({$order->crop_type}) is now {$status}.",
+                    priority: $status === 'cancelled' ? 'high' : 'normal',
+                    actionUrl: route('orders.index'),
+                    data: ['order_id' => $order->id, 'order_number' => $order->order_number],
+                    source: $order,
+                );
+            }
         }
 
         return back()->with('success', 'Order updated successfully.');
