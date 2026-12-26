@@ -18,26 +18,29 @@ class Order extends Model
      * @var array<int, string>
      */
     protected $fillable = [
-        'order_number',
-        'type',
+        'order_reference',
         'buyer_id',
         'seller_id',
-        'market_id',
-        'lot_request_id',
-        'purchase_agreement_id',
-        'stock_released_at',
-        'auction_id',
-        'unit',
-        'crop_type',
-        'variety',
-        'grade',
-        'quantity',
-        'unit_price',
-        'total_amount',
-        'currency',
-        'payment_method',
-        'notes',
         'status',
+        'currency',
+        'subtotal',
+        'delivery_cost',
+        'other_charges',
+        'total_amount',
+        'payment_status',
+        'payment_terms',
+        'delivery_method',
+        'delivery_address',
+        'delivery_country',
+        'delivery_contact',
+        'incoterm',
+        'expected_delivery_date',
+        'actual_delivery_date',
+        'buyer_notes',
+        'seller_notes',
+        'confirmed_at',
+        'completed_at',
+        'cancelled_at',
     ];
 
     /**
@@ -46,11 +49,31 @@ class Order extends Model
      * @var array<string, string>
      */
     protected $casts = [
-        'quantity' => 'decimal:2',
-        'unit_price' => 'decimal:4',
         'total_amount' => 'decimal:4',
-        'stock_released_at' => 'datetime',
+        'subtotal' => 'decimal:4',
+        'delivery_cost' => 'decimal:4',
+        'other_charges' => 'decimal:4',
+        'expected_delivery_date' => 'date',
+        'actual_delivery_date' => 'date',
+        'confirmed_at' => 'datetime',
+        'completed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Order $order): void {
+            if ($order->subtotal === null) {
+                $order->subtotal = $order->total_amount;
+            }
+        });
+    }
+
+    /** Compatibility alias for older views; the database stores order_reference. */
+    public function getOrderNumberAttribute(): ?string
+    {
+        return $this->order_reference;
+    }
 
     /**
      * The buyer who placed this order.
@@ -71,6 +94,11 @@ class Order extends Model
     public function market(): BelongsTo
     {
         return $this->belongsTo(Market::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class)->orderBy('id');
     }
 
     public function lotRequest(): BelongsTo

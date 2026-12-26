@@ -34,8 +34,8 @@ class ExchangeController extends Controller
     public function trades(Request $request): Response
     {
         $trades = Order::query()
-            ->with('market.lot')
-            ->where('type', 'coffee_exchange_trade')
+            ->with(['items.market.lot', 'items.lot'])
+            ->whereHas('items')
             ->where(fn ($query) => $query->where('buyer_id', $request->user()->id)->orWhere('seller_id', $request->user()->id))
             ->latest()
             ->get()
@@ -43,10 +43,10 @@ class ExchangeController extends Controller
                 'id' => $order->id,
                 'order_number' => $order->order_number,
                 'status' => $order->status,
-                'listing' => $order->market?->title,
-                'lot_code' => $order->market?->lot?->lot_number,
-                'quantity' => (float) $order->quantity,
-                'unit' => $order->unit,
+                'listing' => $order->items->first()?->market?->title,
+                'lot_code' => $order->items->first()?->lot?->lot_number,
+                'quantity' => (float) ($order->items->first()?->quantity ?? 0),
+                'unit' => $order->items->first()?->unit,
                 'total_amount' => (float) $order->total_amount,
                 'currency' => $order->currency,
                 'created_at' => $order->created_at?->toIso8601String(),

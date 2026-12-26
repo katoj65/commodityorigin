@@ -12,6 +12,7 @@ use App\Services\BuyerRequestWorkflowService;
 use App\Services\CartService;
 use App\Services\CheckoutService;
 use App\Services\OrderService;
+use App\Services\NotificationService;
 use App\Services\WalletService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class CheckoutController extends Controller
         private readonly WalletService $wallets,
         private readonly OrderService $orders,
         private readonly BuyerRequestWorkflowService $buyerRequests,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -199,9 +201,51 @@ class CheckoutController extends Controller
      */
     public function placeOrder(Request $request): RedirectResponse
     {
-        if ($this->cart->forUser($request->user()->id)->contains(fn (CartItem $item) => $item->cartable_type === Market::class)) {
-            throw ValidationException::withMessages(['cart' => 'Coffee purchases must proceed through seller quotation and agreement signing before an order can be created.']);
+        $items = $this->cart->forUser($request->user()->id);
+        if ($items->isEmpty()) {
+            $orderReferences = CartItem::query()
+                ->where('user_id', $request->user()->id)
+                ->where('status', CartItem::STATUS_ORDERED)
+                ->latest('updated_at')
+                ->limit(10)
+                ->pluck('id')
+                ->map(fn ($id) => 'COF-'.strtoupper(substr(hash('sha256', $request->user()->id.':'.$id), 0, 18)))
+                ->all();
+            $existingOrderIds = $orderReferences === [] ? [] : $this->orders->query()
+                ->where('buyer_id', $request->user()->id)
+                ->whereIn('order_reference', $orderReferences)
+                ->orderByDesc('id')
+                ->pluck('id')
+                ->all();
+
+            if ($existingOrderIds !== []) {
+                return redirect()->route('checkout.orderConfirmed', ['orders' => $existingOrderIds])
+                    ->with('info', 'Your cart purchase was already completed.');
+            }
         }
+        if ($items->contains(fn (CartItem $item) => $item->cartable_type === Market::class)) {
+            $request->validate(['confirm_terms' => ['required', 'accepted']]);
+            $orders = $this->checkout->placeCoffeeOrders($request->user());
+            $ids = collect($orders)->pluck('id')->all();
+            foreach ($orders as $order) {
+                $this->notifications->notifyOnce(
+                    userId: (int) $order->seller_id,
+                    type: 'order.created',
+                    category: 'orders',
+                    title: 'New coffee order',
+                    body: 'Order '.$order->order_reference.' is waiting for your response.',
+                    priority: 'normal',
+                    actionUrl: route('orders.show', $order),
+                    icon: 'shopping-cart',
+                    data: ['order_id' => $order->id, 'order_reference' => $order->order_reference],
+                    source: $order,
+                );
+            }
+
+            return redirect()->route('checkout.orderConfirmed', ['orders' => $ids])
+                ->with('success', count($orders).' coffee '.(count($orders) === 1 ? 'order was' : 'orders were').' created. Payment is pending and no payment has been taken.');
+        }
+
         $validated = $request->validate([
             'payment_method' => ['required', Rule::in(['wallet', 'card'])],
             'delivery' => ['required', 'array'],

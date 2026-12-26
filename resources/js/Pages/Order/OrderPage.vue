@@ -41,15 +41,6 @@ function counterpartName(order) {
     return isBuyer(order) ? order.seller_name : order.buyer_name;
 }
 
-function partyLabel(order) {
-    if (order.status === 'open') {
-        if (isCreator(order)) return order.type === 'offer' ? 'Awaiting a buyer' : 'Awaiting a seller';
-        return order.type === 'offer' ? `From ${order.seller_name}` : `From ${order.buyer_name}`;
-    }
-    if (!isParty(order)) return `${order.buyer_name} ↔ ${order.seller_name}`;
-    return isBuyer(order) ? `To ${order.seller_name}` : `From ${order.buyer_name}`;
-}
-
 /* ── Filters ─────────────────────────────────────────────────────────── */
 const activeFilter = ref('all');
 const filters = [
@@ -103,7 +94,7 @@ const filteredOrders = computed(() => {
         if (!term) return true;
 
         const haystack = [
-            order.order_number, order.crop_type, order.variety,
+            order.order_reference, order.order_number, order.crop_type, order.variety,
             order.buyer_name, order.seller_name,
         ].filter(Boolean).join(' ').toLowerCase();
         return haystack.includes(term);
@@ -150,28 +141,12 @@ const kpis = computed(() => {
     };
 });
 
-/* ── Escrow state — inferred from status rather than a live per-row
-   EscrowAccount lookup: EscrowService::holdAndRelease() fires exactly
-   when an admin moves an order from "processing" to "shipped", so the
-   status alone tells the real escrow state without an extra query. ──── */
-function escrowState(order) {
-    if (['shipped', 'delivered'].includes(order.status)) return { label: 'Released', tone: 'ord-badge--green' };
-    if (order.status === 'processing') return { label: 'Pending Release', tone: 'ord-badge--amber' };
-    if (order.status === 'confirmed') return { label: 'Awaiting Escrow', tone: 'ord-badge--blue' };
-    return { label: '—', tone: 'ord-badge--muted' };
-}
-
 /* ── Perspective-aware trade type — "Purchase"/"Selling" for the viewer's
    own trades, the raw request/offer label for marketplace rows they
    aren't part of. ────────────────────────────────────────────────────── */
 function perspectiveType(order) {
     if (isParty(order)) return isBuyer(order) ? 'Purchase' : 'Selling';
     return typeLabel(order.type);
-}
-
-function perspectiveTypeTone(order) {
-    if (isParty(order)) return isBuyer(order) ? 'ord-badge--blue' : 'ord-badge--amber';
-    return typeTone(order.type);
 }
 
 /* ── Sort + type filter ──────────────────────────────────────────────── */
@@ -185,10 +160,10 @@ const typeFilterOptions = [ALL_TRADE_TYPES, 'Purchase', 'Selling'];
 /* ── Export — a real CSV of whatever the current filters/search/sort are
    showing, built client-side from the same rows the table renders. ──── */
 function exportCsv() {
-    const header = ['Order Number', 'Date', 'Type', 'Counterparty', 'Crop', 'Variety', 'Grade', 'Quantity (kg)', 'Unit Price', 'Total Amount', 'Currency', 'Status'];
+    const header = ['Order Reference', 'Date', 'Type', 'Counterparty', 'Crop', 'Variety', 'Grade', 'Quantity', 'Unit Price', 'Total Amount', 'Currency', 'Status', 'Payment Status'];
     const rows = sortedOrders.value.map((o) => [
-        o.order_number, o.created_at, perspectiveType(o), counterpartName(o) || '',
-        o.crop_type, o.variety || '', o.grade || '', o.quantity, o.unit_price, o.total_amount, o.currency, o.status,
+        o.order_reference || o.order_number, o.created_at, perspectiveType(o), counterpartName(o) || '',
+        o.crop_type, o.variety || '', o.grade || '', orderQuantityLabel(o), o.unit_price, o.total_amount, o.currency, o.status, paymentStatusLabel(o.payment_status),
     ]);
 
     const csv = [header, ...rows]
@@ -206,10 +181,6 @@ function exportCsv() {
 
 function typeLabel(type) {
     return type === 'offer' ? 'Offer' : 'Request';
-}
-
-function typeTone(type) {
-    return type === 'offer' ? 'ord-badge--blue' : 'ord-badge--muted';
 }
 
 /* ── Display helpers ─────────────────────────────────────────────────── */
@@ -239,6 +210,25 @@ function formatDate(dateTime) {
     const date = new Date(dateTime.replace(' ', 'T'));
     if (Number.isNaN(date.getTime())) return '—';
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function orderQuantityLabel(order) {
+    const items = order.items || [];
+    if (items.length) {
+        const byUnit = new Map();
+        items.forEach((item) => byUnit.set(item.unit || 'unit', (byUnit.get(item.unit || 'unit') || 0) + Number(item.quantity || 0)));
+        return [...byUnit.entries()].map(([unit, quantity]) => `${quantity.toLocaleString()} ${unit}`).join(' · ');
+    }
+
+    return order.quantity ? `${Number(order.quantity).toLocaleString()} ${order.unit || 'kg'}` : '—';
+}
+
+function itemCount(order) {
+    return Number(order.items_count || 0) || (order.crop_type && Number(order.quantity) > 0 ? 1 : 0);
+}
+
+function paymentStatusLabel(status) {
+    return status ? status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Not recorded';
 }
 
 /* ── Identity — deterministic initials + palette colour per counterparty
@@ -427,7 +417,7 @@ function openOrder(order) {
                             v-model="search"
                             class="ord-search"
                             :prefix-icon="Search"
-                            placeholder="Search order #, crop, counterparty…"
+                            placeholder="Search order, buyer, seller or coffee…"
                             clearable
                         />
                         <el-select v-model="typeFilter" class="ord-el-select">
@@ -445,74 +435,52 @@ function openOrder(order) {
                         @row-click="openOrder"
                     >
                         <el-table-column width="150">
-                            <template #header><span class="ord-th"><el-icon><Tickets /></el-icon> Trade ID &amp; Date</span></template>
+                            <template #header><span class="ord-th"><el-icon><Tickets /></el-icon> Order &amp; Date</span></template>
                             <template #default="{ row }">
                                 <div class="ord-cell-order">
-                                    <span class="ord-cell-order__num">{{ row.order_number }}</span>
+                            <span class="ord-cell-order__num">{{ row.order_reference || row.order_number }}</span>
                                     <span class="ord-cell-order__date">{{ formatDate(row.created_at) }}</span>
                                 </div>
                             </template>
                         </el-table-column>
-                        <el-table-column min-width="160">
-                            <template #header><span class="ord-th"><el-icon><Coffee /></el-icon> Coffee Lot</span></template>
+                        <el-table-column min-width="180">
+                            <template #header><span class="ord-th"><el-icon><User /></el-icon> Buyer / Seller</span></template>
                             <template #default="{ row }">
                                 <div class="ord-cell-order">
-                                    <span class="ord-cell-order__num" style="font-family: inherit; font-weight: 600;">{{ row.crop_type }}</span>
-                                    <span class="ord-cell-order__date">{{ [row.variety, row.grade].filter(Boolean).join(' · ') || '—' }}</span>
+                                    <span class="ord-cell-order__num">{{ row.buyer_name || 'Buyer not assigned' }}</span>
+                                    <span class="ord-cell-order__date">{{ row.seller_name || 'Seller not assigned' }}</span>
                                 </div>
                             </template>
                         </el-table-column>
-                        <el-table-column width="100">
-                            <template #header><span class="ord-th">Type</span></template>
+                        <el-table-column min-width="180">
+                            <template #header><span class="ord-th"><el-icon><Coffee /></el-icon> Coffee items</span></template>
                             <template #default="{ row }">
-                                <span class="ord-badge" :class="perspectiveTypeTone(row)">{{ perspectiveType(row) }}</span>
-                            </template>
-                        </el-table-column>
-                        <el-table-column min-width="190">
-                            <template #header><span class="ord-th"><el-icon><User /></el-icon> Counterparty</span></template>
-                            <template #default="{ row }">
-                                <div class="ord-cell-party">
-                                    <span
-                                        v-if="counterpartName(row) || (!isParty(row) && (row.buyer_name || row.seller_name))"
-                                        class="ord-avatar"
-                                        :style="avatarStyle(counterpartName(row) || row.seller_name || row.buyer_name)"
-                                    >{{ initials(counterpartName(row) || row.seller_name || row.buyer_name) }}</span>
-                                    <span :class="row.status === 'open' && isCreator(row) ? 'ord-muted-cell' : ''">{{ partyLabel(row) }}</span>
+                                <div class="ord-cell-order">
+                                    <span class="ord-cell-order__num">{{ itemCount(row) }} {{ itemCount(row) === 1 ? 'item' : 'items' }}</span>
+                                    <span class="ord-cell-order__date">{{ row.crop_type || 'Item details unavailable' }}<template v-if="row.grade"> · {{ row.grade }}</template></span>
                                 </div>
                             </template>
                         </el-table-column>
-                        <el-table-column width="110" align="right">
-                            <template #header><span class="ord-th ord-th--right"><el-icon><Box /></el-icon> Quantity</span></template>
-                            <template #default="{ row }"><span class="ord-num">{{ row.quantity.toLocaleString() }} kg</span></template>
+                        <el-table-column width="135">
+                            <template #header><span class="ord-th"><el-icon><Box /></el-icon> Quantity</span></template>
+                            <template #default="{ row }"><span class="ord-num">{{ orderQuantityLabel(row) }}</span></template>
                         </el-table-column>
-                        <el-table-column width="150" align="right">
-                            <template #header><span class="ord-th ord-th--right"><el-icon><Coin /></el-icon> Unit / Total</span></template>
-                            <template #default="{ row }">
-                                <div class="ord-cell-status">
-                                    <span class="ord-num ord-amount">{{ formatMoney(row.total_amount, row.currency) }}</span>
-                                    <span class="ord-status-date">{{ formatMoney(row.unit_price, row.currency) }} / kg</span>
-                                </div>
-                            </template>
+                        <el-table-column width="155" align="right">
+                            <template #header><span class="ord-th ord-th--right"><el-icon><Coin /></el-icon> Total</span></template>
+                            <template #default="{ row }"><span class="ord-num ord-amount">{{ formatMoney(row.total_amount, row.currency) }}</span></template>
                         </el-table-column>
-                        <el-table-column width="140">
-                            <template #header><span class="ord-th">Escrow</span></template>
-                            <template #default="{ row }">
-                                <span class="ord-badge" :class="escrowState(row).tone">{{ escrowState(row).label }}</span>
-                            </template>
+                        <el-table-column width="125">
+                            <template #header><span class="ord-th"><el-icon><Checked /></el-icon> Status</span></template>
+                            <template #default="{ row }"><span class="ord-badge" :class="statusTone(row.status)">{{ statusLabel(row.status) }}</span></template>
                         </el-table-column>
-                        <el-table-column width="130" align="right">
-                            <template #header><span class="ord-th ord-th--right"><el-icon><Checked /></el-icon> Status</span></template>
-                            <template #default="{ row }">
-                                <div class="ord-cell-status">
-                                    <span class="ord-badge" :class="statusTone(row.status)">{{ statusLabel(row.status) }}</span>
-                                    <span class="ord-status-date">{{ formatDate(row.updated_at) }}</span>
-                                </div>
-                            </template>
+                        <el-table-column width="135">
+                            <template #header><span class="ord-th">Payment</span></template>
+                            <template #default="{ row }"><span class="ord-badge ord-badge--muted">{{ paymentStatusLabel(row.payment_status) }}</span></template>
                         </el-table-column>
-                        <el-table-column width="110" align="center">
+                        <el-table-column width="105" align="center">
                             <template #header><span class="ord-th">Action</span></template>
                             <template #default="{ row }">
-                                <button type="button" class="ord-view-btn" @click.stop="openOrder(row)">View Trade</button>
+                                <button type="button" class="ord-view-btn" @click.stop="openOrder(row)">View</button>
                             </template>
                         </el-table-column>
 

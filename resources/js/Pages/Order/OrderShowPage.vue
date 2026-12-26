@@ -155,6 +155,25 @@ const sellerNextStep = computed(() => sellerFlow[props.order.status] ?? null);
 /* ── Inspection ──────────────────────────────────────────────────────── */
 const inspection = computed(() => props.order.inspection ?? null);
 const buyerAcknowledgedInspection = computed(() => !!inspection.value?.buyer_acknowledged_at);
+const displayItems = computed(() => {
+    if (props.order.items?.length) return props.order.items;
+
+    return props.order.crop_type ? [{
+        id: 'legacy-order-line',
+        lot_reference: null,
+        market_reference: null,
+        coffee_description: [props.order.crop_type, props.order.variety, props.order.grade].filter(Boolean).join(' · '),
+        quantity: Number(props.order.quantity || 0),
+        unit: props.order.unit || 'kg',
+        unit_price: Number(props.order.unit_price || 0),
+        price_basis: null,
+        subtotal: Number(props.order.subtotal ?? props.order.total_amount ?? 0),
+    }] : [];
+});
+
+function paymentStatusLabel(status) {
+    return status ? status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Not recorded';
+}
 
 function requestInspection() {
     router.post(route('orders.inspections.store', props.order.id), {}, { preserveScroll: true });
@@ -315,8 +334,8 @@ const noActionsMessage = computed(() => {
 </script>
 
 <template>
-    <MainLayout :title="`Order ${order.order_number}`">
-        <Head :title="`Order ${order.order_number}`" />
+    <MainLayout :title="`Order ${order.order_reference || order.order_number}`">
+        <Head :title="`Order ${order.order_reference || order.order_number}`" />
 
         <div class="osh-page">
             <div class="osh-container">
@@ -330,12 +349,12 @@ const noActionsMessage = computed(() => {
                                 <span class="osh-badge" :class="`osh-badge--${statusTone(order.status)}`">{{ statusLabel(order.status) }}</span>
                             </div>
                             <div class="osh-ticket__number">
-                                {{ order.order_number }}
+                                {{ order.order_reference || order.order_number }}
                                 <button
                                     type="button"
                                     class="osh-copy-btn"
                                     :class="{ 'osh-copy-btn--done': orderNumberCopied }"
-                                    :title="orderNumberCopied ? 'Copied!' : 'Copy order number'"
+                                    :title="orderNumberCopied ? 'Copied!' : 'Copy order reference'"
                                     @click="copyOrderNumber"
                                 >
                                     <el-icon :size="13"><component :is="orderNumberCopied ? Check : CopyDocument" /></el-icon>
@@ -364,7 +383,7 @@ const noActionsMessage = computed(() => {
                     <div class="osh-ticket__terms">
                         <div class="osh-ticket__term">
                             <span class="osh-ticket__term-label">Quantity</span>
-                            <span class="osh-ticket__term-value">{{ order.quantity.toLocaleString() }} kg</span>
+                            <span class="osh-ticket__term-value">{{ Number(order.quantity).toLocaleString() }} {{ order.unit || 'kg' }}</span>
                         </div>
                         <span class="osh-ticket__op">×</span>
                         <div class="osh-ticket__term">
@@ -378,6 +397,83 @@ const noActionsMessage = computed(() => {
                         </div>
                     </div>
                 </div>
+
+                <section class="osh-card osh-order-details">
+                    <div class="osh-card__head">
+                        <h2 class="osh-card__title"><el-icon :size="15"><Files /></el-icon> Order details</h2>
+                    </div>
+                    <div class="osh-order-details__grid">
+                        <section class="osh-order-details__section">
+                            <h3>Order information</h3>
+                            <dl class="osh-order-facts">
+                                <div><dt>Reference</dt><dd>{{ order.order_reference || order.order_number }}</dd></div>
+                                <div><dt>Buyer</dt><dd>{{ order.buyer_name || 'Not assigned' }}</dd></div>
+                                <div><dt>Seller</dt><dd>{{ order.seller_name || 'Not assigned' }}</dd></div>
+                                <div><dt>Order date</dt><dd>{{ order.created_at ? formatDate(order.created_at) : 'Not recorded' }}</dd></div>
+                                <div><dt>Payment status</dt><dd>{{ paymentStatusLabel(order.payment_status) }}</dd></div>
+                            </dl>
+                        </section>
+
+                        <section class="osh-order-details__section osh-order-details__section--items">
+                            <h3>Purchased coffee</h3>
+                            <div v-if="displayItems.length" class="osh-order-lines">
+                                <article v-for="item in displayItems" :key="item.id" class="osh-order-line">
+                                    <div class="osh-order-line__identity">
+                                        <strong>{{ item.lot_reference || 'Physical lot reference not recorded' }}</strong>
+                                        <span>{{ item.coffee_description || 'Coffee description not recorded' }}</span>
+                                        <small v-if="item.market_reference">Listing {{ item.market_reference }}</small>
+                                    </div>
+                                    <div class="osh-order-line__terms">
+                                        <span>{{ Number(item.quantity).toLocaleString() }} {{ item.unit || 'unit' }}</span>
+                                        <span>{{ formatMoney(item.unit_price, order.currency) }} / {{ item.unit || 'unit' }}</span>
+                                        <span v-if="item.price_basis">{{ item.price_basis }}</span>
+                                        <strong>{{ formatMoney(item.subtotal, order.currency) }}</strong>
+                                    </div>
+                                </article>
+                            </div>
+                            <p v-else class="osh-order-details__empty">No coffee line items are recorded for this order.</p>
+                        </section>
+
+                        <section class="osh-order-details__section">
+                            <h3>Financial summary</h3>
+                            <dl class="osh-order-facts">
+                                <div><dt>Subtotal</dt><dd>{{ order.subtotal !== null ? formatMoney(order.subtotal, order.currency) : 'Not recorded' }}</dd></div>
+                                <div><dt>Delivery cost</dt><dd>{{ order.delivery_cost !== null ? formatMoney(order.delivery_cost, order.currency) : 'Not recorded' }}</dd></div>
+                                <div><dt>Other charges</dt><dd>{{ order.other_charges !== null ? formatMoney(order.other_charges, order.currency) : 'Not recorded' }}</dd></div>
+                                <div class="osh-order-facts__total"><dt>Total amount</dt><dd>{{ formatMoney(order.total_amount, order.currency) }}</dd></div>
+                            </dl>
+                        </section>
+
+                        <section class="osh-order-details__section">
+                            <h3>Delivery and payment</h3>
+                            <dl class="osh-order-facts">
+                                <div v-if="order.payment_terms"><dt>Payment terms</dt><dd>{{ order.payment_terms }}</dd></div>
+                                <div v-if="order.payment_method"><dt>Payment method</dt><dd>{{ order.payment_method }}</dd></div>
+                                <div v-if="order.delivery_method"><dt>Delivery method</dt><dd>{{ order.delivery_method }}</dd></div>
+                                <div v-if="order.delivery_address"><dt>Delivery address</dt><dd>{{ order.delivery_address }}</dd></div>
+                                <div v-if="order.delivery_country"><dt>Country</dt><dd>{{ order.delivery_country }}</dd></div>
+                                <div v-if="order.delivery_contact"><dt>Delivery contact</dt><dd>{{ order.delivery_contact }}</dd></div>
+                                <div v-if="order.incoterm"><dt>Incoterm</dt><dd>{{ order.incoterm }}</dd></div>
+                                <div v-if="order.expected_delivery_date"><dt>Expected delivery</dt><dd>{{ order.expected_delivery_date }}</dd></div>
+                                <div v-if="order.actual_delivery_date"><dt>Actual delivery</dt><dd>{{ order.actual_delivery_date }}</dd></div>
+                                <div v-if="!order.payment_terms && !order.payment_method && !order.delivery_method && !order.delivery_address && !order.delivery_country && !order.delivery_contact && !order.incoterm && !order.expected_delivery_date && !order.actual_delivery_date">
+                                    <dt>Terms</dt><dd>Delivery and payment details have not been recorded.</dd>
+                                </div>
+                            </dl>
+                        </section>
+
+                        <section v-if="order.buyer_notes || order.seller_notes || order.confirmed_at || order.completed_at || order.cancelled_at" class="osh-order-details__section osh-order-details__section--wide">
+                            <h3>Notes and dates</h3>
+                            <dl class="osh-order-facts osh-order-facts--dates">
+                                <div v-if="order.buyer_notes"><dt>Buyer notes</dt><dd>{{ order.buyer_notes }}</dd></div>
+                                <div v-if="order.seller_notes"><dt>Seller notes</dt><dd>{{ order.seller_notes }}</dd></div>
+                                <div v-if="order.confirmed_at"><dt>Confirmed</dt><dd>{{ formatDate(order.confirmed_at) }}</dd></div>
+                                <div v-if="order.completed_at"><dt>Completed</dt><dd>{{ formatDate(order.completed_at) }}</dd></div>
+                                <div v-if="order.cancelled_at"><dt>Cancelled</dt><dd>{{ formatDate(order.cancelled_at) }}</dd></div>
+                            </dl>
+                        </section>
+                    </div>
+                </section>
 
                 <!-- ── Order progress ────────────────────────────────────────── -->
                 <section class="osh-card">
@@ -836,6 +932,26 @@ const noActionsMessage = computed(() => {
     margin: 0;
 }
 
+.osh-order-details .osh-card__head { max-width: none; margin-bottom: 14px; }
+.osh-order-details__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.osh-order-details__section { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.osh-order-details__section--items, .osh-order-details__section--wide { grid-column: 1 / -1; }
+.osh-order-details__section h3 { margin: 0 0 10px; color: var(--text); font-size: 0.875rem; font-weight: 750; }
+.osh-order-facts { display: grid; gap: 8px; margin: 0; }
+.osh-order-facts > div { display: grid; grid-template-columns: minmax(105px, .7fr) minmax(0, 1.3fr); align-items: start; gap: 10px; }
+.osh-order-facts dt { color: var(--text-muted); font-size: 0.75rem; }
+.osh-order-facts dd { min-width: 0; margin: 0; color: var(--text); font-size: 0.8125rem; font-weight: 600; overflow-wrap: anywhere; }
+.osh-order-facts__total { padding-top: 8px; border-top: 1px solid var(--border); }
+.osh-order-facts__total dd { font-size: 0.9375rem; font-weight: 800; }
+.osh-order-lines { display: grid; gap: 8px; }
+.osh-order-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-muted); }
+.osh-order-line__identity { display: grid; min-width: 0; gap: 3px; }
+.osh-order-line__identity strong { color: var(--text); font-size: 0.8125rem; }
+.osh-order-line__identity span, .osh-order-line__identity small { color: var(--text-2); font-size: 0.75rem; overflow-wrap: anywhere; }
+.osh-order-line__terms { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 4px 12px; color: var(--text-2); font-size: 0.75rem; text-align: right; }
+.osh-order-line__terms strong { color: var(--text); font-size: 0.8125rem; white-space: nowrap; }
+.osh-order-details__empty { margin: 0; color: var(--text-muted); font-size: 0.8125rem; }
+
 .osh-muted { font-size: 0.8125rem; color: var(--text-muted); }
 
 /* ── Buttons (in-page, not hero) ───────────────────────────────────────── */
@@ -1079,6 +1195,10 @@ const noActionsMessage = computed(() => {
     .osh-ticket__number { font-size: 1.25rem; }
     .osh-ticket__terms { flex-wrap: wrap; row-gap: 12px; }
     .osh-card { padding: 18px; }
+    .osh-order-details__grid { grid-template-columns: 1fr; }
+    .osh-order-details__section--items, .osh-order-details__section--wide { grid-column: auto; }
+    .osh-order-line { flex-direction: column; gap: 9px; }
+    .osh-order-line__terms { justify-content: flex-start; text-align: left; }
 }
 
 /* ── Interested-party review modal ─────────────────────────────────────────

@@ -14,6 +14,7 @@ use App\Models\Order;
 use App\Models\OrderIntent;
 use App\Services\EscrowService;
 use App\Services\CoffeeExchangeTradeService;
+use App\Services\CheckoutService;
 use App\Services\LotRequestActivityService;
 use App\Services\MarketService;
 use App\Services\NotificationService;
@@ -37,6 +38,7 @@ class OrderController extends Controller
         private readonly MarketService $market,
         private readonly CoffeeExchangeTradeService $exchangeTrades,
         private readonly LotRequestActivityService $requestActivity,
+        private readonly CheckoutService $checkout,
     ) {
     }
 
@@ -110,9 +112,10 @@ class OrderController extends Controller
 
         $userId = $request->user()->id;
         $isParty = in_array($userId, [$order->buyer_id, $order->seller_id], true);
+        abort_unless($isParty || $request->user()->isAdmin() || $order->status === 'open', 403);
         $creatorId = $order->type === 'offer' ? $order->seller_id : $order->buyer_id;
 
-        $order->load(['buyer', 'seller.profile', 'inspection.requestedBy', 'inspection.completedBy']);
+        $order->load(['buyer', 'seller.profile', 'items.market.lot', 'items.lot', 'inspection.requestedBy', 'inspection.completedBy']);
         $payload = OrderResource::make($order)->resolve();
 
         if (! $isParty) {
@@ -418,6 +421,8 @@ class OrderController extends Controller
 
         if ($order->type === 'coffee_exchange_trade' && $status === 'cancelled') {
             $order = $this->exchangeTrades->cancelTrade($order, $user);
+        } elseif ($status === 'cancelled' && $order->items()->exists()) {
+            $order = $this->checkout->cancelCoffeeOrder($order);
         } else {
             $this->orders->update($order, $validated);
         }

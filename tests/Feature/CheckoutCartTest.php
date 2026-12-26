@@ -211,6 +211,110 @@ class CheckoutCartTest extends TestCase
         app(CheckoutService::class)->placeOrder($buyer, 'card', []);
     }
 
+    public function test_complete_purchase_on_confirmation_creates_order_and_order_item_and_reserves_listing_stock(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->listing($seller, ['available_quantity' => 42, 'minimum_order_quantity' => 5]);
+        $item = app(CartService::class)->addItem($buyer->id, 'market', $listing->id, 8.5, [
+            'destination' => 'Mombasa, Kenya',
+            'preferred_delivery_date' => now()->addMonth()->toDateString(),
+            'packaging' => 'GrainPro',
+            'notes' => 'Contact buyer before dispatch.',
+        ]);
+
+        $this->actingAs($buyer)->post(route('checkout.placeOrder'), ['confirm_terms' => true])
+            ->assertRedirect();
+
+        $order = Order::query()->where('buyer_id', $buyer->id)->firstOrFail();
+        $this->assertSame((int) $seller->id, (int) $order->seller_id);
+        $this->assertSame('pending', $order->status);
+        $this->assertSame('pending', $order->payment_status);
+        $this->assertSame('USD', $order->currency);
+        $this->assertSame('40.8000', number_format((float) $order->total_amount, 4, '.', ''));
+        $this->assertDatabaseHas('order_items', [
+            'order_id' => $order->id,
+            'market_id' => $listing->id,
+            'lot_id' => $listing->lot_id,
+            'quantity' => '8.50',
+            'unit' => 'kg',
+            'unit_price' => '4.8000',
+            'subtotal' => '40.8000',
+        ]);
+        $this->assertSame('Mombasa, Kenya', $order->delivery_address);
+        $this->assertStringContainsString('Packaging: GrainPro', $order->buyer_notes);
+        $this->assertStringContainsString('Contact buyer before dispatch.', $order->buyer_notes);
+        $this->assertDatabaseHas('cart_items', ['id' => $item->id, 'status' => CartItem::STATUS_ORDERED]);
+        $this->assertSame(33.5, (float) $listing->fresh()->available_quantity);
+        $this->assertSame(8.5, (float) $listing->fresh()->reserved_quantity);
+        $this->assertSame(0, LotRequest::query()->count());
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $seller->id,
+            'type' => 'order.created',
+            'source_type' => Order::class,
+            'source_id' => $order->id,
+        ]);
+        $this->actingAs($buyer)->get(route('checkout.orderConfirmed', ['orders' => [$order->id]]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Checkout/OrderConfirmed')
+                ->where('orders.0.order_reference', $order->order_reference)
+                ->where('orders.0.items.0.lot_id', $listing->lot_id));
+        $this->actingAs($seller)->get(route('orders.show', $order))->assertOk();
+        $this->actingAs(User::factory()->create())->get(route('orders.show', $order))->assertForbidden();
+
+        // Replaying the completed cart cannot create another order or reserve stock twice.
+        $this->actingAs($buyer)->from(route('checkout.confirmation'))
+            ->post(route('checkout.placeOrder'), ['confirm_terms' => true])
+            ->assertRedirect(route('checkout.orderConfirmed', ['orders' => [$order->id]]));
+        $this->assertSame(1, Order::query()->where('buyer_id', $buyer->id)->count());
+        $this->assertSame(33.5, (float) $listing->fresh()->available_quantity);
+        $this->assertSame(8.5, (float) $listing->fresh()->reserved_quantity);
+    }
+
+    public function test_complete_purchase_rejects_below_minimum_or_unavailable_quantity_without_partial_order(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->listing($seller, ['available_quantity' => 10, 'minimum_order_quantity' => 5]);
+        $item = app(CartService::class)->addItem($buyer->id, 'market', $listing->id, 4);
+
+        $this->actingAs($buyer)->from(route('checkout.confirmation'))
+            ->post(route('checkout.placeOrder'), ['confirm_terms' => true])
+            ->assertRedirect(route('checkout.confirmation'))
+            ->assertSessionHasErrors('cart');
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(0.0, (float) $listing->fresh()->reserved_quantity);
+
+        $item->update(['quantity' => 11]);
+        $this->actingAs($buyer)->from(route('checkout.confirmation'))
+            ->post(route('checkout.placeOrder'), ['confirm_terms' => true])
+            ->assertRedirect(route('checkout.confirmation'))
+            ->assertSessionHasErrors('cart');
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(10.0, (float) $listing->fresh()->available_quantity);
+        $this->assertSame(0.0, (float) $listing->fresh()->reserved_quantity);
+    }
+
+    public function test_cancelling_pending_coffee_order_releases_its_stock_reservation(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->listing($seller, ['available_quantity' => 20, 'minimum_order_quantity' => 5]);
+        app(CartService::class)->addItem($buyer->id, 'market', $listing->id, 7.25);
+
+        $this->actingAs($buyer)->post(route('checkout.placeOrder'), ['confirm_terms' => true])->assertRedirect();
+        $order = Order::query()->where('buyer_id', $buyer->id)->firstOrFail();
+        $this->assertSame(12.75, (float) $listing->fresh()->available_quantity);
+        $this->assertSame(7.25, (float) $listing->fresh()->reserved_quantity);
+
+        $this->actingAs($seller)->patch(route('orders.update', $order), ['status' => 'cancelled'])->assertRedirect();
+        $this->assertSame('cancelled', $order->fresh()->status);
+        $this->assertNotNull($order->fresh()->cancelled_at);
+        $this->assertSame(20.0, (float) $listing->fresh()->available_quantity);
+        $this->assertSame(0.0, (float) $listing->fresh()->reserved_quantity);
+    }
+
     public function test_cart_migration_refuses_rollback_while_a_listing_snapshot_is_preserved(): void
     {
         $seller = User::factory()->create();

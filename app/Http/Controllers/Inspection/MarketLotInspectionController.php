@@ -157,20 +157,19 @@ class MarketLotInspectionController extends Controller
         $business = $user->businessProfile;
         $inspections = $lot ? OrderInspection::query()
             ->whereHas('order', fn ($query) => $query
-                ->where('market_id', $market->id)
-                ->where('type', 'coffee_exchange_trade')
+                ->whereHas('items', fn ($items) => $items->where('market_id', $market->id))
                 ->where(fn ($participants) => $participants
                     ->where('buyer_id', $request->user()->id)
                     ->orWhere('seller_id', $request->user()->id)))
             ->with([
-                'order:id,order_number,type,status,market_id',
+                'order:id,order_reference,status',
                 'requestedBy:id,first_name,last_name',
                 'completedBy:id,first_name,last_name',
             ])
             ->latest('created_at')->get()
             ->map(fn (OrderInspection $inspection): array => [
                 'id' => $inspection->id,
-                'reference' => $inspection->order?->order_number,
+                'reference' => $inspection->order?->order_reference,
                 'status' => $inspection->status,
                 'result' => $inspection->result,
                 'findings' => $inspection->findings,

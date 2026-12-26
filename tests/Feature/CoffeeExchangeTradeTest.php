@@ -64,6 +64,16 @@ class CoffeeExchangeTradeTest extends TestCase
         self::assertSame('coffee_exchange_trade', $trade->type);
         self::assertSame($context['market']->id, $trade->market_id);
         self::assertSame($context['request']->id, $trade->lot_request_id);
+        self::assertSame($trade->order_number, \App\Http\Resources\OrderResource::make($trade)->resolve()['order_reference']);
+        self::assertDatabaseHas('order_items', [
+            'order_id' => $trade->id,
+            'market_id' => $context['market']->id,
+            'lot_id' => $context['market']->lot_id,
+            'quantity' => '4.00',
+            'unit' => 'kg',
+            'unit_price' => '1.2345',
+            'subtotal' => '4.9380',
+        ]);
         self::assertSame('4.00', $trade->quantity);
         self::assertSame('1.2345', $trade->unit_price);
         self::assertSame('4.9380', $trade->total_amount);

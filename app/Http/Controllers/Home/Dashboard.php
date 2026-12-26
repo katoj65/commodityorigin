@@ -285,7 +285,7 @@ class Dashboard extends Controller
                     ->where('status', '!=', 'withdrawn')
                     ->count(),
                 'activePurchases' => Order::query()
-                    ->where('type', 'coffee_exchange_trade')
+                    ->whereHas('items')
                     ->where('buyer_id', $userId)
                     ->whereNotIn('status', ['cancelled', 'delivered', 'completed'])
                     ->count(),
@@ -334,12 +334,12 @@ class Dashboard extends Controller
             'mySampleRequests' => SampleRequest::query()->where('requester_user_id', $user->id)->count(),
             'incomingSampleRequests' => SampleRequest::query()->where('seller_user_id', $user->id)->count(),
             'myTrades' => Order::query()
-                ->where('type', 'coffee_exchange_trade')
+                ->whereHas('items')
                 ->where(fn ($query) => $query->where('buyer_id', $user->id)->orWhere('seller_id', $user->id))
                 ->count(),
             'allBuyerRequests' => LotRequest::query()->count(),
             'allSampleRequests' => SampleRequest::query()->count(),
-            'allCoffeeTrades' => Order::query()->where('type', 'coffee_exchange_trade')->count(),
+            'allCoffeeTrades' => Order::query()->whereHas('items')->count(),
         ];
 
         return Inertia::render('GeneralDashboard', [

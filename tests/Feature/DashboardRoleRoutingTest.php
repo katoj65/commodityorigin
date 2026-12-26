@@ -10,6 +10,7 @@ use App\Models\LotRequestQuote;
 use App\Models\Market;
 use App\Models\Inventory;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Offer;
 use App\Models\Batch;
 use App\Models\FarmCollection;
@@ -151,14 +152,10 @@ class DashboardRoleRoutingTest extends TestCase
             ]);
         }
 
-        Order::query()->create([
-            'order_number' => 'CEX-'.strtoupper(Str::random(8)),
-            'type' => 'coffee_exchange_trade',
+        $tradeOrder = Order::query()->create([
+            'order_reference' => 'CEX-'.strtoupper(Str::random(8)),
             'buyer_id' => $buyer->id,
             'seller_id' => $seller->id,
-            'crop_type' => 'Arabica',
-            'quantity' => 20,
-            'unit_price' => 4.25,
             'total_amount' => 85,
             'currency' => 'USD',
             'status' => 'confirmed',
@@ -192,6 +189,15 @@ class DashboardRoleRoutingTest extends TestCase
             'is_public' => true,
             'metadata' => ['type' => 'Arabica', 'origin' => 'Uganda'],
             'created_at' => '2026-01-01 10:00:00',
+        ]);
+        OrderItem::query()->create([
+            'order_id' => $tradeOrder->id,
+            'market_id' => $olderListing->id,
+            'lot_id' => $marketLot->id,
+            'quantity' => 20,
+            'unit' => 'kg',
+            'unit_price' => 4.25,
+            'subtotal' => 85,
         ]);
 
         $newerLot = Lot::query()->create([
