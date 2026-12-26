@@ -79,10 +79,6 @@ class LotPolicy
             return true;
         }
 
-        if (! $user->canSellCoffee()) {
-            return false;
-        }
-
         return (int) $lot->user_id === (int) $user->id
             || ($lot->inventory_id !== null && (int) $lot->inventory_id === (int) $user->inventory?->id);
     }

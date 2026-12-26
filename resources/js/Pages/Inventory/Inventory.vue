@@ -116,6 +116,7 @@ const activeRows = computed(() => ({
 }[activeTab.value] || []));
 
 const categoryLabel = computed(() => ({ collections: 'farm collections', batches: 'processing batches', lots: 'commercial lots' }[activeTab.value]));
+const tableTitle = computed(() => ({ collections: 'Farm collections', batches: 'Batches', lots: 'Lots' }[activeTab.value]));
 
 function originFor(row) {
     const farm = row.farm_collection_links?.map((link) => link.farm_collection?.farm).find(Boolean);
@@ -303,48 +304,44 @@ function openInventoryRecord(type, row) {
                 <section id="inventory-records" class="inv-records inv-card">
                     <div class="inv-record-toolbar">
                         <div class="inv-record-heading">
-                            <h2>Inventory records</h2>
+                            <h2>{{ tableTitle }}</h2>
                             <p>Review and manage {{ categoryLabel }} in one place.</p>
                         </div>
-                        <span class="inv-record-count">{{ activeRows.length }} <span>records</span></span>
+                        <span class="inv-record-count">{{ activeRows.length }} <span>{{ categoryLabel }}</span></span>
                     </div>
 
                     <div v-if="activeTab === 'collections'" class="inv-table-frame">
-                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table" :empty-text="emptyTableMessage">
-                                    <el-table-column label="Collection" min-width="110">
+                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table inv-el-table--fit" :empty-text="emptyTableMessage">
+                                    <el-table-column label="Collection" min-width="112">
                                         <template #default="{ row }">
                                             <strong class="inv-row-primary">{{ row.collection_code || row.reference || ('Collection #' + row.id) }}</strong>
+                                            <small class="inv-row-secondary">{{ formatDate(row.collection_date) }}</small>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column label="Farm" min-width="125">
+                                    <el-table-column label="Farm / location" min-width="130">
                                         <template #default="{ row }">
                                             <strong class="inv-row-primary">{{ row.farm?.name || ('Farm #' + row.farm_id) }}</strong>
                                             <small class="inv-row-secondary">{{ [row.farm?.district, row.farm?.region].filter(Boolean).join(', ') || 'Location not recorded' }}</small>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column label="Coffee" min-width="125">
+                                    <el-table-column label="Coffee / grade" min-width="115">
                                         <template #default="{ row }">
                                             <span>{{ row.coffee_type || '—' }}</span>
                                             <small v-if="row.variety" class="inv-row-secondary">{{ row.variety }}</small>
+                                            <small v-if="row.initial_grade" class="inv-row-secondary">Grade {{ row.initial_grade }}</small>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column prop="quantity" label="Quantity" min-width="90" align="right">
+                                    <el-table-column prop="quantity" label="Quantity" min-width="90">
                                         <template #default="{ row }">{{ formatQuantity(row.quantity) }} {{ row.unit || '' }}</template>
                                     </el-table-column>
-                                    <el-table-column label="Grade" min-width="75">
-                                        <template #default="{ row }">{{ row.initial_grade || '—' }}</template>
-                                    </el-table-column>
-                                    <el-table-column prop="collection_date" label="Collection date" min-width="100">
-                                        <template #default="{ row }">{{ formatDate(row.collection_date) }}</template>
-                                    </el-table-column>
-                                    <el-table-column label="Status" min-width="95">
+                                    <el-table-column label="Status" min-width="82">
                                         <template #default="{ row }">
                                             <el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column label="" width="80" align="right" fixed="right">
+                                    <el-table-column label="Action" width="88">
                                         <template #default="{ row }">
-                                            <el-button link type="primary" @click="openInventoryRecord('collections', row)">Open</el-button>
+                                            <el-button size="small" class="inv-table-view-btn" @click="openInventoryRecord('collections', row)">View</el-button>
                                         </template>
                                     </el-table-column>
                                     <template #empty><el-empty :description="emptyTableMessage" :image-size="64" /></template>
@@ -352,48 +349,43 @@ function openInventoryRecord(type, row) {
                     </div>
 
                     <div v-else-if="activeTab === 'batches'" class="inv-table-frame">
-                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table" :empty-text="emptyTableMessage">
-                                    <el-table-column label="Batch" min-width="110">
-                                        <template #default="{ row }"><strong class="inv-row-primary">{{ row.batch_number || ('Batch #' + row.id) }}</strong></template>
-                                    </el-table-column>
-                                    <el-table-column label="Coffee" min-width="100">
-                                        <template #default="{ row }">{{ row.variety || '—' }}</template>
-                                    </el-table-column>
-                                    <el-table-column label="Processing" min-width="125">
+                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table inv-el-table--fit" :empty-text="emptyTableMessage">
+                                    <el-table-column label="Batch" min-width="112">
                                         <template #default="{ row }">
-                                            <span>{{ row.processing_method || '—' }}</span>
+                                            <strong class="inv-row-primary">{{ row.batch_number || ('Batch #' + row.id) }}</strong>
+                                            <small class="inv-row-secondary">{{ formatDate(row.processing_date) }}</small>
+                                        </template>
+                                    </el-table-column>
+                                    <el-table-column label="Coffee / processing" min-width="170">
+                                        <template #default="{ row }">
+                                            <span>{{ row.variety || '—' }}<template v-if="row.processing_method"> · {{ row.processing_method }}</template></span>
                                             <small class="inv-row-secondary">{{ [row.drying_method, row.screen_size].filter(Boolean).join(' · ') || 'No additional details' }}</small>
                                             <small v-if="sourceCollectionReferences(row).length" class="inv-row-secondary">From {{ sourceCollectionReferences(row).join(', ') }}</small>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column label="Warehouse" min-width="110">
+                                    <el-table-column label="Warehouse" min-width="100">
                                         <template #default="{ row }">{{ row.warehouse_location || '—' }}</template>
                                     </el-table-column>
-                                    <el-table-column label="Bags" min-width="75" align="right">
-                                        <template #default="{ row }">{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</template>
-                                    </el-table-column>
-                                    <el-table-column prop="available_for_lot_kg" label="Available for lots" min-width="110" align="right">
+                                    <el-table-column prop="available_for_lot_kg" label="Available / bags" min-width="125">
                                         <template #default="{ row }">
                                             <span>{{ row.net_weight_kg == null ? '—' : formatQuantity(batchAvailableQuantity(row)) + ' kg' }}</span>
-                                            <small v-if="Number(row.allocated_to_lots_kg || 0) > 0" class="inv-row-secondary">available · {{ formatQuantity(row.net_weight_kg) }} kg total</small>
+                                            <small v-if="row.net_weight_kg != null" class="inv-row-secondary">available · {{ formatQuantity(row.net_weight_kg) }} kg total</small>
+                                            <small v-if="row.quantity_bags != null" class="inv-row-secondary">{{ formatQuantity(row.quantity_bags) }} bags</small>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column prop="processing_date" label="Processing date" min-width="100">
-                                        <template #default="{ row }">{{ formatDate(row.processing_date) }}</template>
-                                    </el-table-column>
-                                    <el-table-column label="Status" min-width="95">
+                                    <el-table-column label="Status" min-width="82">
                                         <template #default="{ row }"><el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag></template>
                                     </el-table-column>
-                                    <el-table-column label="" width="80" align="right" fixed="right">
-                                        <template #default="{ row }"><el-button link type="primary" @click="openInventoryRecord('batches', row)">Open</el-button></template>
+                                    <el-table-column label="Action" width="88">
+                                        <template #default="{ row }"><el-button size="small" class="inv-table-view-btn" @click="openInventoryRecord('batches', row)">View</el-button></template>
                                     </el-table-column>
                                     <template #empty><el-empty :description="emptyTableMessage" :image-size="64" /></template>
                                 </el-table>
                     </div>
 
                     <div v-else class="inv-table-frame">
-                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table" :empty-text="emptyTableMessage">
-                                    <el-table-column label="Lot" min-width="115">
+                                <el-table :data="pageRows(filteredRows)" row-key="id" stripe class="inv-el-table inv-el-table--fit" :empty-text="emptyTableMessage">
+                                    <el-table-column label="Lot" min-width="112">
                                         <template #default="{ row }">
                                             <strong class="inv-row-primary">{{ row.lot_number || ('Lot #' + row.id) }}</strong>
                                             <small v-if="row.lot_name" class="inv-row-secondary">{{ row.lot_name }}</small>
@@ -401,32 +393,32 @@ function openInventoryRecord(type, row) {
                                             <small v-if="row.is_published" class="inv-row-secondary inv-published-label">Offer published</small>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column label="Coffee" min-width="120">
+                                    <el-table-column label="Coffee / process" min-width="118">
                                         <template #default="{ row }">
                                             <span>{{ [row.variety, row.grade].filter(Boolean).join(' · ') || '—' }}</span>
                                             <small v-if="row.process" class="inv-row-secondary">{{ row.process }}</small>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column label="Origin" min-width="115">
+                                    <el-table-column label="Origin" min-width="85">
                                         <template #default="{ row }">{{ [row.region, row.origin].filter(Boolean).join(', ') || '—' }}</template>
                                     </el-table-column>
-                                    <el-table-column prop="net_weight_kg" label="Quantity" min-width="95" align="right">
+                                    <el-table-column prop="net_weight_kg" label="Quantity / bags" min-width="120">
                                         <template #default="{ row }">
                                             <span>{{ lotAvailableQuantity(row) == null ? '—' : formatQuantity(lotAvailableQuantity(row)) + ' kg' }}</span>
                                             <small v-if="row.market" class="inv-row-secondary">available · {{ formatQuantity(row.net_weight_kg) }} kg total</small>
+                                            <small v-if="row.quantity_bags != null" class="inv-row-secondary">{{ formatQuantity(row.quantity_bags) }} bags</small>
                                         </template>
                                     </el-table-column>
-                                    <el-table-column label="Bags" min-width="70" align="right">
-                                        <template #default="{ row }">{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</template>
-                                    </el-table-column>
-                                    <el-table-column prop="price" label="Price" min-width="95" align="right">
+                                    <el-table-column prop="price" label="Price" min-width="82">
                                         <template #default="{ row }">{{ row.price == null ? '—' : ((row.currency || '') + ' ' + formatQuantity(row.price)).trim() }}</template>
                                     </el-table-column>
-                                    <el-table-column label="Status" min-width="95">
+                                    <el-table-column label="Status" min-width="82">
                                         <template #default="{ row }"><el-tag :type="statusTagType(row.status)" effect="plain" round>{{ statusText(row.status) }}</el-tag></template>
                                     </el-table-column>
-                                    <el-table-column label="" width="80" align="right" fixed="right">
-                                        <template #default="{ row }"><el-button link type="primary" @click="openInventoryRecord('lots', row)">{{ row.is_published ? 'Open' : 'Create Offer' }}</el-button></template>
+                                    <el-table-column label="Action" width="100">
+                                        <template #default="{ row }">
+                                            <el-button size="small" :class="['inv-table-view-btn', { 'inv-table-view-btn--primary': !row.is_published }]" @click="openInventoryRecord('lots', row)">{{ row.is_published ? 'View' : 'Create offer' }}</el-button>
+                                        </template>
                                     </el-table-column>
                                     <template #empty><el-empty :description="emptyTableMessage" :image-size="64" /></template>
                                 </el-table>
@@ -444,7 +436,7 @@ function openInventoryRecord(type, row) {
                                     <div><small>Grade</small><strong>{{ row.initial_grade || '—' }}</strong></div>
                                     <div><small>Collection date</small><strong>{{ formatDate(row.collection_date) }}</strong></div>
                                 </div>
-                                <el-button link type="primary" @click="openInventoryRecord('collections', row)">Open collection <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
+                                <el-button link type="primary" @click="openInventoryRecord('collections', row)">View collection <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
                             </article>
                         </template>
                         <template v-else-if="activeTab === 'batches'">
@@ -459,7 +451,7 @@ function openInventoryRecord(type, row) {
                                     <div><small>Bags</small><strong>{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</strong></div>
                                     <div><small>Processing date</small><strong>{{ formatDate(row.processing_date) }}</strong></div>
                                 </div>
-                                <el-button link type="primary" @click="openInventoryRecord('batches', row)">Open batch <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
+                                <el-button link type="primary" @click="openInventoryRecord('batches', row)">View batch <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
                             </article>
                         </template>
                         <template v-else>
@@ -474,7 +466,7 @@ function openInventoryRecord(type, row) {
                                     <div><small>Bags</small><strong>{{ row.quantity_bags == null ? '—' : formatQuantity(row.quantity_bags) }}</strong></div>
                                     <div><small>Price</small><strong>{{ row.price == null ? '—' : ((row.currency || '') + ' ' + formatQuantity(row.price)).trim() }}</strong></div>
                                 </div>
-                                <el-button link type="primary" @click="openInventoryRecord('lots', row)">{{ row.is_published ? 'Open lot' : 'Create offer' }} <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
+                                <el-button link type="primary" @click="openInventoryRecord('lots', row)">{{ row.is_published ? 'View lot' : 'Create offer' }} <i class="bi bi-chevron-right" aria-hidden="true"></i></el-button>
                             </article>
                         </template>
                         <el-empty v-if="filteredRows.length === 0" :description="emptyTableMessage" :image-size="56" />
@@ -682,17 +674,22 @@ function openInventoryRecord(type, row) {
 .inv-row-primary { color: var(--dp-on-surface); font-weight: 700; }
 .inv-row-secondary { display: block; margin-top: 4px; color: var(--dp-on-surface-variant); font-size: 11px; line-height: 1.35; }
 :deep(.inv-el-table) { --el-table-border-color: var(--dp-outline-variant); --el-table-header-bg-color: var(--dp-surface-container-low); --el-table-row-hover-bg-color: var(--dp-surface-container-low); --el-table-current-row-bg-color: var(--dp-surface-container-low); color: var(--dp-on-surface); font-family: var(--dp-font-sans); }
-:deep(.inv-el-table .el-table__inner-wrapper) { min-width: 0; }
+:deep(.inv-el-table .el-table__inner-wrapper), :deep(.inv-el-table .el-table__header-wrapper), :deep(.inv-el-table .el-table__body-wrapper) { width: 100%; min-width: 0; }
+:deep(.inv-el-table--fit .el-table__header), :deep(.inv-el-table--fit .el-table__body) { width: 100% !important; table-layout: fixed; }
 :deep(.inv-el-table .cell) { padding-right: 7px; padding-left: 7px; line-height: 1.35; overflow-wrap: anywhere; white-space: normal; }
 :deep(.inv-el-table .el-table__header-wrapper th.el-table__cell) { height: 58px; background: var(--dp-surface-container-low); }
 :deep(.inv-el-table th.el-table__cell) { color: var(--dp-on-surface-variant); font-size: 11px; font-weight: 750; letter-spacing: .03em; text-transform: uppercase; }
-:deep(.inv-el-table th.el-table__cell .cell) { text-align: center; }
+:deep(.inv-el-table th.el-table__cell .cell) { text-align: left !important; }
 :deep(.inv-el-table td.el-table__cell) { height: 68px; color: var(--dp-on-surface); font-size: 12px; }
+:deep(.inv-el-table td.el-table__cell .cell) { text-align: left !important; }
 :deep(.inv-el-table .el-table__row--striped td.el-table__cell) { background: var(--dp-surface-container-lowest); }
 :deep(.inv-el-table .el-table__inner-wrapper::before) { background: var(--dp-outline-variant); }
 :deep(.inv-el-table .el-table__empty-text) { color: var(--dp-on-surface-variant); }
 :deep(.inv-el-table .el-tag) { border-radius: 12px; font-size: 10px; font-weight: 700; }
 :deep(.inv-el-table .el-button.is-link) { color: var(--dp-primary); font-weight: 700; }
+:deep(.inv-table-view-btn.el-button) { min-height: 28px; padding: 0 9px; border: 1px solid var(--dp-primary); border-radius: 6px; background: var(--dp-surface-container-lowest); color: var(--dp-primary); font-size: 11px; font-weight: 700; }
+:deep(.inv-table-view-btn.el-button:hover) { background: var(--dp-primary); color: var(--dp-on-primary); }
+:deep(.inv-table-view-btn--primary.el-button) { background: var(--dp-primary); color: var(--dp-on-primary); }
 .inv-table-pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 60px; margin: 0; padding: 10px 20px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); }
 .inv-table-result-count { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 550; }
 :deep(.inv-table-pagination .el-pagination) { --el-pagination-button-bg-color: var(--dp-surface-container-lowest); --el-pagination-hover-color: var(--dp-primary); font-family: var(--dp-font-sans); }

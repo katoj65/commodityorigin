@@ -232,8 +232,9 @@ function confirmDeleteVerification() {
                     <a href="#lot-verification"><el-icon><CircleCheck /></el-icon>Verification</a>
                     <a href="#lot-activity"><el-icon><Clock /></el-icon>Activity</a>
                 </div>
-                <div v-if="lot.can_manage" class="lot-profile__detail-actions" aria-label="Lot actions">
+                <div v-if="lot.can_manage || lot.can_delete || lot.can_publish" class="lot-profile__detail-actions" aria-label="Lot actions">
                     <PublishToMarketButton
+                        v-if="lot.can_publish"
                         :lot="lot"
                         :currency-options="currencyOptions"
                         :currency-countries="currencyCountries"
@@ -242,8 +243,8 @@ function confirmDeleteVerification() {
                         :payment-options="paymentOptions"
                         :delivery-terms-options="deliveryTermsOptions"
                     />
-                    <button type="button" class="lot-profile__button lot-profile__button--secondary" :disabled="isPublished" @click="editModalOpen = true"><el-icon><EditPen /></el-icon>Edit lot</button>
-                    <el-dropdown trigger="click">
+                    <button v-if="lot.can_edit" type="button" class="lot-profile__button lot-profile__button--secondary" :disabled="isPublished" @click="editModalOpen = true"><el-icon><EditPen /></el-icon>Edit lot</button>
+                    <el-dropdown v-if="lot.can_delete" trigger="click">
                         <button type="button" class="lot-profile__button lot-profile__button--secondary">More</button>
                         <template #dropdown>
                             <el-dropdown-menu>
@@ -256,7 +257,7 @@ function confirmDeleteVerification() {
 
             <div class="lot-profile__workspace">
                 <div class="lot-profile__primary-column">
-                    <section id="lot-overview" class="lot-profile__card">
+                    <section id="lot-overview" class="lot-profile__card lot-profile__card--overview">
                         <div class="lot-profile__section-title">
                             <span class="lot-profile__section-icon"><el-icon><Document /></el-icon></span>
                             <div class="lot-profile__section-copy"><h2>Physical grading &amp; lab parameters</h2><p>Recorded product and quality attributes</p></div>
@@ -276,7 +277,7 @@ function confirmDeleteVerification() {
                         </div>
                     </section>
 
-                    <section id="lot-origin" class="lot-profile__card">
+                    <section id="lot-origin" class="lot-profile__card lot-profile__card--origin">
                         <div class="lot-profile__section-title">
                             <span class="lot-profile__section-icon"><el-icon><Location /></el-icon></span>
                             <div class="lot-profile__section-copy"><h2>Origin &amp; traceability chain</h2><p>Linked collection, farm, and batch records</p></div>
@@ -319,7 +320,7 @@ function confirmDeleteVerification() {
                         </div>
                     </section>
 
-                    <section id="lot-activity" class="lot-profile__card">
+                    <section id="lot-activity" class="lot-profile__card lot-profile__card--activity">
                         <div class="lot-profile__section-title">
                             <span class="lot-profile__section-icon"><el-icon><Clock /></el-icon></span>
                             <div class="lot-profile__section-copy"><h2>Lot activity</h2><p>Recorded lifecycle events</p></div>
@@ -335,7 +336,7 @@ function confirmDeleteVerification() {
                 </div>
 
                 <aside class="lot-profile__side-column">
-                    <section id="lot-commercial" class="lot-profile__card">
+                    <section id="lot-commercial" class="lot-profile__card lot-profile__card--commercial">
                         <div class="lot-profile__section-title">
                             <span class="lot-profile__section-icon"><el-icon><PriceTag /></el-icon></span>
                             <div class="lot-profile__section-copy"><h2>Commercial listing</h2><p>Terms attached to this market listing</p></div>
@@ -351,7 +352,7 @@ function confirmDeleteVerification() {
                         <div class="lot-profile__inventory-note"><el-icon><InfoFilled /></el-icon><span>Physical quantity is separate from published and available listing quantity.</span></div>
                     </section>
 
-                    <section v-if="lot.market?.is_public && lot.qr_code && lot.public_traceability_url" class="lot-profile__card lot-profile__qr-card">
+                    <section v-if="lot.market?.is_public && lot.qr_code && lot.public_traceability_url" id="lot-qr" class="lot-profile__card lot-profile__qr-card lot-profile__card--qr">
                         <div class="lot-profile__section-title">
                             <span class="lot-profile__section-icon"><el-icon><Box /></el-icon></span>
                             <div class="lot-profile__section-copy"><h2>Lot QR traceability</h2><p>Permanent identity for this physical lot</p></div>
@@ -366,7 +367,7 @@ function confirmDeleteVerification() {
                         </div>
                     </section>
 
-                    <section id="lot-verification" class="lot-profile__card">
+                    <section id="lot-verification" class="lot-profile__card lot-profile__card--verification">
                         <div class="lot-profile__section-title">
                             <span class="lot-profile__section-icon"><el-icon><CircleCheck /></el-icon></span>
                             <div class="lot-profile__section-copy"><h2>Verification &amp; certifications</h2><p>Evidence recorded against this lot</p></div>
@@ -382,7 +383,7 @@ function confirmDeleteVerification() {
                         <div v-if="lot.can_manage" class="lot-profile__card-actions"><el-button size="small" @click="addVerificationModalOpen = true"><el-icon><Plus /></el-icon>Add verification</el-button></div>
                     </section>
 
-                    <section id="lot-storage" class="lot-profile__card">
+                    <section id="lot-storage" class="lot-profile__card lot-profile__card--storage">
                         <div class="lot-profile__section-title">
                             <span class="lot-profile__section-icon"><el-icon><Files /></el-icon></span>
                             <div class="lot-profile__section-copy"><h2>Storage &amp; attachments</h2><p>Available operational records</p></div>
@@ -447,8 +448,15 @@ function confirmDeleteVerification() {
 .lot-profile__detail-nav a { display: inline-flex; align-items: center; flex: 0 0 auto; gap: 7px; min-height: 34px; padding: 0 11px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); font-weight: 600; text-decoration: none; transition: background-color .15s ease, color .15s ease; }
 .lot-profile__detail-nav a:hover { background: var(--dp-surface-container); color: var(--dp-on-surface); }
 .lot-profile__detail-nav a :deep(.el-icon) { color: var(--dp-primary); }
-.lot-profile__workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); align-items: start; gap: 16px; }
-.lot-profile__primary-column, .lot-profile__side-column { display: flex; flex-direction: column; min-width: 0; gap: 14px; }
+.lot-profile__workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); grid-template-areas: "overview commercial" "origin activity" "verification storage" "qr qr"; align-items: stretch; gap: 16px; }
+.lot-profile__primary-column, .lot-profile__side-column { display: contents; }
+.lot-profile__card--overview { grid-area: overview; }
+.lot-profile__card--commercial { grid-area: commercial; }
+.lot-profile__card--origin { grid-area: origin; }
+.lot-profile__card--activity { grid-area: activity; }
+.lot-profile__card--verification { grid-area: verification; }
+.lot-profile__card--storage { grid-area: storage; }
+.lot-profile__card--qr { grid-area: qr; }
 .lot-profile__card { display: flex; flex-direction: column; min-width: 0; padding: 17px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface-container-lowest); scroll-margin-top: 90px; }
 .lot-profile__section-title { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 15px; }
 .lot-profile__section-icon { display: grid; flex: 0 0 auto; place-items: center; width: 34px; height: 34px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container); color: var(--dp-primary); }
@@ -512,7 +520,7 @@ function confirmDeleteVerification() {
 .lot-profile__activity small { color: var(--dp-on-surface-variant); font-size: .75rem; }
 .lot-profile__description { margin: 10px 0 0; color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); line-height: 1.55; white-space: pre-line; }
 @media (max-width: 1100px) { .lot-profile__hero { align-items: flex-start; flex-direction: column; gap: 14px; } }
-@media (max-width: 1000px) { .lot-profile__workspace { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { .lot-profile__workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "overview" "commercial" "origin" "activity" "verification" "storage" "qr"; } }
 @media (max-width: 760px) { .lot-profile__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lot-profile__trace-facts { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .lot-profile__identity { align-items: flex-start; } .lot-profile__identity-icon { width: 40px; height: 40px; font-size: 19px; } .lot-profile__meta { margin-left: 0; gap: 8px 13px; } .lot-profile__detail-nav, .lot-profile__detail-links, .lot-profile__detail-actions { width: 100%; } .lot-profile__detail-actions { margin-left: 0; } .lot-profile__detail-actions > * { flex: 1 1 auto; } .lot-profile__metrics { gap: 7px; } .lot-profile__metric { padding: 10px; } .lot-profile__metric-icon { width: 30px; height: 30px; } .lot-profile__data-grid { grid-template-columns: 1fr; } .lot-profile__card { padding: 14px; } .lot-profile__related-qty { display: none; } .lot-profile__qr-content { align-items: flex-start; } .lot-profile__qr-image { flex-basis: 92px; width: 92px; height: 92px; } .lot-profile__qr-actions > * { flex: 1 1 100%; } }
 </style>
