@@ -6,7 +6,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import {
     ArrowLeft, ShoppingCart, Box, Delete, Close, CircleCheck, CircleClose,
     Loading, Van, Check, Files, Message, Phone, Odometer, Coffee, User,
-    Coin, Calendar, Timer, Flag, ChatLineSquare, RefreshRight, Search,
+    Coin, Calendar, Timer, Flag, ChatLineSquare, RefreshRight, Search, Shop,
     CopyDocument, WarningFilled,
 } from '@element-plus/icons-vue';
 
@@ -29,7 +29,9 @@ const typeLabel = computed(() => (props.order.type === 'offer' ? 'Offer' : 'Requ
 const typeTone = computed(() => (props.order.type === 'offer' ? 'blue' : 'muted'));
 
 function statusLabel(status) {
-    return status.charAt(0).toUpperCase() + status.slice(1);
+    return String(status || 'pending')
+        .replaceAll('_', ' ')
+        .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 /* Returns a tone KEY (not a class name) — used to build the badge class
@@ -132,8 +134,19 @@ const steps = [
     },
 ];
 
+const checkoutSteps = [
+    { key: 'pending', label: 'Order placed', icon: Files, description: () => 'Order is awaiting confirmation.' },
+    { key: 'confirmed', label: 'Confirmed', icon: Flag, description: () => 'The order has been confirmed.' },
+    { key: 'processing', label: 'Preparing', icon: Loading, description: () => 'Coffee is being prepared for shipment.' },
+    { key: 'shipped', label: 'In transit', icon: Van, description: () => 'The shipment is on its way.' },
+    { key: 'delivered', label: 'Delivered', icon: CircleCheck, description: () => 'Delivery has been recorded.' },
+    { key: 'completed', label: 'Completed', icon: CircleCheck, description: () => 'The order is complete.' },
+];
+
+const orderProgressSteps = computed(() => (props.order.items?.length ? checkoutSteps : steps));
+
 const isTerminalAlt = computed(() => ['cancelled', 'withdrawn'].includes(props.order.status));
-const currentStepIndex = computed(() => steps.findIndex((s) => s.key === props.order.status));
+const currentStepIndex = computed(() => orderProgressSteps.value.findIndex((s) => s.key === props.order.status));
 
 function stepState(idx) {
     if (idx < currentStepIndex.value) return 'done';
@@ -170,6 +183,24 @@ const displayItems = computed(() => {
         subtotal: Number(props.order.subtotal ?? props.order.total_amount ?? 0),
     }] : [];
 });
+
+const totalQuantityLabel = computed(() => {
+    if (!displayItems.value.length) return 'Quantity not recorded';
+
+    const units = [...new Set(displayItems.value.map((item) => item.unit || 'unit'))];
+    if (units.length !== 1) return 'Multiple units';
+
+    const quantity = displayItems.value.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    return `${quantity.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${units[0]}`;
+});
+
+function displayMoney(amount, currency = props.order.currency) {
+    if (amount === null || amount === undefined || amount === '') return 'Not recorded';
+
+    return currency
+        ? formatMoney(amount, currency)
+        : Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 function paymentStatusLabel(status) {
     return status ? status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Not recorded';
@@ -337,308 +368,169 @@ const noActionsMessage = computed(() => {
     <MainLayout :title="`Order ${order.order_reference || order.order_number}`">
         <Head :title="`Order ${order.order_reference || order.order_number}`" />
 
-        <div class="osh-page">
-            <div class="osh-container">
-
-        
-                <div class="osh-ticket">
-                    <div class="osh-ticket__top">
-                        <div class="osh-ticket__identity">
-                            <div class="osh-badges">
-                                <span class="osh-badge" :class="`osh-badge--${typeTone}`">{{ typeLabel }}</span>
-                                <span class="osh-badge" :class="`osh-badge--${statusTone(order.status)}`">{{ statusLabel(order.status) }}</span>
-                            </div>
-                            <div class="osh-ticket__number">
-                                {{ order.order_reference || order.order_number }}
-                                <button
-                                    type="button"
-                                    class="osh-copy-btn"
-                                    :class="{ 'osh-copy-btn--done': orderNumberCopied }"
-                                    :title="orderNumberCopied ? 'Copied!' : 'Copy order reference'"
-                                    @click="copyOrderNumber"
-                                >
-                                    <el-icon :size="13"><component :is="orderNumberCopied ? Check : CopyDocument" /></el-icon>
-                                </button>
-                            </div>
-                            <p class="osh-ticket__subtitle">
-                                {{ order.crop_type }}<template v-if="order.variety"> · {{ order.variety }}</template>
-                                · Placed {{ formatDate(order.created_at) }}
-                            </p>
-                        </div>
-
-                        <div v-if="primaryAction || secondaryAction || noActionLockBadge || noActionsMessage" class="osh-ticket__actions">
-                            <button v-if="primaryAction" type="button" class="osh-btn osh-btn--primary" @click="primaryAction.handler">
-                                <el-icon :size="14"><component :is="primaryAction.icon" /></el-icon> {{ primaryAction.label }}
-                            </button>
-                            <button v-if="secondaryAction" type="button" class="osh-btn osh-btn--outline osh-btn--danger" @click="secondaryAction.handler">
-                                <el-icon :size="14"><component :is="secondaryAction.icon" /></el-icon> {{ secondaryAction.label }}
-                            </button>
-                            <span v-if="noActionLockBadge" class="osh-lock-badge">
-                                <el-icon :size="13"><component :is="noActionLockBadge.icon" /></el-icon> {{ noActionLockBadge.label }}
+        <div class="od-page">
+            <header class="od-card od-header">
+                <div class="od-header__main">
+                    <div class="od-stack-xs">
+                        <nav aria-label="Breadcrumb" class="od-breadcrumb">
+                            <Link :href="route('orders.index')">Orders</Link>
+                            <span>/</span>
+                            <strong>Order details</strong>
+                        </nav>
+                        <div class="od-title-row">
+                            <h1 class="od-title">Order details</h1>
+                            <span class="od-status-pill" :class="`is-${statusTone(order.status)}`">
+                                <span class="od-status-dot"></span>{{ statusLabel(order.status) }}
                             </span>
-                            <span v-if="noActionsMessage" class="osh-muted">{{ noActionsMessage }}</span>
+                        </div>
+                        <div class="od-meta-row">
+                            <span class="od-reference"><small>Reference:</small> <strong class="od-mono">{{ order.order_reference || order.order_number }}</strong>
+                                <button type="button" class="od-copy-btn" :title="orderNumberCopied ? 'Copied' : 'Copy order reference'" @click="copyOrderNumber">
+                                    <el-icon><component :is="orderNumberCopied ? Check : CopyDocument" /></el-icon>
+                                </button>
+                            </span>
+                            <span class="od-muted">·</span>
+                            <span>Placed {{ order.created_at ? formatDate(order.created_at) : 'date not recorded' }}</span>
                         </div>
                     </div>
+                    <div v-if="primaryAction || secondaryAction || noActionLockBadge || noActionsMessage" class="od-actions no-print">
+                        <button v-if="primaryAction" type="button" class="od-btn od-btn--primary" @click="primaryAction.handler">
+                            <el-icon><component :is="primaryAction.icon" /></el-icon>{{ primaryAction.label }}
+                        </button>
+                        <button v-if="secondaryAction" type="button" class="od-btn od-btn--secondary" @click="secondaryAction.handler">
+                            <el-icon><component :is="secondaryAction.icon" /></el-icon>{{ secondaryAction.label }}
+                        </button>
+                        <span v-if="noActionLockBadge" class="od-chip">{{ noActionLockBadge.label }}</span>
+                        <span v-if="noActionsMessage" class="od-muted-xs">{{ noActionsMessage }}</span>
+                    </div>
+                </div>
+            </header>
 
-                    <div class="osh-ticket__terms">
-                        <div class="osh-ticket__term">
-                            <span class="osh-ticket__term-label">Quantity</span>
-                            <span class="osh-ticket__term-value">{{ Number(order.quantity).toLocaleString() }} {{ order.unit || 'kg' }}</span>
+            <section class="od-card od-progress-card" aria-label="Order progress">
+                <div v-if="isTerminalAlt" class="od-terminal-state" :class="`is-${statusTone(order.status)}`">
+                    <el-icon><component :is="order.status === 'cancelled' ? CircleClose : Delete" /></el-icon>
+                    <span>This order is {{ statusLabel(order.status) }}<template v-if="order.updated_at"> · Updated {{ formatDate(order.updated_at) }}</template>.</span>
+                </div>
+                <div v-else class="od-steps">
+                    <div v-for="(step, index) in orderProgressSteps" :key="step.key" class="od-step" :class="`is-${stepState(index)}`">
+                        <div class="od-step__badge">
+                            <el-icon v-if="stepState(index) === 'done'"><Check /></el-icon>
+                            <el-icon v-else><component :is="step.icon" /></el-icon>
                         </div>
-                        <span class="osh-ticket__op">×</span>
-                        <div class="osh-ticket__term">
-                            <span class="osh-ticket__term-label">Unit Price</span>
-                            <span class="osh-ticket__term-value">{{ formatMoney(order.unit_price, order.currency) }}</span>
-                        </div>
-                        <span class="osh-ticket__op">=</span>
-                        <div class="osh-ticket__term osh-ticket__term--total">
-                            <span class="osh-ticket__term-label">Total Amount</span>
-                            <span class="osh-ticket__term-value">{{ formatMoney(order.total_amount, order.currency) }}</span>
+                        <div class="od-stack-2xs">
+                            <span class="od-step__label">{{ step.label }}</span>
+                            <span class="od-step__detail">{{ stepCaption(step, index) }}</span>
                         </div>
                     </div>
                 </div>
+            </section>
 
-                <section class="osh-card osh-order-details">
-                    <div class="osh-card__head">
-                        <h2 class="osh-card__title"><el-icon :size="15"><Files /></el-icon> Order details</h2>
+            <section class="od-grid-2">
+                <article class="od-card od-party-card">
+                    <div class="od-party-card__head"><span class="od-micro-label"><el-icon><User /></el-icon> Buyer</span><span v-if="buyerIsMe" class="od-chip is-primary">You</span></div>
+                    <div class="od-stack-2xs">
+                        <h2 class="od-party-title">{{ order.buyer_name || 'Buyer not assigned' }}</h2>
+                        <p v-if="order.buyer_email" class="od-party-contact">{{ order.buyer_email }}</p>
+                        <p v-if="order.buyer_phone" class="od-muted-xs">{{ order.buyer_phone }}</p>
+                        <p v-if="!order.buyer_email && !order.buyer_phone" class="od-muted-xs">Contact details are not recorded.</p>
                     </div>
-                    <div class="osh-order-details__grid">
-                        <section class="osh-order-details__section">
-                            <h3>Order information</h3>
-                            <dl class="osh-order-facts">
-                                <div><dt>Reference</dt><dd>{{ order.order_reference || order.order_number }}</dd></div>
-                                <div><dt>Buyer</dt><dd>{{ order.buyer_name || 'Not assigned' }}</dd></div>
-                                <div><dt>Seller</dt><dd>{{ order.seller_name || 'Not assigned' }}</dd></div>
-                                <div><dt>Order date</dt><dd>{{ order.created_at ? formatDate(order.created_at) : 'Not recorded' }}</dd></div>
-                                <div><dt>Payment status</dt><dd>{{ paymentStatusLabel(order.payment_status) }}</dd></div>
-                            </dl>
-                        </section>
-
-                        <section class="osh-order-details__section osh-order-details__section--items">
-                            <h3>Purchased coffee</h3>
-                            <div v-if="displayItems.length" class="osh-order-lines">
-                                <article v-for="item in displayItems" :key="item.id" class="osh-order-line">
-                                    <div class="osh-order-line__identity">
-                                        <strong>{{ item.lot_reference || 'Physical lot reference not recorded' }}</strong>
-                                        <span>{{ item.coffee_description || 'Coffee description not recorded' }}</span>
-                                        <small v-if="item.market_reference">Listing {{ item.market_reference }}</small>
-                                    </div>
-                                    <div class="osh-order-line__terms">
-                                        <span>{{ Number(item.quantity).toLocaleString() }} {{ item.unit || 'unit' }}</span>
-                                        <span>{{ formatMoney(item.unit_price, order.currency) }} / {{ item.unit || 'unit' }}</span>
-                                        <span v-if="item.price_basis">{{ item.price_basis }}</span>
-                                        <strong>{{ formatMoney(item.subtotal, order.currency) }}</strong>
-                                    </div>
-                                </article>
-                            </div>
-                            <p v-else class="osh-order-details__empty">No coffee line items are recorded for this order.</p>
-                        </section>
-
-                        <section class="osh-order-details__section">
-                            <h3>Financial summary</h3>
-                            <dl class="osh-order-facts">
-                                <div><dt>Subtotal</dt><dd>{{ order.subtotal !== null ? formatMoney(order.subtotal, order.currency) : 'Not recorded' }}</dd></div>
-                                <div><dt>Delivery cost</dt><dd>{{ order.delivery_cost !== null ? formatMoney(order.delivery_cost, order.currency) : 'Not recorded' }}</dd></div>
-                                <div><dt>Other charges</dt><dd>{{ order.other_charges !== null ? formatMoney(order.other_charges, order.currency) : 'Not recorded' }}</dd></div>
-                                <div class="osh-order-facts__total"><dt>Total amount</dt><dd>{{ formatMoney(order.total_amount, order.currency) }}</dd></div>
-                            </dl>
-                        </section>
-
-                        <section class="osh-order-details__section">
-                            <h3>Delivery and payment</h3>
-                            <dl class="osh-order-facts">
-                                <div v-if="order.payment_terms"><dt>Payment terms</dt><dd>{{ order.payment_terms }}</dd></div>
-                                <div v-if="order.payment_method"><dt>Payment method</dt><dd>{{ order.payment_method }}</dd></div>
-                                <div v-if="order.delivery_method"><dt>Delivery method</dt><dd>{{ order.delivery_method }}</dd></div>
-                                <div v-if="order.delivery_address"><dt>Delivery address</dt><dd>{{ order.delivery_address }}</dd></div>
-                                <div v-if="order.delivery_country"><dt>Country</dt><dd>{{ order.delivery_country }}</dd></div>
-                                <div v-if="order.delivery_contact"><dt>Delivery contact</dt><dd>{{ order.delivery_contact }}</dd></div>
-                                <div v-if="order.incoterm"><dt>Incoterm</dt><dd>{{ order.incoterm }}</dd></div>
-                                <div v-if="order.expected_delivery_date"><dt>Expected delivery</dt><dd>{{ order.expected_delivery_date }}</dd></div>
-                                <div v-if="order.actual_delivery_date"><dt>Actual delivery</dt><dd>{{ order.actual_delivery_date }}</dd></div>
-                                <div v-if="!order.payment_terms && !order.payment_method && !order.delivery_method && !order.delivery_address && !order.delivery_country && !order.delivery_contact && !order.incoterm && !order.expected_delivery_date && !order.actual_delivery_date">
-                                    <dt>Terms</dt><dd>Delivery and payment details have not been recorded.</dd>
-                                </div>
-                            </dl>
-                        </section>
-
-                        <section v-if="order.buyer_notes || order.seller_notes || order.confirmed_at || order.completed_at || order.cancelled_at" class="osh-order-details__section osh-order-details__section--wide">
-                            <h3>Notes and dates</h3>
-                            <dl class="osh-order-facts osh-order-facts--dates">
-                                <div v-if="order.buyer_notes"><dt>Buyer notes</dt><dd>{{ order.buyer_notes }}</dd></div>
-                                <div v-if="order.seller_notes"><dt>Seller notes</dt><dd>{{ order.seller_notes }}</dd></div>
-                                <div v-if="order.confirmed_at"><dt>Confirmed</dt><dd>{{ formatDate(order.confirmed_at) }}</dd></div>
-                                <div v-if="order.completed_at"><dt>Completed</dt><dd>{{ formatDate(order.completed_at) }}</dd></div>
-                                <div v-if="order.cancelled_at"><dt>Cancelled</dt><dd>{{ formatDate(order.cancelled_at) }}</dd></div>
-                            </dl>
-                        </section>
+                </article>
+                <article class="od-card od-party-card">
+                    <div class="od-party-card__head"><span class="od-micro-label"><el-icon><Shop /></el-icon> Seller</span><span v-if="sellerIsMe" class="od-chip is-primary">You</span></div>
+                    <div class="od-stack-2xs">
+                        <h2 class="od-party-title">{{ order.seller_name || 'Seller not assigned' }}</h2>
+                        <p v-if="order.seller_email" class="od-party-contact">{{ order.seller_email }}</p>
+                        <p v-if="order.seller_phone" class="od-muted-xs">{{ order.seller_phone }}</p>
+                        <p v-if="!order.seller_email && !order.seller_phone" class="od-muted-xs">Contact details are not recorded.</p>
                     </div>
-                </section>
+                </article>
+            </section>
 
-                <!-- ── Order progress ────────────────────────────────────────── -->
-                <section class="osh-card">
-                    <div class="osh-card__head">
-                        <h2 class="osh-card__title"><el-icon :size="15"><Odometer /></el-icon> Order Progress</h2>
-                        <p class="osh-card__subtitle">Follow this order from posting through delivery.</p>
+            <section class="od-card od-section">
+                <div class="od-section__head">
+                    <h2 class="od-section__title"><el-icon><Coffee /></el-icon> Purchased coffee</h2>
+                    <span class="od-muted-xs">{{ displayItems.length }} {{ displayItems.length === 1 ? 'item' : 'items' }} · {{ totalQuantityLabel }}</span>
+                </div>
+                <div class="od-table-wrap">
+                    <table class="od-table">
+                        <thead><tr><th>Coffee / lot</th><th>References</th><th>Quantity</th><th>Unit price</th><th>Price basis</th><th class="is-right">Subtotal</th></tr></thead>
+                        <tbody>
+                            <tr v-for="item in displayItems" :key="item.id">
+                                <td><strong>{{ item.coffee_description || 'Coffee description not recorded' }}</strong></td>
+                                <td><span class="od-primary is-semibold">{{ item.lot_reference || 'Lot not recorded' }}</span><small v-if="item.market_reference" class="od-table-sub">Listing {{ item.market_reference }}</small></td>
+                                <td>{{ Number(item.quantity || 0).toLocaleString('en-US', { maximumFractionDigits: 3 }) }} {{ item.unit || 'unit' }}</td>
+                                <td>{{ displayMoney(item.unit_price) }} / {{ item.unit || 'unit' }}</td>
+                                <td>{{ item.price_basis || 'Not recorded' }}</td>
+                                <td class="is-right is-bold">{{ displayMoney(item.subtotal) }}</td>
+                            </tr>
+                            <tr v-if="!displayItems.length"><td colspan="6" class="od-empty-row">No coffee items are recorded for this order.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section v-if="amCreator && intents.length" class="od-card od-review-card">
+                <div class="od-section__head od-section__head--plain">
+                    <h2 class="od-section__title"><el-icon><User /></el-icon> Interested {{ counterpartyLabel }}s</h2>
+                    <span class="od-chip">Needs your review</span>
+                </div>
+                <div class="od-intent-list">
+                    <div v-for="intent in intents" :key="intent.id" class="od-intent-row">
+                        <div class="od-intent-identity"><span class="osh-avatar" :style="avatarStyle(intent.user_name)">{{ initials(intent.user_name) }}</span><div><strong>{{ intent.user_name }}</strong><small>{{ intent.profile.role || 'Trader' }}</small></div></div>
+                        <div class="od-intent-stats"><span>{{ intent.history.completed }} completed</span><span v-if="intent.history.cancelled">{{ intent.history.cancelled }} cancelled</span></div>
+                        <button type="button" class="od-btn od-btn--secondary" @click="openIntentReview(intent)"><el-icon><CircleCheck /></el-icon>Review &amp; confirm</button>
                     </div>
+                </div>
+            </section>
 
-                    <div v-if="isTerminalAlt" class="osh-alert" :class="order.status === 'cancelled' ? 'osh-alert--red' : 'osh-alert--muted'">
-                        <el-icon :size="16"><component :is="order.status === 'cancelled' ? CircleClose : Delete" /></el-icon>
-                        <span>This order was {{ order.status }} on {{ formatDate(order.updated_at) }}.</span>
+            <section class="od-summary-grid">
+                <article class="od-card od-info-card od-col-5">
+                    <div class="od-info-card__head"><el-icon class="od-primary"><Van /></el-icon><h2 class="od-section__title">Delivery information</h2></div>
+                    <dl class="od-dl">
+                        <div><dt>Delivery method</dt><dd>{{ order.delivery_method || 'Not recorded' }}</dd></div>
+                        <div><dt>Delivery address</dt><dd>{{ order.delivery_address || 'Not recorded' }}</dd></div>
+                        <div><dt>Country</dt><dd>{{ order.delivery_country || 'Not recorded' }}</dd></div>
+                        <div><dt>Delivery contact</dt><dd>{{ order.delivery_contact || 'Not recorded' }}</dd></div>
+                        <div><dt>Incoterm</dt><dd>{{ order.incoterm || 'Not recorded' }}</dd></div>
+                        <div><dt>Expected delivery</dt><dd>{{ order.expected_delivery_date || 'Not recorded' }}</dd></div>
+                        <div><dt>Actual delivery</dt><dd>{{ order.actual_delivery_date || 'Not recorded' }}</dd></div>
+                    </dl>
+                </article>
+
+                <article class="od-card od-info-card od-col-4">
+                    <div class="od-info-card__head"><el-icon class="od-primary"><Coin /></el-icon><h2 class="od-section__title">Payment information</h2></div>
+                    <dl class="od-dl">
+                        <div><dt>Payment status</dt><dd>{{ paymentStatusLabel(order.payment_status) }}</dd></div>
+                        <div><dt>Payment terms</dt><dd>{{ order.payment_terms || 'Not recorded' }}</dd></div>
+                        <div><dt>Currency</dt><dd>{{ order.currency || 'Not recorded' }}</dd></div>
+                    </dl>
+                </article>
+
+                <aside class="od-card od-finance-card od-col-3">
+                    <div class="od-stack-sm">
+                        <h2 class="od-section__title"><el-icon><Coin /></el-icon> Financial summary</h2>
+                        <dl class="od-dl">
+                            <div><dt>Subtotal</dt><dd>{{ displayMoney(order.subtotal) }}</dd></div>
+                            <div><dt>Delivery cost</dt><dd>{{ displayMoney(order.delivery_cost) }}</dd></div>
+                            <div><dt>Other charges</dt><dd>{{ displayMoney(order.other_charges) }}</dd></div>
+                        </dl>
                     </div>
+                    <div class="od-finance-card__foot"><div class="od-finance-total"><span>Total amount</span><strong>{{ displayMoney(order.total_amount) }}</strong></div><span class="od-finance-meta">{{ order.currency || 'Currency not recorded' }}</span></div>
+                </aside>
+            </section>
 
-                    <div v-else class="osh-stepper">
-                        <div
-                            v-for="(step, idx) in steps"
-                            :key="step.key"
-                            class="osh-step"
-                            :class="`osh-step--${stepState(idx)}`"
-                        >
-                            <div class="osh-step__indicator">
-                                <div class="osh-step__dot">
-                                    <el-icon v-if="stepState(idx) === 'done'" :size="13"><Check /></el-icon>
-                                    <el-icon v-else :size="13"><component :is="step.icon" /></el-icon>
-                                </div>
-                            </div>
-                            <div class="osh-step__body">
-                                <span class="osh-step__label">{{ step.label }}</span>
-                                <span class="osh-step__desc">{{ stepCaption(step, idx) }}</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- ── Needs your review — promoted above generic detail cards
-                     because it's the one thing that actually needs a decision
-                     from whoever posted this order. ────────────────────────── -->
-                <section v-if="amCreator && intents.length" class="osh-card osh-card--review">
-                    <div class="osh-review-flag"><el-icon :size="13"><WarningFilled /></el-icon> Needs Your Review</div>
-                    <div class="osh-card__head">
-                        <h2 class="osh-card__title"><el-icon :size="15"><User /></el-icon> Interested {{ counterpartyLabel }}s</h2>
-                        <p class="osh-card__subtitle">Review each party's profile and trade history, then confirm who fulfills this order.</p>
-                    </div>
-
-                    <div class="osh-intent-list">
-                        <div v-for="intent in intents" :key="intent.id" class="osh-intent-row">
-                            <div class="osh-intent-row__identity">
-                                <span class="osh-avatar" :style="avatarStyle(intent.user_name)">{{ initials(intent.user_name) }}</span>
-                                <div>
-                                    <div class="osh-intent-row__name">{{ intent.user_name }}</div>
-                                    <div class="osh-intent-row__role">{{ intent.profile.role || 'Trader' }}</div>
-                                </div>
-                            </div>
-                            <div class="osh-intent-row__stats">
-                                <span>{{ intent.history.completed }} completed</span>
-                                <span v-if="intent.history.cancelled">{{ intent.history.cancelled }} cancelled</span>
-                            </div>
-                            <button type="button" class="osh-btn osh-btn--outline" @click="openIntentReview(intent)">
-                                <el-icon :size="13"><CircleCheck /></el-icon> Review &amp; Confirm
-                            </button>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- ── Coffee details + parties (side by side) ──────────────── -->
-                <section class="osh-card">
-                    <div class="osh-row">
-                        <div class="osh-col">
-                            <div class="osh-card__head">
-                                <h2 class="osh-card__title"><el-icon :size="15"><Coffee /></el-icon> Coffee Details</h2>
-                                <p class="osh-card__subtitle">Crop specification for this order. Commercial terms are shown above.</p>
-                            </div>
-
-                            <div class="osh-specs">
-                                <div class="osh-spec">
-                                    <span class="osh-spec__label">Crop</span>
-                                    <span class="osh-spec__value">{{ order.crop_type }}</span>
-                                </div>
-                                <div v-if="order.variety" class="osh-spec">
-                                    <span class="osh-spec__label">Variety</span>
-                                    <span class="osh-spec__value">{{ order.variety }}</span>
-                                </div>
-                                <div v-if="order.grade" class="osh-spec">
-                                    <span class="osh-spec__label">Grade</span>
-                                    <span class="osh-spec__value">{{ order.grade }}</span>
-                                </div>
-                                <div class="osh-spec">
-                                    <span class="osh-spec__label">Currency</span>
-                                    <span class="osh-spec__value">{{ order.currency }}</span>
-                                </div>
-                            </div>
-
-                            <div class="osh-meta">
-                                <div class="osh-meta__item">
-                                    <span class="osh-meta__label"><el-icon :size="11"><Calendar /></el-icon> Created</span>
-                                    <span class="osh-meta__value">{{ formatDate(order.created_at) }}</span>
-                                </div>
-                                <div class="osh-meta__item">
-                                    <span class="osh-meta__label"><el-icon :size="11"><Timer /></el-icon> Last updated</span>
-                                    <span class="osh-meta__value">{{ formatDate(order.updated_at) }}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="osh-row__divider" />
-
-                        <div class="osh-col">
-                            <div class="osh-card__head">
-                                <h2 class="osh-card__title"><el-icon :size="15"><User /></el-icon> Buyer &amp; Seller</h2>
-                                <p class="osh-card__subtitle">Contact details for both parties in this trade.</p>
-                            </div>
-
-                            <div class="osh-parties">
-                                <div class="osh-party-card">
-                                    <span class="osh-party__role">Buyer</span>
-                                    <div v-if="order.buyer_name" class="osh-party-card__head">
-                                        <span class="osh-avatar" :style="avatarStyle(order.buyer_name)">{{ initials(order.buyer_name) }}</span>
-                                        <span class="osh-party__name">
-                                            {{ order.buyer_name }}
-                                            <span v-if="buyerIsMe" class="osh-you-tag">You</span>
-                                        </span>
-                                    </div>
-                                    <span v-else class="osh-party__name osh-muted">Awaiting a buyer</span>
-
-                                    <div v-if="order.buyer_email" class="osh-contact">
-                                        <span class="osh-contact__row"><el-icon :size="12"><Message /></el-icon> {{ order.buyer_email }}</span>
-                                        <span v-if="order.buyer_phone" class="osh-contact__row"><el-icon :size="12"><Phone /></el-icon> {{ order.buyer_phone }}</span>
-                                    </div>
-                                </div>
-
-                                <div class="osh-party-card">
-                                    <span class="osh-party__role">Seller</span>
-                                    <div v-if="order.seller_name" class="osh-party-card__head">
-                                        <span class="osh-avatar" :style="avatarStyle(order.seller_name)">{{ initials(order.seller_name) }}</span>
-                                        <span class="osh-party__name">
-                                            {{ order.seller_name }}
-                                            <span v-if="sellerIsMe" class="osh-you-tag">You</span>
-                                        </span>
-                                    </div>
-                                    <span v-else class="osh-party__name osh-muted">Awaiting a seller</span>
-
-                                    <div v-if="order.seller_email" class="osh-contact">
-                                        <span class="osh-contact__row"><el-icon :size="12"><Message /></el-icon> {{ order.seller_email }}</span>
-                                        <span v-if="order.seller_phone" class="osh-contact__row"><el-icon :size="12"><Phone /></el-icon> {{ order.seller_phone }}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- ── Notes ─────────────────────────────────────────────────── -->
-                <section v-if="order.notes" class="osh-card">
-                    <div class="osh-card__head">
-                        <h2 class="osh-card__title"><el-icon :size="15"><Files /></el-icon> Notes</h2>
-                        <p class="osh-card__subtitle">Additional instructions from the order's creator.</p>
-                    </div>
-
-                    <div class="osh-notes-card">
-                        <el-icon class="osh-notes-card__icon" :size="34"><ChatLineSquare /></el-icon>
-                        <p class="osh-notes-card__text">{{ order.notes }}</p>
-                    </div>
-                </section>
-
-            </div>
+            <section v-if="order.buyer_notes || order.seller_notes || order.confirmed_at || order.completed_at || order.cancelled_at" class="od-card od-info-card">
+                <div class="od-info-card__head"><el-icon class="od-primary"><Files /></el-icon><h2 class="od-section__title">Notes and order dates</h2></div>
+                <div v-if="order.buyer_notes || order.seller_notes" class="od-grid-2">
+                    <div v-if="order.buyer_notes" class="od-note-box"><span class="od-micro-label">Buyer notes</span><p class="od-note-text">{{ order.buyer_notes }}</p></div>
+                    <div v-if="order.seller_notes" class="od-note-box"><span class="od-micro-label">Seller notes</span><p class="od-note-text">{{ order.seller_notes }}</p></div>
+                </div>
+                <div class="od-dates-row">
+                    <div v-if="order.confirmed_at"><span>Confirmed</span><strong>{{ formatDate(order.confirmed_at) }}</strong></div>
+                    <div v-if="order.completed_at"><span>Completed</span><strong>{{ formatDate(order.completed_at) }}</strong></div>
+                    <div v-if="order.cancelled_at"><span>Cancelled</span><strong>{{ formatDate(order.cancelled_at) }}</strong></div>
+                </div>
+            </section>
         </div>
 
         <ConfirmDialog
@@ -747,522 +639,56 @@ const noActionsMessage = computed(() => {
 </template>
 
 <style scoped>
-/* Order profile — app-wide theme. Tokens come from the shared
-   MainLayout --dp-* palette (defined on .dp-shell); literal hex
-   fallbacks are the same values so the page reads correctly on its own.
-   Black is the page's single accent: the total figure, the primary
-   button, and active stepper indicators — everything else is grayscale. */
-.osh-page {
+.od-page {
     --card-border: var(--dp-outline-variant, #E5E7EB);
-    --surface: var(--dp-surface-container-lowest, #ffffff);
-    --surface-muted: var(--dp-surface-container-low, #F5F6F7);
-    --surface-elevated: var(--dp-surface-container, #F1F2F3);
-    --border: var(--dp-outline-variant, #E5E7EB);
-    --primary: var(--dp-primary, #000000);
-    --on-primary: var(--dp-on-primary, #ffffff);
-    --text: var(--dp-on-surface, #121516);
-    --text-2: var(--dp-on-surface-variant, #4B5457);
-    --text-muted: var(--dp-outline, #6F7677);
-    --secondary-container: var(--dp-secondary-container, #E5FAE7);
-    --on-secondary-container: var(--dp-on-secondary-container, #2F6B35);
-    font-family: var(--dp-font-sans, 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
-    color: var(--text);
+    --radius-card: var(--dp-card-radius, 6px);
+    --radius-control: 6px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: var(--dp-page-section-gap, 16px);
+    color: var(--dp-on-surface, #121516);
+    font-family: var(--dp-font-sans, Inter, system-ui, sans-serif);
+    font-size: var(--dp-content-font-size, 0.8125rem);
+    font-variant-numeric: tabular-nums;
 }
-
-.osh-container {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-
-/* ══════════════════════════════════════════════════════════════════════
-   ORDER TICKET — plain bordered document header, no gradients.
-   ══════════════════════════════════════════════════════════════════════ */
-.osh-ticket {
-    background: var(--surface);
-    border: 1px solid var(--card-border);
-    border-radius: var(--dp-card-radius, 6px);
-    padding: 20px 24px;
-    box-shadow: var(--dp-card-shadow, none);
-}
-
-.osh-ticket__top {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 1.25rem;
-}
-
-.osh-ticket__identity { min-width: 0; }
-
-.osh-badges { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
-
-/* Quiet status indicators — a small semantic dot + gray text, not a
-   filled color pill. Color is reserved for meaning (open/pending/etc),
-   never used as a big flat surface. */
-.osh-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-2);
-    white-space: nowrap;
-}
-
-.osh-badge::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    background: var(--dot, #9ca3af);
-}
-
-.osh-badge--green { --dot: #16a34a; color: var(--text); }
-.osh-badge--amber { --dot: #d97706; color: var(--text); }
-.osh-badge--red   { --dot: var(--error, #F85149); color: var(--text); }
-.osh-badge--blue  { --dot: #2563eb; color: var(--text); }
-.osh-badge--muted { --dot: var(--text-muted); }
-
-.osh-ticket__number {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-family: var(--dp-font-mono, 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace);
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-    color: var(--text);
-}
-
-.osh-ticket__subtitle {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    margin: 5px 0 0;
-    line-height: 1.6;
-}
-
-.osh-copy-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-2);
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background .15s ease, border-color .15s ease, color .15s ease;
-}
-
-.osh-copy-btn:hover { background: var(--surface-muted); color: var(--text); }
-.osh-copy-btn--done { background: var(--secondary-container); border-color: var(--secondary-container); color: var(--on-secondary-container); }
-
-.osh-ticket__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
-
-.osh-lock-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--text-2);
-    background: var(--surface-muted);
-    border-radius: 6px;
-    padding: 8px 14px;
-}
-
-/* ── Commercial terms strip: quantity × unit price = total ────────────── */
-.osh-ticket__terms {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    margin-top: 18px;
-    padding-top: 16px;
-    border-top: 1px solid var(--surface-muted);
-}
-
-.osh-ticket__term { display: flex; flex-direction: column; gap: 2px; }
-.osh-ticket__term-label { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-.osh-ticket__term-value { font-size: 0.9375rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-.osh-ticket__op { font-size: 0.875rem; font-weight: 700; color: var(--text-muted); }
-
-.osh-ticket__term--total .osh-ticket__term-value { font-size: 1.125rem; font-weight: 800; color: var(--primary); }
-
-/* ══════════════════════════════════════════════════════════════════════
-   CARDS — every section below the ticket header is a distinct, elevated
-   module instead of a hairline-divided strip of the page.
-   ══════════════════════════════════════════════════════════════════════ */
-.osh-card {
-    background: var(--surface);
-    border: 1px solid var(--card-border);
-    border-radius: var(--dp-card-radius, 6px);
-    padding: 22px 24px;
-    box-shadow: var(--dp-card-shadow, none);
-    transition: box-shadow .15s ease;
-}
-
-.osh-card__head { max-width: 640px; margin-bottom: 1.25rem; }
-
-.osh-card__title {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 1.0625rem;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    color: var(--text);
-    margin: 0 0 4px;
-}
-
-.osh-card__title :deep(.el-icon) { color: var(--text-muted); }
-
-.osh-card__subtitle {
-    font-size: 0.8125rem;
-    color: var(--text-muted);
-    line-height: 1.55;
-    margin: 0;
-}
-
-.osh-order-details .osh-card__head { max-width: none; margin-bottom: 14px; }
-.osh-order-details__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.osh-order-details__section { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
-.osh-order-details__section--items, .osh-order-details__section--wide { grid-column: 1 / -1; }
-.osh-order-details__section h3 { margin: 0 0 10px; color: var(--text); font-size: 0.875rem; font-weight: 750; }
-.osh-order-facts { display: grid; gap: 8px; margin: 0; }
-.osh-order-facts > div { display: grid; grid-template-columns: minmax(105px, .7fr) minmax(0, 1.3fr); align-items: start; gap: 10px; }
-.osh-order-facts dt { color: var(--text-muted); font-size: 0.75rem; }
-.osh-order-facts dd { min-width: 0; margin: 0; color: var(--text); font-size: 0.8125rem; font-weight: 600; overflow-wrap: anywhere; }
-.osh-order-facts__total { padding-top: 8px; border-top: 1px solid var(--border); }
-.osh-order-facts__total dd { font-size: 0.9375rem; font-weight: 800; }
-.osh-order-lines { display: grid; gap: 8px; }
-.osh-order-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-muted); }
-.osh-order-line__identity { display: grid; min-width: 0; gap: 3px; }
-.osh-order-line__identity strong { color: var(--text); font-size: 0.8125rem; }
-.osh-order-line__identity span, .osh-order-line__identity small { color: var(--text-2); font-size: 0.75rem; overflow-wrap: anywhere; }
-.osh-order-line__terms { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 4px 12px; color: var(--text-2); font-size: 0.75rem; text-align: right; }
-.osh-order-line__terms strong { color: var(--text); font-size: 0.8125rem; white-space: nowrap; }
-.osh-order-details__empty { margin: 0; color: var(--text-muted); font-size: 0.8125rem; }
-
-.osh-muted { font-size: 0.8125rem; color: var(--text-muted); }
-
-/* ── Buttons (in-page, not hero) ───────────────────────────────────────── */
-.osh-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border-radius: 6px;
-    font-size: 13px;
-    font-weight: 600;
-    padding: 0 16px;
-    height: 36px;
-    cursor: pointer;
-    border: 1px solid transparent;
-    font-family: inherit;
-    transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.osh-btn--outline { background: var(--surface); border-color: var(--border); color: var(--text); }
-.osh-btn--outline:hover { background: var(--surface-muted); }
-
-.osh-btn--primary { background: var(--primary); color: var(--on-primary); }
-.osh-btn--primary:hover { opacity: 0.88; }
-
-.osh-btn--danger.osh-btn--outline:hover { background: var(--dp-error-container, #FEEDED); border-color: var(--dp-error-container, #FEEDED); color: var(--dp-on-error-container, #C6413A); }
-
-/* ── Alert (terminal state) ─────────────────────────────────────────── */
-.osh-alert {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 14px 18px;
-    border-radius: 6px;
-    font-size: 0.8437rem;
-    font-weight: 600;
-}
-
-.osh-alert--red { background: var(--dp-error-container, #FEEDED); color: var(--dp-on-error-container, #C6413A); }
-.osh-alert--muted { background: var(--surface-muted); color: var(--text-2); }
-
-/* ── Stepper ─────────────────────────────────────────────────────────── */
-.osh-stepper { display: flex; align-items: flex-start; }
-
-.osh-step {
-    position: relative;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    min-width: 0;
-    padding-right: 1.75rem;
-}
-
-.osh-step:last-child { flex: 0 1 auto; padding-right: 0; }
-
-.osh-step__indicator { position: relative; width: 100%; margin-bottom: 12px; }
-
-.osh-step:not(:last-child) .osh-step__indicator::after {
-    content: '';
-    position: absolute;
-    top: 14px;
-    left: 30px;
-    right: 0;
-    height: 2px;
-    background: var(--border);
-    z-index: 0;
-}
-
-.osh-step--done:not(:last-child) .osh-step__indicator::after { background: var(--primary); }
-
-.osh-step__dot {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.6875rem;
-    font-weight: 800;
-    background: var(--surface);
-    border: 2px solid var(--border);
-    color: var(--text-2);
-    position: relative;
-    z-index: 1;
-    flex-shrink: 0;
-}
-
-.osh-step--done .osh-step__dot { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-
-.osh-step--current .osh-step__dot {
-    border-color: var(--primary);
-    color: var(--primary);
-    box-shadow: 0 0 0 4px var(--dp-surface-container, #F1F2F3);
-}
-
-.osh-step__body { display: flex; flex-direction: column; gap: 4px; max-width: 200px; }
-.osh-step__label { font-size: 0.8125rem; font-weight: 800; color: var(--text-2); letter-spacing: -0.005em; }
-.osh-step--done .osh-step__label,
-.osh-step--current .osh-step__label { color: var(--text); }
-.osh-step__desc { font-size: 0.75rem; line-height: 1.45; color: var(--text-muted); }
-.osh-step--done .osh-step__desc { color: var(--on-secondary-container); font-weight: 700; }
-.osh-step--current .osh-step__desc { color: var(--text-muted); }
-
-/* ── Needs-your-review card ────────────────────────────────────────────── */
-.osh-card--review { border-left: 3px solid #d97706; }
-
-.osh-review-flag {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #92400e;
-    margin-bottom: 14px;
-}
-
-/* ── Spec tiles — replaces the old bordered label/value row list with a
-   modern chip grid, matching the tile language used on the market listing
-   page instead of reading like a static invoice line-item table. ──────── */
-.osh-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
-.osh-spec { display: flex; flex-direction: column; gap: 3px; background: var(--surface-muted); border-radius: 6px; padding: 10px 12px; }
-.osh-spec__label { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-.osh-spec__value { font-size: 0.875rem; font-weight: 700; color: var(--text); }
-
-.osh-notes-card {
-    position: relative;
-    width: 100%;
-    background: var(--surface-muted);
-    border-left: 3px solid var(--primary);
-    border-radius: 6px;
-    padding: 1.1rem 3rem 1.1rem 1.25rem;
-    overflow: hidden;
-}
-
-.osh-notes-card__icon { position: absolute; top: 10px; right: 12px; color: var(--surface-elevated); }
-.osh-notes-card__text { position: relative; font-size: 0.875rem; color: var(--text); line-height: 1.65; margin: 0; white-space: pre-line; }
-
-/* ── Interested parties ────────────────────────────────────────────────── */
-.osh-intent-list { display: flex; flex-direction: column; gap: 10px; }
-
-.osh-intent-row {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    border-radius: 6px;
-    transition: border-color .15s ease, box-shadow .15s ease;
-}
-
-.osh-intent-row:hover { border-color: var(--dp-outline, #6F7677); box-shadow: 0 4px 12px -6px rgba(15, 23, 42, .12); }
-
-.osh-intent-row__identity { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-.osh-intent-row__name { font-size: 0.875rem; font-weight: 700; color: var(--text); }
-.osh-intent-row__role { font-size: 0.75rem; color: var(--text-muted); }
-.osh-intent-row__stats { display: flex; gap: 12px; font-size: 0.75rem; color: var(--text-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
-
-/* ── Coffee details / buyer & seller row ─────────────────────────────── */
-.osh-row { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 2.5rem; }
-.osh-row__divider { background: var(--border); align-self: stretch; }
-.osh-col { min-width: 0; }
-
-/* ── Buyer & seller ──────────────────────────────────────────────────── */
-.osh-parties { display: flex; flex-direction: column; gap: 10px; }
-
-.osh-party-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    background: var(--surface-muted);
-    border-radius: 6px;
-    padding: 12px 14px;
-}
-
-.osh-party-card__head { display: flex; align-items: center; gap: 8px; }
-.osh-party__role { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-.osh-party__name { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9375rem; font-weight: 700; color: var(--text); }
-
-/* ── Shared avatar (parties, intents, review modal) ───────────────────── */
-.osh-avatar {
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    font-size: 0.625rem;
-    font-weight: 800;
-}
-
-.osh-avatar--lg { width: 38px; height: 38px; border-radius: 6px; font-size: 0.875rem; }
-
-.osh-you-tag {
-    font-size: 0.5625rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--on-secondary-container);
-    background: var(--secondary-container);
-    border-radius: 999px;
-    padding: 1px 6px;
-}
-
-.osh-contact { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-.osh-contact__row { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-muted); }
-
-.osh-meta { display: flex; flex-wrap: wrap; gap: 2.5rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--surface-muted); }
-.osh-meta__item { display: flex; flex-direction: column; gap: 3px; }
-.osh-meta__label { display: inline-flex; align-items: center; gap: 4px; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-.osh-meta__value { font-size: 0.8125rem; font-weight: 700; color: var(--text); }
-
-/* ── Responsive ──────────────────────────────────────────────────────── */
-@media (max-width: 900px) {
-    .osh-row { grid-template-columns: 1fr; gap: 2rem; }
-    .osh-row__divider { display: none; }
-
-    .osh-stepper { flex-direction: column; gap: 1.1rem; }
-    .osh-step { flex-direction: row; align-items: flex-start; gap: 12px; padding-right: 0; }
-    .osh-step__indicator { width: auto; margin-bottom: 0; }
-    .osh-step:not(:last-child) .osh-step__indicator::after {
-        content: '';
-        position: absolute;
-        top: 30px;
-        left: 15px;
-        right: auto;
-        width: 2px;
-        height: calc(100% + 1.1rem - 30px);
-        background: var(--border);
-    }
-    .osh-step--done:not(:last-child) .osh-step__indicator::after { background: var(--primary); }
-    .osh-step__body { max-width: none; padding-top: 3px; }
-}
-
-@media (max-width: 640px) {
-    .osh-ticket { padding: 16px 18px; }
-    .osh-ticket__number { font-size: 1.25rem; }
-    .osh-ticket__terms { flex-wrap: wrap; row-gap: 12px; }
-    .osh-card { padding: 18px; }
-    .osh-order-details__grid { grid-template-columns: 1fr; }
-    .osh-order-details__section--items, .osh-order-details__section--wide { grid-column: auto; }
-    .osh-order-line { flex-direction: column; gap: 9px; }
-    .osh-order-line__terms { justify-content: flex-start; text-align: left; }
-}
-
-/* ── Interested-party review modal ─────────────────────────────────────────
-   <el-dialog> teleports to <body>, outside .osh-page's DOM subtree, so the
-   page's --dp-* tokens don't cascade in — app-standard literal hex from the
-   same token set is used instead (same approach as every other app modal). */
-:deep(.el-dialog.osh-review-modal) {
-    background: #ffffff;
-    border: 1px solid #E5E7EB;
-    border-radius: var(--el-border-radius-base, 6px);
-    padding: 0;
-    overflow: hidden;
-    box-shadow: var(--el-box-shadow-dark, 0 8px 28px rgba(0, 0, 0, 0.08));
-    font-family: var(--dp-font-sans, 'Inter', system-ui, sans-serif);
-}
-
-:deep(.el-dialog.osh-review-modal .el-dialog__header) { padding: 0; margin: 0; }
-:deep(.el-dialog.osh-review-modal .el-dialog__body) { padding: 0; }
-:deep(.el-dialog.osh-review-modal .el-dialog__footer) { padding: 0; }
-
-.osh-review-head { display: flex; align-items: center; gap: 12px; padding: 20px 24px; background: #fff; border-bottom: 1px solid #E5E7EB; }
-.osh-review-eyebrow { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #6F7677; margin-bottom: 2px; }
-.osh-review-title { font-size: 15px; font-weight: 700; color: #121516; }
-
-.osh-review-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 20px; max-height: 60vh; overflow-y: auto; }
-.osh-review-section__title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #6F7677; margin: 0 0 10px; }
-
-.osh-review-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font-size: 13px; border-bottom: 1px solid #F1F2F3; }
-.osh-review-row:last-child { border-bottom: none; }
-.osh-review-row__label { color: #6F7677; font-weight: 600; }
-.osh-review-row__value { color: #121516; font-weight: 600; }
-
-.osh-review-verified { display: inline-flex; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; background: var(--dp-surface-container-high, #E5E7EB); color: var(--dp-on-surface-variant, #4B5457); }
-.osh-review-verified--yes { background: var(--dp-secondary-container, #E5FAE7); color: var(--dp-on-secondary-container, #2F6B35); }
-
-.osh-review-bio { font-size: 13px; color: #4B5457; line-height: 1.6; margin: 0 0 10px; }
-
-.osh-review-stats { display: flex; gap: 10px; }
-.osh-review-stat { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; border: 1px solid var(--border); border-radius: 6px; background: #F5F6F7; }
-.osh-review-stat strong { font-size: 1.125rem; font-weight: 800; color: #121516; font-variant-numeric: tabular-nums; }
-.osh-review-stat span { font-size: 11px; font-weight: 600; color: #6F7677; text-transform: uppercase; letter-spacing: 0.04em; }
-
-.osh-review-footer {
-    /* Button tokens are defined here (not on .osh-page) because the
-       <el-dialog> teleports to <body> — the page's custom properties don't
-       cascade into it, so the primary confirm button would otherwise render
-       with no background. */
-    --primary: #000000;
-    --on-primary: #ffffff;
-    --surface: #ffffff;
-    --surface-muted: #F5F6F7;
-    --border: #E5E7EB;
-    --text: #121516;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
-    padding: 16px 24px;
-    background: #F5F6F7;
-    border-top: 1px solid #E5E7EB;
-}
-.osh-review-btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; font-size: 13px; font-weight: 600; padding: 0 16px; height: 36px; cursor: pointer; border: 1px solid transparent; font-family: inherit; transition: opacity 120ms ease, background 120ms ease; }
-.osh-review-btn--outline { background: var(--surface); border-color: var(--border); color: var(--text); }
-.osh-review-btn--outline:hover { background: var(--surface-muted); }
-.osh-review-btn--primary { background: var(--primary); color: var(--on-primary); }
-.osh-review-btn--primary:hover { opacity: 0.88; }
+.od-page *, .od-page *::before, .od-page *::after { box-sizing: border-box; }
+.od-card { min-width: 0; background: var(--dp-surface-container-lowest, #fff); border: 1px solid var(--dp-outline-variant, #E5E7EB); border-radius: var(--dp-card-radius, 6px); box-shadow: var(--dp-card-shadow, none); }
+.od-header { padding: var(--dp-card-content-padding, 16px); }
+.od-header__main { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.od-stack-xs, .od-stack-sm, .od-stack-2xs { display: flex; flex-direction: column; }
+.od-stack-xs { gap: 6px; }.od-stack-sm { gap: 10px; }.od-stack-2xs { gap: 2px; }
+.od-breadcrumb, .od-title-row, .od-meta-row, .od-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.od-breadcrumb { color: var(--dp-on-surface-variant, #4B5457); font-size: .75rem; font-weight: 600; }
+.od-breadcrumb a { color: inherit; text-decoration: none; }.od-breadcrumb a:hover { color: var(--dp-primary, #000000); }.od-breadcrumb strong { color: var(--dp-on-surface, #121516); }
+.od-title { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.015em; line-height: 1.27; }
+.od-meta-row { gap: 10px; color: var(--dp-on-surface-variant, #4B5457); font-size: .78rem; }.od-meta-row small { color: var(--dp-outline, #6F7677); }.od-meta-row strong { color: var(--dp-on-surface, #121516); }
+.od-reference { display: inline-flex; align-items: center; gap: 5px; }
+.od-copy-btn { display: inline-flex; align-items: center; justify-content: center; width: 23px; height: 23px; padding: 0; border: 1px solid var(--dp-outline-variant, #E5E7EB); border-radius: 5px; background: var(--dp-surface-container-lowest, #fff); color: var(--dp-on-surface-variant, #4B5457); cursor: pointer; }.od-copy-btn:hover { background: var(--dp-surface-container-low, #F5F6F7); }
+.od-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+.od-status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--dp-surface-container-low, #F5F6F7); color: var(--dp-on-surface-variant, #4B5457); font-size: .75rem; font-weight: 700; }
+.od-status-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--status-dot, #747b78); }
+.od-status-pill.is-green { --status-dot: #15803d; }.od-status-pill.is-amber { --status-dot: #a16207; }.od-status-pill.is-red { --status-dot: #b91c1c; }.od-status-pill.is-blue { --status-dot: #2563eb; }
+.od-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 8px 14px; border: 1px solid var(--dp-outline-variant, #E5E7EB); border-radius: var(--radius-control); font-family: inherit; font-size: .78rem; font-weight: 700; line-height: 1.25; cursor: pointer; transition: background-color 150ms ease, transform 120ms ease; }
+.od-btn:active { transform: scale(.98); }.od-btn--secondary { background: var(--dp-surface-container-lowest, #fff); color: var(--dp-on-surface, #121516); }.od-btn--secondary:hover { background: var(--dp-surface-container-low, #F5F6F7); }.od-btn--primary { background: var(--dp-primary, #000000); border-color: var(--dp-primary, #000000); color: var(--dp-on-primary, #fff); }.od-btn--primary:hover { background: var(--dp-primary-container, #262626); }
+.od-progress-card { padding: 18px 20px; }.od-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.od-step { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }.od-step.is-upcoming { opacity: .58; }
+.od-step__badge { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: 0 0 auto; border-radius: 50%; background: var(--dp-surface-container-high, #E5E7EB); color: var(--dp-on-surface-variant, #4B5457); }
+.od-step.is-done .od-step__badge { background: var(--dp-primary-fixed, #F1F2F3); color: var(--dp-on-primary-fixed, #121516); }.od-step.is-current .od-step__badge { background: var(--dp-secondary-container, #E5FAE7); color: var(--dp-on-secondary-fixed, #12310F); }
+.od-step__label { color: var(--dp-on-surface, #121516); font-size: .8rem; font-weight: 700; }.od-step__detail { color: var(--dp-on-surface-variant, #4B5457); font-size: .72rem; line-height: 1.4; }
+.od-terminal-state { display: flex; align-items: center; gap: 9px; color: var(--dp-on-surface-variant, #4B5457); font-size: .84rem; font-weight: 600; }.od-terminal-state.is-red { color: #b91c1c; }
+.od-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dp-card-gap, 12px); }.od-party-card { display: flex; flex-direction: column; gap: 10px; padding: var(--dp-card-content-padding, 16px); }
+.od-party-card__head, .od-section__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }.od-party-title { margin: 0; font-size: 1rem; font-weight: 700; }.od-party-contact { margin: 0; color: var(--dp-on-surface-variant, #4B5457); font-size: .84rem; font-weight: 600; }
+.od-micro-label { display: inline-flex; align-items: center; gap: 5px; color: var(--dp-outline, #6F7677); font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }.od-micro-label :deep(.el-icon) { font-size: 14px; }.od-chip { padding: 3px 8px; border-radius: var(--radius-control); background: var(--dp-surface-container-low, #F5F6F7); color: var(--dp-on-surface-variant, #4B5457); font-size: .7rem; font-weight: 700; }.od-chip.is-primary { background: var(--dp-primary-fixed, #F1F2F3); color: var(--dp-on-primary-fixed, #121516); }
+.od-section { overflow: hidden; }.od-section__head { padding: 14px 20px; background: color-mix(in srgb, var(--dp-surface-container-low, #F5F6F7) 65%, transparent); border-bottom: 1px solid var(--card-border); }.od-section__head--plain { padding: 0; border: 0; background: transparent; }.od-section__title { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--dp-on-surface, #121516); font-size: .95rem; font-weight: 750; }.od-section__title :deep(.el-icon) { color: var(--dp-primary, #000000); }
+.od-table-wrap { overflow-x: auto; }.od-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .82rem; }.od-table th { padding: 11px 16px; background: color-mix(in srgb, var(--dp-surface-container-low, #F5F6F7) 45%, transparent); color: var(--dp-on-surface-variant, #4B5457); font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }.od-table td { padding: 13px 16px; border-top: 1px solid var(--card-border); vertical-align: top; }.od-table tbody tr:hover { background: color-mix(in srgb, var(--dp-surface-container-low, #F5F6F7) 50%, transparent); }.od-table td strong { color: var(--dp-on-surface, #121516); }.od-table-sub { display: block; margin-top: 4px; color: var(--dp-on-surface-variant, #4B5457); font-size: .72rem; }.od-empty-row { padding: 22px !important; color: var(--dp-on-surface-variant, #4B5457); text-align: center; }.od-primary { color: var(--dp-primary, #000000); }.is-semibold { font-weight: 600; }.is-bold { font-weight: 700; }.is-right { text-align: right; }.od-muted-xs { margin: 0; color: var(--dp-on-surface-variant, #4B5457); font-size: .74rem; }
+.od-summary-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--dp-card-gap, 12px); align-items: stretch; }.od-col-5 { grid-column: span 5; }.od-col-4 { grid-column: span 4; }.od-col-3 { grid-column: span 3; }.od-info-card { display: flex; flex-direction: column; gap: 14px; padding: var(--dp-card-content-padding, 16px); }.od-info-card__head { display: flex; align-items: center; gap: 8px; }.od-dl { display: flex; flex-direction: column; gap: 10px; margin: 0; font-size: .8125rem; }.od-dl div { display: flex; justify-content: space-between; gap: 14px; }.od-dl dt { flex: 0 0 auto; color: var(--dp-on-surface-variant, #4B5457); }.od-dl dd { min-width: 0; margin: 0; color: var(--dp-on-surface, #121516); text-align: right; overflow-wrap: anywhere; }
+.od-finance-card { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: var(--dp-card-content-padding, 16px); background: var(--dp-surface-container-low, #F5F6F7); }.od-finance-card__foot { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--dp-outline-variant, #E5E7EB); }.od-finance-total, .od-finance-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }.od-finance-total { font-size: .8rem; font-weight: 700; }.od-finance-total strong { color: var(--dp-primary, #000000); font-size: 1.2rem; font-weight: 800; }.od-finance-meta { color: var(--dp-on-surface-variant, #4B5457); font-size: .72rem; }
+.od-note-box { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--dp-surface-container-low, #F5F6F7) 70%, transparent); }.od-note-text { margin: 0; color: var(--dp-on-surface, #121516); font-size: .8rem; line-height: 1.5; white-space: pre-line; }.od-dates-row { display: flex; flex-wrap: wrap; gap: 12px 28px; padding-top: 6px; font-size: .78rem; }.od-dates-row > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }.od-dates-row span { color: var(--dp-on-surface-variant, #4B5457); }
+.od-review-card { padding: 18px 20px; }.od-intent-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }.od-intent-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--card-border); border-radius: var(--radius-control); }.od-intent-identity { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }.od-intent-identity > div { display: grid; gap: 2px; }.od-intent-identity strong { font-size: .84rem; }.od-intent-identity small, .od-intent-stats { color: var(--dp-on-surface-variant, #4B5457); font-size: .74rem; }.od-intent-stats { display: flex; gap: 10px; }
+.osh-avatar { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: 0 0 auto; border-radius: 50%; font-size: .64rem; font-weight: 800; }
+:deep(.el-dialog.osh-review-modal) { background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; padding: 0; overflow: hidden; }.osh-review-head { display: flex; align-items: center; gap: 12px; padding: 18px 22px; border-bottom: 1px solid #e5e7eb; }.osh-review-eyebrow { color: #6F7677; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }.osh-review-title { color: #121516; font-size: 15px; font-weight: 700; }.osh-review-body { display: flex; flex-direction: column; gap: 18px; max-height: 60vh; overflow-y: auto; padding: 18px 22px; }.osh-review-section__title { margin: 0 0 8px; color: #6F7677; font-size: 12px; font-weight: 700; text-transform: uppercase; }.osh-review-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #f1f2f3; font-size: 13px; }.osh-review-row__label { color: #6F7677; font-weight: 600; }.osh-review-row__value { color: #121516; font-weight: 600; }.osh-review-verified { padding: 2px 8px; border-radius: 999px; background: #E5E7EB; font-size: 11px; font-weight: 700; }.osh-review-verified--yes { background: #F1F2F3; color: #121516; }.osh-review-bio { margin: 0 0 8px; color: #4B5457; font-size: 13px; line-height: 1.6; }.osh-review-stats { display: flex; gap: 10px; }.osh-review-stat { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F5F6F7; }.osh-review-footer { padding: 14px 22px; text-align: right; }.osh-review-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 8px 14px; border: 0; border-radius: 6px; background: #000000; color: #fff; font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; }
+@media (max-width: 1120px) { .od-col-5, .od-col-4, .od-col-3 { grid-column: span 12; } }
+@media (max-width: 768px) { .od-steps, .od-grid-2 { grid-template-columns: 1fr; }.od-intent-row { align-items: flex-start; flex-direction: column; }.od-intent-stats { flex-wrap: wrap; } }
+@media (max-width: 640px) { .od-header { padding: 16px; }.od-title { font-size: 1.4rem; }.od-actions, .od-actions .od-btn { width: 100%; }.od-section__head { padding: 12px 14px; }.od-table { min-width: 680px; }.od-summary-grid { gap: 12px; }.od-info-card, .od-finance-card { padding: 16px; } }
+@media print { .no-print { display: none !important; }.od-page { gap: 10px; }.od-card { box-shadow: none; } }
 </style>
