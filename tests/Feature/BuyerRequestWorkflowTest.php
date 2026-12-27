@@ -46,6 +46,46 @@ class BuyerRequestWorkflowTest extends TestCase
         $this->post(route('buyer-requests.store'), [])->assertRedirect(route('login'));
     }
 
+    public function test_my_requests_panel_includes_only_requests_submitted_or_answered_by_the_user(): void
+    {
+        $seller = User::factory()->create();
+        $submitted = LotRequest::query()->create($this->requestRecord($seller));
+        $buyer = User::factory()->create();
+        $responded = LotRequest::query()->create($this->requestRecord($buyer));
+        $unrelatedBuyer = User::factory()->create();
+        $unrelated = LotRequest::query()->create($this->requestRecord($unrelatedBuyer));
+        $business = BusinessProfile::query()->create([
+            'user_id' => $seller->id,
+            'business_name' => 'Activity Test Seller',
+            'business_type' => 'exporter',
+            'contact_email' => 'activity-test@example.test',
+        ]);
+        LotRequestQuote::query()->create([
+            'lot_request_id' => $responded->id,
+            'business_profile_id' => $business->id,
+            'seller_user_id' => $seller->id,
+            'created_by_user_id' => $seller->id,
+            'submitted_by_user_id' => $seller->id,
+            'quantity' => 500,
+            'unit' => 'kg',
+            'unit_price' => 4.25,
+            'currency' => 'USD',
+            'status' => 'submitted',
+        ]);
+
+        $this->actingAs($seller)->get(route('buyer-requests.index'))
+            ->assertInertia(fn ($page) => $page->where('myActivityRequests.data', function ($rows) use ($submitted, $responded, $unrelated): bool {
+                $byId = collect($rows)->keyBy('id');
+
+                return $byId->count() === 2
+                    && $byId->has($submitted->id)
+                    && $byId->has($responded->id)
+                    && ! $byId->has($unrelated->id)
+                    && $byId[$submitted->id]['is_my_request'] === true
+                    && $byId[$responded->id]['has_my_response'] === true;
+            }));
+    }
+
     public function test_matching_seller_receives_an_in_app_request_publication_notification_without_email(): void
     {
         Queue::fake();

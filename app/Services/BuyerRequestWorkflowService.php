@@ -120,7 +120,7 @@ class BuyerRequestWorkflowService
     /** @param array<string, mixed> $filters */
     public function publishedRequests(User $participant, array $filters): LengthAwarePaginator
     {
-        return $this->filteredQuery($filters)->where(function (Builder $query) use ($participant): void {
+        $query = $this->filteredQuery($filters)->where(function (Builder $query) use ($participant): void {
             $query->where('user_id', $participant->id)
                 ->orWhere(fn (Builder $legacy): Builder => $legacy->whereNull('user_id')->where('created_by_user_id', $participant->id))
                 ->orWhere(fn (Builder $open): Builder => $open->whereIn('status', ['published', 'pending', 'negotiating']))
@@ -131,9 +131,55 @@ class BuyerRequestWorkflowService
                     ->where('seller_user_id', $participant->id)
                     ->orWhere('submitted_by_user_id', $participant->id)
                     ->orWhere('created_by_user_id', $participant->id));
-        })
+        });
+
+        $query->when(($filters['view'] ?? 'all') === 'mine', fn (Builder $scope): Builder => $scope->where(function (Builder $mine) use ($participant): void {
+            $mine->where('user_id', $participant->id)
+                ->orWhere(fn (Builder $legacy): Builder => $legacy->whereNull('user_id')->where('created_by_user_id', $participant->id));
+        }));
+        $query->when(($filters['view'] ?? 'all') === 'open', fn (Builder $scope): Builder => $scope->whereIn('status', ['published', 'pending', 'negotiating']));
+        $query->when(($filters['view'] ?? 'all') === 'responses', fn (Builder $scope): Builder => $scope->whereHas('quotes', fn (Builder $quote): Builder => $quote
+            ->where('seller_user_id', $participant->id)
+            ->orWhere('submitted_by_user_id', $participant->id)
+            ->orWhere('created_by_user_id', $participant->id)));
+        $query->when(($filters['view'] ?? 'all') === 'closed', fn (Builder $scope): Builder => $scope->whereIn('status', ['fulfilled', 'cancelled', 'closed', 'expired', 'rejected']));
+
+        return $query
             ->withCount(['quotes as active_quotes_count' => fn (Builder $quotes): Builder => $quotes->where('status', '<>', 'withdrawn')])
             ->with(['user', 'createdBy', 'market'])->latest('published_at')->paginate(20)->withQueryString();
+    }
+
+    public function userActivityRequests(User $participant): \Illuminate\Database\Eloquent\Collection
+    {
+        $userQuote = fn (Builder $quotes): Builder => $quotes->where('seller_user_id', $participant->id)
+            ->orWhere('submitted_by_user_id', $participant->id)
+            ->orWhere('created_by_user_id', $participant->id);
+
+        return LotRequest::query()
+            ->where(function (Builder $query) use ($participant, $userQuote): void {
+                $query->where('user_id', $participant->id)
+                    ->orWhere(fn (Builder $legacy): Builder => $legacy->whereNull('user_id')->where('created_by_user_id', $participant->id))
+                    ->orWhereHas('quotes', $userQuote);
+            })
+            ->withCount(['quotes as active_quotes_count' => fn (Builder $quotes): Builder => $quotes->where('status', '<>', 'withdrawn')])
+            ->withExists(['quotes as has_my_response' => $userQuote])
+            ->with(['user', 'createdBy'])
+            ->latest('published_at')
+            ->limit(8)
+            ->get();
+    }
+
+    /** @return array{open: int, responses: int, negotiating: int, fulfilled: int} */
+    public function requestStats(): array
+    {
+        $negotiatingStatuses = ['negotiating', 'agreement_preparation', 'pending_signatures', 'fully_signed', 'pending_due_diligence', 'awaiting_information', 'due_diligence_approved', 'acknowledged'];
+
+        return [
+            'open' => LotRequest::query()->whereIn('status', ['published', 'pending', 'negotiating'])->count(),
+            'responses' => LotRequestQuote::query()->where('status', '<>', 'withdrawn')->count(),
+            'negotiating' => LotRequest::query()->whereIn('status', $negotiatingStatuses)->count(),
+            'fulfilled' => LotRequest::query()->where('status', 'fulfilled')->count(),
+        ];
     }
 
     /** Listing-specific negotiations for the Offers workspace, scoped using the same participant rules as Purchase Requests. */

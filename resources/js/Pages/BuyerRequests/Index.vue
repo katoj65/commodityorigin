@@ -1,15 +1,13 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
-import {
-    ArrowDown, ArrowRight, Calendar, CircleCheck, Coin, DataAnalysis, Files, Filter,
-    Location, Search, ShoppingCart, Tickets,
-} from '@element-plus/icons-vue';
+import { Link, router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import BuyerRequestDialog from '@/Components/Modals/BuyerRequestDialog.vue';
 
 const props = defineProps({
     requests: { type: Object, default: () => ({ data: [], links: [], meta: {} }) },
+    myActivityRequests: { type: Object, default: () => ({ data: [] }) },
+    requestStats: { type: Object, default: () => ({ open: 0, responses: 0, negotiating: 0, fulfilled: 0 }) },
     filters: { type: Object, default: () => ({}) },
     coffeeTypes: { type: Array, default: () => [] },
     grades: { type: Array, default: () => [] },
@@ -20,304 +18,334 @@ const props = defineProps({
 });
 
 const showCreate = ref(false);
-const showFilters = ref(false);
-const filters = ref({ ...props.filters });
-const rows = computed(() => props.requests?.data || []);
-const activeFilterCount = computed(() => Object.values(filters.value).filter((value) => value !== '' && value !== null && value !== undefined).length);
-const totalRequests = computed(() => props.requests?.meta?.total ?? rows.value.length);
-const publishedRequests = computed(() => rows.value.filter((request) => ['published', 'pending'].includes(request.status)).length);
-const quoteCount = computed(() => rows.value.reduce((total, request) => total + Number(request.quote_count || 0), 0));
-const requestsWithOffers = computed(() => rows.value.filter((request) => Number(request.quote_count || 0) > 0).length);
+const myActivityRequests = computed(() => props.myActivityRequests?.data || []);
 const dialogOptions = computed(() => ({
-    coffeeTypes: props.coffeeTypes,
-    grades: props.grades,
-    processingMethods: props.processingMethods,
-    origins: props.origins,
-    destinations: props.destinations,
-    currencies: props.currencies,
+    coffeeTypes: props.coffeeTypes, grades: props.grades, processingMethods: props.processingMethods,
+    origins: props.origins, destinations: props.destinations, currencies: props.currencies,
 }));
-
-const metrics = computed(() => [
-    { label: 'Requests found', value: totalRequests.value, unit: 'requests', icon: Tickets, note: 'Matching current filters' },
-    { label: 'Open on this page', value: publishedRequests.value, unit: 'open', icon: DataAnalysis, note: 'Accepting seller offers' },
-    { label: 'Seller responses', value: quoteCount.value, unit: 'offers', icon: Files, note: 'For requests on this page' },
-    { label: 'Requests with offers', value: requestsWithOffers.value, unit: 'requests', icon: ShoppingCart, note: 'At least one seller offer recorded' },
+const totalRequests = computed(() => props.requests?.meta?.total ?? props.requests?.data?.length ?? 0);
+const requestSummaryStats = computed(() => [
+    { label: 'Open requests', value: props.requestStats.open, detail: 'Across the platform', icon: 'bi-broadcast' },
+    { label: 'Responses received', value: props.requestStats.responses, detail: 'Active seller responses', icon: 'bi-chat-square-text' },
+    { label: 'Under negotiation', value: props.requestStats.negotiating, detail: 'Across the platform', icon: 'bi-arrow-left-right' },
+    { label: 'Fulfilled', value: props.requestStats.fulfilled, detail: 'Across the platform', icon: 'bi-check2-circle' },
 ]);
 
-function applyFilters() {
-    const query = Object.fromEntries(Object.entries(filters.value).filter(([, value]) => value !== '' && value != null));
+const requestTabs = [
+    { key: 'all', label: 'All Requests', icon: 'bi-collection' },
+    { key: 'mine', label: 'My Requests', icon: 'bi-person-check' },
+    { key: 'open', label: 'Open Requests', icon: 'bi-broadcast' },
+    { key: 'responses', label: 'My Responses', icon: 'bi-chat-square-text' },
+    { key: 'closed', label: 'Closed', icon: 'bi-archive' },
+];
+
+const activeTab = ref(props.filters?.view || 'all');
+
+const corridor = ref({
+    greeting: 'Buyer Requests',
+    subtitle: 'Publish coffee requirements, review seller quotations and track each sourcing request.',
+});
+
+const requestPreview = computed(() => (props.requests?.data || []).slice(0, 5).map((request) => ({
+    id: request.id,
+    code: request.request_number || `REQ-${request.id}`,
+    grade: [request.crop_type, request.variety, request.grade].filter(Boolean).join(' · ') || 'Coffee requirement',
+    volume: `${Number(request.quantity || 0).toLocaleString()} ${request.unit || 'kg'}`,
+    status: request.status || 'unknown',
+})));
+
+const tabSummaryStats = requestSummaryStats;
+
+function selectRequestTab(view) {
+    activeTab.value = view;
+    const query = { view };
     router.get(route('buyer-requests.index'), query, { preserveState: true, preserveScroll: true, replace: true });
 }
 
-function clearFilters() {
-    filters.value = {};
-    applyFilters();
+function requestStatusType(status) {
+    if (['published', 'pending', 'negotiating'].includes(status)) return 'success';
+    if (['cancelled', 'rejected'].includes(status)) return 'danger';
+    return 'info';
 }
 
-function visitPage(url) {
-    if (url) router.visit(url, { preserveScroll: true });
-}
-
-function formatQuantity(quantity, unit) {
-    const value = Number(quantity || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
-    return `${value} ${unit || 'kg'}`;
-}
-
-function formatDate(date) {
-    if (!date) return 'Date unavailable';
-    return new Date(date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-function displayVariety(request) {
-    const variety = String(request.variety || '').trim();
-    const grade = String(request.grade || '').trim();
-    return variety && variety.toLocaleLowerCase() !== grade.toLocaleLowerCase() ? variety : 'Coffee requirement';
-}
-
-function statusTone(status) {
-    if (['published', 'pending', 'accepted'].includes(status)) return 'mkt-tag-mini--secondary';
-    if (['cancelled', 'rejected', 'declined'].includes(status)) return 'mkt-tag-mini--error';
-    return 'mkt-tag-mini--neutral';
-}
-
-function statusLabel(status) {
-    const labels = {
-        agreement_preparation: 'Agreement prep',
-        pending_signatures: 'Signatures pending',
-        pending_due_diligence: 'Due diligence',
-        awaiting_information: 'Awaiting info',
-        due_diligence_approved: 'Review approved',
-        fully_signed: 'Fully signed',
-    };
-
-    return labels[status] || String(status || 'Unknown').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 </script>
 
 <template>
     <MainLayout title="Buyer Requests">
-        <Head title="Buyer Requests" />
-        <div class="br-page">
-            <section class="br-hero">
-                <div class="br-hero__top">
-                    <div>
-                        <h1 class="dp-display-md">Buyer Requests</h1>
-                        <p class="dp-body-md mkt-muted">Publish coffee requirements, review seller quotations and track each transaction.</p>
+        <div class="inv-page">
+            <header class="inv-hero">
+                <div class="inv-hero__top">
+                    <div class="inv-hero__text">
+                        <p class="inv-eyebrow">
+                            Bean Origin <span>/</span> Commodity Exchange <span>/</span> Buyer Requests
+                        </p>
+                        <div class="inv-title-row">
+                            <h1 class="dp-display-md inv-title">{{ corridor.greeting }}</h1>
+                        </div>
+                        <p class="dp-body-md inv-subtitle">{{ corridor.subtitle }}</p>
                     </div>
-                    <button type="button" class="br-button br-button--primary" @click="showCreate = true">
-                        <el-icon><ShoppingCart /></el-icon> Buy Coffee
+
+                </div>
+            </header>
+
+            <nav class="inv-category-nav" aria-label="Buyer request views">
+                <div class="inv-category-tabs" role="tablist">
+                    <button v-for="tab in requestTabs" :key="tab.key" type="button" role="tab"
+                        class="inv-category-tab" :aria-selected="activeTab === tab.key"
+                        :class="{ 'is-active': activeTab === tab.key }" @click="selectRequestTab(tab.key)">
+                        <i class="bi" :class="tab.icon" aria-hidden="true"></i>
+                        <span>{{ tab.label }}</span>
                     </button>
                 </div>
-                <div class="br-hero__status">
-                    <span class="br-live dp-caption"><i></i> Purchase request workspace</span>
-                    <span class="dp-caption">Published requirements</span>
-                    <span class="dp-caption">Live request data</span>
+                <div class="inv-category-actions">
+                    <el-button type="primary" class="inv-action-button inv-action-button--primary" @click="showCreate = true">
+                        <i class="bi bi-plus-circle" aria-hidden="true"></i> New request
+                    </el-button>
                 </div>
-            </section>
+            </nav>
 
-            <section class="br-metrics" aria-label="Buyer request summary">
-                <article v-for="metric in metrics" :key="metric.label" class="br-metric">
-                    <div class="br-metric__top"><span class="dp-label-md mkt-muted">{{ metric.label }}</span><el-icon><component :is="metric.icon" /></el-icon></div>
-                    <div class="br-metric__value dp-display-md">{{ metric.value }} <small class="dp-body-md mkt-muted">{{ metric.unit }}</small></div>
-                    <p class="dp-caption mkt-muted">{{ metric.note }}</p>
+            <section class="inv-tab-summary" aria-label="Exchange activity summary">
+                <article v-for="stat in tabSummaryStats" :key="stat.label" class="inv-tab-summary__item">
+                    <span class="inv-tab-summary__icon"><i class="bi" :class="stat.icon" aria-hidden="true"></i></span>
+                    <div class="inv-tab-summary__copy">
+                        <span class="inv-tab-summary__label">{{ stat.label }}</span>
+                        <strong>{{ stat.value }}</strong>
+                        <small>{{ stat.detail }}</small>
+                    </div>
                 </article>
             </section>
 
-            <section class="br-panel">
-                <div class="br-panel__head">
-                    <div>
-                        <h2 class="dp-headline-md"><el-icon><Tickets /></el-icon> Buyer Requests</h2>
-                        <p class="dp-caption mkt-muted">Filter published coffee requirements and open a request to review offers.</p>
+            <div class="inv-split-grid">
+                <section class="inv-card inv-split-grid__left inv-records buyer-my-requests-panel" aria-label="My Requests">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-record-heading"><h2>My Requests</h2></div>
+                        <span class="inv-chip inv-chip--fixed">{{ myActivityRequests.length }} recent</span>
                     </div>
-                    <div class="br-panel__tools">
-                        <span class="br-count">{{ totalRequests }} {{ totalRequests === 1 ? 'request' : 'requests' }}</span>
-                        <button
-                            type="button"
-                            class="br-filter-toggle"
-                            :aria-expanded="showFilters"
-                            aria-controls="buyer-request-filters"
-                            @click="showFilters = !showFilters"
-                        >
-                            <el-icon><Filter /></el-icon>
-                            <span>{{ showFilters ? 'Hide filters' : 'Show filters' }}</span>
-                            <span v-if="activeFilterCount" class="br-filter-count">{{ activeFilterCount }}</span>
-                            <el-icon class="br-filter-chevron" :class="{ 'is-expanded': showFilters }"><ArrowDown /></el-icon>
-                        </button>
+                    <div v-if="myActivityRequests.length" class="inv-table-frame buyer-my-requests-table-frame">
+                        <el-table :data="myActivityRequests" row-key="id" stripe class="inv-el-table buyer-my-requests-table" table-layout="fixed" style="width: 100%; min-width: 100%">
+                            <el-table-column label="Request details" width="48%">
+                                <template #default="{ row }">
+                                    <Link :href="route('buyer-requests.show', row.id)" class="inv-link">{{ row.request_number || `REQ-${row.id}` }}</Link>
+                                    <strong class="buyer-my-request-detail">{{ [row.crop_type, row.grade].filter(Boolean).join(' · ') || 'Coffee request' }}</strong>
+                                    <small class="buyer-my-request-route">{{ [row.origin, row.destination].filter(Boolean).join(' → ') || 'Route not specified' }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Quantity" width="20%">
+                                <template #default="{ row }"><span class="inv-mono">{{ Number(row.quantity || 0).toLocaleString() }} {{ row.unit || 'kg' }}</span></template>
+                            </el-table-column>
+                            <el-table-column label="Status & activity" width="32%">
+                                <template #default="{ row }">
+                                    <div class="buyer-my-request-status">
+                                        <el-tag :type="requestStatusType(row.status)" effect="plain" size="small">{{ row.status.replaceAll('_', ' ') }}</el-tag>
+                                        <span class="buyer-request-activity"><i class="bi" :class="row.is_my_request ? 'bi-person-check' : 'bi-chat-square-text'" aria-hidden="true"></i>{{ row.is_my_request ? (row.has_my_response ? 'Submitted & responded' : 'Submitted') : 'Responded' }}</span>
+                                    </div>
+                                </template>
+                            </el-table-column>
+                        </el-table>
                     </div>
-                </div>
-
-                <Transition name="br-filter-panel">
-                <form v-if="showFilters" id="buyer-request-filters" class="br-filters" @submit.prevent="applyFilters">
-                    <el-input v-model="filters.search" clearable placeholder="Search reference, type, variety or grade">
-                        <template #prefix><el-icon><Search /></el-icon></template>
-                    </el-input>
-                    <el-select v-model="filters.coffee_type" clearable placeholder="Coffee type">
-                        <el-option v-for="item in coffeeTypes" :key="item" :label="item" :value="item" />
-                    </el-select>
-                    <el-input v-model="filters.origin" clearable placeholder="Origin" />
-                    <el-input v-model="filters.destination" clearable placeholder="Destination" />
-                    <el-input v-model="filters.grade" clearable placeholder="Grade" />
-                    <el-button native-type="submit" type="primary"><el-icon><Search /></el-icon> Search</el-button>
-                    <el-button @click="clearFilters">Reset</el-button>
-                    <details class="br-advanced">
-                        <summary>More filters</summary>
-                        <div class="br-advanced__fields">
-                            <el-input v-model="filters.variety" clearable placeholder="Variety" />
-                            <el-input v-model="filters.min_quantity" type="number" min="0" placeholder="Minimum quantity" />
-                            <el-input v-model="filters.max_quantity" type="number" min="0" placeholder="Maximum quantity" />
-                            <el-input v-model="filters.date_from" type="date" aria-label="Request date from" />
-                            <el-input v-model="filters.date_to" type="date" aria-label="Request date to" />
-                            <el-select v-model="filters.status" clearable placeholder="Status">
-                                <el-option v-for="status in ['published','pending','negotiating','agreement_preparation','pending_signatures','pending_due_diligence','awaiting_information','due_diligence_approved','acknowledged','rejected','closed','cancelled']" :key="status" :label="statusLabel(status)" :value="status" />
-                            </el-select>
-                        </div>
-                    </details>
-                </form>
-                </Transition>
-
-                <div v-if="rows.length" class="br-request-list">
-                    <article v-for="request in rows" :key="request.id" class="br-request">
-                        <div class="br-request__identity">
-                            <div class="br-request__top">
-                                <span class="br-published dp-caption"><el-icon><Calendar /></el-icon> Published {{ formatDate(request.published_at) }}</span>
-                                <span class="br-status mkt-tag-mini" :class="statusTone(request.status)">{{ statusLabel(request.status) }}</span>
+                    <div v-if="myActivityRequests.length" class="buyer-my-requests-mobile">
+                        <article v-for="row in myActivityRequests" :key="row.id" class="buyer-request-mobile-card">
+                            <div class="buyer-request-mobile-card__top">
+                                <Link :href="route('buyer-requests.show', row.id)" class="buyer-request-preview__link">{{ row.request_number || `REQ-${row.id}` }}</Link>
+                                <el-tag :type="requestStatusType(row.status)" effect="plain" size="small">{{ row.status.replaceAll('_', ' ') }}</el-tag>
                             </div>
-                            <div class="br-coffee">
-                                <span class="mkt-tag-mini" :class="request.crop_type?.toLowerCase() === 'arabica' ? 'mkt-tag-mini--secondary' : 'mkt-tag-mini--primary'">{{ request.crop_type }}</span>
-                                <h3 class="dp-body-lg mkt-strong">{{ displayVariety(request) }}</h3>
-                                <p class="dp-caption mkt-muted">{{ request.grade || 'Grade not specified' }}<template v-if="request.processing_method"> <span>·</span> {{ request.processing_method }}</template><template v-if="request.screen_size"> <span>·</span> Screen {{ request.screen_size }}</template></p>
+                            <strong class="buyer-my-request-detail">{{ [row.crop_type, row.grade].filter(Boolean).join(' · ') || 'Coffee request' }}</strong>
+                            <small class="buyer-my-request-route">{{ [row.origin, row.destination].filter(Boolean).join(' → ') || 'Route not specified' }}</small>
+                            <div class="buyer-request-mobile-card__bottom">
+                                <span class="buyer-request-mobile-card__quantity"><i class="bi bi-box-seam" aria-hidden="true"></i>{{ Number(row.quantity || 0).toLocaleString() }} {{ row.unit || 'kg' }}</span>
+                                <span class="buyer-request-activity"><i class="bi" :class="row.is_my_request ? 'bi-person-check' : 'bi-chat-square-text'" aria-hidden="true"></i>{{ row.is_my_request ? (row.has_my_response ? 'Submitted & responded' : 'Submitted') : 'Responded' }}</span>
                             </div>
-                        </div>
-                        <div class="br-quantity"><strong class="dp-display-md dp-mono">{{ formatQuantity(request.quantity, request.unit) }}</strong><span class="dp-caption mkt-muted">required volume</span></div>
-                        <div v-if="request.origin || request.destination" class="br-route">
-                            <span v-if="request.origin" class="br-route__point">
-                                <el-icon><Location /></el-icon>
-                                <span class="br-route__copy"><b>Origin</b><strong>{{ request.origin }}</strong></span>
-                            </span>
-                            <el-icon v-if="request.origin && request.destination" class="br-route__arrow"><ArrowRight /></el-icon>
-                            <span v-if="request.destination" class="br-route__point">
-                                <el-icon><Location /></el-icon>
-                                <span class="br-route__copy"><b>Destination</b><strong>{{ request.destination }}</strong></span>
-                            </span>
-                        </div>
-                        <div class="br-specs">
-                            <span v-if="request.preferred_delivery_date" class="dp-caption"><el-icon><Calendar /></el-icon><b>Delivery</b>{{ formatDate(request.preferred_delivery_date) }}</span>
-                            <span v-if="request.target_price" class="dp-caption"><el-icon><Coin /></el-icon><b>Target</b>{{ request.currency || 'USD' }} {{ request.target_price }}</span>
-                        </div>
-                        <footer class="br-request__foot">
-                            <span class="br-responses dp-caption"><el-icon><CircleCheck /></el-icon><strong>{{ Number(request.quote_count || 0) }} Quotations</strong></span>
-                            <Link :href="route('buyer-requests.show', request.id)" class="br-details dp-caption">View request <el-icon><ArrowRight /></el-icon></Link>
-                        </footer>
-                    </article>
-                </div>
-                <div v-else class="br-empty">
-                    <el-icon><Search /></el-icon>
-                    <h3>No buyer requests found</h3>
-                    <p>Adjust your filters or create a coffee request to begin sourcing.</p>
-                    <button type="button" class="br-button br-button--primary" @click="showCreate = true"><el-icon><ShoppingCart /></el-icon> Buy Coffee</button>
-                </div>
+                        </article>
+                    </div>
+                    <div v-else class="buyer-request-preview-empty">You have not submitted a request or response yet.</div>
+                </section>
 
-                <nav v-if="requests?.links?.length > 3" class="br-pagination" aria-label="Buyer request pages">
-                    <button v-for="(link, index) in requests.links" :key="index" type="button" :disabled="!link.url" :class="{ active: link.active }" @click="visitPage(link.url)" v-html="link.label" />
-                </nav>
-            </section>
+                <section class="inv-card inv-split-grid__right buyer-port-panel buyer-requests-panel" aria-label="Requests">
+                    <div class="inv-card__head buyer-requests-panel__head">
+                        <div class="inv-card__head-label">
+                            <i class="bi bi-file-earmark-text inv-tone-text" aria-hidden="true"></i>
+                            <span>Requests</span>
+                        </div>
+                        <div class="inv-category-actions">
+                            <span class="inv-chip inv-chip--fixed">{{ totalRequests }} total</span>
+                        </div>
+                    </div>
+                    <div v-if="requestPreview.length" class="buyer-request-preview-wrap">
+                        <el-table :data="requestPreview" class="buyer-request-preview" size="small" table-layout="fixed" style="width: 100%">
+                            <el-table-column min-width="145">
+                                <template #header><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Request</template>
+                                <template #default="{ row }">
+                                    <Link :href="route('buyer-requests.show', row.id)" class="buyer-request-preview__link">{{ row.code }}</Link>
+                                    <span class="buyer-request-preview__detail">{{ row.grade }}</span>
+                                </template>
+                            </el-table-column>
+                            <el-table-column prop="volume" width="105">
+                                <template #header><i class="bi bi-box-seam" aria-hidden="true"></i> Quantity</template>
+                            </el-table-column>
+                            <el-table-column width="105">
+                                <template #header><i class="bi bi-circle-half" aria-hidden="true"></i> Status</template>
+                                <template #default="{ row }">
+                                    <el-tag :type="requestStatusType(row.status)" effect="plain" size="small">{{ row.status.replaceAll('_', ' ') }}</el-tag>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+                    <div v-if="requestPreview.length" class="buyer-request-preview-mobile">
+                        <article v-for="row in requestPreview" :key="row.id" class="buyer-request-mobile-card">
+                            <div class="buyer-request-mobile-card__top">
+                                <Link :href="route('buyer-requests.show', row.id)" class="buyer-request-preview__link">{{ row.code }}</Link>
+                                <el-tag :type="requestStatusType(row.status)" effect="plain" size="small">{{ row.status.replaceAll('_', ' ') }}</el-tag>
+                            </div>
+                            <strong class="buyer-my-request-detail">{{ row.grade }}</strong>
+                            <div class="buyer-request-mobile-card__bottom">
+                                <span class="buyer-request-mobile-card__quantity"><i class="bi bi-box-seam" aria-hidden="true"></i>{{ row.volume }}</span>
+                                <span class="buyer-request-mobile-card__open">Open request <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+                            </div>
+                        </article>
+                    </div>
+                    <div v-else class="buyer-request-preview-empty">No requests to display.</div>
+                </section>
+            </div>
+
         </div>
         <BuyerRequestDialog v-model="showCreate" :options="dialogOptions" />
     </MainLayout>
 </template>
 
 <style scoped>
-.br-page { --br-primary: var(--dp-primary); --br-ink: var(--dp-on-surface); --br-muted: var(--dp-on-surface-variant); display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: none; margin: -24px 0 0; padding: 0; color: var(--br-ink); font-family: var(--dp-font-sans); }
-.mkt-muted { color: var(--dp-on-surface-variant); }
-.mkt-strong { color: var(--dp-on-surface); font-weight: 700; }
-.mkt-icon--primary { color: var(--dp-primary); }
-.mkt-icon--neutral { color: var(--dp-on-surface-variant); }
-.br-hero { padding: 0 0 20px; border: 0; border-bottom: 1px solid var(--dp-outline-variant); border-radius: 0; background: transparent; }
-.br-hero__top { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.br-eyebrow { display: inline-flex; align-items: center; gap: 7px; color: var(--dp-on-surface-variant); }
-.br-hero h1 { margin: 0 0 6px; }
-.br-hero p { margin: 0; }
-.br-hero__status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; padding: 10px 14px; border-radius: 8px; background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); }
-.br-live { display: inline-flex; align-items: center; gap: 7px; color: var(--dp-on-surface); font-weight: 700; }
-.br-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--dp-secondary); }
-.br-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px 24px; }
-.br-metric { display: flex; min-width: 0; flex-direction: column; gap: 6px; padding: 14px; border-radius: 8px; background: var(--dp-surface-container-low); }
-.br-metric__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.br-metric__top .el-icon { color: var(--dp-primary); font-size: 16px; }
-.br-metric__value { display: flex; align-items: baseline; gap: 6px; margin: 0; }
-.br-metric__value small { font-size: 12px; font-weight: 600; letter-spacing: 0; }
-.br-metric p { margin: 0; }
-.br-panel { display: flex; flex-direction: column; gap: 16px; padding: 20px; border: 1px solid var(--dp-outline-variant); border-radius: var(--dp-card-radius); background: var(--dp-surface-container-lowest); box-shadow: var(--dp-card-shadow); }
-.br-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.br-panel__head h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
-.br-panel__head h2 .el-icon { color: var(--dp-primary); }
-.br-panel__head p { margin: 4px 0 0; }
-.br-count { padding: 5px 9px; border-radius: 6px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; white-space: nowrap; }
-.br-panel__tools { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
-.br-filter-toggle { display: inline-flex; min-height: 32px; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--dp-surface-container-high); color: var(--dp-on-surface); cursor: pointer; font-family: var(--dp-font-sans); font-size: 11px; font-weight: 700; white-space: nowrap; }
-.br-filter-toggle:hover { background: var(--dp-surface-container-highest); }
-.br-filter-count { display: inline-flex; min-width: 17px; height: 17px; align-items: center; justify-content: center; padding: 0 4px; border-radius: 9px; background: var(--dp-primary); color: var(--dp-on-primary); font-size: 10px; }
-.br-filter-chevron { transition: transform .18s ease; }
-.br-filter-chevron.is-expanded { transform: rotate(180deg); }
-.br-filter-panel-enter-active,.br-filter-panel-leave-active { overflow: hidden; transition: opacity .16s ease,transform .16s ease; }
-.br-filter-panel-enter-from,.br-filter-panel-leave-to { opacity: 0; transform: translateY(-6px); }
-.br-filters { display: grid; grid-template-columns: minmax(150px,1.6fr) repeat(4,minmax(85px,1fr)) auto auto; gap: 6px; padding: 10px; border-radius: 8px; background: var(--dp-surface-container-low); }
-.br-filters :deep(.el-input),.br-filters :deep(.el-select) { width: 100%; min-width: 0; }
-.br-filters :deep(.el-input__wrapper),.br-filters :deep(.el-select__wrapper) { min-height: 32px; padding: 0 8px; box-shadow: none; }
-.br-filters :deep(.el-input__inner),.br-filters :deep(.el-select__placeholder),.br-filters :deep(.el-select__selected-item) { font-size: 11px; }
-.br-filters :deep(.el-button) { min-height: 32px; margin: 0; padding: 7px 10px; border-radius: 8px; font-family: var(--dp-font-sans); font-size: 11px; font-weight: 700; }
-.br-filters :deep(.el-button--primary) { border: 0; background: var(--dp-primary); color: var(--dp-on-primary); }
-.br-filters :deep(.el-button--primary:hover) { background: var(--dp-primary-container); color: var(--dp-on-primary-container); }
-.br-advanced { grid-column: 1/-1; padding-top: 9px; border-top: 1px solid var(--dp-outline-variant); }
-.br-advanced summary { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 650; cursor: pointer; }
-.br-advanced__fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
-.br-request-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: start; gap: 12px; }
-.br-request { display: flex; min-width: 0; align-self: start; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--dp-outline-variant); border-radius: 10px; background: var(--dp-surface-container-lowest); box-shadow: 0 2px 8px rgb(20 39 31 / 4%); transition: border-color .15s ease,box-shadow .15s ease,transform .15s ease; }
-.br-request:hover { transform: translateY(-1px); border-color: var(--dp-outline); box-shadow: 0 5px 14px rgb(20 39 31 / 7%); }
-.br-request__top,.br-published,.br-request__foot,.br-responses,.br-details { display: flex; align-items: center; }
-.br-request__identity { display: grid; min-width: 0; gap: 9px; }
-.br-request__top { justify-content: space-between; gap: 8px; }
-.br-published { gap: 4px; color: var(--dp-on-surface-variant); font-weight: 500; }
-.mkt-tag-mini { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; border: 0; border-radius: 6px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
-.mkt-tag-mini--primary { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
-.mkt-tag-mini--secondary { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
-.mkt-tag-mini--neutral { background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); }
-.mkt-tag-mini--error { background: var(--dp-error-container); color: var(--dp-on-error-container); }
-.br-coffee { min-width: 0; }
-.br-coffee h3 { margin: 4px 0 1px; }
-.br-coffee p { margin: 0; }
-.br-quantity { display: grid; min-width: 0; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--dp-surface-container-low); color: var(--dp-primary); }
-.br-quantity strong { display: block; overflow-wrap: anywhere; font-size: clamp(20px,1.7vw,25px); line-height: 1.2; }
-.br-quantity span { display: block; }
-.br-route { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--dp-surface-container-low); }
-.br-route__point { display: grid; min-width: 0; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: 6px; color: var(--dp-on-surface); }
-.br-route__point > .el-icon { margin-top: 2px; color: var(--dp-on-surface-variant); }
-.br-route__copy { display: grid; min-width: 0; gap: 1px; }
-.br-route__copy b { color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
-.br-route__copy strong { overflow-wrap: anywhere; color: var(--dp-on-surface); font-size: 12px; font-weight: 600; line-height: 1.35; }
-.br-route__arrow { color: var(--dp-primary); }
-.br-specs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start; gap: 7px 9px; }
-.br-specs span { display: flex; min-width: 0; align-items: center; gap: 5px; overflow-wrap: anywhere; color: var(--dp-on-surface); }
-.br-specs .el-icon { flex: 0 0 auto; color: var(--dp-on-surface-variant); }
-.br-specs b { color: var(--dp-on-surface-variant); font-weight: 600; }
-.br-request__foot { min-width: 0; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--dp-outline-variant); }
-.br-responses { gap: 5px; color: var(--dp-on-surface-variant); }
-.br-responses .el-icon { color: var(--dp-primary); }
-.br-details { gap: 5px; color: var(--dp-primary); font-weight: 700; text-decoration: none; white-space: nowrap; }
-.br-details:hover { text-decoration: underline; }
-.br-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border: 0; border-radius: 8px; font-family: var(--dp-font-sans); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: background .15s ease,color .15s ease; }
-.br-button--primary { background: var(--dp-primary); color: var(--dp-on-primary); }
-.br-button--primary:hover { background: var(--dp-primary-container); color: var(--dp-on-primary-container); }
-.br-empty { padding: 44px 16px; color: var(--dp-on-surface-variant); text-align: center; }
-.br-empty>.el-icon { color: var(--dp-on-surface-variant); font-size: 25px; }
-.br-empty h3 { margin: 8px 0 4px; color: var(--dp-on-surface); }
-.br-empty p { margin: 0 0 14px; }
-.br-pagination { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--dp-outline-variant); }
-.br-pagination button { padding: 7px 10px; border: 1px solid var(--dp-outline-variant); border-radius: 6px; background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); cursor: pointer; font-family: var(--dp-font-sans); font-size: 12px; }
-.br-pagination button.active { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
-.br-pagination button:disabled { opacity: .45; cursor: default; }
-@media(max-width:1100px) { .br-request-list { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media(max-width:820px) { .br-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .br-filters>*:first-child { grid-column: 1/-1; } .br-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media(max-width:760px) { .br-page { gap: 16px; margin-top: -8px; } .br-hero__top { align-items: flex-start; flex-direction: column; } .br-panel { padding: 15px; } .br-request-list { grid-template-columns: minmax(0,1fr); } }
-@media(max-width:520px) { .br-panel__head { flex-wrap: wrap; } .br-panel__tools { width: 100%; justify-content: space-between; } .br-filters { grid-template-columns: 1fr; } .br-filters>*:first-child,.br-advanced { grid-column: auto; } .br-advanced__fields { grid-template-columns: 1fr; } .br-metrics { gap: 8px; } .br-metric { padding: 11px; } .br-request { gap: 12px; padding: 13px; } .br-request__top { align-items: flex-start; flex-direction: column; } .br-specs { grid-template-columns: 1fr; } }
+.bi { line-height: 1; }
+
+.inv-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 14px; color: var(--dp-on-surface); }
+.inv-mono { font-family: var(--dp-font-mono); }
+.inv-muted { color: var(--dp-on-surface-variant); }
+.inv-strong { font-weight: 700; color: var(--dp-on-surface); }
+.inv-small { font-size: 11px; }
+.inv-block { display: block; }
+.inv-tone-text { color: var(--dp-primary); }
+.inv-tone-text--secondary { color: var(--dp-on-secondary-container); }
+.inv-link { font-size: 12px; font-weight: 700; color: var(--dp-primary); text-decoration: none; }
+.inv-link:hover { text-decoration: underline; }
+
+.inv-hero { background: transparent; padding: 0; }
+.inv-hero__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.inv-hero__text { min-width: 0; }
+.inv-eyebrow { margin: 0; color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.inv-eyebrow span { padding: 0 5px; color: var(--dp-outline); }
+.inv-eyebrow-sm { color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.inv-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
+.inv-title { margin: 0; font-size: 1.75rem; line-height: 1.2; font-weight: 800; letter-spacing: -.025em; color: var(--dp-on-surface); }
+.inv-subtitle { font-size: .8125rem; line-height: 1.5; color: var(--dp-on-surface-variant); margin: 0; }
+
+.inv-tab-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.inv-tab-summary__item { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 11px 13px; border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--dp-surface-container-lowest); }
+.inv-tab-summary__icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid var(--card-border); border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 16px; }
+.inv-tab-summary__copy { display: grid; min-width: 0; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; }
+.inv-tab-summary__label { color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 650; }
+.inv-tab-summary__copy strong { grid-column: 2; grid-row: 1 / span 2; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 1.2rem; line-height: 1; font-weight: 800; }
+.inv-tab-summary__copy small { color: var(--dp-on-surface-variant); font-size: .6875rem; line-height: 1.35; }
+
+.inv-category-nav { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
+.inv-category-tabs { display: flex; flex: 0 1 auto; min-width: 0; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+.inv-category-tabs::-webkit-scrollbar { display: none; }
+.inv-category-tab { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--dp-on-surface-variant); font: 700 .78125rem/1.2 var(--dp-font-sans); cursor: pointer; white-space: nowrap; }
+.inv-category-tab:hover:not(.is-active) { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
+.inv-category-tab.is-active { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
+.inv-tab-count { display: inline-flex; min-width: 20px; padding: 2px 6px; border-radius: 999px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font: 700 .65625rem/1 var(--dp-font-mono); }
+.inv-category-tab.is-active .inv-tab-count { background: rgb(255 255 255 / 16%); color: var(--dp-on-primary); }
+
+.inv-category-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.inv-action-button.el-button { min-height: 34px; height: 34px; margin: 0; padding: 0 10px; border-color: var(--dp-outline-variant); border-radius: var(--radius-control); background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 700; }
+.inv-action-button.el-button:hover { border-color: var(--dp-primary); background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.inv-action-button.el-button i { margin-right: 4px; font-size: 13px; }
+.inv-action-button--primary.el-button, .inv-action-button--primary.el-button:hover { border-color: #000; background: #000; color: #fff; }
+.inv-btn--block { width: 100%; }
+
+.inv-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--card-border); border-radius: var(--radius-card); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.inv-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.inv-card__head-label { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; text-transform: uppercase; color: var(--dp-on-surface); }
+.inv-card__title-plain { font-size: .875rem; font-weight: 750; color: var(--dp-on-surface); }
+
+.inv-stat__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 14px; }
+.inv-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--dp-surface-container-high); overflow: hidden; margin: 6px 0; }
+.inv-bar__fill { height: 100%; border-radius: 999px; background: var(--dp-primary); }
+.inv-bar__fill.is-secondary { background: var(--dp-secondary); }
+
+.inv-split-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; }
+.inv-split-grid__left { grid-column: span 5; }
+.inv-split-grid__right { grid-column: span 7; }
+.buyer-port-panel { order: 1; }
+.buyer-my-requests-panel { order: 2; }
+.buyer-requests-panel { padding: 0; gap: 0; overflow: hidden; }
+.buyer-requests-panel__head { padding: 14px; border-bottom: 1px solid var(--dp-outline-variant); }
+.buyer-request-preview-wrap { min-width: 0; width: 100%; }
+.buyer-request-preview { display: block; width: 100% !important; min-width: 100%; }
+.buyer-request-preview__link { display: block; overflow: hidden; color: var(--dp-primary); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.buyer-request-preview__detail { display: block; overflow: hidden; margin-top: 2px; color: var(--dp-on-surface-variant); font-size: .6875rem; text-overflow: ellipsis; white-space: nowrap; }
+.buyer-request-preview-empty { padding: 16px 10px; color: var(--dp-on-surface-variant); font-size: .8125rem; text-align: center; }
+.buyer-request-activity { display: inline-flex; align-items: center; gap: 5px; color: var(--dp-on-surface); font-size: .75rem; font-weight: 650; }
+.buyer-my-requests-table-frame { width: 100%; min-width: 0; overflow: hidden; }
+.buyer-my-requests-table { width: 100% !important; min-width: 100%; }
+:deep(.buyer-my-requests-table .el-table__inner-wrapper),
+:deep(.buyer-my-requests-table .el-table__header-wrapper),
+:deep(.buyer-my-requests-table .el-table__body-wrapper),
+:deep(.buyer-my-requests-table table) { width: 100% !important; min-width: 100%; }
+.buyer-my-request-detail { display: block; overflow-wrap: anywhere; margin-top: 3px; color: var(--dp-on-surface); font-size: .75rem; line-height: 1.35; }
+.buyer-my-request-route { display: block; overflow-wrap: anywhere; margin-top: 3px; color: var(--dp-on-surface-variant); font-size: .6875rem; line-height: 1.35; }
+.buyer-my-request-status { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 5px; }
+.buyer-my-requests-mobile, .buyer-request-preview-mobile { display: none; }
+:deep(.buyer-my-requests-table .cell) { padding-right: 6px; padding-left: 6px; white-space: normal; }
+:deep(.buyer-my-requests-table .el-table__header-wrapper .cell) { overflow-wrap: anywhere; line-height: 1.25; }
+:deep(.buyer-request-preview .el-table__cell) { padding: 7px 0; }
+:deep(.buyer-request-preview .cell) { padding-right: 8px; padding-left: 8px; }
+:deep(.buyer-request-preview .el-table__inner-wrapper),
+:deep(.buyer-request-preview .el-table__header-wrapper),
+:deep(.buyer-request-preview .el-table__body-wrapper),
+:deep(.buyer-request-preview table) { width: 100% !important; min-width: 100%; }
+:deep(.buyer-request-preview th .cell i) { margin-right: 4px; color: var(--dp-primary); }
+
+.inv-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 4px; font-size: .6875rem; font-family: var(--dp-font-mono); font-weight: 700; background: var(--dp-surface-container); color: var(--dp-on-surface); white-space: nowrap; }
+.inv-chip--fixed { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
+
+.inv-records { padding: 0; gap: 0; overflow: hidden; }
+.inv-record-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border-bottom: 1px solid var(--dp-outline-variant); flex-wrap: wrap; }
+.inv-record-heading h2 { margin: 0; font-size: 1rem; font-weight: 750; color: var(--dp-on-surface); }
+.inv-table-frame { width: 100%; overflow-x: auto; background: var(--dp-surface-container-lowest); }
+.inv-row-primary { color: var(--dp-on-surface); font-weight: 700; }
+.inv-row-secondary { display: block; margin-top: 2px; color: var(--dp-on-surface-variant); font-size: .75rem; }
+:deep(.inv-el-table) { --el-table-border-color: var(--dp-outline-variant); --el-table-header-bg-color: var(--dp-surface-container-low); --el-table-row-hover-bg-color: var(--dp-surface-container-low); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .875rem; }
+:deep(.inv-el-table td.el-table__cell) { height: 58px; }
+:deep(.inv-el-table .el-button.is-link) { color: var(--dp-primary); font-weight: 700; }
+
+@media (max-width: 1100px) {
+    .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 960px) {
+    .inv-split-grid__left, .inv-split-grid__right { grid-column: span 12; }
+}
+@media (max-width: 640px) {
+    .inv-page { gap: 12px; }
+    .inv-hero__top { gap: 8px; }
+    .inv-title { font-size: 1.5rem; }
+    .inv-category-nav { align-items: stretch; padding: 6px; }
+    .inv-category-tabs { width: 100%; flex-basis: 100%; padding-bottom: 2px; }
+    .inv-category-tab { min-height: 40px; padding: 7px 9px; }
+    .inv-category-actions { justify-content: flex-end; width: 100%; }
+    .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .inv-tab-summary__item { gap: 7px; padding: 9px; }
+    .inv-tab-summary__icon { width: 29px; height: 29px; flex-basis: 29px; font-size: 14px; }
+    .inv-tab-summary__copy { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+    .inv-tab-summary__copy strong { grid-column: 1; grid-row: auto; font-size: 1rem; }
+    .inv-tab-summary__copy small { font-size: .625rem; }
+    .inv-split-grid { gap: 10px; }
+    .inv-card { padding: 11px; gap: 10px; }
+    .inv-record-toolbar { padding: 10px; }
+    .buyer-my-requests-table-frame, .buyer-request-preview-wrap { display: none; }
+    .buyer-my-requests-mobile, .buyer-request-preview-mobile { display: grid; gap: 8px; width: 100%; }
+    .buyer-request-mobile-card { display: flex; min-width: 0; flex-direction: column; gap: 5px; padding: 10px; border: 1px solid var(--card-border); border-radius: 7px; background: var(--dp-surface-container-lowest); }
+    .buyer-request-mobile-card__top, .buyer-request-mobile-card__bottom { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
+    .buyer-request-mobile-card__bottom { flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--dp-outline-variant); }
+    .buyer-request-mobile-card__quantity, .buyer-request-mobile-card__open { display: inline-flex; align-items: center; gap: 5px; color: var(--dp-on-surface-variant); font-size: .6875rem; }
+    .buyer-request-mobile-card__quantity { font-family: var(--dp-font-mono); }
+    .buyer-request-mobile-card__open { color: var(--dp-primary); font-weight: 700; }
+}
 </style>

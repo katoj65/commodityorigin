@@ -57,6 +57,7 @@ class BuyerRequestsController extends Controller
                 'pending_due_diligence', 'awaiting_information', 'due_diligence_approved', 'acknowledged',
                 'rejected', 'cancelled', 'closed', 'fulfilled', 'approved',
             ])],
+            'view' => ['nullable', Rule::in(['all', 'mine', 'open', 'responses', 'closed'])],
         ]);
 
         $user = $request->user();
@@ -64,6 +65,8 @@ class BuyerRequestsController extends Controller
 
         return Inertia::render('BuyerRequests/Index', [
             'requests' => LotRequestResource::collection($requests),
+            'myActivityRequests' => LotRequestResource::collection($this->requests->userActivityRequests($user)),
+            'requestStats' => $this->requests->requestStats(),
             'filters' => $filters,
             'coffeeTypes' => $this->coffeeTypes(),
             'grades' => $this->options(CoffeeGrade::class),

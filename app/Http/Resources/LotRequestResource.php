@@ -17,6 +17,8 @@ class LotRequestResource extends JsonResource
             'market_id' => $this->market_id,
             'market_title' => $this->whenLoaded('market', fn () => $this->market?->title),
             'buyer_name' => $creator?->name,
+            'is_my_request' => $request->user() !== null && (int) ($this->created_by_user_id ?? $this->user_id) === (int) $request->user()->id,
+            'has_my_response' => (bool) ($this->has_my_response ?? false),
             'crop_type' => $this->crop_type,
             'quantity' => (float) $this->quantity,
             'unit' => $this->unit ?: 'kg',
