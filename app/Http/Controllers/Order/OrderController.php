@@ -57,6 +57,7 @@ class OrderController extends Controller
             'orders' => OrderResource::collection($this->orders->ordersForUser($userId))->resolve(),
             'openOrders' => OrderResource::collection($this->orders->openOrdersExcluding($userId))->resolve(),
             'authUserId' => $userId,
+            'isAdmin' => $request->user()->isAdmin(),
             'marketCount' => $this->market->liveCount(),
             'auctionCount' => Auction::query()->count(),
             'requestCount' => LotRequest::query()->count(),

@@ -1,1165 +1,469 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { router, useForm } from '@inertiajs/vue3';
-import TradeLayout from '@/Layouts/TradeLayout.vue';
-import {
-    Plus, Close, Files, Box, ShoppingCart,
-    Tickets, User, Coffee, Coin, Checked, Search, FolderOpened,
-} from '@element-plus/icons-vue';
+import { router } from '@inertiajs/vue3';
+import { ElNotification } from 'element-plus';
+import MainLayout from '@/Layouts/MainLayout.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 
 const props = defineProps({
     orders: { type: Array, default: () => [] },
     openOrders: { type: Array, default: () => [] },
     authUserId: { type: Number, default: null },
-    marketCount: { type: Number, default: 0 },
-    auctionCount: { type: Number, default: 0 },
-    requestCount: { type: Number, default: 0 },
-    cropTypeOptions: { type: Array, default: () => [] },
-    gradeOptions: { type: Array, default: () => [] },
+    isAdmin: { type: Boolean, default: false },
 });
 
-/* ── Perspective helpers ─────────────────────────────────────────────── */
-function isBuyer(order) {
-    return order.buyer_id === props.authUserId;
-}
-
-function isSeller(order) {
-    return order.seller_id === props.authUserId;
-}
-
-function isParty(order) {
-    return isBuyer(order) || isSeller(order);
-}
-
-// The party who originally posted the order: the buyer on a "request",
-// the seller on an "offer".
-function isCreator(order) {
-    return order.type === 'offer' ? isSeller(order) : isBuyer(order);
-}
-
-function counterpartName(order) {
-    return isBuyer(order) ? order.seller_name : order.buyer_name;
-}
-
-/* ── Filters ─────────────────────────────────────────────────────────── */
-const activeFilter = ref('all');
-const filters = [
-    { key: 'all', label: 'All' },
-    { key: 'placed', label: 'Placed by Me' },
-    { key: 'received', label: 'Received' },
-    { key: 'marketplace', label: 'Marketplace' },
-    { key: 'pending', label: 'Pending' },
-    { key: 'delivered', label: 'Delivered' },
-    { key: 'cancelled', label: 'Cancelled' },
-    { key: 'withdrawn', label: 'Withdrawn' },
-];
-
-// The full public order book: every order the viewer placed or is
-// fulfilling, plus every other request and offer on the marketplace —
-// merged so every tab (including "All") can see the whole platform.
-const allOrders = computed(() => {
-    const seen = new Set();
-    const merged = [];
-
-    for (const order of [...props.orders, ...props.openOrders]) {
-        if (seen.has(order.id)) continue;
-        seen.add(order.id);
-        merged.push(order);
-    }
-
-    return merged.sort((a, b) => b.created_at.localeCompare(a.created_at));
+const activeTab = ref('all');
+const cancelOrderOpen = ref(false);
+const orderToCancel = ref(null);
+const corridor = ref({
+    badge: 'East Africa Corridor Active',
+    sessionId: 'STAN-UG-9982',
+    greeting: 'Good morning, Moses',
+    subtitle: 'Review orders you placed, received, and can respond to across the marketplace.',
 });
 
-function matchesFilter(key, order) {
-    switch (key) {
-        case 'placed': return isCreator(order);
-        case 'received': return isParty(order) && !isCreator(order);
-        case 'marketplace': return !isParty(order);
-        case 'pending': return order.status === 'pending';
-        case 'delivered': return order.status === 'delivered';
-        case 'cancelled': return order.status === 'cancelled';
-        case 'withdrawn': return order.status === 'withdrawn';
-        default: return true;
-    }
-}
+const activeTrades = computed(() => [...props.orders, ...props.openOrders].map((order) => ({
+    id: order.id,
+    isPurchase: order.buyer_id === props.authUserId,
+    isSale: order.seller_id === props.authUserId,
+    code: order.order_reference || order.order_number || `ORD-${order.id}`,
+    grade: [order.crop_type, order.variety, order.grade].filter(Boolean).join(' · ') || 'Coffee order',
+    counterparty: order.buyer_id === props.authUserId ? (order.seller_name || 'Seller pending') : order.seller_id === props.authUserId ? (order.buyer_name || 'Buyer pending') : (order.buyer_name || order.seller_name || 'Marketplace order'),
+    volume: order.quantity != null ? `${Number(order.quantity).toLocaleString()} ${order.unit || 'kg'}` : '—',
+    grossValue: order.total_amount != null ? `${order.currency || 'USD'} ${Number(order.total_amount).toLocaleString()}` : '—',
+    milestone: order.status || 'Unknown',
+})));
 
-const search = ref('');
-
-const filteredOrders = computed(() => {
-    const term = search.value.trim().toLowerCase();
-
-    return allOrders.value.filter((order) => {
-        if (!matchesFilter(activeFilter.value, order)) return false;
-        if (typeFilter.value !== ALL_TRADE_TYPES && perspectiveType(order) !== typeFilter.value) return false;
-        if (!term) return true;
-
-        const haystack = [
-            order.order_reference, order.order_number, order.crop_type, order.variety,
-            order.buyer_name, order.seller_name,
-        ].filter(Boolean).join(' ').toLowerCase();
-        return haystack.includes(term);
-    });
+const visibleOrders = computed(() => {
+    if (activeTab.value === 'purchases') return activeTrades.value.filter((order) => order.isPurchase);
+    if (activeTab.value === 'sales') return activeTrades.value.filter((order) => order.isSale);
+    if (activeTab.value === 'archived') return activeTrades.value.filter((order) => (order.isPurchase || order.isSale) && ['delivered', 'cancelled', 'withdrawn'].includes(order.milestone));
+    return activeTrades.value;
 });
 
-const sortedOrders = computed(() => {
-    const rows = filteredOrders.value;
-    if (sortBy.value === 'Highest Value') return [...rows].sort((a, b) => b.total_amount - a.total_amount);
-    if (sortBy.value === 'Largest Volume') return [...rows].sort((a, b) => b.quantity - a.quantity);
-    return rows;
-});
+const purchaseCount = computed(() => props.orders.filter((order) => order.buyer_id === props.authUserId).length);
+const salesCount = computed(() => props.orders.filter((order) => order.seller_id === props.authUserId).length);
+const archivedCount = computed(() => props.orders.filter((order) => ['delivered', 'cancelled', 'withdrawn'].includes(order.status)).length);
 
-const isSearching = computed(() => !!search.value.trim());
 
-function tabCount(key) {
-    return allOrders.value.filter((o) => matchesFilter(key, o)).length;
+const tabSummaryStats = computed(() => [
+    { label: 'Total orders', value: activeTrades.value.length, detail: 'Orders visible to you', icon: 'bi-receipt' },
+    { label: 'Pending orders', value: activeTrades.value.filter((order) => order.milestone === 'pending').length, detail: 'Waiting to be confirmed', icon: 'bi-hourglass-split' },
+    { label: 'Processing orders', value: activeTrades.value.filter((order) => order.milestone === 'processing').length, detail: 'Currently being fulfilled', icon: 'bi-arrow-repeat' },
+    { label: 'Completed orders', value: activeTrades.value.filter((order) => order.milestone === 'delivered').length, detail: 'Delivered orders', icon: 'bi-check2-circle' },
+]);
+
+function statusTagType(status) {
+    if (['delivered', 'confirmed'].includes(status)) return 'success';
+    if (['cancelled', 'withdrawn'].includes(status)) return 'danger';
+    if (['processing', 'shipped', 'inspection'].includes(status)) return 'warning';
+    return 'info';
 }
 
-function resetFilters() {
-    search.value = '';
-    activeFilter.value = 'all';
-    typeFilter.value = ALL_TRADE_TYPES;
-    sortBy.value = 'Newest First';
-}
-
-/* ── KPIs — scoped to the viewer's own trades (props.orders), not the
-   wider marketplace feed, matching "My Trades" as a personal summary. ── */
-const ACTIVE_STATUSES = ['pending', 'confirmed', 'processing', 'shipped'];
-
-const kpis = computed(() => {
-    const mine = props.orders;
-
-    return {
-        active: mine.filter((o) => ACTIVE_STATUSES.includes(o.status)).length,
-        volumeKg: mine.reduce((sum, o) => sum + Number(o.quantity || 0), 0),
-        // "Pending Payments": orders confirmed but not yet moved to processing —
-        // the window before an admin activates shipping and escrow triggers.
-        pendingPayments: mine
-            .filter((o) => o.status === 'confirmed')
-            .reduce((sum, o) => sum + Number(o.total_amount || 0), 0),
-        inFulfilment: mine.filter((o) => ['processing', 'shipped'].includes(o.status)).length,
-        completed: mine.filter((o) => o.status === 'delivered').length,
-    };
-});
-
-/* ── Perspective-aware trade type — "Purchase"/"Selling" for the viewer's
-   own trades, the raw request/offer label for marketplace rows they
-   aren't part of. ────────────────────────────────────────────────────── */
-function perspectiveType(order) {
-    if (isParty(order)) return isBuyer(order) ? 'Purchase' : 'Selling';
-    return typeLabel(order.type);
-}
-
-/* ── Sort + type filter ──────────────────────────────────────────────── */
-const sortBy = ref('Newest First');
-const sortOptions = ['Newest First', 'Highest Value', 'Largest Volume'];
-
-const ALL_TRADE_TYPES = 'All Types';
-const typeFilter = ref(ALL_TRADE_TYPES);
-const typeFilterOptions = [ALL_TRADE_TYPES, 'Purchase', 'Selling'];
-
-/* ── Export — a real CSV of whatever the current filters/search/sort are
-   showing, built client-side from the same rows the table renders. ──── */
-function exportCsv() {
-    const header = ['Order Reference', 'Date', 'Type', 'Counterparty', 'Crop', 'Variety', 'Grade', 'Quantity', 'Unit Price', 'Total Amount', 'Currency', 'Status', 'Payment Status'];
-    const rows = sortedOrders.value.map((o) => [
-        o.order_reference || o.order_number, o.created_at, perspectiveType(o), counterpartName(o) || '',
-        o.crop_type, o.variety || '', o.grade || '', orderQuantityLabel(o), o.unit_price, o.total_amount, o.currency, o.status, paymentStatusLabel(o.payment_status),
-    ]);
-
-    const csv = [header, ...rows]
-        .map((row) => row.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
-        .join('\n');
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `bean-origin-trades-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-}
-
-function typeLabel(type) {
-    return type === 'offer' ? 'Offer' : 'Request';
-}
-
-/* ── Display helpers ─────────────────────────────────────────────────── */
-function statusLabel(status) {
-    return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-function statusTone(status) {
-    return {
-        open: 'ord-badge--muted',
-        pending: 'ord-badge--amber',
-        confirmed: 'ord-badge--blue',
-        processing: 'ord-badge--blue',
-        shipped: 'ord-badge--blue',
-        delivered: 'ord-badge--green',
-        cancelled: 'ord-badge--red',
-        withdrawn: 'ord-badge--muted',
-    }[status] ?? 'ord-badge--muted';
-}
-
-function formatMoney(amount, currency) {
-    return `${currency} ${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function formatDate(dateTime) {
-    if (!dateTime) return '—';
-    const date = new Date(dateTime.replace(' ', 'T'));
-    if (Number.isNaN(date.getTime())) return '—';
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
-function orderQuantityLabel(order) {
-    const items = order.items || [];
-    if (items.length) {
-        const byUnit = new Map();
-        items.forEach((item) => byUnit.set(item.unit || 'unit', (byUnit.get(item.unit || 'unit') || 0) + Number(item.quantity || 0)));
-        return [...byUnit.entries()].map(([unit, quantity]) => `${quantity.toLocaleString()} ${unit}`).join(' · ');
-    }
-
-    return order.quantity ? `${Number(order.quantity).toLocaleString()} ${order.unit || 'kg'}` : '—';
-}
-
-function itemCount(order) {
-    return Number(order.items_count || 0) || (order.crop_type && Number(order.quantity) > 0 ? 1 : 0);
-}
-
-function paymentStatusLabel(status) {
-    return status ? status.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Not recorded';
-}
-
-/* ── Identity — deterministic initials + palette colour per counterparty
-   name, so the Party column reads as distinct people instead of plain
-   text. ─────────────────────────────────────────────────────────────── */
-const avatarPalette = [
-    { bg: '#eef2ff', color: '#4338ca' },
-    { bg: '#ecfdf5', color: '#047857' },
-    { bg: '#fff7ed', color: '#c2410c' },
-    { bg: '#fdf4ff', color: '#a21caf' },
-    { bg: '#eff6ff', color: '#1d4ed8' },
-    { bg: '#f0fdfa', color: '#0f766e' },
-];
-
-function initials(name) {
-    const parts = (name || '').trim().split(/\s+/).filter(Boolean);
-    return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?';
-}
-
-function avatarStyle(name) {
-    const str = name || '';
-    let hash = 0;
-    for (let i = 0; i < str.length; i += 1) hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
-    const swatch = avatarPalette[hash % avatarPalette.length];
-    return { background: swatch.bg, color: swatch.color };
-}
-
-/* ── Create-order dialog ─────────────────────────────────────────────── */
-const createOpen = ref(false);
-const form = useForm({
-    type: 'request',
-    crop_type: '',
-    variety: '',
-    grade: '',
-    quantity: null,
-    unit_price: null,
-    notes: '',
-});
-
-const isOfferForm = computed(() => form.type === 'offer');
-
-const cropSelectOptions = ['Arabica', 'Robusta'];
-const otherCropMode = ref(false);
-const cropSelectValue = ref('');
-
-function handleCropSelect(value) {
-    if (value === '__other__') {
-        otherCropMode.value = true;
-        form.crop_type = '';
-    } else {
-        otherCropMode.value = false;
-        form.crop_type = value;
-    }
-}
-
-const estimatedTotal = computed(() => {
-    const qty = Number(form.quantity) || 0;
-    const price = Number(form.unit_price) || 0;
-    return qty * price;
-});
-
-function openCreateDialog(type = 'request') {
-    form.reset();
-    form.clearErrors();
-    form.type = type;
-    otherCropMode.value = false;
-    cropSelectValue.value = '';
-    createOpen.value = true;
-}
-
-function saveOrder() {
-    form.clearErrors();
-
-    if (!form.crop_type.trim()) form.setError('crop_type', 'Crop type is required.');
-    if (!form.quantity) form.setError('quantity', 'Quantity is required.');
-    if (!form.unit_price) form.setError('unit_price', 'Unit price is required.');
-    if (Object.keys(form.errors).length) return;
-
-    form.post(route('orders.store'), {
-        preserveScroll: true,
-        onSuccess: () => { createOpen.value = false; },
-    });
-}
-
-/* ── Row navigation ──────────────────────────────────────────────────── */
-function openOrder(order) {
+function viewOrder(order) {
     router.visit(route('orders.show', order.id));
+}
+
+function orderActionLabel(order) {
+    if (props.isAdmin || order.isSale) return 'Manage order';
+    if (order.isPurchase && ['shipped', 'delivered'].includes(order.milestone)) return 'Track order';
+    return 'View order';
+}
+
+function requestCancelOrder(order) {
+    orderToCancel.value = order;
+    cancelOrderOpen.value = true;
+}
+
+function cancelOrder() {
+    const order = orderToCancel.value;
+    if (!order) return;
+
+    router.patch(route('orders.update', order.id), { status: 'cancelled' }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            cancelOrderOpen.value = false;
+            orderToCancel.value = null;
+            ElNotification({ title: 'Order cancelled', message: `${order.code} was cancelled.`, type: 'success' });
+        },
+    });
 }
 </script>
 
 <template>
-    <TradeLayout
-        title="My Trades"
-        subtitle="Track every coffee order you've placed or received, from confirmation through delivery."
-        :market-count="marketCount"
-        :auction-count="auctionCount"
-        :request-count="requestCount"
-        :crop-type-options="cropTypeOptions"
-        :grade-options="gradeOptions"
-    >
-        <div class="ord-page">
+    <MainLayout title="Orders">
+        <div class="inv-page">
+            <header class="inv-hero">
+                <div class="inv-hero__top">
+                    <div class="inv-hero__text">
+                        <p class="inv-eyebrow">
+                            Bean Origin <span>/</span> Trade <span>/</span> Orders
+                        </p>
+                        <div class="inv-title-row">
+                            <h1 class="dp-display-md inv-title">Orders</h1>
+                        </div>
+                        <p class="dp-body-md inv-subtitle">{{ corridor.subtitle }}</p>
+                    </div>
 
-            <!-- ── Page Header ───────────────────────────────────────────── -->
-            <div class="ord-page-header">
-                <div class="ord-page-header__eyebrow">
-                    <span class="ord-eyebrow-badge">Execution &amp; Settlement</span>
-                    <span class="ord-eyebrow-mono">DESK // TRADE_OPS</span>
                 </div>
-                <div class="ord-page-header__actions">
-                    <button type="button" class="ord-btn ord-btn--outline" @click="exportCsv">
-                        <span class="bi bi-download"></span> Export Audit Manifest (CSV)
-                    </button>
-                    <button type="button" class="ord-btn ord-btn--outline" @click="openCreateDialog('offer')">
-                        <el-icon><Box /></el-icon> Post Offer
-                    </button>
-                    <button type="button" class="ord-btn ord-btn--primary" @click="openCreateDialog('request')">
-                        <el-icon><Plus /></el-icon> New Request
-                    </button>
-                </div>
-            </div>
+            </header>
 
-            <!-- ── Overview tiles — scoped to the viewer's own trades. ────── -->
-            <div class="ord-kpi-grid">
-                <div class="ord-kpi">
-                    <div class="ord-kpi__head">
-                        <span class="ord-kpi__label">Active Trades</span>
-                        <span class="bi bi-arrow-left-right"></span>
-                    </div>
-                    <div class="ord-kpi__val">{{ kpis.active }}</div>
-                    <p class="ord-kpi__hint">Current contracts in execution</p>
+            <nav class="inv-category-nav" aria-label="Exchange sections and omni command">
+                <div class="inv-category-tabs" role="group">
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'all' }"
+                        @click="activeTab = 'all'"
+                    >
+                        <i class="bi bi-list-ul" aria-hidden="true"></i>
+                        <span>All orders</span>
+                        <span class="inv-tab-count">{{ activeTrades.length }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'purchases' }"
+                        @click="activeTab = 'purchases'"
+                    >
+                        <i class="bi bi-bag" aria-hidden="true"></i>
+                        <span>Purchases</span>
+                        <span class="inv-tab-count">{{ purchaseCount }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'sales' }"
+                        @click="activeTab = 'sales'"
+                    >
+                        <i class="bi bi-shop-window" aria-hidden="true"></i>
+                        <span>Sales</span>
+                        <span class="inv-tab-count">{{ salesCount }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'archived' }"
+                        @click="activeTab = 'archived'"
+                    >
+                        <i class="bi bi-archive" aria-hidden="true"></i>
+                        <span>Archived</span>
+                        <span class="inv-tab-count">{{ archivedCount }}</span>
+                    </button>
                 </div>
-                <div class="ord-kpi">
-                    <div class="ord-kpi__head">
-                        <span class="ord-kpi__label">Total Volume</span>
-                        <span class="bi bi-box-seam"></span>
-                    </div>
-                    <div class="ord-kpi__val">{{ kpis.volumeKg.toLocaleString() }} <span class="ord-kpi__unit">KG</span></div>
-                    <p class="ord-kpi__hint">Coffee bought &amp; sold</p>
-                </div>
-                <div class="ord-kpi">
-                    <div class="ord-kpi__head">
-                        <span class="ord-kpi__label">Pending Payments</span>
-                        <span class="bi bi-bank"></span>
-                    </div>
-                    <div class="ord-kpi__val">${{ kpis.pendingPayments.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</div>
-                    <p class="ord-kpi__hint">Escrow settlement window open</p>
-                </div>
-                <div class="ord-kpi">
-                    <div class="ord-kpi__head">
-                        <span class="ord-kpi__label">In Fulfilment</span>
-                        <span class="bi bi-truck"></span>
-                    </div>
-                    <div class="ord-kpi__val">{{ kpis.inFulfilment }}</div>
-                    <p class="ord-kpi__hint">Processing or shipped</p>
-                </div>
-                <div class="ord-kpi">
-                    <div class="ord-kpi__head">
-                        <span class="ord-kpi__label">Completed</span>
-                        <span class="bi bi-check2-circle"></span>
-                    </div>
-                    <div class="ord-kpi__val ord-text-green">{{ kpis.completed }}</div>
-                    <p class="ord-kpi__hint">Delivered &amp; settled</p>
-                </div>
-            </div>
 
-            <div class="ord-body">
-                <div class="ord-section">
-                    <div class="ord-toolbar">
-                        <div class="ord-filters">
-                            <button
-                                v-for="f in filters"
-                                :key="f.key"
-                                type="button"
-                                class="ord-filter"
-                                :class="{ 'ord-filter--active': activeFilter === f.key }"
-                                @click="activeFilter = f.key"
-                            >
-                                {{ f.label }}
-                                <span class="ord-filter__count">{{ tabCount(f.key) }}</span>
-                            </button>
+            </nav>
+
+            <section class="inv-tab-summary" aria-label="Exchange activity summary">
+                <article v-for="stat in tabSummaryStats" :key="stat.label" class="inv-tab-summary__item">
+                    <span class="inv-tab-summary__icon"><i class="bi" :class="stat.icon" aria-hidden="true"></i></span>
+                    <div class="inv-tab-summary__copy">
+                        <span class="inv-tab-summary__label">{{ stat.label }}</span>
+                        <strong>{{ stat.value }}</strong>
+                        <small>{{ stat.detail }}</small>
+                    </div>
+                </article>
+            </section>
+
+            <div class="inv-split-grid">
+                <section class="inv-card inv-split-grid__left inv-records orders-actions-card" aria-label="Available order actions">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-record-heading">
+                            <h2>Actions</h2>
                         </div>
                     </div>
 
-                    <div class="ord-toolbar ord-toolbar--controls">
-                        <el-input
-                            v-model="search"
-                            class="ord-search"
-                            :prefix-icon="Search"
-                            placeholder="Search order, buyer, seller or coffee…"
-                            clearable
-                        />
-                        <el-select v-model="typeFilter" class="ord-el-select">
-                            <el-option v-for="o in typeFilterOptions" :key="o" :label="o" :value="o" />
-                        </el-select>
-                        <el-select v-model="sortBy" class="ord-el-select">
-                            <el-option v-for="o in sortOptions" :key="o" :label="`Sort: ${o}`" :value="o" />
-                        </el-select>
+                    <div class="inv-table-frame orders-actions-table-frame">
+                        <el-table :data="visibleOrders" row-key="id" stripe fit table-layout="fixed" class="inv-el-table orders-actions-table" empty-text="No order actions are available in this view." style="width: 100%">
+                            <el-table-column min-width="170">
+                                <template #header><span class="orders-table-heading"><i class="bi bi-receipt" aria-hidden="true"></i> Order</span></template>
+                                <template #default="{ row }">
+                                    <strong class="inv-mono inv-tone-text">{{ row.code }}</strong>
+                                    <small class="inv-row-secondary">{{ row.grade }}</small>
+                                    <small class="inv-row-secondary">{{ row.milestone }} · {{ isAdmin ? 'Admin' : row.isPurchase ? 'Buyer' : row.isSale ? 'Seller' : 'Marketplace' }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column min-width="145">
+                                <template #header><span class="orders-table-heading"><i class="bi bi-sliders" aria-hidden="true"></i> Controls</span></template>
+                                <template #default="{ row }">
+                                    <div class="orders-action-buttons">
+                                        <el-button class="inv-action-button" size="small" @click="viewOrder(row)">{{ orderActionLabel(row) }}</el-button>
+                                        <el-button
+                                            v-if="row.isPurchase && ['pending', 'confirmed'].includes(row.milestone)"
+                                            class="inv-action-button"
+                                            size="small"
+                                            @click="requestCancelOrder(row)"
+                                        >Cancel</el-button>
+                                    </div>
+                                </template>
+                            </el-table-column>
+                        </el-table>
                     </div>
 
-                    <div class="ord-card">
-                    <el-table
-                        :data="sortedOrders"
-                        class="ord-table"
-                        @row-click="openOrder"
-                    >
-                        <el-table-column width="150">
-                            <template #header><span class="ord-th"><el-icon><Tickets /></el-icon> Order &amp; Date</span></template>
-                            <template #default="{ row }">
-                                <div class="ord-cell-order">
-                            <span class="ord-cell-order__num">{{ row.order_reference || row.order_number }}</span>
-                                    <span class="ord-cell-order__date">{{ formatDate(row.created_at) }}</span>
-                                </div>
-                            </template>
-                        </el-table-column>
-                        <el-table-column min-width="180">
-                            <template #header><span class="ord-th"><el-icon><User /></el-icon> Buyer / Seller</span></template>
-                            <template #default="{ row }">
-                                <div class="ord-cell-order">
-                                    <span class="ord-cell-order__num">{{ row.buyer_name || 'Buyer not assigned' }}</span>
-                                    <span class="ord-cell-order__date">{{ row.seller_name || 'Seller not assigned' }}</span>
-                                </div>
-                            </template>
-                        </el-table-column>
-                        <el-table-column min-width="180">
-                            <template #header><span class="ord-th"><el-icon><Coffee /></el-icon> Coffee items</span></template>
-                            <template #default="{ row }">
-                                <div class="ord-cell-order">
-                                    <span class="ord-cell-order__num">{{ itemCount(row) }} {{ itemCount(row) === 1 ? 'item' : 'items' }}</span>
-                                    <span class="ord-cell-order__date">{{ row.crop_type || 'Item details unavailable' }}<template v-if="row.grade"> · {{ row.grade }}</template></span>
-                                </div>
-                            </template>
-                        </el-table-column>
-                        <el-table-column width="135">
-                            <template #header><span class="ord-th"><el-icon><Box /></el-icon> Quantity</span></template>
-                            <template #default="{ row }"><span class="ord-num">{{ orderQuantityLabel(row) }}</span></template>
-                        </el-table-column>
-                        <el-table-column width="155" align="right">
-                            <template #header><span class="ord-th ord-th--right"><el-icon><Coin /></el-icon> Total</span></template>
-                            <template #default="{ row }"><span class="ord-num ord-amount">{{ formatMoney(row.total_amount, row.currency) }}</span></template>
-                        </el-table-column>
-                        <el-table-column width="125">
-                            <template #header><span class="ord-th"><el-icon><Checked /></el-icon> Status</span></template>
-                            <template #default="{ row }"><span class="ord-badge" :class="statusTone(row.status)">{{ statusLabel(row.status) }}</span></template>
-                        </el-table-column>
-                        <el-table-column width="135">
-                            <template #header><span class="ord-th">Payment</span></template>
-                            <template #default="{ row }"><span class="ord-badge ord-badge--muted">{{ paymentStatusLabel(row.payment_status) }}</span></template>
-                        </el-table-column>
-                        <el-table-column width="105" align="center">
-                            <template #header><span class="ord-th">Action</span></template>
-                            <template #default="{ row }">
-                                <button type="button" class="ord-view-btn" @click.stop="openOrder(row)">View</button>
-                            </template>
-                        </el-table-column>
-
-                        <template #empty>
-                            <div class="ord-empty">
-                                <div class="ord-empty__icon"><el-icon :size="22"><FolderOpened /></el-icon></div>
-                                <template v-if="isSearching || activeFilter !== 'all'">
-                                    <div class="ord-empty__title">No orders match this view</div>
-                                    <p class="ord-empty__text">Try a different tab or search term.</p>
-                                    <button type="button" class="ord-btn-outline" @click="resetFilters">Reset Filters</button>
-                                </template>
-                                <template v-else>
-                                    <div class="ord-empty__title">No orders yet</div>
-                                    <p class="ord-empty__text">Post a request or an offer to start trading on Bean Origin.</p>
-                                </template>
+                    <div class="inv-mobile-records orders-actions-mobile">
+                        <article v-for="order in visibleOrders" :key="order.id" class="inv-mobile-record">
+                            <div class="inv-mobile-record__head">
+                                <div><strong>{{ order.code }}</strong><small>{{ order.grade }}</small></div>
+                                <el-tag :type="statusTagType(order.milestone)" effect="plain" round>{{ order.milestone }}</el-tag>
                             </div>
-                        </template>
-                    </el-table>
+                            <small class="inv-row-secondary">{{ isAdmin ? 'Admin' : order.isPurchase ? 'Buyer' : order.isSale ? 'Seller' : 'Marketplace' }}</small>
+                            <div class="orders-action-buttons">
+                                <el-button class="inv-action-button" size="small" @click="viewOrder(order)">{{ orderActionLabel(order) }}</el-button>
+                                <el-button
+                                    v-if="order.isPurchase && ['pending', 'confirmed'].includes(order.milestone)"
+                                    class="inv-action-button"
+                                    size="small"
+                                    @click="requestCancelOrder(order)"
+                                >Cancel</el-button>
+                            </div>
+                        </article>
+                        <p v-if="visibleOrders.length === 0" class="inv-subtitle">No order actions are available in this view.</p>
                     </div>
-                </div>
+                </section>
+
+                <section class="inv-card inv-split-grid__right inv-records orders-table-card" aria-label="Orders">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-record-heading">
+                            <h2>Orders</h2>
+                        </div>
+                        <span class="inv-chip inv-chip--fixed">{{ visibleOrders.length }} Orders</span>
+                    </div>
+
+                    <div class="inv-table-frame orders-table-frame">
+                        <el-table :data="visibleOrders" row-key="id" stripe fit table-layout="fixed" class="inv-el-table orders-el-table" empty-text="No orders match this view." style="width: 100%">
+                            <el-table-column min-width="190">
+                                <template #header><span class="orders-table-heading"><i class="bi bi-receipt" aria-hidden="true"></i> Order</span></template>
+                                <template #default="{ row }">
+                                    <div class="orders-cell-primary"><el-button link type="primary" class="orders-code-link" @click="router.visit(route('orders.show', row.id))">{{ row.code }}</el-button></div>
+                                    <small class="inv-row-secondary orders-cell-detail">{{ row.grade }}</small>
+                                    <small class="inv-row-secondary orders-cell-detail">{{ row.counterparty }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column min-width="75">
+                                <template #header><span class="orders-table-heading"><i class="bi bi-box-seam" aria-hidden="true"></i> Quantity</span></template>
+                                <template #default="{ row }"><span class="orders-cell-value">{{ row.volume }}</span></template>
+                            </el-table-column>
+                            <el-table-column min-width="100">
+                                <template #header><span class="orders-table-heading"><i class="bi bi-cash" aria-hidden="true"></i> Amount</span></template>
+                                <template #default="{ row }"><span class="orders-cell-value">{{ row.grossValue }}</span></template>
+                            </el-table-column>
+                            <el-table-column min-width="110">
+                                <template #header><span class="orders-table-heading"><i class="bi bi-check2-circle" aria-hidden="true"></i> Status</span></template>
+                                <template #default="{ row }">
+                                    <el-tag :type="statusTagType(row.milestone)" effect="plain" round>{{ row.milestone }}</el-tag>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+
+                    <div class="inv-mobile-records orders-mobile-records">
+                        <article v-for="row in visibleOrders" :key="row.id" class="inv-mobile-record">
+                            <div class="inv-mobile-record__head">
+                                <div><el-button link type="primary" class="orders-code-link" @click="router.visit(route('orders.show', row.id))">{{ row.code }}</el-button><small>{{ row.grade }}</small></div>
+                                <el-tag :type="statusTagType(row.milestone)" effect="plain" round>{{ row.milestone }}</el-tag>
+                            </div>
+                            <div class="inv-mobile-record__grid">
+                                <div><small>Counterparty</small><strong>{{ row.counterparty }}</strong></div>
+                                <div><small>Quantity</small><strong>{{ row.volume }}</strong></div>
+                                <div><small>Amount</small><strong>{{ row.grossValue }}</strong></div>
+                            </div>
+                        </article>
+                        <p v-if="visibleOrders.length === 0" class="inv-subtitle">No orders match this view.</p>
+                    </div>
+
+                    <div class="inv-compliance-strip">
+                        <span>Orders shown: <strong class="inv-mono">{{ visibleOrders.length }}</strong></span>
+                    </div>
+                </section>
             </div>
+
+            <ConfirmDialog
+                v-model="cancelOrderOpen"
+                title="Cancel order"
+                :message="orderToCancel ? `Cancel ${orderToCancel.code}? This can't be undone.` : 'Cancel this order?'"
+                confirm-text="Cancel order"
+                icon="warning"
+                @confirm="cancelOrder"
+            />
         </div>
-
-        <!-- ── Create Order modal ────────────────────────────────────────── -->
-        <el-dialog
-            v-model="createOpen"
-            width="480px"
-            destroy-on-close
-            align-center
-            :show-close="false"
-            class="ord-modal"
-        >
-            <template #header>
-                <div class="ord-modal__head">
-                    <div class="ord-modal__head-icon">
-                        <el-icon :size="18"><component :is="isOfferForm ? Box : ShoppingCart" /></el-icon>
-                    </div>
-                    <div class="ord-modal__head-text">
-                        <div class="ord-modal__eyebrow">{{ isOfferForm ? 'Sell' : 'Buy' }}</div>
-                        <div class="ord-modal__title">{{ isOfferForm ? 'New Offer' : 'New Request' }}</div>
-                    </div>
-                    <button type="button" class="ord-modal__close" aria-label="Close" @click="createOpen = false">
-                        <el-icon :size="14"><Close /></el-icon>
-                    </button>
-                </div>
-            </template>
-
-            <div class="ord-modal__body">
-                <div class="ord-field">
-                    <label class="ord-field__label">Crop Type</label>
-                    <el-select
-                        v-model="cropSelectValue"
-                        placeholder="Select crop type…"
-                        style="width:100%"
-                        class="ord-input"
-                        :class="{ 'ord-input--error': form.errors.crop_type }"
-                        @change="handleCropSelect"
-                    >
-                        <el-option v-for="opt in cropSelectOptions" :key="opt" :label="opt" :value="opt" />
-                        <el-option label="Other" value="__other__" />
-                    </el-select>
-                    <el-input
-                        v-if="otherCropMode"
-                        v-model="form.crop_type"
-                        placeholder="e.g. Liberica, Excelsa"
-                        class="ord-input mt-2"
-                        :class="{ 'ord-input--error': form.errors.crop_type }"
-                        maxlength="255"
-                    />
-                    <span v-if="form.errors.crop_type" class="ord-field__error">{{ form.errors.crop_type }}</span>
-                </div>
-
-                <div class="ord-field-row">
-                    <div class="ord-field">
-                        <label class="ord-field__label">Variety</label>
-                        <el-input v-model="form.variety" placeholder="Optional" class="ord-input" />
-                    </div>
-                    <div class="ord-field">
-                        <label class="ord-field__label">Grade</label>
-                        <el-input v-model="form.grade" placeholder="Optional" class="ord-input" />
-                    </div>
-                </div>
-
-                <div class="ord-field-row">
-                    <div class="ord-field">
-                        <label class="ord-field__label">Quantity (kg)</label>
-                        <el-input v-model="form.quantity" type="number" min="0" step="0.01" placeholder="e.g. 500" class="ord-input ord-input--number" :class="{ 'ord-input--error': form.errors.quantity }" />
-                        <span v-if="form.errors.quantity" class="ord-field__error">{{ form.errors.quantity }}</span>
-                    </div>
-                    <div class="ord-field">
-                        <label class="ord-field__label">Unit Price ($/kg)</label>
-                        <el-input v-model="form.unit_price" type="number" min="0" step="0.01" placeholder="e.g. 4.50" class="ord-input ord-input--number" :class="{ 'ord-input--error': form.errors.unit_price }" />
-                        <span v-if="form.errors.unit_price" class="ord-field__error">{{ form.errors.unit_price }}</span>
-                    </div>
-                </div>
-
-                <div v-if="estimatedTotal > 0" class="ord-estimate">
-                    <span>Estimated Total</span>
-                    <strong>${{ estimatedTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong>
-                </div>
-
-                <div class="ord-field">
-                    <label class="ord-field__label"><el-icon :size="12"><Files /></el-icon> Notes</label>
-                    <el-input v-model="form.notes" type="textarea" :rows="2" :placeholder="isOfferForm ? 'Optional notes for the buyer' : 'Optional notes for the seller'" class="ord-input" />
-                </div>
-            </div>
-
-            <template #footer>
-                <div class="ord-modal__footer">
-                    <button type="button" class="ord-btn-primary" :disabled="form.processing" @click="saveOrder">
-                        <el-icon v-if="!form.processing"><Plus /></el-icon>
-                        {{ form.processing ? 'Posting…' : (isOfferForm ? 'Post Offer' : 'Create Request') }}
-                    </button>
-                </div>
-            </template>
-        </el-dialog>
-    </TradeLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
-/* Orders — app-wide theme. Tokens come from the shared MainLayout
-   --dp-* palette (defined on .dp-shell); literal hex fallbacks are the same
-   values so the page reads correctly on its own. Uses the same icon-tile
-   KPI + section-card language as Calendar, Contacts, and Notifications. */
-.ord-page {
-    --card-border: var(--dp-outline-variant, #E5E7EB);
-    --surface: var(--dp-surface-container-lowest, #ffffff);
-    --surface-muted: var(--dp-surface-container-low, #F5F6F7);
-    --surface-elevated: var(--dp-surface-container, #F1F2F3);
-    --border: var(--dp-outline-variant, #E5E7EB);
-    --primary: var(--dp-primary, #000000);
-    --on-primary: var(--dp-on-primary, #ffffff);
-    --text: var(--dp-on-surface, #121516);
-    --text-2: var(--dp-on-surface-variant, #4B5457);
-    --text-muted: var(--dp-outline, #6F7677);
-    --success: #15803D;
-    --error: var(--dp-error, #F85149);
-    font-family: var(--dp-font-sans, 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
-    color: var(--text);
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-
-/* ── Page header ─────────────────────────────────────────────────────── */
 .bi { line-height: 1; }
-.ord-page-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 16px;
-}
-.ord-page-header__eyebrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ord-eyebrow-badge {
-    display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
-    padding: 3px 9px; border-radius: 4px; background: var(--dp-secondary-container, #FEDCBE); color: var(--dp-on-secondary-container, #291806);
-}
-.ord-eyebrow-mono { font-family: var(--dp-font-mono, 'JetBrains Mono', monospace); font-size: 11px; color: var(--text-muted); }
-.ord-page-header__actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.ord-btn .bi { font-size: 16px; }
 
-/* ── Buttons ─────────────────────────────────────────────────────────── */
-.ord-btn {
-    height: 36px;
-    padding: 0 16px;
-    border-radius: 6px;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    text-decoration: none;
-    transition: opacity 120ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-.ord-btn--primary {
-    background: var(--primary);
-    border: 1px solid transparent;
-    color: var(--on-primary);
-}
-.ord-btn--primary:hover:not(:disabled) { opacity: 0.88; }
-.ord-btn--primary:disabled { opacity: 0.5; cursor: default; }
-.ord-btn--outline {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text);
-}
-.ord-btn--outline:hover { background: var(--surface-muted); }
+.inv-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 14px; color: var(--dp-on-surface); }
+.inv-mono { font-family: var(--dp-font-mono); }
+.inv-muted { color: var(--dp-on-surface-variant); }
+.inv-strong { font-weight: 700; color: var(--dp-on-surface); }
+.inv-small { font-size: 11px; }
+.inv-block { display: block; }
+.inv-tone-text { color: var(--dp-primary); }
+.inv-tone-text--secondary { color: var(--dp-on-secondary-container); }
+.inv-link { font-size: 12px; font-weight: 700; color: var(--dp-primary); text-decoration: none; }
+.inv-link:hover { text-decoration: underline; }
 
-/* ── Overview / KPI strip ────────────────────────────────────────────── */
-.ord-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 14px;
-}
-.ord-kpi {
-    background: var(--surface);
-    border: 1px solid var(--card-border);
-    border-radius: var(--dp-card-radius, 6px);
-    box-shadow: var(--dp-card-shadow, none);
-    padding: 16px 18px;
-    transition: box-shadow 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
-}
-.ord-kpi:hover {
-    box-shadow: 0 12px 28px -18px rgba(15, 23, 42, 0.18);
-    transform: translateY(-1px);
-    border-color: var(--primary);
-}
-.ord-kpi__head { display: flex; align-items: center; justify-content: space-between; }
-.ord-kpi__head .bi { font-size: 18px; color: var(--text-2); }
-.ord-kpi__label {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-muted);
-    white-space: nowrap;
-}
-.ord-kpi__val {
-    font-size: 1.5rem;
-    line-height: 2rem;
-    font-weight: 800;
-    color: var(--text);
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-    font-family: var(--dp-font-mono, 'JetBrains Mono', monospace);
-    margin-top: 6px;
-}
-.ord-kpi__unit { font-family: var(--dp-font-sans, inherit); font-size: 0.875rem; font-weight: 700; color: var(--text-2); }
-.ord-kpi__hint { font-size: 11.5px; color: var(--text-muted); margin: 2px 0 0; font-family: var(--dp-font-sans, inherit); }
-.ord-text-green { color: var(--success); }
+.inv-hero { background: transparent; padding: 0; }
+.inv-hero__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.inv-hero__text { min-width: 0; }
+.inv-eyebrow { margin: 0; color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.inv-eyebrow span { padding: 0 5px; color: var(--dp-outline); }
+.inv-eyebrow-sm { color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.inv-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
+.inv-title { margin: 0; font-size: 1.75rem; line-height: 1.2; font-weight: 800; letter-spacing: -.025em; color: var(--dp-on-surface); }
+.inv-subtitle { font-size: .8125rem; line-height: 1.5; color: var(--dp-on-surface-variant); margin: 0; }
 
-/* ── Body / section card ─────────────────────────────────────────────── */
-.ord-body { display: flex; flex-direction: column; }
-.ord-section {
-    background: var(--surface);
-    border: 1px solid var(--card-border);
-    border-radius: var(--dp-card-radius, 6px);
-    box-shadow: var(--dp-card-shadow, none);
-    overflow: hidden;
+.inv-tab-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.inv-tab-summary__item { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 11px 13px; border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--dp-surface-container-lowest); }
+.inv-tab-summary__icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid var(--card-border); border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 16px; }
+.inv-tab-summary__copy { display: grid; min-width: 0; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; }
+.inv-tab-summary__label { color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 650; }
+.inv-tab-summary__copy strong { grid-column: 2; grid-row: 1 / span 2; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 1.2rem; line-height: 1; font-weight: 800; }
+.inv-tab-summary__copy small { color: var(--dp-on-surface-variant); font-size: .6875rem; line-height: 1.35; }
+
+.inv-category-nav { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
+.inv-category-tabs { display: flex; flex: 0 1 auto; min-width: 0; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+.inv-category-tabs::-webkit-scrollbar { display: none; }
+.inv-category-tab { display: inline-flex; min-height: 44px; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--dp-on-surface-variant); font: 700 .78125rem/1.2 var(--dp-font-sans); cursor: pointer; white-space: nowrap; }
+.inv-category-tab:hover:not(.is-active) { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
+.inv-category-tab.is-active { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
+.inv-tab-count { display: inline-flex; min-width: 20px; padding: 2px 6px; border-radius: 999px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font: 700 .65625rem/1 var(--dp-font-mono); }
+.inv-category-tab.is-active .inv-tab-count { background: rgb(255 255 255 / 16%); color: var(--dp-on-primary); }
+
+.inv-category-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.inv-action-button.el-button { min-height: 34px; height: 34px; margin: 0; padding: 0 10px; border-color: var(--dp-outline-variant); border-radius: var(--radius-control); background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 700; }
+.inv-action-button.el-button:hover { border-color: var(--dp-primary); background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.inv-action-button.el-button i { margin-right: 4px; font-size: 13px; }
+.inv-action-button--primary.el-button, .inv-action-button--primary.el-button:hover { border-color: #000; background: #000; color: #fff; }
+.inv-btn--block { width: 100%; }
+
+.inv-dispatch-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.inv-dispatch-card { justify-content: space-between; }
+.inv-dispatch-card__title { margin: 8px 0 4px; font-size: .95rem; font-weight: 800; color: var(--dp-on-surface); }
+
+.inv-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--card-border); border-radius: var(--radius-card); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.inv-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.inv-card__head-label { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; text-transform: uppercase; color: var(--dp-on-surface); }
+.inv-card__title-plain { font-size: .875rem; font-weight: 750; color: var(--dp-on-surface); }
+
+.inv-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.inv-stat { min-width: 0; padding: 10px 12px; gap: 0; }
+.inv-stat__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inv-stat__label { color: var(--dp-on-surface-variant); font-size: .8125rem; font-weight: 650; }
+.inv-stat__value { display: block; margin-top: 5px; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 1.5rem; line-height: 1.1; font-weight: 800; letter-spacing: -.03em; }
+.inv-stat__value small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 600; }
+.inv-stat__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--dp-on-surface-variant); font-size: .75rem; }
+.inv-stat__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 14px; }
+.inv-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--dp-surface-container-high); overflow: hidden; margin: 6px 0; }
+.inv-bar__fill { height: 100%; border-radius: 999px; background: var(--dp-primary); }
+.inv-bar__fill.is-secondary { background: var(--dp-secondary); }
+
+.inv-split-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; }
+.inv-split-grid__left { grid-column: span 5; }
+.inv-split-grid__right { grid-column: span 7; }
+.orders-actions-card { grid-column: span 5; min-width: 0; }
+.orders-table-card { grid-column: span 7; min-width: 0; }
+.orders-actions-table-frame { min-width: 0; }
+.orders-actions-table { width: 100%; }
+.orders-actions-table :deep(td.el-table__cell) { height: auto; padding-top: 8px; padding-bottom: 8px; }
+.orders-actions-table :deep(.cell) { padding-left: 7px; padding-right: 7px; }
+.orders-action-buttons { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+.orders-action-buttons .el-button + .el-button { margin-left: 0; }
+.orders-actions-empty { padding: 16px 12px; color: var(--dp-on-surface-variant); font-size: .8125rem; }
+
+.inv-dossier__panel { background: var(--dp-surface-container-low); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.inv-dwell-list { display: flex; flex-direction: column; gap: 8px; }
+.inv-kv { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .8125rem; }
+.inv-kv--sm { font-size: .75rem; }
+.inv-compliance-strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); font-size: .75rem; flex-wrap: wrap; }
+
+.inv-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 4px; font-size: .6875rem; font-family: var(--dp-font-mono); font-weight: 700; background: var(--dp-surface-container); color: var(--dp-on-surface); white-space: nowrap; }
+.inv-chip--fixed { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
+.inv-chip--tone { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
+.inv-chip--interactive { cursor: pointer; border: 1px solid var(--card-border); }
+.inv-chip--interactive:hover { border-color: var(--dp-primary); color: var(--dp-primary); }
+.inv-tag-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+.inv-records { padding: 0; gap: 0; overflow: hidden; }
+.inv-record-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border-bottom: 1px solid var(--dp-outline-variant); flex-wrap: wrap; }
+.inv-record-heading h2 { margin: 0; font-size: 1rem; font-weight: 750; color: var(--dp-on-surface); }
+.inv-record-heading p { margin: 3px 0 0; font-size: .8125rem; color: var(--dp-on-surface-variant); }
+.inv-record-heading-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--dp-on-surface); }
+.inv-inventory-filter-form { grid-template-columns: minmax(0, 1fr) max-content max-content; }
+
+.inv-table-frame { width: 100%; overflow: hidden; background: var(--dp-surface-container-lowest); }
+.orders-table-frame { min-width: 0; }
+.orders-el-table { width: 100%; }
+.orders-cell-primary, .orders-cell-detail, .orders-cell-value { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.orders-cell-primary { overflow-wrap: anywhere; }
+.orders-code-link.el-button { min-width: 0; height: auto; margin: 0; padding: 0; font-family: var(--dp-font-mono); font-size: .8125rem; font-weight: 750; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.orders-cell-detail { white-space: normal; overflow-wrap: anywhere; }
+.orders-cell-detail i, .orders-cell-value i { flex: 0 0 auto; color: var(--dp-on-surface-variant); }
+.orders-cell-value { justify-content: flex-start; font-family: var(--dp-font-mono); font-size: .75rem; white-space: nowrap; }
+.orders-table-heading { display: inline-flex; align-items: center; gap: 7px; }
+.orders-el-table :deep(td.el-table__cell) { height: auto; padding-top: 8px; padding-bottom: 8px; }
+.orders-el-table :deep(.cell) { padding-left: 7px; padding-right: 7px; }
+.inv-row-primary { color: var(--dp-on-surface); font-weight: 700; }
+.inv-row-secondary { display: block; margin-top: 2px; color: var(--dp-on-surface-variant); font-size: .75rem; }
+:deep(.inv-el-table) { --el-table-border-color: var(--dp-outline-variant); --el-table-header-bg-color: var(--dp-surface-container-low); --el-table-row-hover-bg-color: var(--dp-surface-container-low); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .875rem; }
+:deep(.inv-el-table td.el-table__cell) { height: 58px; }
+:deep(.inv-el-table .el-button.is-link) { color: var(--dp-primary); font-weight: 700; }
+
+.inv-audit-list { display: flex; flex-direction: column; gap: 8px; }
+.inv-audit-list--flat { padding: 0; }
+.inv-audit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
+.inv-audit-row__left { display: flex; align-items: flex-start; gap: 10px; }
+.inv-audit-row__right { display: flex; align-items: center; gap: 10px; }
+.inv-custody-node__badge { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 999px; background: var(--dp-primary); color: var(--dp-on-primary); font-size: 12px; font-weight: 800; flex: 0 0 30px; }
+.inv-calendar-date { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 44px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--card-border); background: var(--dp-surface-container-lowest); }
+.inv-calendar-date small { font-size: 10px; font-weight: 800; color: var(--dp-primary); }
+.inv-calendar-date strong { font-family: var(--dp-font-mono); font-size: 15px; }
+
+.inv-table-pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 9px 12px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-lowest); }
+.inv-table-result-count { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 550; }
+
+.inv-mobile-records { display: none; }
+.inv-mobile-record { display: flex; flex-direction: column; gap: 9px; padding: 11px; border: 1px solid var(--card-border); border-radius: 7px; background: var(--dp-surface-container-lowest); }
+.inv-mobile-record__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.inv-mobile-record__head strong { display: block; color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 12px; }
+.inv-mobile-record__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.inv-mobile-record__grid > div { display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--card-border); border-radius: 6px; }
+.inv-mobile-record__grid small { color: var(--dp-on-surface-variant); font-size: .6875rem; text-transform: uppercase; }
+.inv-mobile-record__grid strong { overflow-wrap: anywhere; }
+
+.inv-ai-bar { display: flex; gap: 8px; align-items: center; }
+.inv-ai-response { padding: 12px; border: 1px solid var(--dp-primary); border-radius: 8px; background: var(--dp-surface-container-low); display: flex; flex-direction: column; gap: 6px; }
+.inv-ai-list { margin: 0; padding-left: 18px; font-size: .8125rem; color: var(--dp-on-surface); display: flex; flex-direction: column; gap: 4px; }
+
+@media (max-width: 1100px) {
+    .inv-dispatch-grid, .inv-stats, .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-
-/* ── Toolbar: filters + search ───────────────────────────────────────── */
-.ord-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 14px 16px 0;
+@media (max-width: 960px) {
+    .inv-split-grid__left, .inv-split-grid__right { grid-column: span 12; }
 }
-.ord-toolbar--controls { padding: 10px 16px 14px; border-bottom: 1px solid var(--border); }
-.ord-el-select { width: 170px; }
-.ord-el-select :deep(.el-select__wrapper) {
-    height: 36px; min-height: 36px !important; border-radius: 6px; box-shadow: 0 0 0 1px var(--border) inset !important;
-    background: var(--surface); font-size: 13px; font-family: inherit;
+@media (max-width: 900px) {
+    .inv-table-frame { display: none; }
+    .inv-mobile-records { display: grid; gap: 8px; padding: 10px; background: var(--dp-surface-container-low); }
 }
-.ord-el-select :deep(.el-select__wrapper.is-focused) { box-shadow: 0 0 0 1.5px var(--primary) inset !important; }
-.ord-filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.ord-filter {
-    height: 32px;
-    padding: 0 12px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    color: var(--text-2);
-    font-family: inherit;
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+@media (max-width: 640px) {
+    .inv-page { gap: 12px; }
+    .inv-title { font-size: 1.5rem; }
+    .inv-category-nav { padding: 3px; }
+    .inv-category-tabs { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+    .inv-category-tab { min-width: 0; flex-direction: column; justify-content: center; gap: 4px; padding: 7px 4px; text-align: center; white-space: normal; font-size: .6875rem; }
+    .inv-tab-count { min-width: 18px; }
+    .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .inv-tab-summary__item { gap: 7px; padding: 9px; }
+    .inv-tab-summary__icon { width: 30px; height: 30px; flex-basis: 30px; font-size: 14px; }
+    .inv-tab-summary__copy { grid-template-columns: 1fr auto; gap: 2px 5px; }
+    .inv-tab-summary__copy strong { font-size: 1rem; }
+    .inv-record-toolbar { padding: 10px; }
+    .inv-mobile-records { padding: 8px; }
+    .orders-action-row { align-items: flex-start; flex-direction: column; gap: 8px; }
+    .orders-action-buttons { justify-content: flex-start; }
+    .inv-ai-bar { flex-direction: column; align-items: stretch; }
 }
-.ord-filter:hover { background: var(--surface-muted); color: var(--text); }
-.ord-filter--active { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-.ord-filter__count {
-    font-family: var(--dp-font-mono, 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace);
-    font-size: 11px;
-    line-height: 16px;
-    color: var(--text-muted);
-}
-.ord-filter--active .ord-filter__count { color: var(--on-primary); opacity: 0.78; }
-
-/* ── Toolbar search — compact on-theme input. The app's global 48px input
-      height is deliberately overridden so the toolbar stays tight while
-      the input otherwise inherits the standard on-theme look. */
-.ord-search { width: 260px; max-width: 100%; }
-.ord-search :deep(.el-input__wrapper) {
-    height: 36px;
-    min-height: 36px !important;
-    background: var(--surface);
-    border-radius: 6px;
-    box-shadow: 0 0 0 1px var(--border) inset !important;
-    transition: box-shadow 120ms ease;
-}
-.ord-search :deep(.el-input__inner) { font-size: 13px; color: var(--text); }
-.ord-search :deep(.el-input__inner::placeholder) { color: var(--text-muted); }
-.ord-search :deep(.el-input__prefix .el-icon) { color: var(--text-muted); }
-.ord-search :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 1px var(--primary) inset !important; }
-
-/* ── Card — holds the table; corners clip through .ord-section. ───────── */
-.ord-card { overflow: hidden; }
-
-/* ── Order table ─────────────────────────────────────────────────────── */
-.ord-table {
-    --el-table-border-color: var(--border);
-    --el-table-bg-color: transparent;
-    --el-table-tr-bg-color: transparent;
-    --el-table-header-bg-color: var(--surface-muted);
-    --el-table-header-text-color: var(--text-muted);
-    --el-table-text-color: var(--text-2);
-    --el-table-row-hover-bg-color: var(--surface-muted);
-    font-family: var(--dp-font-sans, 'Inter', system-ui, sans-serif);
-}
-.ord-table :deep(.el-table__header) th {
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-}
-.ord-table :deep(.el-table__row) { cursor: pointer; }
-.ord-table :deep(.el-table__inner-wrapper::before) { display: none; }
-.ord-table :deep(.el-table__header-wrapper th:first-child .cell),
-.ord-table :deep(.el-table__body-wrapper td:first-child .cell) { padding-left: 1.25rem; }
-.ord-table :deep(.el-table__header-wrapper th:last-child .cell),
-.ord-table :deep(.el-table__body-wrapper td:last-child .cell) { padding-right: 1.25rem; }
-
-/* ── Table header icons ───────────────────────────────────────────────── */
-.ord-th { display: inline-flex; align-items: center; gap: 6px; }
-.ord-th :deep(.el-icon) { font-size: 13px; color: var(--text-muted); }
-.ord-th--right { justify-content: flex-end; }
-
-.ord-cell-order {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    align-items: flex-start;
-}
-.ord-cell-order__num {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text);
-    font-family: var(--dp-font-mono, 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace);
-}
-.ord-cell-order__date { font-size: 11px; color: var(--text-muted); }
-.ord-muted-cell { color: var(--text-muted); font-style: italic; }
-
-/* ── Party identity ────────────────────────────────────────────────────── */
-.ord-cell-party { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ord-avatar {
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    font-size: 0.625rem;
-    font-weight: 800;
-}
-
-/* ── Numeric columns — right-aligned, tabular figures ─────────────────── */
-.ord-num { font-variant-numeric: tabular-nums; }
-.ord-amount { font-weight: 600; color: var(--text); }
-
-/* ── Status cell ───────────────────────────────────────────────────────── */
-.ord-cell-status { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-.ord-status-date { font-size: 11px; color: var(--text-muted); }
-
-/* ── Empty state ───────────────────────────────────────────────────────── */
-.ord-empty { text-align: center; padding: 3rem 1rem; }
-.ord-empty__icon { width: 52px; height: 52px; border-radius: 12px; background: var(--surface-muted); color: var(--text-muted); display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; }
-.ord-empty__title { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
-.ord-empty__text { font-size: 13px; color: var(--text-muted); margin-bottom: 16px; max-width: 340px; margin-left: auto; margin-right: auto; line-height: 1.5; }
-
-.ord-view-btn {
-    height: 30px;
-    padding: 0 12px;
-    border-radius: 6px;
-    border: none;
-    background: var(--surface-muted);
-    color: var(--text);
-    font-family: inherit;
-    font-size: 11.5px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
-}
-.ord-view-btn:hover { background: var(--primary); color: var(--on-primary); }
-
-.ord-badge {
-    display: inline-flex;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 4px 10px;
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-.ord-badge--green { background: var(--dp-secondary-container, #E5FAE7); color: var(--dp-on-secondary-container, #2F6B35); }
-.ord-badge--amber { background: #fef3c7; color: #92400e; }
-.ord-badge--red { background: var(--dp-error-container, #FEEDED); color: #991b1b; }
-.ord-badge--blue { background: #dbeafe; color: #1e40af; }
-.ord-badge--muted { background: var(--dp-surface-container-high, #E5E7EB); color: var(--dp-on-surface-variant, #4B5457); }
-
-.ord-muted { color: var(--text-muted); font-size: 13px; }
-
-/* ── Buttons (modal footer + empty-state reset) ──────────────────────── */
-
-.ord-btn-primary {
-    height: 36px;
-    padding: 0 16px;
-    background: var(--primary);
-    border: 1px solid transparent;
-    border-radius: 6px;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--on-primary);
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    transition: opacity 120ms ease;
-}
-.ord-btn-primary:hover:not(:disabled) { opacity: 0.88; }
-.ord-btn-primary:disabled { opacity: 0.5; cursor: default; }
-
-.ord-btn-outline {
-    height: 36px;
-    padding: 0 16px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text);
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-.ord-btn-outline:hover { background: var(--surface-muted); }
-
-/* ── New/Edit modal ────────────────────────────────────────────────────
-   <el-dialog> teleports to <body>, outside .ord-page's DOM subtree, so
-   the page's --dp-* tokens don't cascade in — app-standard literal hex
-   from the same token set is used instead (same approach as every other
-   app modal). */
-:deep(.el-dialog.ord-modal) {
-    background: #ffffff;
-    border: 1px solid #E5E7EB;
-    border-radius: var(--el-border-radius-base, 6px);
-    padding: 0;
-    overflow: hidden;
-    box-shadow: var(--el-box-shadow-dark, 0 8px 28px rgba(0, 0, 0, 0.08));
-    font-family: var(--dp-font-sans, 'Inter', system-ui, sans-serif);
-}
-
-:deep(.el-dialog.ord-modal .el-dialog__header) {
-    padding: 0;
-    margin: 0;
-}
-
-:deep(.el-dialog.ord-modal .el-dialog__body) {
-    padding: 0;
-}
-
-:deep(.el-dialog.ord-modal .el-dialog__footer) {
-    padding: 0;
-}
-
-.ord-modal__head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 20px 24px;
-    background: #fff;
-    border-bottom: 1px solid #E5E7EB;
-}
-
-.ord-modal__head-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 6px;
-    background: #F1F2F3;
-    border: 1px solid #E5E7EB;
-    color: #121516;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.ord-modal__head-text {
-    flex: 1;
-    min-width: 0;
-}
-
-.ord-modal__eyebrow {
-    font-size: 11px;
-    line-height: 16px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #6F7677;
-    margin-bottom: 2px;
-}
-
-.ord-modal__title {
-    font-size: 15px;
-    line-height: 20px;
-    font-weight: 700;
-    color: #121516;
-    font-family: var(--dp-font-sans, 'Inter', system-ui, sans-serif);
-}
-
-.ord-modal__close {
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    border: none;
-    background: transparent;
-    color: #6F7677;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background 120ms, color 120ms;
-}
-
-.ord-modal__close:hover { background: #F1F2F3; color: #121516; }
-
-.ord-modal__body {
-    padding: 22px 24px 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    max-height: 65vh;
-    overflow-y: auto;
-}
-
-.ord-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.ord-field-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-}
-
-.ord-field__label {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #121516;
-}
-
-.ord-field__error {
-    font-size: 12px;
-    font-weight: 500;
-    color: #F85149;
-    line-height: 1.4;
-}
-
-.ord-input--error :deep(.el-input__wrapper),
-.ord-input--error :deep(.el-textarea__inner),
-.ord-input--error :deep(.el-select__wrapper) {
-    box-shadow: 0 0 0 1.5px #F85149 inset !important;
-}
-
-.ord-desc {
-    font-size: 12px;
-    color: #4B5457;
-    line-height: 1.5;
-    margin: 0;
-}
-
-.ord-input :deep(.el-input__wrapper),
-.ord-input :deep(.el-textarea__inner) {
-    border-radius: 6px;
-    box-shadow: 0 0 0 1px #E5E7EB inset;
-    background: #F5F6F7;
-    transition: box-shadow 120ms, background 120ms;
-}
-
-.ord-input :deep(.el-input__wrapper:hover),
-.ord-input :deep(.el-textarea__inner:hover) {
-    background: #fff;
-    box-shadow: 0 0 0 1px #E5E7EB inset;
-}
-
-.ord-input :deep(.el-input__wrapper.is-focus),
-.ord-input :deep(.el-textarea__inner:focus) {
-    background: #fff;
-    box-shadow: 0 0 0 1.5px #000000 inset;
-}
-
-.ord-input--number :deep(input[type='number']::-webkit-outer-spin-button),
-.ord-input--number :deep(input[type='number']::-webkit-inner-spin-button) {
-    -webkit-appearance: none;
-    margin: 0;
-}
-
-.ord-input--number :deep(input[type='number']) {
-    -moz-appearance: textfield;
-}
-
-.ord-estimate {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: #F5F6F7;
-    border: 1px solid #E5E7EB;
-    border-radius: 6px;
-    padding: 10px 12px;
-    font-size: 12px;
-    color: #6F7677;
-}
-
-.ord-estimate strong {
-    font-size: 14px;
-    color: #121516;
-    font-weight: 800;
-}
-
-.ord-modal__footer {
-    /* Button tokens are defined here (not on .ord-page) because the
-       <el-dialog> teleports to <body> — the page's custom properties
-       don't cascade into it, so the primary save button would otherwise
-       render with no background. */
-    --primary: #000000;
-    --on-primary: #ffffff;
-    --surface: #ffffff;
-    --surface-muted: #F5F6F7;
-    --border: #E5E7EB;
-    --text: #121516;
-    --text-muted: #6F7677;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
-    padding: 16px 24px;
-    background: #F5F6F7;
-    border-top: 1px solid #E5E7EB;
-}
-
-/* ── Responsive ───────────────────────────────────────────────────────── */
-@media (max-width: 1199.98px) {
-    .ord-kpi-grid { grid-template-columns: repeat(2, 1fr); }
-}
-
-@media (max-width: 767.98px) {
-    .ord-page-header { flex-direction: column; align-items: stretch; }
-    .ord-kpi-grid { grid-template-columns: 1fr; }
-    .ord-toolbar, .ord-toolbar--controls { flex-direction: column; align-items: stretch; }
-    .ord-search, .ord-el-select { width: 100%; }
-    .ord-field-row { grid-template-columns: 1fr; }
-}
-
-/* ── Reduced motion ───────────────────────────────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-    .ord-kpi,
-    .ord-btn,
-    .ord-filter,
-    .ord-modal__close {
-        transition: none;
-    }
+@media (max-width: 400px) {
+    .inv-tab-summary { grid-template-columns: 1fr; }
 }
 </style>
