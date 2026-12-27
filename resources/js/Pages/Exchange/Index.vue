@@ -20,49 +20,6 @@ const corridor = ref({
     subtitle: 'Here is what is happening across your physical coffee corridors, inventory, and trades today.',
 });
 
-const quickActions = ref([
-    {
-        id: 'buy',
-        title: 'Buy Coffee',
-        badge: 'Direct Escrow',
-        icon: 'bi-bag-check',
-        tone: 'primary',
-        description: 'Browse verified export-ready lots with automated bank-grade custody & escrow.',
-        cta: 'Find Coffee Lots',
-        ctaIcon: 'bi-arrow-right',
-    },
-    {
-        id: 'sell',
-        title: 'Sell Coffee',
-        badge: 'On-Chain RWA',
-        icon: 'bi-shop',
-        tone: 'secondary',
-        description: 'List warehouse batches, mint digital ownership tokens, and connect with global roasters.',
-        cta: 'List New Batch',
-        ctaIcon: 'bi-plus-circle',
-    },
-    {
-        id: 'source',
-        title: 'Source Coffee',
-        badge: 'RFQ Network',
-        icon: 'bi-broadcast',
-        tone: 'tertiary',
-        description: 'Broadcast institutional sourcing RFQs directly to certified dry mills and co-ops.',
-        cta: 'Create RFQ',
-        ctaIcon: 'bi-send',
-    },
-    {
-        id: 'exchange',
-        title: 'Live Exchange',
-        badge: 'Order Book',
-        icon: 'bi-graph-up-arrow',
-        tone: 'primary',
-        description: 'Access real-time bid ladders, depth charts, and physical spot desks at Kampala & Mombasa.',
-        cta: 'Open Exchange Desk',
-        ctaIcon: 'bi-box-arrow-up-right',
-    },
-]);
-
 const benchmarkChartData = computed(() => ({
     labels: props.dashboardCharts.price_benchmarks?.labels ?? [],
     datasets: [{
@@ -577,25 +534,6 @@ function selectWorkspaceTab(tab, targetId) {
 
             </nav>
 
-            <section class="inv-dispatch-grid" aria-label="Quick action dispatch hub">
-                <article v-for="act in quickActions" :key="act.id" class="inv-card inv-dispatch-card">
-                    <div>
-                        <div class="inv-card__head">
-                            <span class="inv-stat__icon"><i class="bi" :class="act.icon" aria-hidden="true"></i></span>
-                            <span class="inv-chip" :class="act.tone === 'secondary' ? 'inv-chip--tone' : 'inv-chip--fixed'">
-                                {{ act.badge }}
-                            </span>
-                        </div>
-                        <h2 class="inv-dispatch-card__title">{{ act.title }}</h2>
-                        <p class="inv-subtitle">{{ act.description }}</p>
-                    </div>
-                    <el-button class="inv-action-button inv-btn--block">
-                        <span>{{ act.cta }}</span>
-                        <i class="bi" :class="act.ctaIcon" aria-hidden="true"></i>
-                    </el-button>
-                </article>
-            </section>
-
             <section class="inv-stats" aria-label="Core business KPIs">
                 <article class="inv-card inv-stat inv-benchmark-stat" aria-label="Current asking price benchmarks from public listings">
                     <div class="inv-stat__top">
@@ -1026,10 +964,6 @@ function selectWorkspaceTab(tab, targetId) {
 .inv-action-button--primary.el-button, .inv-action-button--primary.el-button:hover { border-color: #000; background: #000; color: #fff; }
 .inv-btn--block { width: 100%; }
 
-.inv-dispatch-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.inv-dispatch-card { justify-content: space-between; }
-.inv-dispatch-card__title { margin: 8px 0 4px; font-size: .95rem; font-weight: 800; color: var(--dp-on-surface); }
-
 .inv-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--card-border); border-radius: var(--radius-card); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .inv-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .inv-card__head-label { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; text-transform: uppercase; color: var(--dp-on-surface); }
@@ -1112,7 +1046,7 @@ function selectWorkspaceTab(tab, targetId) {
 .inv-mobile-record__grid small { color: var(--dp-on-surface-variant); font-size: .6875rem; text-transform: uppercase; }
 
 @media (max-width: 1100px) {
-    .inv-dispatch-grid, .inv-stats, .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .inv-stats, .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
     .inv-split-grid__left, .inv-split-grid__right { grid-column: span 12; }
@@ -1122,6 +1056,6 @@ function selectWorkspaceTab(tab, targetId) {
     .inv-mobile-records { display: grid; gap: 8px; padding: 10px; background: var(--dp-surface-container-low); }
 }
 @media (max-width: 640px) {
-    .inv-dispatch-grid, .inv-stats, .inv-tab-summary { grid-template-columns: 1fr; }
+    .inv-stats, .inv-tab-summary { grid-template-columns: 1fr; }
 }
 </style>
