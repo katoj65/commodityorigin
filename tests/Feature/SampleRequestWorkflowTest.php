@@ -155,6 +155,10 @@ class SampleRequestWorkflowTest extends TestCase
             ->has('requests.data', 1)->where('requests.data.0.id', $first->id));
         $this->actingAs($otherSeller)->get(route('sample-requests.index'))->assertOk()->assertInertia(fn ($page) => $page
             ->has('requests.data', 1)->where('requests.data.0.id', $second->id));
+        $this->actingAs($buyer)->get(route('sample-requests.index', ['view' => 'awaiting_action']))->assertOk()->assertInertia(fn ($page) => $page
+            ->has('requests.data', 1)->where('requests.data.0.id', $first->id)->where('stats.total', 1));
+        $this->actingAs($buyer)->get(route('sample-requests.index', ['view' => 'in_fulfilment']))->assertOk()->assertInertia(fn ($page) => $page
+            ->has('requests.data', 0)->where('stats.awaiting_action', 1));
     }
 
     private function listing(): array

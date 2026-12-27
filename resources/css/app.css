@@ -98,6 +98,21 @@
     width: 100%;
 }
 
+/* Use one page-title scale across every page rendered by the app, including
+   pages with their own legacy heading classes or layouts. */
+body h1 {
+    font-size: 1.375rem !important;
+    line-height: 1.25 !important;
+    letter-spacing: -0.02em !important;
+    font-weight: 750 !important;
+}
+
+@media (max-width: 767.98px) {
+    body h1 {
+        font-size: 1.25rem !important;
+    }
+}
+
 .app-form-field .el-input__wrapper,
 .app-form-field .el-select__wrapper,
 .app-form-field .el-date-editor.el-input__wrapper,

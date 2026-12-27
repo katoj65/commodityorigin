@@ -283,9 +283,9 @@ function markAllNotificationsRead() {
    separately, matching this app's convention of monospacing
    prices/stats for tabular alignment. ───────────────────────────────── */
 .dp-shell .dp-display-lg { font-size: 26px; line-height: 33px; letter-spacing: -0.012em; font-weight: 800; margin: 0; }
-/* Page-title size synced to MarketListings.vue's .mktl-topbar__title, the
-   app's default page-header pattern (2026-08-24). */
-.dp-shell .dp-display-md { font-size: 1.5rem; line-height: 1.9rem; letter-spacing: -0.015em; font-weight: 800; margin: 0 0 6px; }
+/* Shared page-title scale: compact enough for a modern workspace while
+   keeping clear hierarchy above section headings. */
+.dp-shell .dp-display-md { font-size: 1.375rem; line-height: 1.25; letter-spacing: -0.02em; font-weight: 750; margin: 0 0 6px; }
 .dp-shell .dp-headline-md { font-size: 17px; line-height: 25px; letter-spacing: -0.006em; font-weight: 700; margin: 0; }
 .dp-shell .dp-headline-sm { font-size: 14px; line-height: 21px; letter-spacing: -0.003em; font-weight: 700; margin: 0; }
 .dp-shell .dp-body-lg { font-size: 13.5px; line-height: 21px; font-weight: 500; letter-spacing: 0.001em; margin: 0; }
@@ -465,6 +465,7 @@ function markAllNotificationsRead() {
 }
 
 @media (max-width: 767.98px) {
+    .dp-shell .dp-display-md { font-size: 1.25rem; }
     .dp-header { height: 68px; padding: 0 16px; gap: 8px; }
     .dp-ask-ai-btn.el-button .dp-ask-ai-btn__label { display: none; }
     .dp-ask-ai-btn.el-button { padding: 0; width: 40px; justify-content: center; gap: 0; }

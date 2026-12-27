@@ -1,139 +1,448 @@
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Box, Calendar, ChatLineRound, CoffeeCup, Search, Tickets } from '@element-plus/icons-vue';
+import { computed, ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import FilterForm from '@/Components/Marketplace/FilterForm.vue';
+import PageTabs from '@/Components/PageTabs.vue';
 
 const props = defineProps({
-  requests: { type: Object, default: () => ({ data: [], links: [], meta: {} }) },
-  filters: { type: Object, default: () => ({}) },
-  stats: { type: Object, default: () => ({ total: 0, awaiting_action: 0, in_fulfilment: 0 }) },
+    requests: { type: Object, default: () => ({ data: [], links: [], meta: {} }) },
+    filters: { type: Object, default: () => ({}) },
+    stats: { type: Object, default: () => ({ total: 0, awaiting_action: 0, in_fulfilment: 0, delivered: 0 }) },
 });
 
-const form = ref({ search: props.filters.search || '', status: props.filters.status || '', date_from: props.filters.date_from || '', date_to: props.filters.date_to || '' });
-const page = usePage();
-const loading = ref(false);
-const errors = computed(() => Object.values(page.props.errors || {}).flat().filter(Boolean));
-const removeStartListener = router.on('start', () => { loading.value = true; });
-const removeFinishListener = router.on('finish', () => { loading.value = false; });
-onUnmounted(() => { removeStartListener(); removeFinishListener(); });
-watch(() => props.filters, (filters) => { form.value = { search: filters.search || '', status: filters.status || '', date_from: filters.date_from || '', date_to: filters.date_to || '' }; }, { deep: true });
+const myRequests = computed(() => props.requests?.data || []);
+const activeView = computed(() => props.filters.view || 'all');
 
-const statuses = ['pending', 'clarification_requested', 'accepted', 'rejected', 'preparing', 'dispatched', 'delivered', 'cancelled'];
-function filterRequests() {
-  const query = Object.fromEntries(Object.entries(form.value).filter(([, value]) => value !== '' && value != null));
-  router.get(route('sample-requests.index'), query, { preserveState: true, preserveScroll: true, replace: true });
+const corridor = ref({
+    greeting: 'Sample Requests',
+});
+
+const arbitrageRows = ref([
+    {
+        id: 1,
+        grade: 'Uganda Robusta Screen 18',
+        basin: 'Central / Masaka Basin',
+        farmgateUsd: '$2.80 /kg',
+        farmgateLocal: '10,400 UGX',
+        fobUsd: '$4.15 /kg',
+        fobPort: 'FOB Mombasa',
+        spread: '+$1.35 /kg',
+        spreadPct: '(+48.2%)',
+        marginGrade: 'High Margin',
+        trend: 'up',
+    },
+    {
+        id: 2,
+        grade: 'Uganda Bugisu Arabica AA',
+        basin: 'Mount Elgon Washed',
+        farmgateUsd: '$3.60 /kg',
+        farmgateLocal: '13,380 UGX',
+        fobUsd: '$5.10 /kg',
+        fobPort: 'FOB Mombasa',
+        spread: '+$1.50 /kg',
+        spreadPct: '(+41.7%)',
+        marginGrade: 'Premium Spread',
+        trend: 'up',
+    },
+    {
+        id: 3,
+        grade: 'Vietnam Robusta Gr. 2',
+        basin: 'Wet Polished 5% Black',
+        farmgateUsd: '$2.40 /kg',
+        farmgateLocal: 'Central Highlands',
+        fobUsd: '$3.85 /kg',
+        fobPort: 'FOB Ho Chi Minh',
+        spread: '+$1.45 /kg',
+        spreadPct: '(+60.4%)',
+        marginGrade: 'Wide Window',
+        trend: 'flat',
+    },
+    {
+        id: 4,
+        grade: 'Brazil Santos NY 2/3',
+        basin: 'Strictly Soft Fine Cup',
+        farmgateUsd: '$3.10 /kg',
+        farmgateLocal: 'Minas Gerais Farmgate',
+        fobUsd: '$4.60 /kg',
+        fobPort: 'FOB Santos',
+        spread: '+$1.50 /kg',
+        spreadPct: '(+48.4%)',
+        marginGrade: 'Benchmark Par',
+        trend: 'up',
+    },
+]);
+
+const tabSummaryStats = computed(() => [
+    { label: 'Sample requests', value: props.stats.total, detail: 'Accessible requests', icon: 'bi-inbox' },
+    { label: 'Awaiting action', value: props.stats.awaiting_action, detail: 'Pending or clarification', icon: 'bi-hourglass-split' },
+    { label: 'In fulfilment', value: props.stats.in_fulfilment, detail: 'Accepted through dispatch', icon: 'bi-box-seam' },
+    { label: 'Delivered', value: props.stats.delivered, detail: 'Delivery confirmed', icon: 'bi-check2-circle' },
+]);
+
+const requestTabs = computed(() => [
+    { id: 'all', label: 'All Requests', count: props.stats.tabs?.all ?? props.stats.total },
+    { id: 'my_requests', label: 'My Requests', count: props.stats.tabs?.my_requests ?? 0 },
+    { id: 'received_requests', label: 'Received Requests', count: props.stats.tabs?.received_requests ?? 0 },
+    { id: 'pending', label: 'Pending', count: props.stats.tabs?.pending ?? 0 },
+    { id: 'in_fulfilment', label: 'In Fulfilment', count: props.stats.tabs?.in_fulfilment ?? 0 },
+    { id: 'closed', label: 'Closed', count: props.stats.tabs?.closed ?? 0 },
+].map((tab) => ({ ...tab, href: route('sample-requests.index', { view: tab.id }) })));
+
+const requestActions = computed(() => [
+    { id: 'exchange', label: 'Explore exchange', href: route('exchange.index') },
+]);
+
+const filterMarginDraft = ref('');
+const filterMargin = ref('');
+
+const availableMargins = computed(() => [...new Set(arbitrageRows.value.map((r) => r.marginGrade))]);
+
+const filteredArbitrageRows = computed(() => {
+    if (!filterMargin.value) return arbitrageRows.value;
+    return arbitrageRows.value.filter((row) => row.marginGrade === filterMargin.value);
+});
+
+function applyFilters() {
+    filterMargin.value = filterMarginDraft.value;
 }
-function clearFilters() { form.value = { search: '', status: '', date_from: '', date_to: '' }; filterRequests(); }
-function visitPage(url) { if (url) router.visit(url, { preserveScroll: true }); }
-function statusLabel(status) { return String(status || 'unknown').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()); }
-function purposeLabel(purpose) { return ({ quality_evaluation: 'Quality evaluation', laboratory_testing: 'Laboratory testing', roasting_trial: 'Roasting trial', commercial_evaluation: 'Commercial evaluation', other: 'Other' })[purpose] || statusLabel(purpose); }
+
+function clearFilters() {
+    filterMarginDraft.value = '';
+    filterMargin.value = '';
+}
+
+function statusLabel(status) {
+    return String(status || 'unknown').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function sampleStatusType(status) {
+    if (['accepted', 'preparing', 'dispatched', 'delivered'].includes(status)) return 'success';
+    if (['rejected', 'cancelled'].includes(status)) return 'danger';
+    if (['pending', 'clarification_requested'].includes(status)) return 'warning';
+    return 'info';
+}
+
+function visitPage(url) {
+    if (url) router.visit(url, { preserveScroll: true });
+}
+
 </script>
 
 <template>
-  <MainLayout title="Sample Requests">
-    <Head title="Sample Requests" />
-    <main class="sr-page">
-      <header class="sr-header">
-        <div><h1 class="dp-display-md">Sample Requests</h1><p class="dp-body-md sr-muted">Review sample requests and follow fulfilment from seller response through delivery.</p></div>
-        <Link :href="route('exchange.index')" class="sr-button sr-button--secondary"><el-icon><CoffeeCup /></el-icon>Explore Coffee Exchange</Link>
-      </header>
+    <MainLayout title="Sample Requests">
+        <Head title="Sample Requests" />
+        <div class="inv-page">
+            <header class="inv-hero">
+                <div class="inv-hero__top">
+                    <div class="inv-hero__text">
+                        <p class="inv-eyebrow">
+                            Bean Origin <span>/</span> Commodity Exchange <span>/</span> Sample Requests
+                        </p>
+                        <div class="inv-title-row">
+                            <h1 class="dp-display-md inv-title">{{ corridor.greeting }}</h1>
+                        </div>
+                    </div>
 
-      <section class="sr-stats" aria-label="Sample request summary">
-        <article><span><el-icon><Tickets /></el-icon>All requests</span><strong>{{ stats.total }}</strong></article>
-        <article><span><el-icon><ChatLineRound /></el-icon>Awaiting action</span><strong>{{ stats.awaiting_action }}</strong></article>
-        <article><span><el-icon><Box /></el-icon>In fulfilment</span><strong>{{ stats.in_fulfilment }}</strong></article>
-      </section>
+                </div>
+            </header>
 
-      <section class="sr-panel">
-        <div v-if="errors.length" class="sr-errors" role="alert"><p v-for="error in errors" :key="error">{{ error }}</p></div>
-        <FilterForm class="sr-filters" @submit="filterRequests" @clear="clearFilters">
-          <label class="sr-search"><span class="sr-sr-only">Search sample requests</span><el-icon><Search /></el-icon><input v-model="form.search" type="search" placeholder="Search reference, coffee or participant" /></label>
-          <label><span class="sr-sr-only">Filter by status</span><select v-model="form.status"><option value="">All statuses</option><option v-for="status in statuses" :key="status" :value="status">{{ statusLabel(status) }}</option></select></label>
-          <label><span class="sr-sr-only">From date</span><input v-model="form.date_from" type="date" aria-label="From date" /></label>
-          <label><span class="sr-sr-only">To date</span><input v-model="form.date_to" type="date" aria-label="To date" /></label>
-        </FilterForm>
-        <div v-if="loading" class="sr-loading" role="status">Updating sample requests…</div>
+            <PageTabs :tabs="requestTabs" :actions="requestActions" :active="activeView" label="Sample request views" actions-label="Related pages" />
 
-        <div v-if="requests.data?.length" class="sr-table-wrap">
-          <table class="sr-table">
-            <thead><tr><th>Request / coffee</th><th>Counterparty</th><th>Sample</th><th>Destination</th><th>Status</th><th>Date</th><th><span class="sr-sr-only">Actions</span></th></tr></thead>
-            <tbody>
-              <tr v-for="item in requests.data" :key="item.id">
-                <td><Link :href="route('sample-requests.show', item.id)" class="sr-coffee"><strong>{{ item.reference }}</strong><span>{{ item.coffee_name }}</span><small>{{ item.listing_reference }}<template v-if="item.lot_reference"> · Lot {{ item.lot_reference }}</template></small></Link></td>
-                <td><span class="sr-party">{{ item.counterparty_name }}</span><small>{{ item.is_requester ? 'Seller' : 'Buyer' }}</small></td>
-                <td><strong>{{ Number(item.quantity).toLocaleString() }} {{ item.unit }}</strong><small>{{ purposeLabel(item.purpose) }}</small></td>
-                <td>{{ item.destination || 'Not recorded' }}</td>
-                <td><span class="sr-status" :class="`sr-status--${item.status}`">{{ statusLabel(item.status) }}</span><small v-if="item.seller_response" class="sr-response">{{ item.seller_response }}</small></td>
-                <td>{{ item.created_at ? new Date(item.created_at).toLocaleDateString() : '—' }}</td>
-                <td><Link :href="route('sample-requests.show', item.id)" class="sr-open">Open</Link></td>
-              </tr>
-            </tbody>
-          </table>
+            <section class="inv-tab-summary" aria-label="Sample request summary">
+                <article v-for="stat in tabSummaryStats" :key="stat.label" class="inv-tab-summary__item">
+                    <span class="inv-tab-summary__icon"><i class="bi" :class="stat.icon" aria-hidden="true"></i></span>
+                    <div class="inv-tab-summary__copy">
+                        <span class="inv-tab-summary__label">{{ stat.label }}</span>
+                        <strong>{{ stat.value }}</strong>
+                        <small>{{ stat.detail }}</small>
+                    </div>
+                </article>
+            </section>
+
+            <div class="inv-split-grid">
+                <section class="inv-card inv-split-grid__right inv-records sample-farmgate-panel" aria-label="Farmgate vs export price arbitrage">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-record-heading">
+                            <h2>Farmgate vs. Export Price Arbitrage</h2>
+                            <p>Tracking dry mill procurement arbitrage through Mombasa &amp; Santos corridors</p>
+                        </div>
+                        <span class="inv-chip inv-chip--fixed">Live Spot Spreads</span>
+                    </div>
+
+                    <FilterForm
+                        class="inv-inventory-filter-form"
+                        variant="table"
+                        apply-label="Apply filters"
+                        clear-label="Clear filters"
+                        @submit="applyFilters"
+                        @clear="clearFilters"
+                    >
+                        <label class="inv-filter-status">
+                            <span>Margin Grade</span>
+                            <el-select v-model="filterMarginDraft" clearable placeholder="All margins">
+                                <el-option v-for="m in availableMargins" :key="m" :label="m" :value="m" />
+                            </el-select>
+                        </label>
+                    </FilterForm>
+
+                    <div class="inv-table-frame">
+                        <el-table :data="filteredArbitrageRows" row-key="id" stripe class="inv-el-table">
+                            <el-table-column label="Origin Grade" min-width="180">
+                                <template #default="{ row }">
+                                    <strong class="inv-row-primary">{{ row.grade }}</strong>
+                                    <small class="inv-row-secondary">{{ row.basin }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Farmgate" min-width="125">
+                                <template #default="{ row }">
+                                    <span class="inv-mono inv-strong">{{ row.farmgateUsd }}</span>
+                                    <small class="inv-row-secondary">{{ row.farmgateLocal }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="FOB Terminal" min-width="125">
+                                <template #default="{ row }">
+                                    <span class="inv-mono inv-strong">{{ row.fobUsd }}</span>
+                                    <small class="inv-row-secondary">{{ row.fobPort }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Gross Spread" min-width="135">
+                                <template #default="{ row }">
+                                    <strong class="inv-mono inv-tone-text">{{ row.spread }}</strong>
+                                    <small class="inv-row-secondary">{{ row.spreadPct }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Margin" min-width="125">
+                                <template #default="{ row }">
+                                    <el-tag type="success" effect="plain" round>{{ row.marginGrade }}</el-tag>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Trend" width="75" align="right">
+                                <template #default="{ row }">
+                                    <i
+                                        class="bi"
+                                        :class="row.trend === 'up' ? 'bi-arrow-up-right inv-tone-text' : 'bi-dash-lg inv-muted'"
+                                        aria-hidden="true"
+                                    ></i>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+
+                    <div class="inv-mobile-records">
+                        <article v-for="row in filteredArbitrageRows" :key="row.id" class="inv-mobile-record">
+                            <div class="inv-mobile-record__head">
+                                <div>
+                                    <strong>{{ row.grade }}</strong>
+                                    <small>{{ row.basin }}</small>
+                                </div>
+                                <el-tag type="success" effect="plain" round>{{ row.marginGrade }}</el-tag>
+                            </div>
+                            <div class="inv-mobile-record__grid">
+                                <div><small>Farmgate</small><strong>{{ row.farmgateUsd }}</strong></div>
+                                <div><small>FOB Terminal</small><strong>{{ row.fobUsd }}</strong></div>
+                                <div><small>Gross Spread</small><strong>{{ row.spread }}</strong></div>
+                                <div><small>Port</small><strong>{{ row.fobPort }}</strong></div>
+                            </div>
+                        </article>
+                    </div>
+
+                    <div class="inv-compliance-strip">
+                        <span><i class="bi bi-info-circle inv-tone-text" aria-hidden="true"></i> Export spreads account for inland trucking (Kampala → Mombasa: $85/MT) and terminal handling.</span>
+                        <a class="inv-link" href="#">Full Commodity Model →</a>
+                    </div>
+                </section>
+
+                <section id="my-requests-panel" class="inv-card inv-split-grid__right sample-my-requests-panel inv-records" aria-label="My Requests">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-record-heading"><h2>{{ requestTabs.find((tab) => tab.id === activeView)?.label || 'All Requests' }}</h2></div>
+                        <span class="inv-chip inv-chip--fixed">{{ requests.meta?.total ?? myRequests.length }} total</span>
+                    </div>
+
+                    <div v-if="myRequests.length" class="inv-table-frame sample-my-requests-table-frame">
+                        <el-table :data="myRequests" row-key="id" stripe class="inv-el-table sample-my-requests-table" table-layout="fixed" style="width: 100%">
+                            <el-table-column label="Request / coffee" min-width="160">
+                                <template #default="{ row }">
+                                    <Link :href="route('sample-requests.show', row.id)" class="inv-mono inv-tone-text sample-request-link">{{ row.reference }}</Link>
+                                    <small class="inv-row-secondary">{{ row.coffee_name }}</small>
+                                    <small class="inv-row-secondary">{{ row.listing_reference }}<template v-if="row.lot_reference"> · Lot {{ row.lot_reference }}</template></small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Counterparty" min-width="125">
+                                <template #default="{ row }">
+                                    <strong class="inv-row-primary">{{ row.counterparty_name }}</strong>
+                                    <small class="inv-row-secondary">{{ row.is_requester ? 'Seller' : 'Buyer' }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Sample" min-width="105">
+                                <template #default="{ row }">
+                                    <strong class="inv-mono inv-strong">{{ Number(row.quantity).toLocaleString() }} {{ row.unit }}</strong>
+                                    <small class="inv-row-secondary">{{ row.purpose.replaceAll('_', ' ') }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Status / response" min-width="145">
+                                <template #default="{ row }">
+                                    <el-tag :type="sampleStatusType(row.status)" effect="plain" size="small">{{ statusLabel(row.status) }}</el-tag>
+                                    <small class="inv-row-secondary">{{ row.seller_response || 'No response recorded' }}</small>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="Updated" width="100">
+                                <template #default="{ row }">{{ row.created_at ? new Date(row.created_at).toLocaleDateString() : '—' }}</template>
+                            </el-table-column>
+                            <el-table-column label="" width="75" align="right">
+                                <template #default="{ row }"><Link :href="route('sample-requests.show', row.id)" class="inv-link">Open</Link></template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+                    <div v-if="myRequests.length" class="inv-mobile-records sample-my-requests-mobile">
+                        <article v-for="row in myRequests" :key="row.id" class="inv-mobile-record">
+                            <div class="inv-mobile-record__head">
+                                <div>
+                                    <Link :href="route('sample-requests.show', row.id)" class="sample-request-link">{{ row.reference }}</Link>
+                                    <small>{{ row.coffee_name }} · {{ row.counterparty_name }}</small>
+                                </div>
+                                <el-tag :type="sampleStatusType(row.status)" effect="plain" size="small">{{ statusLabel(row.status) }}</el-tag>
+                            </div>
+                            <div class="inv-mobile-record__grid">
+                                <div><small>Sample</small><strong>{{ Number(row.quantity).toLocaleString() }} {{ row.unit }} · {{ row.purpose.replaceAll('_', ' ') }}</strong></div>
+                                <div><small>Destination</small><strong>{{ row.destination || 'Not recorded' }}</strong></div>
+                                <div><small>Response</small><strong>{{ row.seller_response || 'No response recorded' }}</strong></div>
+                                <div><small>Updated</small><strong>{{ row.created_at ? new Date(row.created_at).toLocaleDateString() : '—' }}</strong></div>
+                            </div>
+                            <Link :href="route('sample-requests.show', row.id)" class="inv-link">Open request <i class="bi bi-arrow-right" aria-hidden="true"></i></Link>
+                        </article>
+                    </div>
+                    <div v-if="!myRequests.length" class="sample-request-empty"><i class="bi bi-inbox" aria-hidden="true"></i><strong>No sample requests found</strong></div>
+
+                    <div v-if="requests.links?.length > 3" class="inv-table-pagination sample-my-requests-pagination">
+                        <span class="inv-table-result-count">{{ requests.meta?.total ?? 0 }} requests</span>
+                        <nav class="sample-request-pagination" aria-label="My request pages">
+                            <el-button v-for="(link, index) in requests.links" :key="index" :disabled="!link.url" :type="link.active ? 'primary' : 'default'" size="small" @click="visitPage(link.url)" v-html="link.label" />
+                        </nav>
+                    </div>
+                </section>
+            </div>
+
         </div>
-        <div v-else class="sr-empty"><el-icon><Box /></el-icon><strong>No sample requests found</strong><p>Sample requests you submit or receive for your listings will appear here.</p><Link :href="route('exchange.index')" class="sr-button sr-button--primary">Browse Coffee Exchange</Link></div>
 
-        <nav v-if="requests.links?.length > 3" class="sr-pagination" aria-label="Sample request pages">
-          <button v-for="link in requests.links" :key="link.label" type="button" :disabled="!link.url" :class="{ 'is-active': link.active }" @click="visitPage(link.url)" v-html="link.label"></button>
-        </nav>
-      </section>
-    </main>
-  </MainLayout>
+    </MainLayout>
 </template>
 
 <style scoped>
-.sr-page { display:grid; gap:16px; width:100%; color:var(--dp-on-surface); font-family:var(--dp-font-sans); }
-.sr-header { display:flex; align-items:center; justify-content:space-between; gap:16px; }
-.sr-header h1 { margin:0 0 5px; }
-.sr-header p { margin:0; }
-.sr-muted { color:var(--dp-on-surface-variant); }
-.sr-button { display:inline-flex; min-height:36px; align-items:center; justify-content:center; gap:7px; padding:7px 11px; border:1px solid var(--dp-outline-variant); border-radius:var(--dp-card-radius); font:600 12px var(--dp-font-sans); text-decoration:none; cursor:pointer; white-space:nowrap; }
-.sr-button--primary { border-color:var(--dp-primary); background:var(--dp-primary); color:var(--dp-on-primary); }
-.sr-button--secondary { background:var(--dp-surface-container-lowest); color:var(--dp-on-surface); }
-.sr-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
-.sr-stats article { display:grid; grid-template-columns:1fr auto; align-items:center; gap:7px; padding:12px 14px; border:1px solid var(--dp-outline-variant); border-radius:var(--dp-card-radius); background:var(--dp-surface-container-lowest); }
-.sr-stats article span { display:flex; align-items:center; gap:6px; color:var(--dp-on-surface-variant); font-size:12px; }
-.sr-stats article .el-icon { color:var(--dp-primary); }
-.sr-stats article strong { font-size:20px; }
-.sr-panel { min-width:0; overflow:hidden; border:1px solid var(--dp-outline-variant); border-radius:var(--dp-card-radius); background:var(--dp-surface-container-lowest); }
-.sr-filters { display:grid; grid-template-columns:minmax(220px,1.6fr) minmax(145px,.8fr) minmax(135px,.7fr) minmax(135px,.7fr) auto auto; gap:8px; padding:12px; border-bottom:1px solid var(--dp-outline-variant); background:var(--dp-surface-container-low); }
-.sr-filters label { min-width:0; }
-.sr-filters :deep(.filter-form__apply),.sr-filters :deep(.filter-form__clear) { min-height:36px; }
-.sr-filters input,.sr-filters select { width:100%; height:36px; box-sizing:border-box; padding:7px 9px; border:1px solid var(--dp-outline-variant); border-radius:var(--dp-card-radius); background:var(--dp-surface-container-lowest); color:var(--dp-on-surface); font:12px var(--dp-font-sans); }
-.sr-search { position:relative; }
-.sr-search .el-icon { position:absolute; z-index:1; top:11px; left:10px; color:var(--dp-on-surface-variant); }
-.sr-search input { padding-left:31px; }
-.sr-table-wrap { width:100%; overflow-x:auto; }
-.sr-table { width:100%; border-collapse:collapse; text-align:left; }
-.sr-table th { padding:10px 12px; background:var(--dp-surface-container-low); color:var(--dp-on-surface-variant); font-size:10px; font-weight:750; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; }
-.sr-table td { padding:11px 12px; border-top:1px solid var(--dp-outline-variant); color:var(--dp-on-surface); font-size:12px; vertical-align:top; }
-.sr-table td small { display:block; margin-top:3px; color:var(--dp-on-surface-variant); font-size:10px; }
-.sr-coffee { display:grid; gap:2px; min-width:145px; color:inherit; text-decoration:none; }
-.sr-coffee strong { color:var(--dp-primary); font-size:11px; }
-.sr-coffee span { max-width:220px; font-weight:650; }
-.sr-coffee small { margin:0 !important; }
-.sr-party { font-weight:650; }
-.sr-response { max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.sr-status { display:inline-flex; padding:4px 7px; border-radius:5px; background:var(--dp-surface-container-high); color:var(--dp-on-surface-variant); font-size:10px; font-weight:700; white-space:nowrap; }
-.sr-status--pending,.sr-status--accepted,.sr-status--preparing { background:var(--dp-secondary-fixed); color:var(--dp-on-secondary-fixed); }
-.sr-status--rejected,.sr-status--cancelled { background:var(--dp-error-container); color:var(--dp-on-error-container); }
-.sr-status--dispatched,.sr-status--delivered { background:var(--dp-primary-container); color:var(--dp-on-primary-container); }
-.sr-open { color:var(--dp-primary); font-size:11px; font-weight:700; text-decoration:none; }
-.sr-open:hover,.sr-coffee:hover { text-decoration:underline; }
-.sr-empty { display:grid; justify-items:center; gap:7px; padding:38px 18px; color:var(--dp-on-surface-variant); text-align:center; }
-.sr-errors { display:grid; gap:3px; margin:10px 12px 0; padding:9px 11px; border-radius:7px; background:var(--dp-error-container); color:var(--dp-on-error-container); font-size:11px; }
-.sr-errors p { margin:0; }
-.sr-loading { padding:8px 12px; border-bottom:1px solid var(--dp-outline-variant); color:var(--dp-on-surface-variant); font-size:11px; }
-.sr-empty > .el-icon { font-size:24px; }
-.sr-empty strong { color:var(--dp-on-surface); font-size:14px; }
-.sr-empty p { margin:0 0 5px; font-size:12px; }
-.sr-pagination { display:flex; justify-content:center; flex-wrap:wrap; gap:4px; padding:12px; border-top:1px solid var(--dp-outline-variant); }
-.sr-pagination button { min-width:30px; height:30px; border:1px solid var(--dp-outline-variant); border-radius:5px; background:var(--dp-surface-container-lowest); color:var(--dp-on-surface); cursor:pointer; }
-.sr-pagination button:disabled { cursor:default; opacity:.45; }
-.sr-pagination button.is-active { border-color:var(--dp-primary); background:var(--dp-primary); color:var(--dp-on-primary); }
-.sr-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
-@media(max-width:1050px) { .sr-filters { grid-template-columns:repeat(3,minmax(0,1fr)); } .sr-search { grid-column:span 2; } }
-@media(max-width:760px) { .sr-header { align-items:flex-start; flex-direction:column; } .sr-stats { grid-template-columns:repeat(3,minmax(0,1fr)); } .sr-table thead { display:none; } .sr-table,.sr-table tbody,.sr-table tr,.sr-table td { display:block; width:100%; box-sizing:border-box; } .sr-table tr { display:grid; grid-template-columns:1fr auto; gap:6px 10px; padding:12px; border-top:1px solid var(--dp-outline-variant); } .sr-table td { padding:0; border:0; } .sr-table td:nth-child(2),.sr-table td:nth-child(3),.sr-table td:nth-child(4),.sr-table td:nth-child(5),.sr-table td:nth-child(6) { grid-column:1/-1; } .sr-table td:last-child { grid-column:2; grid-row:1; justify-self:end; } .sr-coffee { min-width:0; } }
-@media(max-width:520px) { .sr-stats { gap:6px; } .sr-stats article { grid-template-columns:1fr; gap:4px; padding:9px; } .sr-stats article span { font-size:10px; } .sr-stats article strong { font-size:17px; } .sr-filters { grid-template-columns:1fr 1fr; } .sr-search { grid-column:1/-1; } }
+.bi { line-height: 1; }
+
+.inv-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 14px; color: var(--dp-on-surface); }
+.inv-mono { font-family: var(--dp-font-mono); }
+.inv-muted { color: var(--dp-on-surface-variant); }
+.inv-strong { font-weight: 700; color: var(--dp-on-surface); }
+.inv-small { font-size: 11px; }
+.inv-block { display: block; }
+.inv-tone-text { color: var(--dp-primary); }
+.inv-tone-text--secondary { color: var(--dp-on-secondary-container); }
+.inv-link { font-size: 12px; font-weight: 700; color: var(--dp-primary); text-decoration: none; }
+.inv-link:hover { text-decoration: underline; }
+
+.inv-hero { background: transparent; padding: 0; }
+.inv-hero__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.inv-hero__text { min-width: 0; }
+.inv-eyebrow { margin: 0; color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.inv-eyebrow span { padding: 0 5px; color: var(--dp-outline); }
+.inv-eyebrow-sm { color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.inv-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
+.inv-title { margin: 0; font-size: 1.375rem; line-height: 1.25; font-weight: 750; letter-spacing: -.02em; color: var(--dp-on-surface); }
+.inv-subtitle { font-size: .8125rem; line-height: 1.5; color: var(--dp-on-surface-variant); margin: 0; }
+
+.inv-tab-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.inv-tab-summary__item { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 11px 13px; border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--dp-surface-container-lowest); }
+.inv-tab-summary__icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid var(--card-border); border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 16px; }
+.inv-tab-summary__copy { display: grid; min-width: 0; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; }
+.inv-tab-summary__label { color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 650; }
+.inv-tab-summary__copy strong { grid-column: 2; grid-row: 1 / span 2; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 1.2rem; line-height: 1; font-weight: 800; }
+.inv-tab-summary__copy small { color: var(--dp-on-surface-variant); font-size: .6875rem; line-height: 1.35; }
+
+.inv-action-button.el-button { min-height: 34px; height: 34px; margin: 0; padding: 0 10px; border-color: var(--dp-outline-variant); border-radius: var(--radius-control); background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 700; }
+.inv-action-button.el-button:hover { border-color: var(--dp-primary); background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.inv-action-button.el-button i { margin-right: 4px; font-size: 13px; }
+.inv-action-button--primary.el-button, .inv-action-button--primary.el-button:hover { border-color: #000; background: #000; color: #fff; }
+.inv-action-link { display: inline-flex; align-items: center; text-decoration: none; }
+.inv-btn--block { width: 100%; }
+
+.inv-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--card-border); border-radius: var(--radius-card); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.inv-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.inv-card__head-label { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; text-transform: uppercase; color: var(--dp-on-surface); }
+.inv-card__title-plain { font-size: .875rem; font-weight: 750; color: var(--dp-on-surface); }
+
+.inv-stat__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 14px; }
+.inv-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--dp-surface-container-high); overflow: hidden; margin: 6px 0; }
+.inv-bar__fill { height: 100%; border-radius: 999px; background: var(--dp-primary); }
+.inv-bar__fill.is-secondary { background: var(--dp-secondary); }
+
+.inv-split-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; }
+.inv-split-grid__left { grid-column: span 5; }
+.inv-split-grid__right { grid-column: span 7; }
+.sample-my-requests-panel { order: 1; grid-column: span 7; }
+.sample-farmgate-panel { order: 2; grid-column: span 5; }
+
+.inv-compliance-strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); font-size: .75rem; flex-wrap: wrap; }
+
+.inv-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 4px; font-size: .6875rem; font-family: var(--dp-font-mono); font-weight: 700; background: var(--dp-surface-container); color: var(--dp-on-surface); white-space: nowrap; }
+.inv-chip--fixed { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
+.inv-chip--tone { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
+.inv-chip--interactive { cursor: pointer; border: 1px solid var(--card-border); }
+.inv-chip--interactive:hover { border-color: var(--dp-primary); color: var(--dp-primary); }
+.inv-tag-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+.inv-records { padding: 0; gap: 0; overflow: hidden; }
+.inv-record-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border-bottom: 1px solid var(--dp-outline-variant); flex-wrap: wrap; }
+.inv-record-heading h2 { margin: 0; font-size: 1rem; font-weight: 750; color: var(--dp-on-surface); }
+.inv-record-heading p { margin: 3px 0 0; font-size: .8125rem; color: var(--dp-on-surface-variant); }
+.inv-record-heading-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--dp-on-surface); }
+.inv-inventory-filter-form { grid-template-columns: minmax(0, 1fr) max-content max-content; }
+
+.inv-table-frame { width: 100%; overflow: hidden; background: var(--dp-surface-container-lowest); }
+.sample-my-requests-table-frame { min-width: 0; }
+.sample-request-link { display: block; color: var(--dp-primary); font-weight: 750; text-decoration: none; }
+.sample-request-link:hover { text-decoration: underline; }
+.sample-request-empty { display: grid; min-height: 110px; place-content: center; justify-items: center; gap: 7px; padding: 18px; color: var(--dp-on-surface-variant); text-align: center; }
+.sample-request-empty .bi { color: var(--dp-primary); font-size: 21px; }
+.sample-request-empty strong { color: var(--dp-on-surface); }
+.inv-table-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-top: 1px solid var(--dp-outline-variant); }
+.inv-table-result-count { color: var(--dp-on-surface-variant); font-size: .75rem; }
+.sample-request-pagination { display: flex; flex-wrap: wrap; gap: 4px; }
+.inv-row-primary { color: var(--dp-on-surface); font-weight: 700; }
+.inv-row-secondary { display: block; margin-top: 2px; color: var(--dp-on-surface-variant); font-size: .75rem; }
+:deep(.inv-el-table) { --el-table-border-color: var(--dp-outline-variant); --el-table-header-bg-color: var(--dp-surface-container-low); --el-table-row-hover-bg-color: var(--dp-surface-container-low); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .875rem; }
+:deep(.inv-el-table td.el-table__cell) { height: 58px; }
+:deep(.inv-el-table .el-button.is-link) { color: var(--dp-primary); font-weight: 700; }
+
+.inv-mobile-records { display: none; }
+.inv-mobile-record { display: flex; flex-direction: column; gap: 9px; padding: 11px; border: 1px solid var(--card-border); border-radius: 7px; background: var(--dp-surface-container-lowest); }
+.inv-mobile-record__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.inv-mobile-record__head strong { display: block; color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 12px; }
+.inv-mobile-record__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.inv-mobile-record__grid > div { display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--card-border); border-radius: 6px; }
+.inv-mobile-record__grid small { color: var(--dp-on-surface-variant); font-size: .6875rem; text-transform: uppercase; }
+.sample-my-requests-mobile { padding: 0; background: transparent; }
+.sample-my-requests-mobile .inv-mobile-record { min-width: 0; }
+.sample-my-requests-mobile .inv-mobile-record__grid > div { min-width: 0; }
+.sample-my-requests-mobile .inv-mobile-record__grid strong { overflow-wrap: anywhere; }
+
+
+@media (max-width: 1100px) {
+    .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 960px) {
+    .inv-split-grid__left, .inv-split-grid__right { grid-column: span 12; }
+}
+@media (max-width: 900px) {
+    .inv-table-frame { display: none; }
+    .inv-mobile-records { display: grid; gap: 8px; padding: 10px; background: var(--dp-surface-container-low); }
+}
+@media (max-width: 640px) {
+    .inv-title { font-size: 1.25rem; }
+    .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sample-request-tabs { min-width: 0; }
+    .sample-request-tabs :deep(.page-tabs-list) { width: 100%; flex: 0 1 auto; }
+    .sample-request-tabs :deep(.page-tab) { min-height: 38px; }
+}
 </style>
