@@ -422,7 +422,7 @@ class MarketService
             ->with('lot:id,user_id,status')
             ->get([
                 'id', 'lot_id', 'user_id', 'metadata', 'quantity', 'available_quantity',
-                'reserved_quantity', 'unit', 'currency', 'price_per_unit', 'pricing_type',
+                'reserved_quantity', 'unit', 'currency', 'price_per_unit', 'pricing_type', 'created_at',
             ]);
 
         $supplyByType = [];
@@ -453,15 +453,14 @@ class MarketService
             }
         }
 
-        $publicBuyOrders = Order::query()
-            ->where('type', 'request')
-            ->whereIn('status', ['open', 'pending'])
+        $publicBuyRequests = LotRequest::query()
+            ->whereIn('status', ['published', 'pending', 'negotiating'])
             ->get(['crop_type', 'quantity', 'unit']);
 
         $demandByType = [];
-        foreach ($publicBuyOrders as $order) {
-            $type = $this->chartLabel($order->crop_type);
-            $metricTonnes = $this->metricTonnes($order->quantity, $order->unit);
+        foreach ($publicBuyRequests as $request) {
+            $type = $this->chartLabel($request->crop_type);
+            $metricTonnes = $this->metricTonnes($request->quantity, $request->unit);
             if ($type !== null && $metricTonnes !== null && $metricTonnes > 0) {
                 $demandByType[$type] = ($demandByType[$type] ?? 0) + $metricTonnes;
             }
@@ -471,27 +470,42 @@ class MarketService
             ->sort()
             ->values();
 
-        $recentOrders = Order::query()
-            ->whereIn('type', ['request', 'offer'])
-            ->whereIn('status', ['open', 'pending'])
-            ->where('created_at', '>=', now()->startOfDay()->subDays(6))
-            ->get(['type', 'quantity', 'unit', 'created_at']);
+        $recentWindow = now()->startOfDay()->subDays(6);
+        $recentBuyRequests = LotRequest::query()
+            ->whereIn('status', ['published', 'pending', 'negotiating'])
+            ->where(function (Builder $query) use ($recentWindow): void {
+                $query->where('published_at', '>=', $recentWindow)
+                    ->orWhere(fn (Builder $fallback): Builder => $fallback->whereNull('published_at')->where('created_at', '>=', $recentWindow));
+            })
+            ->get(['quantity', 'unit', 'published_at', 'created_at']);
+        $recentListings = $listings->filter(fn (Market $listing): bool => $listing->created_at?->gte($recentWindow) ?? false);
 
         $volumeDates = collect(range(6, 0))
             ->map(fn (int $daysAgo) => now()->startOfDay()->subDays($daysAgo));
         $volumeByDate = [];
-        foreach ($recentOrders as $order) {
-            $metricTonnes = $this->metricTonnes($order->quantity, $order->unit);
+        foreach ($recentBuyRequests as $request) {
+            $metricTonnes = $this->metricTonnes($request->quantity, $request->unit);
             if ($metricTonnes === null || $metricTonnes <= 0) {
                 continue;
             }
-            $date = $order->created_at?->toDateString();
+            $date = ($request->published_at ?: $request->created_at)?->toDateString();
             if ($date === null) {
                 continue;
             }
 
-            $series = $order->type === 'request' ? 'buy' : 'sell';
-            $volumeByDate[$date][$series] = ($volumeByDate[$date][$series] ?? 0) + $metricTonnes;
+            $volumeByDate[$date]['buy'] = ($volumeByDate[$date]['buy'] ?? 0) + $metricTonnes;
+        }
+        foreach ($recentListings as $listing) {
+            $metricTonnes = $this->metricTonnes($this->availableListingQuantity($listing), $listing->unit);
+            if ($metricTonnes === null || $metricTonnes <= 0) {
+                continue;
+            }
+            $date = $listing->created_at?->toDateString();
+            if ($date === null) {
+                continue;
+            }
+
+            $volumeByDate[$date]['sell'] = ($volumeByDate[$date]['sell'] ?? 0) + $metricTonnes;
         }
 
         $priceBasis = collect($priceGroups)
