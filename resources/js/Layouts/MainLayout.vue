@@ -154,14 +154,14 @@ function markAllNotificationsRead() {
                     </el-popover>
 
                     <el-tooltip content="Messages" placement="bottom" :show-after="200">
-                        <el-button text circle class="dp-icon-btn" @click="router.visit(route('chat.index'))">
+                        <el-button text circle class="dp-icon-btn dp-message-btn" @click="router.visit(route('chat.index'))">
                             <el-icon :size="20"><Message /></el-icon>
                         </el-button>
                     </el-tooltip>
 
                     <el-tooltip content="Cart" placement="bottom" :show-after="200">
                         <el-badge :value="cartActiveCount" :hidden="cartActiveCount === 0" :max="99" class="dp-icon-badge">
-                            <el-button text circle class="dp-icon-btn" @click="router.visit(route('checkout.index'))">
+                            <el-button text circle class="dp-icon-btn dp-cart-btn" @click="router.visit(route('checkout.index'))">
                                 <el-icon :size="20"><ShoppingCart /></el-icon>
                             </el-button>
                         </el-badge>
@@ -301,25 +301,26 @@ function markAllNotificationsRead() {
     position: sticky;
     top: 0;
     z-index: 10;
-    height: 80px;
+    height: 64px;
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 24px;
+    padding: 0 12px;
     background: var(--dp-surface-container-lowest);
     box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
 }
 .dp-header--flush { box-shadow: none; }
-.dp-menu-btn.el-button { display: none; flex-shrink: 0; color: var(--dp-on-surface-variant); font-size: 20px; }
+.dp-menu-btn.el-button { display: inline-flex; flex-shrink: 0; color: var(--dp-on-surface-variant); font-size: 20px; min-width: 40px; min-height: 40px; }
 
-.dp-header__actions { display: flex; align-items: center; gap: 20px; margin-left: auto; padding-left: 24px; }
+.dp-header__actions { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-left: 0; }
 
 .dp-ask-ai-btn.el-button {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     height: 40px;
-    padding: 0 18px;
+    width: 40px;
+    padding: 0;
     margin-right: 4px;
     border: none;
     background: var(--dp-primary);
@@ -336,6 +337,7 @@ function markAllNotificationsRead() {
     box-shadow: 0 4px 12px rgba(39, 19, 16, 0.24);
 }
 .dp-ask-ai-btn.el-button .dp-ask-ai-btn__label { font-family: var(--dp-font-sans); }
+.dp-ask-ai-btn.el-button .dp-ask-ai-btn__label { display: none; }
 .dp-icon-btn { color: var(--dp-on-surface-variant); }
 .dp-icon-btn:hover { color: var(--dp-on-surface); background: var(--dp-surface-container); }
 .dp-icon-badge :deep(.el-badge__content) { background: var(--dp-error); border: 1.5px solid var(--dp-surface); font-family: var(--dp-font-mono); font-size: 10px; height: 16px; line-height: 16px; padding: 0 4px; }
@@ -444,7 +446,7 @@ function markAllNotificationsRead() {
 }
 .dp-notif-menu__footer:hover { text-decoration: underline; }
 
-.dp-main { padding: 48px 64px; display: flex; flex-direction: column; gap: var(--dp-page-section-gap); }
+.dp-main { width: 100%; min-width: 0; padding: 16px 12px; display: flex; flex-direction: column; gap: var(--dp-page-section-gap); }
 
 .dp-scrim {
     position: fixed;
@@ -458,23 +460,33 @@ function markAllNotificationsRead() {
 /* ── Tablet & mobile — sidebar becomes an off-canvas drawer instead of
    disappearing entirely, so nav stays reachable below the desktop
    breakpoint. Opened via the header's hamburger button. ────────────── */
-@media (max-width: 1279.98px) {
-    .dp-menu-btn.el-button { display: inline-flex; }
-    .dp-header { padding: 0 24px; }
-    .dp-main { padding: 32px 24px; gap: var(--dp-page-section-gap); }
-}
+.dp-shell .dp-icon-btn.el-button { min-width: 40px; min-height: 40px; }
+.dp-shell .dp-display-md { font-size: 1.25rem; }
 
-@media (max-width: 767.98px) {
-    .dp-shell .dp-display-md { font-size: 1.25rem; }
-    .dp-header { height: 68px; padding: 0 16px; gap: 8px; }
-    .dp-ask-ai-btn.el-button .dp-ask-ai-btn__label { display: none; }
-    .dp-ask-ai-btn.el-button { padding: 0; width: 40px; justify-content: center; gap: 0; }
-    .dp-header__actions { gap: 10px; padding-left: 0; }
-    .dp-main { padding: 24px 16px; gap: var(--dp-page-section-gap); }
+@media (max-width: 359.98px) {
+    .dp-header { gap: 4px; }
+    .dp-header__actions { gap: 0; }
+    .dp-message-btn.el-button { display: none; }
 }
 
 @media (max-width: 479.98px) {
-    .dp-header { padding: 0 12px; }
-    .dp-main { padding: 20px 12px; gap: var(--dp-page-section-gap); }
+    .dp-header__search .dp-search__filter { display: none; }
+}
+
+@media (min-width: 768px) {
+    .dp-header { height: 72px; padding: 0 24px; gap: 12px; }
+    .dp-header__actions { gap: 12px; padding-left: 12px; }
+    .dp-ask-ai-btn.el-button { width: auto; padding: 0 16px; }
+    .dp-ask-ai-btn.el-button .dp-ask-ai-btn__label { display: inline; }
+    .dp-main { padding: 32px 24px; }
+    .dp-shell .dp-display-md { font-size: 1.375rem; }
+}
+
+@media (min-width: 1280px) {
+    .dp-shell { padding-left: 288px; }
+    .dp-menu-btn.el-button { display: none; }
+    .dp-header { height: 80px; padding: 0 24px; }
+    .dp-header__actions { gap: 20px; padding-left: 24px; }
+    .dp-main { padding: 48px 64px; }
 }
 </style>

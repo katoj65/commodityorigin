@@ -33,7 +33,7 @@ class SampleRequestController extends Controller
                     $fail('The end date must be on or after the start date.');
                 }
             }],
-            'view' => ['nullable', Rule::in(['all', 'my_requests', 'received_requests', 'pending', 'approved', 'dispatched', 'delivered', 'closed', 'awaiting_action', 'in_fulfilment'])],
+            'view' => ['nullable', Rule::in(['all', 'my_requests', 'received_requests', 'in_progress', 'completed', 'pending', 'approved', 'dispatched', 'delivered', 'closed', 'awaiting_action', 'in_fulfilment'])],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
@@ -53,6 +53,8 @@ class SampleRequestController extends Controller
         match ($filters['view'] ?? 'all') {
             'my_requests' => $query->where('requester_user_id', $userId),
             'received_requests' => $query->where('seller_user_id', $userId),
+            'in_progress' => $query->whereIn('status', ['accepted', 'preparing', 'dispatched']),
+            'completed' => $query->whereIn('status', ['delivered', 'rejected', 'cancelled']),
             'pending' => $query->where('status', 'pending'),
             'awaiting_action' => $query->whereIn('status', ['pending', 'clarification_requested']),
             'in_fulfilment' => $query->whereIn('status', ['accepted', 'preparing', 'dispatched']),
@@ -78,21 +80,22 @@ class SampleRequestController extends Controller
         $total = (clone $base)->count();
         $pending = (clone $base)->whereIn('status', ['pending', 'clarification_requested'])->count();
         $inFulfilment = (clone $base)->whereIn('status', ['accepted', 'preparing', 'dispatched'])->count();
+        $dispatched = (clone $base)->where('status', 'dispatched')->count();
         $delivered = (clone $base)->where('status', 'delivered')->count();
         $tabCounts = [
             'all' => $total,
             'my_requests' => (clone $base)->where('requester_user_id', $userId)->count(),
             'received_requests' => (clone $base)->where('seller_user_id', $userId)->count(),
             'pending' => (clone $base)->where('status', 'pending')->count(),
-            'in_fulfilment' => $inFulfilment,
-            'closed' => (clone $base)->whereIn('status', ['delivered', 'rejected', 'cancelled'])->count(),
+            'in_progress' => $inFulfilment,
+            'completed' => (clone $base)->whereIn('status', ['delivered', 'rejected', 'cancelled'])->count(),
         ];
         $requests = $query->latest()->paginate(12)->withQueryString();
 
         return Inertia::render('Exchange/SampleRequests/Index', [
             'requests' => $requests->through(fn (SampleRequest $sample): array => $this->summary($sample, $userId)),
             'filters' => $filters,
-            'stats' => ['total' => $total, 'awaiting_action' => $pending, 'in_fulfilment' => $inFulfilment, 'delivered' => $delivered, 'tabs' => $tabCounts],
+            'stats' => ['total' => $total, 'awaiting_action' => $pending, 'in_fulfilment' => $inFulfilment, 'dispatched' => $dispatched, 'delivered' => $delivered, 'tabs' => $tabCounts],
         ]);
     }
 

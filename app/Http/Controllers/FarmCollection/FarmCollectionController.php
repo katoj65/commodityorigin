@@ -9,6 +9,7 @@ use App\Http\Resources\FarmResource;
 use App\Http\Resources\FarmSustainabilityPracticeResource;
 use App\Http\Resources\UserFarmOwnershipResource;
 use App\Http\Resources\WeatherForecastResource;
+use App\Models\Batch;
 use App\Models\BatchFarmCollection;
 use App\Models\CropVarietyMetadata;
 use App\Models\Currency;
@@ -16,6 +17,7 @@ use App\Models\FarmCollection;
 use App\Models\Farm;
 use App\Models\FarmCollectionActivity;
 use App\Models\FarmCollectionActivityMetadata;
+use App\Models\Lot;
 use App\Models\LotBatch;
 use App\Models\SeasonMetadata;
 use App\Models\SustainabilityPracticesMetadata;
@@ -52,6 +54,27 @@ class FarmCollectionController extends Controller
             ->with(['farm.creator', 'farm.legacyUser', 'farm.farmer', 'batchFarmCollections.batch'])
             ->latest('collection_date')
             ->get();
+
+        $inventoryUserId = $user->isAdmin() ? null : $user->id;
+        $recordedCollectionKg = $farmCollections
+            ->where('unit', 'kg')
+            ->sum('quantity');
+
+        $totalBatchKg = Batch::query()
+            ->when($inventoryUserId !== null, fn ($query) => $query->where('user_id', $inventoryUserId))
+            ->sum('weight');
+
+        $availableLotKg = Lot::query()
+            ->when($inventoryUserId !== null, fn ($query) => $query->where('user_id', $inventoryUserId))
+            ->with('market')
+            ->get()
+            ->sum(fn (Lot $lot): float => max((float) ($lot->market?->available_quantity ?? $lot->net_weight_kg ?? 0), 0));
+
+        $inventoryAvailability = [
+            ['label' => 'Farm collections', 'quantity_kg' => round((float) $recordedCollectionKg, 2), 'quantity_label' => 'Collected', 'icon' => 'bi-collection', 'route' => 'farm-collection.index'],
+            ['label' => 'Batches', 'quantity_kg' => round((float) $totalBatchKg, 2), 'quantity_label' => 'Total weight', 'icon' => 'bi-box-seam', 'route' => 'batch.index'],
+            ['label' => 'Lots', 'quantity_kg' => round((float) $availableLotKg, 2), 'quantity_label' => 'Available', 'icon' => 'bi-boxes', 'route' => 'lot.index'],
+        ];
 
         $farms = $user->isAdmin()
             ? $this->farms->list()
@@ -115,6 +138,7 @@ class FarmCollectionController extends Controller
             'weatherOutlook' => WeatherForecastResource::collection($weatherOutlook)->resolve(),
             'farmCollections' => FarmCollectionResource::collection($farmCollections)->resolve(),
             'kpiCards' => $kpiCards,
+            'inventoryAvailability' => $inventoryAvailability,
             'collectionImportResult' => session('collection_import_result'),
         ]);
     }

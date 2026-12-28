@@ -61,10 +61,16 @@ function setView(view) {
 <style>
 .manager-dialog .el-dialog {
     max-width: calc(100vw - 28px);
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     border-radius: 12px;
 }
 
 .manager-dialog .el-dialog__header {
+    flex: 0 0 auto;
     margin-right: 0;
     padding: 16px 18px 12px;
     border-bottom: 1px solid var(--dp-outline-variant, #e1e4e7);
@@ -73,6 +79,10 @@ function setView(view) {
 }
 
 .manager-dialog .el-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 14px 18px 18px;
 }
 

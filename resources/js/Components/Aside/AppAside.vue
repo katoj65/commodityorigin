@@ -82,6 +82,11 @@ const sideSections = computed(() => [
             { label: 'Orders', href: route('orders.index'), active: route().current('orders.*'), icon: Document },
             { label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value, icon: Tickets },
             { label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value, icon: Box },
+        ],
+    },
+    {
+        title: 'Trade',
+        items: [
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*'), icon: Histogram },
             ...(canAccessBuyerTools.value ? [{ label: 'Auctions', href: route('auction.index'), active: route().current('auction.*'), icon: Trophy }] : []),
             { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*'), icon: Tickets },
@@ -471,9 +476,11 @@ function go(item) {
 
 @media (min-width: 1280px) {
     .app-aside--embedded {
-        position: sticky;
+        position: fixed;
+        left: 0;
         top: 0;
         height: 100vh;
+        height: 100dvh;
         transform: none;
     }
 }

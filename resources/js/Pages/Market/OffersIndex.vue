@@ -196,7 +196,7 @@ const withdraw = (offer) => {
                         <table class="offers-table">
                             <thead><tr><th>Coffee / Offer</th><th>Origin</th><th>Quality</th><th>Available</th><th>Price</th><th>Minimum</th><th>Seller</th><th>Validity</th><th>Action</th></tr></thead>
                             <tbody><tr v-for="offer in offers.data" :key="offer.id">
-                                <td><Link :href="route('market-offers.show', offer.id)" class="offer-name"><strong>{{ offer.title }}</strong><small>{{ offer.reference }} · {{ offer.type || 'Coffee' }}<template v-if="offer.grade"> · {{ offer.grade }}</template></small></Link></td>
+                                <td><Link :href="route('market-offers.show', offer.id)" class="offer-name"><strong>{{ offer.title }}</strong><small><span class="app-table-code">{{ offer.reference }}</span> · {{ offer.type || 'Coffee' }}<template v-if="offer.grade"> · {{ offer.grade }}</template></small></Link></td>
                                 <td>{{ [offer.origin, offer.region].filter(Boolean).join(' · ') || '—' }}<small class="cell-sub">{{ offer.process || 'Processing not recorded' }}</small></td>
                                 <td>{{ offer.quality_score != null ? `${number(offer.quality_score)} cup` : 'Not recorded' }}</td>
                                 <td><strong>{{ number(offer.available_quantity) }} {{ offer.unit }}</strong></td>
@@ -210,7 +210,7 @@ const withdraw = (offer) => {
                     </div>
                     <div class="mobile-record-list">
                         <article v-for="offer in offers.data" :key="offer.id" class="mobile-record">
-                            <div class="mobile-record__top"><small>{{ offer.reference }}</small><span class="status-chip is-live">Available</span></div>
+                            <div class="mobile-record__top"><small class="app-table-code">{{ offer.reference }}</small><span class="status-chip is-live">Available</span></div>
                             <Link :href="route('market-offers.show', offer.id)" class="mobile-record__title">{{ offer.title }}</Link>
                             <p>{{ [offer.type, offer.grade, offer.origin, offer.region].filter(Boolean).join(' · ') }}</p>
                             <div class="mobile-record__facts"><span><small>Available</small><strong>{{ number(offer.available_quantity) }} {{ offer.unit }}</strong></span><span><small>Price</small><strong>{{ price(offer) }}</strong></span><span><small>Seller</small><strong>{{ offer.seller }}</strong></span></div>
@@ -224,7 +224,7 @@ const withdraw = (offer) => {
                         <table class="offers-table">
                             <thead><tr><th>Offer / Lot</th><th>Published quantity</th><th>Available</th><th>Price</th><th>Enquiries</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead>
                             <tbody><tr v-for="offer in myOffers.data" :key="offer.id">
-                                <td><Link :href="route('market-offers.show', offer.id)" class="offer-name"><strong>{{ offer.reference }}</strong><small>{{ offer.title }}<template v-if="offer.grade"> · {{ offer.grade }}</template></small></Link></td>
+                                <td><Link :href="route('market-offers.show', offer.id)" class="offer-name"><strong class="app-table-code">{{ offer.reference }}</strong><small>{{ offer.title }}<template v-if="offer.grade"> · {{ offer.grade }}</template></small></Link></td>
                                 <td>{{ number(offer.quantity) }} {{ offer.unit }}</td><td><strong>{{ number(offer.available_quantity) }} {{ offer.unit }}</strong></td>
                                 <td>{{ price(offer) }}</td><td>{{ number(offer.open_enquiries_count) }}</td><td>{{ offer.offer_expires_at ? dateLabel(offer.offer_expires_at) : 'Open' }}</td>
                                 <td><span class="status-chip" :class="actionClass(offer.status)">{{ statusLabel(offer.status) }}</span></td>

@@ -2,6 +2,87 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Small-screen defaults for every layout family. Components can still opt
+   into their own intentional horizontal scrollers, such as data tables. */
+html,
+body,
+#app {
+    width: 100%;
+    min-width: 0;
+}
+
+html {
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    overflow-x: clip;
+}
+
+img,
+svg,
+video,
+canvas {
+    max-width: 100%;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+    touch-action: manipulation;
+}
+
+/* Keep common Element Plus overlays inside the viewport on phones. */
+.el-overlay-dialog {
+    padding: 12px;
+}
+
+.el-dialog {
+    max-width: calc(100vw - 24px);
+}
+
+.el-dialog__body {
+    max-width: 100%;
+}
+
+/* Keep placeholder text at normal weight across native and Element Plus forms. */
+input::placeholder,
+textarea::placeholder,
+.el-select__placeholder {
+    font-weight: 400 !important;
+}
+
+/* Keep record identifiers consistent anywhere they appear inside a table,
+   including native tables and Element Plus tables across page layouts. */
+:where(.el-table, table) :is(.app-table-code, [class*='-code'], [class*='-reference'], [class*='-mono']) {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+}
+
+:where(.el-table, table) a:is(.app-table-code, [class*='-code'], [class*='-reference'], [class*='-mono']) {
+    text-decoration: none;
+}
+
+.app-table-code {
+    color: var(--brand-primary, #111827);
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+}
+
+a.app-table-code:hover {
+    color: var(--brand-primary, #111827);
+    text-decoration: none;
+}
+
 [x-cloak] {
     display: none;
 }
@@ -110,6 +191,29 @@ body h1 {
 @media (max-width: 767.98px) {
     body h1 {
         font-size: 1.25rem !important;
+    }
+}
+
+@media (max-width: 479.98px) {
+    .el-overlay-dialog {
+        padding: 8px;
+    }
+
+    .el-dialog {
+        max-width: calc(100vw - 16px);
+        margin: 0 auto;
+    }
+
+    .el-dialog__header {
+        padding: 16px 16px 8px;
+    }
+
+    .el-dialog__body {
+        padding: 12px 16px;
+    }
+
+    .el-dialog__footer {
+        padding: 8px 16px 16px;
     }
 }
 

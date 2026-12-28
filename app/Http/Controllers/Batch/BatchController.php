@@ -10,6 +10,10 @@ use App\Models\Batch;
 use App\Models\BatchActivity;
 use App\Models\BatchActivityMetadata;
 use App\Models\Currency;
+use App\Models\CropVarietyMetadata;
+use App\Models\DryingMethodMetadata;
+use App\Models\MillingMetadata;
+use App\Models\ProcessingMetadata;
 use App\Services\BatchActivityService;
 use App\Services\BatchService;
 use App\Services\BatchStorageService;
@@ -63,10 +67,16 @@ class BatchController extends Controller
         Gate::authorize('viewAny', Batch::class);
 
         $search = trim((string) $request->string('search')->value());
-        $userId = $request->user()->isAdmin() ? null : $request->user()->id;
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', Rule::in(['pending', 'processing', 'received', Batch::STATUS_ASSIGNED_TO_LOT])],
+        ]);
+        $status = $validated['status'] ?? null;
+        $user = $request->user();
+        $userId = $user->isAdmin() ? null : $user->id;
+        $inventory = $user->inventory;
 
         $paginator = $this->batches
-            ->paginate($search, $userId)
+            ->paginate($search, $userId, status: $status)
             ->through(fn (Batch $batch): array => [
                 ...BatchResource::make($batch)->resolve(),
                 'show_url' => route('batch.show', $batch),
@@ -85,29 +95,41 @@ class BatchController extends Controller
                 ],
             ],
             'stats' => $this->batches->stats($userId),
-            'filters' => [
-                'search' => $search,
-            ],
-        ]);
-    }
-
-    /**
-     * Show the batch creation form.
-     */
-    public function create(Request $request): Response
-    {
-        Gate::authorize('create', Batch::class);
-
-        $user = $request->user();
-        $inventory = $user->inventory;
-
-        return Inertia::render('Batch/Create', [
+            'processingMethods' => ProcessingMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->pluck('name'),
+            'dryingMethodOptions' => DryingMethodMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->pluck('name'),
+            'millingOptions' => MillingMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->pluck('name'),
+            'varietyOptions' => CropVarietyMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->pluck('name'),
+            'currencyOptions' => Currency::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('code')
+                ->pluck('code'),
             'availableFarmCollections' => FarmCollectionResource::collection(
                 $this->batches->availableFarmCollections(
                     $user->id,
                     $inventory?->isActive() ? $inventory->id : null,
                 )
             )->resolve(),
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+            ],
         ]);
     }
 
@@ -121,6 +143,11 @@ class BatchController extends Controller
 
         return Inertia::render('Batch/BatchProfile', [
             'batch' => BatchResource::make($batch)->resolve(),
+            'processingMethods' => ProcessingMetadata::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->pluck('name'),
             'currencyOptions' => Currency::query()
                 ->where('is_active', true)
                 ->orderBy('sort_order')
@@ -159,7 +186,7 @@ class BatchController extends Controller
 
         abort_if($isInventoryEntry && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a batch.');
 
-        $batch = $this->batches->create($validated, $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
+        $this->batches->create($validated, $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
 
         if ($isInventoryEntry) {
             return redirect()
@@ -167,9 +194,7 @@ class BatchController extends Controller
                 ->with('success', 'Batch added to your inventory.');
         }
 
-        return redirect()
-            ->route('batch.show', $batch)
-            ->with('success', 'Batch added successfully.');
+        return back()->with('success', 'Batch added successfully.');
     }
 
     /**

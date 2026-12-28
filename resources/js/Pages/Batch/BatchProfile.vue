@@ -11,6 +11,7 @@ import UpdateBatchModal from '@/Components/Modals/UpdateBatchModal.vue';
 import AttachFarmCollectionModal from '@/Components/Modals/AttachFarmCollectionModal.vue';
 import AddBatchActivityModal from '@/Components/Modals/AddBatchActivityModal.vue';
 import AddStorageRecordModal from '@/Components/Modals/AddStorageRecordModal.vue';
+import CreateLotFromBatchModal from '@/Components/Modals/CreateLotFromBatchModal.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 
 const props = defineProps({
@@ -19,6 +20,7 @@ const props = defineProps({
     activities: { type: Array, default: () => [] },
     activityOptions: { type: Array, default: () => [] },
     availableFarmCollections: { type: Array, default: () => [] },
+    processingMethods: { type: Array, default: () => [] },
 });
 
 const b = computed(() => props.batch ?? {});
@@ -103,6 +105,7 @@ const deleting = ref(false);
 const attachModalOpen = ref(false);
 const addActivityModalOpen = ref(false);
 const addStorageModalOpen = ref(false);
+const createLotModalOpen = ref(false);
 const activityToDelete = ref(null);
 const deleteActivityDialogOpen = ref(false);
 const deletingActivity = ref(false);
@@ -195,7 +198,7 @@ function deleteActivity() {
                     <el-button @click="addStorageModalOpen = true"><el-icon><Box /></el-icon>{{ storage ? 'Update storage' : 'Add storage' }}</el-button>
                     <el-button type="danger" plain @click="deleteDialogOpen = true"><el-icon><Delete /></el-icon>Delete</el-button>
                 </div>
-                <Link v-if="b.can_manage && !linkedLots.length" :href="route('batch.create-lot', b.id)" class="batch-primary-action"><el-icon><Plus /></el-icon>Create lot</Link>
+                <el-button v-if="b.can_manage && !linkedLots.length && Number(b.available_for_lot_kg ?? b.net_weight_kg ?? 0) > 0" class="batch-primary-action" @click="createLotModalOpen = true"><el-icon><Plus /></el-icon>Create lot</el-button>
             </header>
 
             <section class="batch-summary" aria-label="Batch summary">
@@ -272,7 +275,7 @@ function deleteActivity() {
                             <Link v-for="lot in linkedLots" :key="lot.id" :href="route('lot.show', lot.id)" class="batch-linked-row"><span><strong>{{ lot.lot_number || lot.lot_name || `Lot #${lot.id}` }}</strong><small>{{ [lot.grade, lot.variety, lot.net_weight_kg ? `${formatNumber(lot.net_weight_kg)} kg` : null].filter(Boolean).join(' · ') }}</small></span><el-icon><Files /></el-icon></Link>
                         </div>
                         <div v-else class="batch-empty">No commercial lot has been created from this batch.</div>
-                        <Link v-if="b.can_manage && !linkedLots.length" :href="route('batch.create-lot', b.id)" class="batch-primary-action batch-primary-action--wide"><el-icon><Plus /></el-icon>Create lot</Link>
+                        <el-button v-if="b.can_manage && !linkedLots.length && Number(b.available_for_lot_kg ?? b.net_weight_kg ?? 0) > 0" class="batch-primary-action batch-primary-action--wide" @click="createLotModalOpen = true"><el-icon><Plus /></el-icon>Create lot</el-button>
                     </section>
 
                     <section class="batch-card batch-recorded-by">
@@ -289,6 +292,7 @@ function deleteActivity() {
         <AttachFarmCollectionModal v-if="b.can_manage && !linkedLots.length" v-model="attachModalOpen" :batch-id="b.id" :batch="b" :available-farm-collections="availableFarmCollections" />
         <AddBatchActivityModal v-if="b.can_manage" v-model="addActivityModalOpen" :batch-id="b.id" :activity-options="activityOptions" />
         <AddStorageRecordModal v-if="b.can_manage" v-model="addStorageModalOpen" :batch-id="b.id" :batch-storage="storage" />
+        <CreateLotFromBatchModal v-if="b.can_manage" v-model="createLotModalOpen" :batch="b" :processing-methods="processingMethods" />
         <ConfirmDialog v-model="deleteActivityDialogOpen" eyebrow="Batch activity" title="Remove activity?" :message="deleteActivityMessage" confirm-text="Remove activity" :loading="deletingActivity" :auto-close="false" @confirm="deleteActivity" />
     </MainLayout>
 </template>
@@ -306,7 +310,7 @@ function deleteActivity() {
 .batch-header__meta .el-icon { color:var(--dp-primary); }
 .batch-header__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
 .batch-header__actions :deep(.el-button) { margin:0; }
-.batch-primary-action { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:32px; padding:0 12px; border-radius:var(--dp-card-radius); background:var(--dp-primary); color:var(--dp-on-primary); font-size:var(--dp-content-font-size); font-weight:600; text-decoration:none; white-space:nowrap; }
+.batch-primary-action { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:32px; padding:0 12px; border:0; border-radius:var(--dp-card-radius); background:var(--dp-primary); color:var(--dp-on-primary); font-family:var(--dp-font-sans); font-size:var(--dp-content-font-size); font-weight:600; text-decoration:none; white-space:nowrap; cursor:pointer; }
 .batch-primary-action:hover { opacity:.9; }
 .batch-primary-action--wide { width:100%; margin-top:10px; }
 .batch-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }

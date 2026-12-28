@@ -2,13 +2,12 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
-import FilterForm from '@/Components/Marketplace/FilterForm.vue';
 import PageTabs from '@/Components/PageTabs.vue';
 
 const props = defineProps({
     requests: { type: Object, default: () => ({ data: [], links: [], meta: {} }) },
     filters: { type: Object, default: () => ({}) },
-    stats: { type: Object, default: () => ({ total: 0, awaiting_action: 0, in_fulfilment: 0, delivered: 0 }) },
+    stats: { type: Object, default: () => ({ total: 0, awaiting_action: 0, dispatched: 0, delivered: 0 }) },
 });
 
 const myRequests = computed(() => props.requests?.data || []);
@@ -18,99 +17,24 @@ const corridor = ref({
     greeting: 'Sample Requests',
 });
 
-const arbitrageRows = ref([
-    {
-        id: 1,
-        grade: 'Uganda Robusta Screen 18',
-        basin: 'Central / Masaka Basin',
-        farmgateUsd: '$2.80 /kg',
-        farmgateLocal: '10,400 UGX',
-        fobUsd: '$4.15 /kg',
-        fobPort: 'FOB Mombasa',
-        spread: '+$1.35 /kg',
-        spreadPct: '(+48.2%)',
-        marginGrade: 'High Margin',
-        trend: 'up',
-    },
-    {
-        id: 2,
-        grade: 'Uganda Bugisu Arabica AA',
-        basin: 'Mount Elgon Washed',
-        farmgateUsd: '$3.60 /kg',
-        farmgateLocal: '13,380 UGX',
-        fobUsd: '$5.10 /kg',
-        fobPort: 'FOB Mombasa',
-        spread: '+$1.50 /kg',
-        spreadPct: '(+41.7%)',
-        marginGrade: 'Premium Spread',
-        trend: 'up',
-    },
-    {
-        id: 3,
-        grade: 'Vietnam Robusta Gr. 2',
-        basin: 'Wet Polished 5% Black',
-        farmgateUsd: '$2.40 /kg',
-        farmgateLocal: 'Central Highlands',
-        fobUsd: '$3.85 /kg',
-        fobPort: 'FOB Ho Chi Minh',
-        spread: '+$1.45 /kg',
-        spreadPct: '(+60.4%)',
-        marginGrade: 'Wide Window',
-        trend: 'flat',
-    },
-    {
-        id: 4,
-        grade: 'Brazil Santos NY 2/3',
-        basin: 'Strictly Soft Fine Cup',
-        farmgateUsd: '$3.10 /kg',
-        farmgateLocal: 'Minas Gerais Farmgate',
-        fobUsd: '$4.60 /kg',
-        fobPort: 'FOB Santos',
-        spread: '+$1.50 /kg',
-        spreadPct: '(+48.4%)',
-        marginGrade: 'Benchmark Par',
-        trend: 'up',
-    },
-]);
-
 const tabSummaryStats = computed(() => [
-    { label: 'Sample requests', value: props.stats.total, detail: 'Accessible requests', icon: 'bi-inbox' },
-    { label: 'Awaiting action', value: props.stats.awaiting_action, detail: 'Pending or clarification', icon: 'bi-hourglass-split' },
-    { label: 'In fulfilment', value: props.stats.in_fulfilment, detail: 'Accepted through dispatch', icon: 'bi-box-seam' },
-    { label: 'Delivered', value: props.stats.delivered, detail: 'Delivery confirmed', icon: 'bi-check2-circle' },
+    { label: 'Total Requests', value: props.stats.total, detail: 'Accessible requests', icon: 'bi-inbox' },
+    { label: 'Awaiting Response', value: props.stats.awaiting_action, detail: 'Waiting on a participant', icon: 'bi-hourglass-split' },
+    { label: 'Dispatched', value: props.stats.dispatched, detail: 'Samples sent to buyers', icon: 'bi-box-seam' },
+    { label: 'Delivered', value: props.stats.delivered, detail: 'Receipt confirmed', icon: 'bi-check2-circle' },
 ]);
 
 const requestTabs = computed(() => [
     { id: 'all', label: 'All Requests', count: props.stats.tabs?.all ?? props.stats.total },
     { id: 'my_requests', label: 'My Requests', count: props.stats.tabs?.my_requests ?? 0 },
     { id: 'received_requests', label: 'Received Requests', count: props.stats.tabs?.received_requests ?? 0 },
-    { id: 'pending', label: 'Pending', count: props.stats.tabs?.pending ?? 0 },
-    { id: 'in_fulfilment', label: 'In Fulfilment', count: props.stats.tabs?.in_fulfilment ?? 0 },
-    { id: 'closed', label: 'Closed', count: props.stats.tabs?.closed ?? 0 },
+    { id: 'in_progress', label: 'In Progress', count: props.stats.tabs?.in_progress ?? 0 },
+    { id: 'completed', label: 'Completed', count: props.stats.tabs?.completed ?? 0 },
 ].map((tab) => ({ ...tab, href: route('sample-requests.index', { view: tab.id }) })));
 
 const requestActions = computed(() => [
     { id: 'exchange', label: 'Explore exchange', href: route('exchange.index') },
 ]);
-
-const filterMarginDraft = ref('');
-const filterMargin = ref('');
-
-const availableMargins = computed(() => [...new Set(arbitrageRows.value.map((r) => r.marginGrade))]);
-
-const filteredArbitrageRows = computed(() => {
-    if (!filterMargin.value) return arbitrageRows.value;
-    return arbitrageRows.value.filter((row) => row.marginGrade === filterMargin.value);
-});
-
-function applyFilters() {
-    filterMargin.value = filterMarginDraft.value;
-}
-
-function clearFilters() {
-    filterMarginDraft.value = '';
-    filterMargin.value = '';
-}
 
 function statusLabel(status) {
     return String(status || 'unknown').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -142,12 +66,13 @@ function visitPage(url) {
                         <div class="inv-title-row">
                             <h1 class="dp-display-md inv-title">{{ corridor.greeting }}</h1>
                         </div>
+                        <p class="inv-subtitle">Manage sample requests, responses, and deliveries across the exchange.</p>
                     </div>
 
                 </div>
             </header>
 
-            <PageTabs :tabs="requestTabs" :actions="requestActions" :active="activeView" label="Sample request views" actions-label="Related pages" />
+            <PageTabs class="sample-request-tabs" :tabs="requestTabs" :actions="requestActions" :active="activeView" label="Sample request views" actions-label="Related pages" />
 
             <section class="inv-tab-summary" aria-label="Sample request summary">
                 <article v-for="stat in tabSummaryStats" :key="stat.label" class="inv-tab-summary__item">
@@ -161,95 +86,17 @@ function visitPage(url) {
             </section>
 
             <div class="inv-split-grid">
-                <section class="inv-card inv-split-grid__right inv-records sample-farmgate-panel" aria-label="Farmgate vs export price arbitrage">
-                    <div class="inv-record-toolbar">
-                        <div class="inv-record-heading">
-                            <h2>Farmgate vs. Export Price Arbitrage</h2>
-                            <p>Tracking dry mill procurement arbitrage through Mombasa &amp; Santos corridors</p>
-                        </div>
-                        <span class="inv-chip inv-chip--fixed">Live Spot Spreads</span>
-                    </div>
-
-                    <FilterForm
-                        class="inv-inventory-filter-form"
-                        variant="table"
-                        apply-label="Apply filters"
-                        clear-label="Clear filters"
-                        @submit="applyFilters"
-                        @clear="clearFilters"
-                    >
-                        <label class="inv-filter-status">
-                            <span>Margin Grade</span>
-                            <el-select v-model="filterMarginDraft" clearable placeholder="All margins">
-                                <el-option v-for="m in availableMargins" :key="m" :label="m" :value="m" />
-                            </el-select>
-                        </label>
-                    </FilterForm>
-
-                    <div class="inv-table-frame">
-                        <el-table :data="filteredArbitrageRows" row-key="id" stripe class="inv-el-table">
-                            <el-table-column label="Origin Grade" min-width="180">
-                                <template #default="{ row }">
-                                    <strong class="inv-row-primary">{{ row.grade }}</strong>
-                                    <small class="inv-row-secondary">{{ row.basin }}</small>
-                                </template>
-                            </el-table-column>
-                            <el-table-column label="Farmgate" min-width="125">
-                                <template #default="{ row }">
-                                    <span class="inv-mono inv-strong">{{ row.farmgateUsd }}</span>
-                                    <small class="inv-row-secondary">{{ row.farmgateLocal }}</small>
-                                </template>
-                            </el-table-column>
-                            <el-table-column label="FOB Terminal" min-width="125">
-                                <template #default="{ row }">
-                                    <span class="inv-mono inv-strong">{{ row.fobUsd }}</span>
-                                    <small class="inv-row-secondary">{{ row.fobPort }}</small>
-                                </template>
-                            </el-table-column>
-                            <el-table-column label="Gross Spread" min-width="135">
-                                <template #default="{ row }">
-                                    <strong class="inv-mono inv-tone-text">{{ row.spread }}</strong>
-                                    <small class="inv-row-secondary">{{ row.spreadPct }}</small>
-                                </template>
-                            </el-table-column>
-                            <el-table-column label="Margin" min-width="125">
-                                <template #default="{ row }">
-                                    <el-tag type="success" effect="plain" round>{{ row.marginGrade }}</el-tag>
-                                </template>
-                            </el-table-column>
-                            <el-table-column label="Trend" width="75" align="right">
-                                <template #default="{ row }">
-                                    <i
-                                        class="bi"
-                                        :class="row.trend === 'up' ? 'bi-arrow-up-right inv-tone-text' : 'bi-dash-lg inv-muted'"
-                                        aria-hidden="true"
-                                    ></i>
-                                </template>
-                            </el-table-column>
-                        </el-table>
-                    </div>
-
-                    <div class="inv-mobile-records">
-                        <article v-for="row in filteredArbitrageRows" :key="row.id" class="inv-mobile-record">
-                            <div class="inv-mobile-record__head">
-                                <div>
-                                    <strong>{{ row.grade }}</strong>
-                                    <small>{{ row.basin }}</small>
-                                </div>
-                                <el-tag type="success" effect="plain" round>{{ row.marginGrade }}</el-tag>
-                            </div>
-                            <div class="inv-mobile-record__grid">
-                                <div><small>Farmgate</small><strong>{{ row.farmgateUsd }}</strong></div>
-                                <div><small>FOB Terminal</small><strong>{{ row.fobUsd }}</strong></div>
-                                <div><small>Gross Spread</small><strong>{{ row.spread }}</strong></div>
-                                <div><small>Port</small><strong>{{ row.fobPort }}</strong></div>
-                            </div>
-                        </article>
-                    </div>
-
-                    <div class="inv-compliance-strip">
-                        <span><i class="bi bi-info-circle inv-tone-text" aria-hidden="true"></i> Export spreads account for inland trucking (Kampala → Mombasa: $85/MT) and terminal handling.</span>
-                        <a class="inv-link" href="#">Full Commodity Model →</a>
+                <section class="inv-card inv-split-grid__left sample-available-actions-panel" aria-labelledby="available-actions-title">
+                    <header class="sample-available-actions-heading">
+                        <h2 id="available-actions-title">Available actions</h2>
+                    </header>
+                    <div class="sample-available-actions-content">
+                        <ul class="sample-available-actions-list">
+                            <li><i class="bi bi-eye" aria-hidden="true"></i><span>View request</span></li>
+                            <li><i class="bi bi-x-circle" aria-hidden="true"></i><span>Cancel request where permitted</span></li>
+                            <li><i class="bi bi-truck" aria-hidden="true"></i><span>Track sample dispatch</span></li>
+                            <li><i class="bi bi-check2-circle" aria-hidden="true"></i><span>Confirm sample receipt</span></li>
+                        </ul>
                     </div>
                 </section>
 
@@ -263,7 +110,7 @@ function visitPage(url) {
                         <el-table :data="myRequests" row-key="id" stripe class="inv-el-table sample-my-requests-table" table-layout="fixed" style="width: 100%">
                             <el-table-column label="Request / coffee" min-width="160">
                                 <template #default="{ row }">
-                                    <Link :href="route('sample-requests.show', row.id)" class="inv-mono inv-tone-text sample-request-link">{{ row.reference }}</Link>
+                                    <Link :href="route('sample-requests.show', row.id)" class="app-table-code inv-mono inv-tone-text sample-request-link">{{ row.reference }}</Link>
                                     <small class="inv-row-secondary">{{ row.coffee_name }}</small>
                                     <small class="inv-row-secondary">{{ row.listing_reference }}<template v-if="row.lot_reference"> · Lot {{ row.lot_reference }}</template></small>
                                 </template>
@@ -298,7 +145,7 @@ function visitPage(url) {
                         <article v-for="row in myRequests" :key="row.id" class="inv-mobile-record">
                             <div class="inv-mobile-record__head">
                                 <div>
-                                    <Link :href="route('sample-requests.show', row.id)" class="sample-request-link">{{ row.reference }}</Link>
+                                    <Link :href="route('sample-requests.show', row.id)" class="app-table-code sample-request-link">{{ row.reference }}</Link>
                                     <small>{{ row.coffee_name }} · {{ row.counterparty_name }}</small>
                                 </div>
                                 <el-tag :type="sampleStatusType(row.status)" effect="plain" size="small">{{ statusLabel(row.status) }}</el-tag>
@@ -381,9 +228,14 @@ function visitPage(url) {
 .inv-split-grid__left { grid-column: span 5; }
 .inv-split-grid__right { grid-column: span 7; }
 .sample-my-requests-panel { order: 1; grid-column: span 7; }
-.sample-farmgate-panel { order: 2; grid-column: span 5; }
-
-.inv-compliance-strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); font-size: .75rem; flex-wrap: wrap; }
+.sample-available-actions-panel { order: 2; grid-column: span 5; }
+.sample-available-actions-heading { margin: -14px -14px 0; padding: 12px 14px; border-bottom: 1px solid var(--dp-outline-variant); }
+.sample-available-actions-heading h2 { margin: 0; color: var(--dp-on-surface); font-size: 1rem; font-weight: 750; }
+.sample-available-actions-content { display: grid; gap: 8px; }
+.sample-available-actions-content > p { margin: 0; color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 700; }
+.sample-available-actions-list { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--dp-outline-variant); list-style: none; }
+.sample-available-actions-list li { display: flex; min-height: 43px; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface); font-size: .8125rem; }
+.sample-available-actions-list .bi { width: 16px; flex: 0 0 16px; color: var(--dp-primary); font-size: .875rem; text-align: center; }
 
 .inv-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 4px; font-size: .6875rem; font-family: var(--dp-font-mono); font-weight: 700; background: var(--dp-surface-container); color: var(--dp-on-surface); white-space: nowrap; }
 .inv-chip--fixed { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
@@ -397,12 +249,10 @@ function visitPage(url) {
 .inv-record-heading h2 { margin: 0; font-size: 1rem; font-weight: 750; color: var(--dp-on-surface); }
 .inv-record-heading p { margin: 3px 0 0; font-size: .8125rem; color: var(--dp-on-surface-variant); }
 .inv-record-heading-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--dp-on-surface); }
-.inv-inventory-filter-form { grid-template-columns: minmax(0, 1fr) max-content max-content; }
-
 .inv-table-frame { width: 100%; overflow: hidden; background: var(--dp-surface-container-lowest); }
 .sample-my-requests-table-frame { min-width: 0; }
 .sample-request-link { display: block; color: var(--dp-primary); font-weight: 750; text-decoration: none; }
-.sample-request-link:hover { text-decoration: underline; }
+.sample-request-link:hover { text-decoration: none; }
 .sample-request-empty { display: grid; min-height: 110px; place-content: center; justify-items: center; gap: 7px; padding: 18px; color: var(--dp-on-surface-variant); text-align: center; }
 .sample-request-empty .bi { color: var(--dp-primary); font-size: 21px; }
 .sample-request-empty strong { color: var(--dp-on-surface); }
@@ -426,6 +276,10 @@ function visitPage(url) {
 .sample-my-requests-mobile .inv-mobile-record { min-width: 0; }
 .sample-my-requests-mobile .inv-mobile-record__grid > div { min-width: 0; }
 .sample-my-requests-mobile .inv-mobile-record__grid strong { overflow-wrap: anywhere; }
+
+.sample-request-tabs :deep(.page-tab.is-active),
+.sample-request-tabs :deep(.page-tab.is-active:hover) { border-color: #000; color: #fff; background: #000; }
+.sample-request-tabs :deep(.page-tab.is-active small) { color: #000; background: #fff; }
 
 
 @media (max-width: 1100px) {

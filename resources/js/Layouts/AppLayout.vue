@@ -93,6 +93,11 @@ const mobileNavSections = computed(() => isAdmin.value ? [
             { label: 'Offers', href: route('offers.index'), active: route().current('offers.*') },
             ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
             ...(user.value ? [{ label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value }] : []),
+        ],
+    },
+    {
+        title: 'Trade',
+        items: [
             { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
             { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*') },
@@ -148,7 +153,14 @@ const mobileNavSections = computed(() => isAdmin.value ? [
             { label: 'Offers', href: route('offers.index'), active: route().current('offers.*') },
             ...(canSeeBuyerRequests.value ? [{ label: 'Purchase Requests', href: route('buyer-requests.index'), active: purchaseRequestsActive.value }] : []),
             ...(user.value ? [{ label: 'Sample Requests', href: route('sample-requests.index'), active: sampleRequestsActive.value }] : []),
+        ],
+    },
+    {
+        title: 'Trade',
+        items: [
+            { label: 'Exchange', href: route('exchange.index'), active: route().current('exchange.*') },
             { label: 'Auctions', href: route('auction.index'), active: route().current('auction.*') },
+            { label: 'Logistics', href: route('logistics.index'), active: route().current('logistics.*') },
         ],
     },
     {

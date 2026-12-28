@@ -59,14 +59,12 @@ Route::prefix('lot')->name('lot.')->group(function () {
 
 // Creating a lot from a batch keeps the existing authenticated web behavior.
 Route::prefix('batch')->name('batch.')->middleware('auth')->group(function () {
-    Route::get('/{batch}/create-lot', [LotController::class, 'createLot'])->name('create-lot');
     Route::post('/{batch}/create-lot', [LotController::class, 'storeFromBatch'])->name('store-lot');
 });
 
 // Batch ownership is enforced by BatchPolicy.
 Route::prefix('batch')->name('batch.')->group(function () {
     Route::get('/', [BatchController::class, 'index'])->name('index');
-    Route::get('/create', [BatchController::class, 'create'])->name('create');
     Route::post('/', [BatchController::class, 'store'])->name('store');
     Route::get('/find-by-number', [BatchController::class, 'findByNumber'])->name('find-by-number');
     Route::patch('/{batch}', [BatchController::class, 'update'])->name('update');

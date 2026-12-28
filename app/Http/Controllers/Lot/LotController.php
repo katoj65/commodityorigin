@@ -148,114 +148,6 @@ class LotController extends Controller
     }
 
     /**
-     * Show the batch-scoped lot creation page.
-     */
-    public function createLot(Batch $batch): Response
-    {
-        Gate::authorize('create', [Lot::class, $batch]);
-
-        $metrics = $this->lots->batchMetrics($batch);
-        $sourceFarm = $metrics['source_farm'];
-        $qualityScore = (float) ($batch->cup_score ?: 87.2);
-
-        $processingMethods = $this->lots->processingMethodOptions()
-            ->map(fn ($method): array => [
-                'id' => $method->id,
-                'slug' => $method->slug,
-                'name' => $method->name,
-                'description' => $method->description,
-            ])
-            ->all();
-
-        return Inertia::render('Lot/CreateLotPage', [
-            'batch' => [
-                'id' => $batch->id,
-                'batch_number' => $batch->batch_number,
-                'variety' => $batch->variety,
-                'warehouse_location' => $batch->warehouse_location,
-                'processing_method' => $batch->processing_method,
-                'screen_size' => $batch->screen_size,
-                'cup_score' => $qualityScore,
-                'net_weight_kg' => (float) $batch->weight,
-                'price' => (float) ($batch->price ?? 0),
-            ],
-            'sourceBatch' => [
-                'label' => '#'.($batch->batch_number ?: 'BTC-'.str_pad((string) $batch->id, 2, '0', STR_PAD_LEFT)),
-                'season' => $batch->season?->name ?: (optional($batch->processing_date)?->format('Y / m') ?: 'Pending'),
-                'origin' => $sourceFarm?->district
-                    ?: 'Origin pending',
-                'type' => $batch->variety ?: 'Heirloom Arabica',
-                'available_qty_kg' => $metrics['remaining_kg'],
-                'quality_score' => $qualityScore,
-                'batch_total_kg' => (float) $batch->weight,
-                'allocated_qty_kg' => $metrics['allocated_kg'],
-                'remaining_qty_kg' => $metrics['remaining_kg'],
-                'warehouse' => $batch->warehouse_location,
-                'altitude' => $sourceFarm?->altitude,
-                'source_farm_name' => $sourceFarm?->name,
-            ],
-            'defaults' => [
-                'lot_number' => '',
-                'lot_name' => '',
-                'description' => '',
-                'image' => '',
-                'allocation_kg' => '',
-                'net_weight_kg' => '',
-                'quantity_bags' => '',
-                'bag_weight_kg' => '',
-                'grade' => '',
-                'process' => '',
-                'packaging_type' => '',
-                'quality_score' => $qualityScore,
-                'acidity' => '',
-                'body' => '',
-                'flavor' => '',
-                'aroma' => '',
-                'balance' => '',
-                'aftertaste' => '',
-                'flavor_ids' => [],
-                'price' => '',
-            ],
-            'options' => [
-                'packaging_types' => ['GrainPro', 'Jute Only', 'Vacuum'],
-                'processing_methods' => $processingMethods,
-                'currencies' => Currency::query()->where('is_active', true)->orderBy('sort_order')->pluck('code')->all(),
-                'incoterms' => IncotermMetadata::query()->where('is_active', true)->orderBy('sort_order')->get(['slug', 'name'])->toArray(),
-                'payment_terms' => PaymentMetadata::query()->where('is_active', true)->orderBy('sort_order')->get(['slug', 'name'])->toArray(),
-                'flavors' => $this->lots->activeFlavorOptions()->map(fn (FlavorMetadata $flavor): array => [
-                    'id' => $flavor->id,
-                    'slug' => $flavor->slug,
-                    'name' => $flavor->name,
-                ]),
-                'bodies' => $this->lots->activeBodyOptions()->map(fn (BodyMetadata $body): array => [
-                    'id' => $body->id,
-                    'slug' => $body->slug,
-                    'name' => $body->name,
-                ]),
-                'acidities' => $this->lots->activeAcidityOptions()->map(fn (AcidityMetadata $acidity): array => [
-                    'id' => $acidity->id,
-                    'slug' => $acidity->slug,
-                    'name' => $acidity->name,
-                ]),
-                'aftertastes' => $this->lots->activeAftertasteOptions()->map(fn (AftertasteMetadata $aftertaste): array => [
-                    'id' => $aftertaste->id,
-                    'slug' => $aftertaste->slug,
-                    'name' => $aftertaste->name,
-                ]),
-                'aromas' => $this->lots->activeAromaOptions()->map(fn (AromaMetadata $aroma): array => [
-                    'id' => $aroma->id,
-                    'slug' => $aroma->slug,
-                    'name' => $aroma->name,
-                ]),
-            ],
-            'canSubmit' => (bool) $sourceFarm,
-            'submissionBlockedMessage' => $sourceFarm
-                ? null
-                : 'Link a farm collection with a source farm to this batch before creating a lot.',
-        ]);
-    }
-
-    /**
      * Store a newly created lot against a batch.
      */
     public function storeFromBatch(Request $request, Batch $batch): RedirectResponse
@@ -314,9 +206,7 @@ class LotController extends Controller
                 ? 'Lot created and the batch is now fully allocated.'
                 : 'Lot created successfully from the selected batch.');
 
-        return redirect()
-            ->route('lot.show', $result['lot'])
-            ->with('success', $message);
+        return back()->with('success', $message);
     }
 
     /**

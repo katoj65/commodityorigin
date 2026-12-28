@@ -216,6 +216,21 @@ class Dashboard extends Controller
                     'batches' => Batch::query()->where('user_id', $user->id)->count(),
                     'lots' => Lot::query()->where('user_id', $user->id)->count(),
                     'offers' => Offer::query()->where('user_id', $user->id)->count(),
+                    'inventory_kg' => (float) Lot::query()->where('user_id', $user->id)->sum('net_weight_kg'),
+                    'active_offers' => Market::query()
+                        ->where('user_id', $user->id)
+                        ->where('status', 'live')
+                        ->where('is_public', true)
+                        ->whereNotNull('lot_id')
+                        ->where('available_quantity', '>', 0)
+                        ->whereHas('lot', fn ($query) => $query->whereColumn('lots.user_id', 'markets.user_id'))
+                        ->where(fn ($query) => $query
+                            ->whereNull('markets.metadata->offer_expires_at')
+                            ->orWhereDate('markets.metadata->offer_expires_at', '>=', now()->toDateString()))
+                        ->distinct('lot_id')
+                        ->count('lot_id'),
+                    'pending_sales' => Order::query()->where('seller_id', $user->id)->where('status', 'pending')->count(),
+                    'completed_sales' => Order::query()->where('seller_id', $user->id)->where('status', 'completed')->count(),
                 ],
             ]),
             // Combined and non-trading accounts retain the general dashboard.

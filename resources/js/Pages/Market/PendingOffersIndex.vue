@@ -175,7 +175,7 @@ function clearFilters() {
                             @row-click="selectOffer">
                             <el-table-column min-width="145">
                                 <template #header><span class="ex-table__heading"><el-icon><CoffeeCup /></el-icon><span>Coffee / offer</span></span></template>
-                                <template #default="{ row }"><div class="ex-primary-cell"><Link :href="route('offers.show', row.id)" class="ex-table__coffee-link" @click.stop>{{ row.coffee }}</Link><span>{{ row.reference }}</span><span>{{ row.origin || 'Origin not recorded' }} · {{ row.grade || 'Grade not recorded' }}</span></div></template>
+                                <template #default="{ row }"><div class="ex-primary-cell"><Link :href="route('offers.show', row.id)" class="ex-table__coffee-link" @click.stop>{{ row.coffee }}</Link><span class="app-table-code">{{ row.reference }}</span><span>{{ row.origin || 'Origin not recorded' }} · {{ row.grade || 'Grade not recorded' }}</span></div></template>
                             </el-table-column>
                             <el-table-column min-width="110">
                                 <template #header><span class="ex-table__heading"><el-icon><Connection /></el-icon><span>Buyer / seller</span></span></template>

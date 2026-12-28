@@ -125,7 +125,7 @@ function requestStatusType(status) {
                         <el-table :data="myActivityRequests" row-key="id" stripe class="inv-el-table buyer-my-requests-table" table-layout="fixed" style="width: 100%; min-width: 100%">
                             <el-table-column label="Request details" width="48%">
                                 <template #default="{ row }">
-                                    <Link :href="route('buyer-requests.show', row.id)" class="inv-link">{{ row.request_number || `REQ-${row.id}` }}</Link>
+                                    <Link :href="route('buyer-requests.show', row.id)" class="app-table-code inv-link">{{ row.request_number || `REQ-${row.id}` }}</Link>
                                     <strong class="buyer-my-request-detail">{{ [row.crop_type, row.grade].filter(Boolean).join(' · ') || 'Coffee request' }}</strong>
                                     <small class="buyer-my-request-route">{{ [row.origin, row.destination].filter(Boolean).join(' → ') || 'Route not specified' }}</small>
                                 </template>
@@ -146,7 +146,7 @@ function requestStatusType(status) {
                     <div v-if="myActivityRequests.length" class="buyer-my-requests-mobile">
                         <article v-for="row in myActivityRequests" :key="row.id" class="buyer-request-mobile-card">
                             <div class="buyer-request-mobile-card__top">
-                                <Link :href="route('buyer-requests.show', row.id)" class="buyer-request-preview__link">{{ row.request_number || `REQ-${row.id}` }}</Link>
+                                <Link :href="route('buyer-requests.show', row.id)" class="app-table-code buyer-request-preview__link">{{ row.request_number || `REQ-${row.id}` }}</Link>
                                 <el-tag :type="requestStatusType(row.status)" effect="plain" size="small">{{ row.status.replaceAll('_', ' ') }}</el-tag>
                             </div>
                             <strong class="buyer-my-request-detail">{{ [row.crop_type, row.grade].filter(Boolean).join(' · ') || 'Coffee request' }}</strong>
@@ -175,7 +175,7 @@ function requestStatusType(status) {
                             <el-table-column min-width="145">
                                 <template #header><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Request</template>
                                 <template #default="{ row }">
-                                    <Link :href="route('buyer-requests.show', row.id)" class="buyer-request-preview__link">{{ row.code }}</Link>
+                                    <Link :href="route('buyer-requests.show', row.id)" class="app-table-code buyer-request-preview__link">{{ row.code }}</Link>
                                     <span class="buyer-request-preview__detail">{{ row.grade }}</span>
                                 </template>
                             </el-table-column>
@@ -193,7 +193,7 @@ function requestStatusType(status) {
                     <div v-if="requestPreview.length" class="buyer-request-preview-mobile">
                         <article v-for="row in requestPreview" :key="row.id" class="buyer-request-mobile-card">
                             <div class="buyer-request-mobile-card__top">
-                                <Link :href="route('buyer-requests.show', row.id)" class="buyer-request-preview__link">{{ row.code }}</Link>
+                                <Link :href="route('buyer-requests.show', row.id)" class="app-table-code buyer-request-preview__link">{{ row.code }}</Link>
                                 <el-tag :type="requestStatusType(row.status)" effect="plain" size="small">{{ row.status.replaceAll('_', ' ') }}</el-tag>
                             </div>
                             <strong class="buyer-my-request-detail">{{ row.grade }}</strong>
@@ -279,7 +279,7 @@ function requestStatusType(status) {
 .buyer-requests-panel__head { padding: 14px; border-bottom: 1px solid var(--dp-outline-variant); }
 .buyer-request-preview-wrap { min-width: 0; width: 100%; }
 .buyer-request-preview { display: block; width: 100% !important; min-width: 100%; }
-.buyer-request-preview__link { display: block; overflow: hidden; color: var(--dp-primary); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.buyer-request-preview__link { display: block; overflow: hidden; color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: .75rem; font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .buyer-request-preview__detail { display: block; overflow: hidden; margin-top: 2px; color: var(--dp-on-surface-variant); font-size: .6875rem; text-overflow: ellipsis; white-space: nowrap; }
 .buyer-request-preview-empty { padding: 16px 10px; color: var(--dp-on-surface-variant); font-size: .8125rem; text-align: center; }
 .buyer-request-activity { display: inline-flex; align-items: center; gap: 5px; color: var(--dp-on-surface); font-size: .75rem; font-weight: 650; }

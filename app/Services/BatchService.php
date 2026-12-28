@@ -30,9 +30,9 @@ class BatchService
      * always scoped to their creator — the batch directory shows a user
      * their own batches, not every user's.
      */
-    public function paginate(string $search, ?int $userId, int $perPage = 10): LengthAwarePaginator
+    public function paginate(string $search, ?int $userId, int $perPage = 10, ?string $status = null): LengthAwarePaginator
     {
-        return $this->search($search, $userId)
+        return $this->search($search, $userId, $status)
             ->latest('created_at')
             ->latest('id')
             ->paginate($perPage)
@@ -46,12 +46,14 @@ class BatchService
      * Matches against batch number, warehouse location, notes, price,
      * quantity, weight, and the associated season's name.
      */
-    public function search(string $term, ?int $userId): Builder
+    public function search(string $term, ?int $userId, ?string $status = null): Builder
     {
         $term = trim($term);
 
         return Batch::query()
             ->when($userId !== null, fn (Builder $query) => $query->where('user_id', $userId))
+            ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
+            ->withSum('lotBatches', 'allocation_kg')
             ->when($term !== '', function (Builder $query) use ($term): void {
                 $query->where(function (Builder $query) use ($term): void {
                     $query
@@ -78,6 +80,9 @@ class BatchService
         return [
             'total_batches' => (clone $query)->count(),
             'received_batches' => (clone $query)->where('status', 'received')->count(),
+            'processing_batches' => (clone $query)->where('status', 'processing')->count(),
+            'pending_batches' => (clone $query)->where('status', 'pending')->count(),
+            'assigned_batches' => (clone $query)->where('status', Batch::STATUS_ASSIGNED_TO_LOT)->count(),
             'total_weight' => (float) (clone $query)->sum('weight'),
         ];
     }

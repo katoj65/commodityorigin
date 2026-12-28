@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import StatIcon from '@/Components/StatIcon.vue';
 
@@ -16,6 +17,7 @@ const corridor = ref({
 const kpis = computed(() => ([
     {
         label: 'Farm Collections',
+        href: route('farm-collection.index'),
         delta: 'Recorded',
         deltaTone: 'success',
         value: Number(props.workspaceStats.farm_collections || 0).toLocaleString(),
@@ -26,6 +28,7 @@ const kpis = computed(() => ([
     },
     {
         label: 'Batches',
+        href: route('batch.index'),
         delta: 'Processed',
         deltaTone: 'warning',
         value: Number(props.workspaceStats.batches || 0).toLocaleString(),
@@ -36,6 +39,7 @@ const kpis = computed(() => ([
     },
     {
         label: 'Lots',
+        href: route('lot.index'),
         delta: 'Prepared',
         deltaTone: 'danger',
         value: Number(props.workspaceStats.lots || 0).toLocaleString(),
@@ -46,6 +50,7 @@ const kpis = computed(() => ([
     },
     {
         label: 'Offers',
+        href: route('offers.mine'),
         delta: 'Published',
         deltaTone: 'info',
         value: Number(props.workspaceStats.offers || 0).toLocaleString(),
@@ -168,10 +173,30 @@ const shippingLaneInsights = ref([
 ]);
 
 const tabSummaryStats = computed(() => [
-    { label: 'Active Sourcing', value: '—', detail: 'Current sourcing activity', icon: 'bi-search' },
-    { label: 'Pending Responses', value: '—', detail: 'Replies awaiting your attention', icon: 'bi-chat-dots' },
-    { label: 'Active Purchases', value: '—', detail: 'Purchases currently in progress', icon: 'bi-bag-check' },
-    { label: 'Saved Offers', value: '—', detail: 'Offers saved for later review', icon: 'bi-bookmark' },
+    {
+        label: 'Total Inventory',
+        value: `${Number(props.workspaceStats.inventory_kg || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`,
+        detail: 'Across your lots',
+        icon: 'bi-box-seam',
+    },
+    {
+        label: 'Active Offers',
+        value: Number(props.workspaceStats.active_offers || 0).toLocaleString(),
+        detail: 'Live listings with stock',
+        icon: 'bi-tag',
+    },
+    {
+        label: 'Pending Orders',
+        value: Number(props.workspaceStats.pending_sales || 0).toLocaleString(),
+        detail: 'Awaiting seller action',
+        icon: 'bi-hourglass-split',
+    },
+    {
+        label: 'Completed Sales',
+        value: Number(props.workspaceStats.completed_sales || 0).toLocaleString(),
+        detail: 'Orders completed',
+        icon: 'bi-check2-circle',
+    },
 ]);
 
 const weatherForecasts = ref([
@@ -265,7 +290,7 @@ function tagType(tone) {
                     :class="{ 'inv-stat--highlight': kpi.highlight }"
                 >
                     <div class="inv-stat__top">
-                        <span class="inv-stat__label">{{ kpi.label }}</span>
+                        <Link :href="kpi.href" class="inv-stat__label inv-stat__link">{{ kpi.label }}</Link>
                         <StatIcon :icon="kpi.icon" />
                     </div>
                     <strong class="inv-stat__value">{{ kpi.value }} <small>{{ kpi.unit }}</small></strong>
@@ -671,6 +696,9 @@ function tagType(tone) {
 .inv-stat { min-width: 0; padding: 10px 12px; gap: 0; }
 .inv-stat__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .inv-stat__label { color: var(--dp-on-surface-variant); font-size: .8125rem; font-weight: 650; }
+.inv-stat__link { text-decoration: none; }
+.inv-stat__link:hover { color: var(--dp-primary); text-decoration: underline; }
+.inv-stat__link:focus-visible { border-radius: 3px; outline: 2px solid var(--dp-primary); outline-offset: 2px; }
 .inv-stat__value { display: block; margin-top: 5px; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 1.5rem; line-height: 1.1; font-weight: 800; letter-spacing: -.03em; }
 .inv-stat__value small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 600; }
 .inv-stat__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--dp-on-surface-variant); font-size: .75rem; }
