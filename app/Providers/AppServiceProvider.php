@@ -24,8 +24,11 @@ use App\Policies\PurchaseAgreementPolicy;
 use App\Policies\PurchaseDueDiligencePolicy;
 use App\Policies\SeasonPolicy;
 use App\Policies\SampleRequestPolicy;
+use App\Gateway\ChatGeminiGateway;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Ai\Ai;
+use Laravel\Ai\Providers\GeminiProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -42,6 +45,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (config('ai.providers.gemini')) {
+            config(['ai.providers.gemini-chat' => [...config('ai.providers.gemini'), 'driver' => 'gemini-chat']]);
+            Ai::extend('gemini-chat', fn ($app, array $config) => new GeminiProvider(
+                new ChatGeminiGateway($app['events']),
+                [...$config, 'name' => 'gemini'],
+                $app['events'],
+            ));
+        }
+
         Gate::policy(AgriculturalInput::class, AgriculturalInputPolicy::class);
         Gate::policy(Batch::class, BatchPolicy::class);
         Gate::policy(FarmCollection::class, FarmCollectionPolicy::class);

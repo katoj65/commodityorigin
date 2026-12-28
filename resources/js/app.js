@@ -16,7 +16,10 @@ import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 const appName = import.meta.env.VITE_APP_NAME || 'Commodity Origin';
 
 // Prevent Inertia's encrypted browser history from restoring private page props after logout.
-router.on('before', (visit) => {
+router.on('before', (event) => {
+    const visit = event.detail?.visit;
+    if (!visit?.url || !visit.method) return;
+
     const path = visit.url.pathname.replace(/\/+$/, '');
     if (visit.method.toLowerCase() === 'post' && path.endsWith('/logout')) {
         router.clearHistory();

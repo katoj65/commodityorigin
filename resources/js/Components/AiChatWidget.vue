@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import { createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from '@/Pages/Chat/chatSubmission.js';
+import { startChatResponseDebugLogging } from '@/Pages/Chat/chatDebugLogging.js';
 import { ChatDotRound, Promotion, FullScreen, Edit, Delete, Check, Close } from '@element-plus/icons-vue';
 
 const page = usePage();
@@ -10,9 +12,55 @@ const aiChatMessages = computed(() => page.props.chatMessages ?? []);
 const AI_CHAT_OPEN_STORAGE_KEY = 'aiChatOpen';
 
 const aiChatOpen = ref(localStorage.getItem(AI_CHAT_OPEN_STORAGE_KEY) === 'true');
-const aiChatInput = ref('');
+const aiChatDraftStorageKey = `bean-origin:ai-chat-widget-draft:${page.props.auth?.user?.id ?? 'guest'}`;
+const restoredAiChatDraft = restoreChatDraft(sessionStorage, aiChatDraftStorageKey);
+const aiChatInput = ref(restoredAiChatDraft?.draft ?? '');
 const aiChatSending = ref(false);
+const aiChatRequestId = ref(restoredAiChatDraft?.requestId ?? createRequestId());
+const aiChatPendingSubmission = ref(restoredAiChatDraft?.pending ?? null);
+const aiChatError = ref('');
 const aiChatMessagesEnd = ref(null);
+let stopChatResponseDebugLogging;
+
+function persistAiChatDraft() {
+    storeChatDraft(sessionStorage, aiChatDraftStorageKey, {
+        draft: aiChatInput.value,
+        requestId: aiChatRequestId.value,
+        pending: aiChatPendingSubmission.value,
+    });
+}
+
+watch(() => [aiChatInput.value, aiChatRequestId.value, aiChatPendingSubmission.value?.message, aiChatPendingSubmission.value?.requestId], persistAiChatDraft, { flush: 'sync' });
+watch(aiChatInput, (draft) => {
+    if (aiChatPendingSubmission.value && draft.trim() !== aiChatPendingSubmission.value.message && aiChatRequestId.value === aiChatPendingSubmission.value.requestId) {
+        aiChatRequestId.value = createRequestId();
+    }
+});
+
+function isChatPostUrl(url) {
+    if (!url) return false;
+    try {
+        return new URL(url, window.location.origin).pathname === new URL(route('chat.store'), window.location.origin).pathname;
+    } catch {
+        return false;
+    }
+}
+
+const removeChatExceptionListener = router.on('exception', (event) => {
+    const error = event.detail?.exception;
+    if (!isChatPostUrl(error?.config?.url)) return;
+
+    event.preventDefault();
+    aiChatError.value = 'The chat request could not reach the server. Your message is still here. Please retry.';
+});
+
+const removeChatInvalidListener = router.on('invalid', (event) => {
+    const response = event.detail?.response;
+    if (!isChatPostUrl(response?.config?.url)) return;
+
+    event.preventDefault();
+    aiChatError.value = 'The server could not complete this chat request. Your message is still here. Please retry.';
+});
 
 watch(aiChatOpen, (isOpen) => {
     localStorage.setItem(AI_CHAT_OPEN_STORAGE_KEY, isOpen ? 'true' : 'false');
@@ -24,16 +72,35 @@ function scrollAiChatToBottom() {
     });
 }
 
-function sendAiChatMessage() {
-    const text = aiChatInput.value.trim();
-    if (!text || aiChatSending.value) return;
+function sendAiChatMessage(asNew = false) {
+    if (aiChatSending.value) return;
 
-    aiChatInput.value = '';
+    const text = asNew || !aiChatPendingSubmission.value
+        ? aiChatInput.value.trim()
+        : aiChatPendingSubmission.value.message;
+    if (!text || text.length > 2000) return;
+
+    aiChatError.value = '';
     aiChatSending.value = true;
+    const snapshot = asNew
+        ? createNewSubmissionSnapshot(text)
+        : (!aiChatPendingSubmission.value
+            ? createSubmissionSnapshot(text, aiChatRequestId.value)
+            : retrySubmissionSnapshot(aiChatPendingSubmission.value));
+    aiChatRequestId.value = snapshot.requestId;
+    aiChatPendingSubmission.value = snapshot;
 
-    router.post(route('chat.store'), { message: text }, {
+    router.post(route('chat.store'), { message: snapshot.message, request_id: snapshot.requestId }, {
         preserveScroll: true,
         preserveState: true,
+        onSuccess: () => {
+            const nextDraft = draftAfterSuccessfulSubmission(aiChatInput.value, snapshot);
+            aiChatPendingSubmission.value = null;
+            aiChatInput.value = nextDraft.draft;
+            aiChatRequestId.value = nextDraft.requestId;
+            aiChatError.value = '';
+        },
+        onError: (errors) => { aiChatError.value = errors.message ?? 'The AI assistant is temporarily unavailable. You can retry your message.'; },
         onFinish: () => { aiChatSending.value = false; scrollAiChatToBottom(); },
     });
 }
@@ -84,6 +151,7 @@ function handleOpenRequest() {
 }
 
 onMounted(() => {
+    stopChatResponseDebugLogging = startChatResponseDebugLogging();
     if (aiChatOpen.value) {
         scrollAiChatToBottom();
     }
@@ -91,6 +159,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    stopChatResponseDebugLogging?.();
+    removeChatExceptionListener();
+    removeChatInvalidListener();
     window.removeEventListener('open-ai-chat', handleOpenRequest);
 });
 </script>
@@ -158,12 +229,18 @@ onUnmounted(() => {
                     <el-input
                         v-model="aiChatInput"
                         placeholder="Ask your AI agent…"
+                        maxlength="2000"
                         :disabled="aiChatSending"
                         @keydown.enter="sendAiChatMessage"
                     />
                     <el-button type="primary" circle :disabled="!aiChatInput.trim() || aiChatSending" @click="sendAiChatMessage">
                         <el-icon><Promotion /></el-icon>
                     </el-button>
+                </div>
+                <div v-if="aiChatError || aiChatPendingSubmission" class="ai-chat-panel__error" role="status">
+                    <span>{{ aiChatSending ? 'Sending message…' : (aiChatError || 'A previous submission may have completed. Retry the original message or send changes as a new message.') }}</span>
+                    <button v-if="aiChatPendingSubmission" type="button" :disabled="aiChatSending" @click="sendAiChatMessage(false)">Retry original</button>
+                    <button v-if="aiChatPendingSubmission && aiChatInput.trim() && aiChatInput.trim() !== aiChatPendingSubmission.message" type="button" :disabled="aiChatSending" @click="sendAiChatMessage(true)">Send edited as new</button>
                 </div>
             </div>
         </Transition>
@@ -445,6 +522,25 @@ onUnmounted(() => {
     padding: 10px 14px;
     border-top: 1px solid var(--border-subtle);
     flex-shrink: 0;
+}
+
+.ai-chat-panel__error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 14px 10px;
+    color: var(--el-color-danger);
+    font-size: 12px;
+}
+
+.ai-chat-panel__error button {
+    border: 0;
+    background: transparent;
+    color: var(--el-color-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
 }
 
 .ai-chat-pop-enter-active,

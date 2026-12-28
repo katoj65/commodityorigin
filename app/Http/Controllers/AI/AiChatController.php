@@ -3,18 +3,25 @@
 namespace App\Http\Controllers\AI;
 
 use App\Http\Controllers\Controller;
-use App\Models\Chat;
-use App\Services\ChatService;
+use App\Models\AiChat;
+use App\Services\AiChatService;
+use App\Services\SearchService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Throwable;
 
 class AiChatController extends Controller
 {
-    public function __construct(private readonly ChatService $chats)
-    {
+    public function __construct(
+        private readonly AiChatService $chats,
+        private readonly SearchService $search,
+    ) {
     }
 
     /**
@@ -29,6 +36,27 @@ class AiChatController extends Controller
         return Inertia::render('Chat/ChatPage');
     }
 
+    /** Search public, available market listings by title or item type. */
+    public function search(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+        ]);
+        $query = trim((string) ($validated['q'] ?? ''));
+
+        $results = $this->search->suggestChatMarkets($query)->map(fn ($market): array => [
+            'id' => $market->id,
+            'title' => $market->title,
+            'type' => $market->type,
+            'lot_code' => $market->lot_code,
+            'available_quantity' => (float) $market->available_quantity,
+            'unit' => $market->unit,
+            'url' => route('market.show', $market),
+        ])->values();
+
+        return response()->json(['results' => $results]);
+    }
+
     /**
      * Send a message and record the AI's reply.
      */
@@ -36,14 +64,31 @@ class AiChatController extends Controller
     {
         $validated = $request->validate([
             'message' => ['required', 'string', 'max:2000'],
+            'request_id' => ['required', 'uuid'],
             'agent_id' => ['nullable', 'integer', 'exists:agents,id'],
         ]);
 
-        $this->chats->sendMessage(
-            $request->user()->id,
-            $validated['message'],
-            $validated['agent_id'] ?? null,
-        );
+        try {
+            $this->chats->sendMessage(
+                $request->user()->id,
+                $validated['message'],
+                $validated['request_id'],
+                $validated['agent_id'] ?? null,
+            );
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::error('AI chat submission could not be completed.', [
+                'provider' => 'gemini',
+                'model' => 'gemini-4-hydrogen',
+                'exception' => $exception::class,
+                'request_id' => $validated['request_id'],
+            ]);
+
+            throw ValidationException::withMessages([
+                'message' => 'The message could not be completed. Your draft is still here. Please refresh the chat before retrying.',
+            ]);
+        }
 
         return back();
     }
@@ -51,7 +96,7 @@ class AiChatController extends Controller
     /**
      * Edit a user's own message. AI messages cannot be edited.
      */
-    public function update(Request $request, Chat $chat): RedirectResponse
+    public function update(Request $request, AiChat $chat): RedirectResponse
     {
         $this->authorizeOwner($request, $chat);
 
@@ -67,7 +112,7 @@ class AiChatController extends Controller
     /**
      * Delete a chat message (user or AI).
      */
-    public function destroy(Request $request, Chat $chat): RedirectResponse
+    public function destroy(Request $request, AiChat $chat): RedirectResponse
     {
         $this->authorizeOwner($request, $chat);
 
@@ -79,7 +124,7 @@ class AiChatController extends Controller
     /**
      * Ensure the authenticated user owns the given chat message.
      */
-    private function authorizeOwner(Request $request, Chat $chat): void
+    private function authorizeOwner(Request $request, AiChat $chat): void
     {
         if ($chat->user_id !== $request->user()->id) {
             throw new AccessDeniedHttpException('You do not own this message.');

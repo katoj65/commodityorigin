@@ -3,7 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Http\Resources\CalendarResource;
-use App\Http\Resources\ChatResource;
+use App\Http\Resources\AiChatResource;
 use App\Http\Resources\CurrencyResource;
 use App\Http\Resources\NotificationResource;
 use App\Http\Resources\TaskResource;
@@ -11,7 +11,7 @@ use App\Models\RoleMetadata;
 use App\Services\AgentService;
 use App\Services\CalendarService;
 use App\Services\CartService;
-use App\Services\ChatService;
+use App\Services\AiChatService;
 use App\Services\CurrencyService;
 use App\Services\NotificationService;
 use App\Services\TaskService;
@@ -22,7 +22,7 @@ use Inertia\Middleware;
 class HandleInertiaRequests extends Middleware
 {
     public function __construct(
-        private readonly ChatService $chats,
+        private readonly AiChatService $chats,
         private readonly CalendarService $calendar,
         private readonly TaskService $tasks,
         private readonly NotificationService $notifications,
@@ -98,7 +98,7 @@ class HandleInertiaRequests extends Middleware
                 ->get(['slug', 'name', 'description']),
             'currencies' => fn () => CurrencyResource::collection($this->currencies->active())->resolve(),
             'chatMessages' => fn () => $authenticatedUser
-                ? ChatResource::collection($this->chats->messagesForUser($authenticatedUser->id))->resolve()
+                ? AiChatResource::collection($this->chats->messagesForUser($authenticatedUser->id))->resolve()
                 : [],
             'dueCalendarEvents' => fn () => $authenticatedUser
                 ? CalendarResource::collection($this->calendar->dueTodayForUser($authenticatedUser->id))->resolve()

@@ -64,6 +64,34 @@ class SearchService
     }
 
     /**
+     * Search live market listings by title or their metadata-backed type.
+     *
+     * @return Collection<int, Market>
+     */
+    public function suggestChatMarkets(string $keyword, int $limit = 8): Collection
+    {
+        $keyword = trim($keyword);
+
+        if ($keyword === '') {
+            return new Collection;
+        }
+
+        $term = '%'.$keyword.'%';
+
+        return Market::query()
+            ->where('status', 'live')
+            ->where('is_public', true)
+            ->where('available_quantity', '>', 0)
+            ->where(fn (Builder $query) => $query
+                ->where('title', 'like', $term)
+                ->orWhere('metadata->type', 'like', $term))
+            ->with('lot')
+            ->latest('created_at')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
      * Record a search — skips empty-keyword, filter-only browsing so the
      * history only reflects actual searches.
      *
