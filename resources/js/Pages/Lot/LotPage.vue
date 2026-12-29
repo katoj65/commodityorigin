@@ -29,6 +29,8 @@ const props = defineProps({
 const activeTab = ref('all');
 const currentPage = ref(1);
 const pageSize = 10;
+const myListingPage = ref(1);
+const myListingPageSize = 5;
 const addLotOpen = ref(false);
 const importLotsOpen = ref(false);
 
@@ -73,9 +75,16 @@ const paginatedLots = computed(() => {
     const start = (currentPage.value - 1) * pageSize;
     return visibleLots.value.slice(start, start + pageSize);
 });
+const paginatedMyListings = computed(() => {
+    const start = (myListingPage.value - 1) * myListingPageSize;
+    return props.myListings.slice(start, start + myListingPageSize);
+});
 
 watch(activeTab, () => {
     currentPage.value = 1;
+});
+watch(() => props.myListings.length, (count) => {
+    myListingPage.value = Math.min(myListingPage.value, Math.max(1, Math.ceil(count / myListingPageSize)));
 });
 
 const tabSummaryStats = computed(() => {
@@ -296,7 +305,7 @@ const tabSummaryStats = computed(() => {
                 <section class="inv-card inv-split-grid__right inv-records" aria-label="My market listings">
                     <div class="inv-record-toolbar">
                         <div class="inv-record-heading">
-                                <h2><i class="bi bi-shop" aria-hidden="true"></i>My Market Listings</h2>
+                            <h2>My Market Listings</h2>
                         </div>
                         <span class="inv-chip inv-chip--fixed">{{ myListings.length }} listings</span>
                     </div>
@@ -306,7 +315,7 @@ const tabSummaryStats = computed(() => {
                             <thead><tr><th><i class="bi bi-card-list" aria-hidden="true"></i>Listing</th><th><i class="bi bi-box-seam" aria-hidden="true"></i>Quantity</th><th><i class="bi bi-chat-dots" aria-hidden="true"></i>Responses</th><th><i class="bi bi-activity" aria-hidden="true"></i>Status</th></tr></thead>
                             <tbody>
                                 <tr v-if="!myListings.length"><td colspan="4" class="inv-lots-table__empty">You have no market listings yet.</td></tr>
-                                <tr v-for="offer in myListings" :key="offer.id">
+                                <tr v-for="offer in paginatedMyListings" :key="offer.id">
                                     <td><strong>{{ offer.reference }}</strong><small>{{ offer.title }} · {{ offer.coffee }}</small><Link :href="route('market-offers.show', offer.id)" class="inv-link">View listing</Link></td>
                                     <td><strong class="inv-mono">{{ Number(offer.quantity).toLocaleString() }} {{ offer.unit }}</strong><small>{{ offer.price === null ? 'Price on request' : `${offer.currency} ${Number(offer.price).toLocaleString()} / ${offer.unit}` }}</small></td>
                                     <td><strong class="inv-mono">{{ offer.offers_count }}</strong><small>buyer responses</small></td>
@@ -322,7 +331,7 @@ const tabSummaryStats = computed(() => {
                     </div>
 
                     <div class="inv-mobile-records inv-offers-mobile">
-                        <article v-for="offer in myListings" :key="`listing-${offer.id}`" class="inv-mobile-record">
+                        <article v-for="offer in paginatedMyListings" :key="`listing-${offer.id}`" class="inv-mobile-record">
                             <div class="inv-mobile-record__head">
                                 <div><strong>{{ offer.reference }}</strong><small>{{ offer.title }} · {{ offer.coffee }}</small></div>
                                 <span class="inv-offer-status" :class="`is-${offer.status.toLowerCase().replaceAll(' ', '-')}`"><i class="bi" :class="offer.status === 'Published' ? 'bi-check-circle-fill' : offer.status === 'Unavailable' || offer.status === 'Expired' ? 'bi-exclamation-circle-fill' : 'bi-clock-fill'" aria-hidden="true"></i>{{ offer.status }}</span>
@@ -339,6 +348,19 @@ const tabSummaryStats = computed(() => {
                             <i class="bi bi-tag" aria-hidden="true"></i>
                             <strong>No market listings yet</strong>
                         </div>
+                    </div>
+                    <div v-if="myListings.length > myListingPageSize" class="inv-table-pagination">
+                        <span class="inv-table-result-count">
+                            Showing {{ (myListingPage - 1) * myListingPageSize + 1 }}–{{ Math.min(myListingPage * myListingPageSize, myListings.length) }} of {{ myListings.length }} listings
+                        </span>
+                        <el-pagination
+                            v-model:current-page="myListingPage"
+                            :page-size="myListingPageSize"
+                            :total="myListings.length"
+                            layout="prev, pager, next"
+                            background
+                            aria-label="My market listing pages"
+                        />
                     </div>
                 </section>
             </div>

@@ -15,6 +15,7 @@ use App\Services\OrderService;
 use App\Services\NotificationService;
 use App\Services\WalletService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
@@ -51,7 +52,7 @@ class CheckoutController extends Controller
      * input) to the current user's cart, or increase its quantity if it's
      * already there.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $marketItem = $request->input('cartable_type') === 'market';
         $validated = $request->validate([
@@ -88,16 +89,75 @@ class CheckoutController extends Controller
             'requirements.notes' => ['nullable', 'string', 'max:3000'],
         ]);
 
-        $item = $this->cart->addItem(
-            $request->user()->id,
-            $validated['cartable_type'],
-            $validated['cartable_id'],
-            $validated['quantity'] ?? 1,
-            $validated['requirements'] ?? [],
-            $validated['submission_token'] ?? null,
-        );
+        $receiptResult = null;
+        if (filled($validated['submission_token'] ?? null)) {
+            $receiptResult = $this->cart->addItemWithReceipt(
+                $request->user()->id,
+                $validated['cartable_type'],
+                $validated['cartable_id'],
+                $validated['quantity'] ?? 1,
+                $validated['requirements'] ?? [],
+                $validated['submission_token'],
+            );
+            $item = $receiptResult['item'];
+        } else {
+            $item = $this->cart->addItem(
+                $request->user()->id,
+                $validated['cartable_type'],
+                $validated['cartable_id'],
+                $validated['quantity'] ?? 1,
+                $validated['requirements'] ?? [],
+            );
+        }
 
-        if ($item->lot_request_id) {
+        if ($request->expectsJson()) {
+            if ($receiptResult !== null) {
+                return response()->json([
+                    ...$receiptResult['response'],
+                    'cart' => [
+                        ...$receiptResult['response']['cart'],
+                        'url' => route('checkout.index'),
+                    ],
+                    'idempotent_replay' => $receiptResult['replayed'],
+                ]);
+            }
+
+            $item->load('cartable');
+            $market = $item->cartable instanceof Market ? $item->cartable : null;
+
+            return response()->json([
+                'message' => $market
+                    ? 'The listing is in your cart.'
+                    : 'The item is in your cart.',
+                'submitted_quantity' => (float) ($validated['quantity'] ?? 1),
+                'accepted_quantity' => (float) $item->quantity,
+                'item' => [
+                    'id' => (int) $item->id,
+                    'cartable_type' => $market ? 'market' : 'agricultural_input',
+                    'cartable_id' => (int) $item->cartable_id,
+                    'quantity' => (float) $item->quantity,
+                    'unit' => $item->unit ?: $market?->unit,
+                    'unit_price' => (float) $item->unit_price,
+                    'currency' => $item->currency ?: $market?->currency,
+                    'line_total' => round((float) $item->quantity * (float) $item->unit_price, 2),
+                ],
+                'listing' => $market ? [
+                    'id' => (int) $market->id,
+                    'reference' => $market->lot_code ?: 'Listing '.$market->id,
+                    'name' => $market->title,
+                    'quantity' => (float) $item->quantity,
+                    'unit' => $item->unit ?: $market->unit,
+                    'price' => (float) $item->unit_price,
+                    'currency' => $item->currency ?: $market->currency,
+                ] : null,
+                'cart' => [
+                    'item_count' => $this->cart->activeCountForUser($request->user()->id),
+                    'url' => route('checkout.index'),
+                ],
+            ]);
+        }
+
+        if ($item?->lot_request_id) {
             return redirect()->route('buyer-requests.show', $item->lot_request_id)
                 ->with('info', 'This purchase request was already submitted.');
         }

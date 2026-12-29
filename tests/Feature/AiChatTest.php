@@ -19,6 +19,7 @@ use Laravel\Ai\Exceptions\InvalidApiKeyException;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Tests\TestCase;
 
 class AiChatTest extends TestCase
@@ -43,7 +44,7 @@ class AiChatTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('ai_chats', ['user_id' => $user->id, 'role' => 'user', 'message' => 'Find Arabica listings']);
-        $this->assertDatabaseHas('ai_chats', ['user_id' => $user->id, 'role' => 'assistant', 'message' => 'Check the market listing details before proceeding.']);
+        $this->assertDatabaseHas('ai_chats', ['user_id' => $user->id, 'role' => 'assistant', 'message' => 'No eligible public listings matched those requirements on Bean Origin. You can adjust your search and try again.']);
         $this->assertDatabaseCount('ai_chats', 2);
     }
 
@@ -64,9 +65,170 @@ class AiChatTest extends TestCase
             ->assertJsonPath('messages.1.role', 'assistant');
 
         BeanOriginChatAgent::assertPrompted(fn ($prompt) => str_contains($prompt->agent->instructions, 'Coffee Pulse Uganda Limited')
+            && str_contains($prompt->agent->instructions, 'do not claim coffee is unavailable elsewhere')
+            && str_contains($prompt->agent->instructions, 'Report an offer only when linked in the result offers array')
+            && str_contains($prompt->agent->instructions, 'Do not claim a separate full-record lookup')
+            && str_contains($prompt->agent->instructions, 'leave any follow-up question to the interface')
+            && str_contains($prompt->agent->instructions, 'Do not use Markdown, asterisks, or dash bullets')
+            && str_contains($prompt->agent->instructions, 'Do not recommend a listing as best based only on lowest price')
             && collect($prompt->agent->tools)->contains(fn ($tool) => $tool instanceof SearchCoffeeListings));
 
         $this->assertDatabaseCount('ai_chats', 2);
+    }
+
+    public function test_discovery_results_are_saved_with_assistant_reply_and_returned_as_historical_snapshot(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->createDiscoveryListing($seller);
+        BeanOriginChatAgent::fake([
+            new ToolCall('discovery-call-1', 'SearchCoffeeListings', ['coffee_type' => 'Robusta']),
+            'I found one eligible listing. Would you like to request a sample?',
+        ]);
+
+        $response = $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'Find Robusta coffee',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk()
+            ->assertJsonPath('messages.1.discovery_data.count', 1)
+            ->assertJsonPath('messages.1.discovery_data.results.0.coffee_type', 'Robusta')
+            ->assertJsonPath('messages.1.discovery_data.results.0.listing_reference', 'CHAT-ROBUSTA-1');
+
+        $assistant = AiChat::query()->where('role', 'assistant')->firstOrFail();
+        $this->assertSame(1, $assistant->discovery_data['count']);
+        $this->assertNotEmpty($assistant->discovery_data['captured_at']);
+        $this->assertSame($response->json('messages.1.discovery_data'), $assistant->discovery_data);
+    }
+
+    public function test_search_without_model_tool_call_still_returns_real_database_cards_instead_of_model_table(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->createDiscoveryListing($seller);
+        BeanOriginChatAgent::fake([
+            'DEMO-ROBUSTA-01 costs USD 4.10. Open http://127.0.0.1:8000/market/129 for details.',
+        ]);
+
+        $response = $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'I need Robusta coffee from Uganda.',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk()
+            ->assertJsonPath('messages.1.discovery_data.count', 1)
+            ->assertJsonPath('messages.1.discovery_data.results.0.listing_reference', 'CHAT-ROBUSTA-1')
+            ->assertJsonPath('messages.1.discovery_data.results.0.listing_price', '7.50')
+            ->assertJsonPath('messages.1.discovery_data.results.0.available_quantity', 1200)
+            ->assertJsonPath('messages.1.discovery_data.results.0.can_buy', true);
+
+        $reply = $response->json('messages.1.message');
+        $this->assertStringContainsString('product cards below', $reply);
+        $this->assertStringNotContainsString('DEMO-ROBUSTA', $reply);
+        $this->assertStringNotContainsString('127.0.0.1', $reply);
+    }
+
+    public function test_legacy_or_empty_discovery_reply_is_rendered_from_real_market_records_when_chat_history_loads(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->createDiscoveryListing($seller);
+        $requestId = (string) str()->uuid();
+        AiChat::query()->create([
+            'user_id' => $buyer->id,
+            'role' => 'user',
+            'status' => 'sent',
+            'request_id' => $requestId,
+            'message' => 'I need Robusta coffee from Uganda.',
+        ]);
+        $oldReply = '**Current public Robusta listings** DEMO-ROBUSTA-01 USD 4.10';
+        $assistant = AiChat::query()->create([
+            'user_id' => $buyer->id,
+            'role' => 'assistant',
+            'status' => 'sent',
+            'request_id' => $requestId,
+            'message' => $oldReply,
+            'discovery_data' => ['criteria' => ['coffee_type' => 'Robusta'], 'count' => 0, 'results' => []],
+        ]);
+
+        $messages = app(AiChatService::class)->messagesForUser($buyer->id);
+        $renderedAssistant = $messages->firstWhere('id', $assistant->id);
+
+        $this->assertSame(1, $renderedAssistant->discovery_data['count']);
+        $this->assertSame('CHAT-ROBUSTA-1', $renderedAssistant->discovery_data['results'][0]['listing_reference']);
+        $this->assertTrue($renderedAssistant->discovery_data['results'][0]['can_buy']);
+        $this->assertStringContainsString('product cards below', $renderedAssistant->message);
+        $this->assertSame($oldReply, $assistant->fresh()->message);
+        $this->assertSame(0, $assistant->fresh()->discovery_data['count']);
+    }
+
+    public function test_standalone_obusta_query_loads_real_robusta_cards_from_marketplace_history(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->createDiscoveryListing($seller);
+        $requestId = (string) str()->uuid();
+        AiChat::query()->create([
+            'user_id' => $buyer->id,
+            'role' => 'user',
+            'status' => 'sent',
+            'request_id' => $requestId,
+            'message' => 'obusta',
+        ]);
+        $assistant = AiChat::query()->create([
+            'user_id' => $buyer->id,
+            'role' => 'assistant',
+            'status' => 'sent',
+            'request_id' => $requestId,
+            'message' => 'No results found.',
+        ]);
+
+        $renderedAssistant = app(AiChatService::class)->messagesForUser($buyer->id)->firstWhere('id', $assistant->id);
+
+        $this->assertSame('Robusta', $renderedAssistant->discovery_data['criteria']['coffee_type']);
+        $this->assertSame('CHAT-ROBUSTA-1', $renderedAssistant->discovery_data['results'][0]['listing_reference']);
+        $this->assertTrue($renderedAssistant->discovery_data['results'][0]['can_buy']);
+    }
+
+    public function test_no_results_are_saved_as_an_accurate_marketplace_scoped_snapshot(): void
+    {
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        BeanOriginChatAgent::fake([
+            new ToolCall('discovery-call-empty', 'SearchCoffeeListings', ['coffee_type' => 'Robusta']),
+            'No matching eligible listing was found on Bean Origin for those criteria.',
+        ]);
+
+        $response = $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'Find Robusta coffee',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk()
+            ->assertJsonPath('messages.1.discovery_data.count', 0)
+            ->assertJsonCount(0, 'messages.1.discovery_data.results')
+            ->assertJsonPath('messages.1.discovery_data.message', 'No eligible public listing record was found in the Bean Origin marketplace for these criteria. This does not establish whether coffee is available elsewhere.');
+    }
+
+    public function test_follow_up_prompt_receives_only_the_authenticated_users_bounded_listing_snapshot(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->createDiscoveryListing($seller);
+        BeanOriginChatAgent::fake([
+            new ToolCall('discovery-context-call', 'SearchCoffeeListings', ['coffee_type' => 'Robusta']),
+            'One current marketplace match was found.',
+            'The saved snapshot identifies that listing by reference.',
+        ]);
+
+        $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'Find Robusta coffee',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk();
+
+        $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'Tell me about CHAT-ROBUSTA-1',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk();
+
+        BeanOriginChatAgent::assertPrompted(fn ($prompt) => $prompt->prompt === 'Tell me about CHAT-ROBUSTA-1'
+            && str_contains($prompt->agent->instructions, 'historical snapshot')
+            && str_contains($prompt->agent->instructions, 'CHAT-ROBUSTA-1')
+            && str_contains($prompt->agent->instructions, 're-run search_coffee_listings'));
     }
 
     public function test_json_submission_replay_returns_the_original_exchange_without_duplicate_records(): void
@@ -421,5 +583,35 @@ class AiChatTest extends TestCase
     private function fakeOpenRouterReplies(array $replies): void
     {
         BeanOriginChatAgent::fake($replies);
+    }
+
+    private function createDiscoveryListing(User $seller): void
+    {
+        $lot = \App\Models\Lot::query()->create([
+            'user_id' => $seller->id,
+            'lot_number' => 'CHAT-ROBUSTA-1',
+            'process' => 'Natural',
+            'grade' => 'AA',
+            'variety' => 'Robusta',
+            'origin' => 'Uganda',
+            'quantity_bags' => 20,
+            'bag_weight_kg' => 60,
+            'net_weight_kg' => 1200,
+            'status' => 'listing_ready',
+        ]);
+        \App\Models\Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $seller->id,
+            'title' => 'Uganda Robusta Natural',
+            'quantity' => 1200,
+            'available_quantity' => 1200,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 7.5,
+            'minimum_order_quantity' => 50,
+            'status' => 'live',
+            'is_public' => true,
+            'metadata' => ['type' => 'Robusta', 'origin' => 'Uganda'],
+        ]);
     }
 }

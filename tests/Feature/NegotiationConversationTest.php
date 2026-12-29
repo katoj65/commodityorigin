@@ -282,26 +282,46 @@ class NegotiationConversationTest extends TestCase
         $this->assertDatabaseCount('negotiation_conversations', 0);
     }
 
-    public function test_pending_offer_listed_as_active_can_start_interest_on_a_live_market(): void
+    public function test_pending_offer_can_start_interest_on_a_currently_discoverable_listing(): void
     {
         [$offer] = $this->publishedOffer();
         $offer->update(['status' => 'pending']);
-        $offer->market->update(['is_public' => false]);
         $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
 
         $this->actingAs($buyer)->postJson(route('offers.express-interest', $offer))
             ->assertCreated()
             ->assertJsonPath('conversation.context.id', $offer->id);
+
+        $this->assertSame(0, (int) $offer->market->fresh()->reserved_quantity);
+        $this->assertDatabaseCount('orders', 0);
     }
 
-    public function test_open_offer_status_cannot_start_interest(): void
+    public function test_open_unclaimed_offer_can_start_interest_without_reserving_or_purchasing(): void
     {
         [$offer] = $this->publishedOffer();
         $offer->update(['status' => 'open']);
         $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
 
-        $this->actingAs($buyer)->postJson(route('offers.express-interest', $offer))->assertUnprocessable();
+        $this->actingAs($buyer)->postJson(route('offers.express-interest', $offer))->assertCreated();
+        $this->assertDatabaseCount('negotiation_conversations', 1);
+        $this->assertSame(0, (int) $offer->market->fresh()->reserved_quantity);
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_express_interest_rechecks_listing_offer_ownership_and_market_expiry(): void
+    {
+        [$expiredOffer] = $this->publishedOffer();
+        $expiredOffer->market->update(['metadata' => ['offer_expires_at' => now()->subDay()->toDateString()]]);
+        [$mismatchedOffer] = $this->publishedOffer();
+        $mismatchedOffer->update(['user_id' => User::factory()->create()->id]);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+
+        $this->actingAs($buyer)->postJson(route('offers.express-interest', $expiredOffer))->assertUnprocessable();
+        $this->actingAs($buyer)->postJson(route('offers.express-interest', $mismatchedOffer))->assertUnprocessable();
         $this->assertDatabaseCount('negotiation_conversations', 0);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(0, (int) $expiredOffer->market->fresh()->reserved_quantity);
+        $this->assertSame(0, (int) $mismatchedOffer->market->fresh()->reserved_quantity);
     }
 
     /** @return array{Offer, User} */

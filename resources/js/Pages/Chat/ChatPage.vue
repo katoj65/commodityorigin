@@ -2,7 +2,8 @@
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
-import { addOptimisticMessage, applyChatExchange, createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, publishChatExchange, publishOptimisticMessage, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from './chatSubmission.js';
+import CoffeeDiscoveryResults from '@/Components/Chat/CoffeeDiscoveryResults.vue';
+import { addOptimisticMessage, applyChatExchange, createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, formatChatTimestamp, publishChatExchange, publishOptimisticMessage, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from './chatSubmission.js';
 import { chatSubmissionError, submitChatMessage } from './chatApi.js';
 import {
     MagicStick, Search, Download, Service, ShoppingCart, Sell,
@@ -39,6 +40,25 @@ const chatForm = useForm({
 });
 const pendingSubmission = ref(restoredDraft?.pending ?? null);
 const chatStream = ref(null);
+const chatMessagesEnd = ref(null);
+const chatInput = ref(null);
+
+function askAboutListing(question) {
+    chatForm.message = question;
+    chatForm.clearErrors('message');
+    nextTick(() => chatInput.value?.focus());
+}
+
+function scrollChatToBottom() {
+    nextTick(() => {
+        if (chatStream.value) {
+            chatStream.value.scrollTo({ top: chatStream.value.scrollHeight, behavior: 'smooth' });
+            return;
+        }
+
+        chatMessagesEnd.value?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    });
+}
 
 function persistChatDraft() {
     storeChatDraft(sessionStorage, chatDraftStorageKey, {
@@ -62,6 +82,7 @@ async function sendSnapshot(snapshot) {
     chatSending.value = true;
     chatMessages.value = addOptimisticMessage(chatMessages.value, snapshot);
     publishOptimisticMessage(snapshot);
+    scrollChatToBottom();
     try {
         const exchange = await submitChatMessage(snapshot);
         chatMessages.value = applyChatExchange(chatMessages.value, exchange, snapshot.requestId);
@@ -75,6 +96,7 @@ async function sendSnapshot(snapshot) {
         chatForm.setError('message', chatSubmissionError(error));
     } finally {
         chatSending.value = false;
+        scrollChatToBottom();
     }
 }
 
@@ -110,11 +132,7 @@ function retryOriginalSubmission() {
     if (pendingSubmission.value) sendSnapshot(retrySubmissionSnapshot(pendingSubmission.value));
 }
 
-watch(() => chatMessages.value.length, () => {
-    nextTick(() => {
-        if (chatStream.value) chatStream.value.scrollTop = chatStream.value.scrollHeight;
-    });
-});
+watch(() => chatMessages.value.length, scrollChatToBottom);
 
 function onOptimisticMessage(event) {
     chatMessages.value = addOptimisticMessage(chatMessages.value, event.detail.snapshot);
@@ -216,6 +234,7 @@ onMounted(() => {
                                 <div class="chat-bubble chat-bubble--user">
                                     <p>{{ message.message }}</p>
                                     <small v-if="message.pending" class="chat-message-pending">Sending…</small>
+                                    <time v-if="formatChatTimestamp(message.created_at)" class="chat-bubble__meta" :datetime="message.created_at?.replace(' ', 'T')">{{ formatChatTimestamp(message.created_at) }}</time>
                                 </div>
                                 <div class="chat-avatar chat-avatar--user"><el-icon :size="15"><User /></el-icon></div>
                             </template>
@@ -223,6 +242,12 @@ onMounted(() => {
                                 <div class="chat-avatar chat-avatar--ai"><el-icon :size="17"><MagicStick /></el-icon></div>
                                 <div class="chat-turn">
                                     <p class="chat-narrative">{{ message.message }}</p>
+                                    <time v-if="formatChatTimestamp(message.created_at)" class="chat-message-time" :datetime="message.created_at?.replace(' ', 'T')">{{ formatChatTimestamp(message.created_at) }}</time>
+                                    <CoffeeDiscoveryResults
+                                        v-if="message.discovery_data"
+                                        :snapshot="message.discovery_data"
+                                        @ask-question="askAboutListing"
+                                    />
                                 </div>
                             </template>
                         </div>
@@ -230,6 +255,7 @@ onMounted(() => {
                             <div class="chat-avatar chat-avatar--ai"><el-icon :size="17"><MagicStick /></el-icon></div>
                             <div class="chat-working"><span class="chat-working__dots"><i></i><i></i><i></i></span> Bean Origin AI is preparing a response…</div>
                         </div>
+                        <div ref="chatMessagesEnd" aria-hidden="true"></div>
                     </div>
 
                     <div class="chat-quick-pills">
@@ -304,6 +330,7 @@ onMounted(() => {
                                 <button type="button" class="chat-icon-btn" title="Attach Reference Lot / Contract"><el-icon :size="16"><Memo /></el-icon></button>
                             </div>
                             <input
+                                ref="chatInput"
                                 v-model="chatForm.message"
                                 type="text"
                                 class="chat-input"
@@ -327,15 +354,14 @@ onMounted(() => {
                                 </button>
                             </div>
                         </form>
-                        <div v-if="chatForm.errors.message || pendingSubmission" class="chat-input-error-row" role="status">
-                            <p class="chat-input-error">{{ chatSending ? 'Sending message…' : (chatForm.errors.message || 'A previous submission may have completed. Retry the original message or send changes as a new message.') }}</p>
+                        <div v-if="!chatSending && (chatForm.errors.message || pendingSubmission)" class="chat-input-error-row" role="status">
+                            <p class="chat-input-error">{{ chatForm.errors.message || 'A previous submission may have completed. Retry the original message or send changes as a new message.' }}</p>
                             <button v-if="pendingSubmission" type="button" class="chat-retry-btn" :disabled="chatSending" @click="retryOriginalSubmission">Retry original</button>
                             <button v-if="pendingSubmission && chatForm.message.trim() && chatForm.message.trim() !== pendingSubmission.message" type="button" class="chat-retry-btn" :disabled="chatSending" @click="sendEditedDraftAsNew">Send edited as new</button>
                         </div>
                         <div class="chat-composer__footer">
                             <span>Powered by Bean Origin Sovereign Multi-Agent Protocol · ICE Futures linked</span>
-                            <span v-if="chatSending">Sending…</span>
-                            <span v-else>Press <kbd>Return ↵</kbd> to send</span>
+                            <span>Press <kbd>Return ↵</kbd> to send</span>
                         </div>
                     </div>
                 </div>
@@ -397,6 +423,7 @@ onMounted(() => {
 .chat-turn { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .chat-reasoning-pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: var(--dp-surface-container-low); font-size: 11px; font-weight: 500; color: var(--dp-on-surface-variant); width: fit-content; }
 .chat-narrative { margin: 0; font-size: var(--dp-content-font-size); line-height: 1.6; color: var(--dp-on-surface); }
+.chat-message-time { align-self: flex-end; margin-top: -9px; color: var(--dp-on-surface-variant); font-size: 10px; line-height: 1.2; }
 .chat-narrative strong { color: var(--dp-primary); }
 .chat-working { display: flex; align-items: center; gap: 9px; color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); }
 .chat-working__dots, .ai-chat-working__dots { display: inline-flex; align-items: center; gap: 4px; }

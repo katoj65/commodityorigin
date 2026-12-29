@@ -2,7 +2,8 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
-import { addOptimisticMessage, applyChatExchange, createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, publishChatExchange, publishOptimisticMessage, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from '@/Pages/Chat/chatSubmission.js';
+import CoffeeDiscoveryResults from '@/Components/Chat/CoffeeDiscoveryResults.vue';
+import { addOptimisticMessage, applyChatExchange, createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, formatChatTimestamp, publishChatExchange, publishOptimisticMessage, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from '@/Pages/Chat/chatSubmission.js';
 import { chatSubmissionError, submitChatMessage } from '@/Pages/Chat/chatApi.js';
 import { ChatDotRound, Promotion, FullScreen, Edit, Delete, Check, Close } from '@element-plus/icons-vue';
 
@@ -23,6 +24,7 @@ const aiChatRequestId = ref(restoredAiChatDraft?.requestId ?? createRequestId())
 const aiChatPendingSubmission = ref(restoredAiChatDraft?.pending ?? null);
 const aiChatError = ref('');
 const aiChatMessagesEnd = ref(null);
+const aiChatMessagesContainer = ref(null);
 
 function persistAiChatDraft() {
     storeChatDraft(sessionStorage, aiChatDraftStorageKey, {
@@ -45,7 +47,13 @@ watch(aiChatOpen, (isOpen) => {
 
 function scrollAiChatToBottom() {
     nextTick(() => {
-        aiChatMessagesEnd.value?.scrollIntoView({ behavior: 'auto' });
+        const messages = aiChatMessagesContainer.value;
+        if (messages) {
+            messages.scrollTo({ top: messages.scrollHeight, behavior: 'smooth' });
+            return;
+        }
+
+        aiChatMessagesEnd.value?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     });
 }
 
@@ -69,6 +77,7 @@ async function sendAiChatMessage(asNew = false) {
 
     aiChatMessages.value = addOptimisticMessage(aiChatMessages.value, snapshot);
     publishOptimisticMessage(snapshot);
+    scrollAiChatToBottom();
     try {
         const exchange = await submitChatMessage(snapshot);
         aiChatMessages.value = applyChatExchange(aiChatMessages.value, exchange, snapshot.requestId);
@@ -131,6 +140,13 @@ function handleOpenRequest() {
     scrollAiChatToBottom();
 }
 
+function askAboutListing(question) {
+    aiChatInput.value = question;
+    aiChatError.value = '';
+    aiChatOpen.value = true;
+    nextTick(() => document.querySelector('.ai-chat-panel__input input')?.focus());
+}
+
 onMounted(() => {
     if (aiChatOpen.value) {
         scrollAiChatToBottom();
@@ -175,7 +191,7 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <div class="ai-chat-panel__messages">
+                <div ref="aiChatMessagesContainer" class="ai-chat-panel__messages">
                     <p v-if="!aiChatMessages.length" class="ai-chat-panel__intro">Chat with your subscribed AI agents.</p>
 
                     <div
@@ -201,7 +217,13 @@ onUnmounted(() => {
                                 <div class="ai-chat-msg" :class="`ai-chat-msg--${msg.role}`">
                                     {{ msg.message }}
                                     <small v-if="msg.pending" class="ai-chat-msg-pending">Sending…</small>
+                                    <time v-if="formatChatTimestamp(msg.created_at)" class="ai-chat-msg-time" :datetime="msg.created_at?.replace(' ', 'T')">{{ formatChatTimestamp(msg.created_at) }}</time>
                                 </div>
+                                <CoffeeDiscoveryResults
+                                    v-if="msg.role === 'assistant' && msg.discovery_data"
+                                    :snapshot="msg.discovery_data"
+                                    @ask-question="askAboutListing"
+                                />
                                 <div class="ai-chat-msg-actions">
                                     <button v-if="msg.role === 'user'" type="button" class="ai-chat-msg-action" aria-label="Edit message" @click="startEdit(msg)">
                                         <el-icon :size="11"><Edit /></el-icon>
@@ -234,8 +256,8 @@ onUnmounted(() => {
                         <el-icon><Promotion /></el-icon>
                     </el-button>
                 </div>
-                <div v-if="aiChatError || aiChatPendingSubmission" class="ai-chat-panel__error" role="status">
-                    <span>{{ aiChatSending ? 'Sending message…' : (aiChatError || 'A previous submission may have completed. Retry the original message or send changes as a new message.') }}</span>
+                <div v-if="!aiChatSending && (aiChatError || aiChatPendingSubmission)" class="ai-chat-panel__error" role="status">
+                    <span>{{ aiChatError || 'A previous submission may have completed. Retry the original message or send changes as a new message.' }}</span>
                     <button v-if="aiChatPendingSubmission" type="button" :disabled="aiChatSending" @click="sendAiChatMessage(false)">Retry original</button>
                     <button v-if="aiChatPendingSubmission && aiChatInput.trim() && aiChatInput.trim() !== aiChatPendingSubmission.message" type="button" :disabled="aiChatSending" @click="sendAiChatMessage(true)">Send edited as new</button>
                 </div>
@@ -472,6 +494,15 @@ onUnmounted(() => {
     color: var(--text-main);
     padding: 9px 14px;
     border-radius: 18px;
+}
+
+.ai-chat-msg-time {
+    display: block;
+    margin-top: 3px;
+    color: var(--text-muted);
+    font-size: 0.625rem;
+    line-height: 1.2;
+    text-align: right;
 }
 
 .ai-chat-msg-actions {

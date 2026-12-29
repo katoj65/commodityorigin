@@ -19,6 +19,7 @@ class AiChatResource extends JsonResource
             'role' => $this->role,
             'status' => $this->status,
             'message' => $this->message,
+            'discovery_data' => $this->discovery_data,
             'created_at' => $this->created_at?->toDateTimeString(),
         ];
     }

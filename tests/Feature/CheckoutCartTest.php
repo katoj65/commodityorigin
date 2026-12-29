@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureProfileIsComplete;
+use App\Models\CartAddRequestReceipt;
 use App\Models\CartItem;
 use App\Models\CropVarietyMetadata;
 use App\Models\Lot;
@@ -96,7 +97,7 @@ class CheckoutCartTest extends TestCase
         $this->assertSame(1, LotRequest::query()->where('market_id', $listing->id)->count());
     }
 
-    public function test_purchase_request_quantity_is_not_limited_by_listing_stock_or_minimum(): void
+    public function test_cart_add_and_quantity_updates_enforce_listing_minimum_and_available_stock(): void
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
@@ -104,15 +105,151 @@ class CheckoutCartTest extends TestCase
 
         $this->actingAs($buyer)->from(route('buy.listing', $listing->id))->post(route('checkout.items.store'), [
             'cartable_type' => 'market', 'cartable_id' => $listing->id, 'quantity' => 4,
-        ])->assertRedirect(route('checkout.index'));
+        ])->assertSessionHasErrors('quantity');
         $this->actingAs($buyer)->post(route('checkout.items.store'), [
             'cartable_type' => 'market', 'cartable_id' => $listing->id, 'quantity' => 12.01,
-        ])->assertRedirect(route('checkout.index'));
+        ])->assertSessionHasErrors('quantity');
 
         $item = app(CartService::class)->addItem($buyer->id, 'market', $listing->id, 6);
-        $this->actingAs($buyer)->patch(route('checkout.items.update', $item), ['quantity' => 4])->assertRedirect();
-        $this->actingAs($buyer)->patch(route('checkout.items.update', $item), ['quantity' => 130])->assertRedirect();
-        $this->assertSame(130.0, (float) $item->fresh()->quantity);
+        $this->actingAs($buyer)->postJson(route('checkout.items.store'), [
+            'cartable_type' => 'market',
+            'cartable_id' => $listing->id,
+            'quantity' => 7,
+            'submission_token' => (string) Str::uuid(),
+        ])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->actingAs($buyer)->patch(route('checkout.items.update', $item), ['quantity' => 4])->assertSessionHasErrors('quantity');
+        $this->actingAs($buyer)->patch(route('checkout.items.update', $item), ['quantity' => 12.01])->assertSessionHasErrors('quantity');
+        $this->assertSame(6.0, (float) $item->fresh()->quantity);
+    }
+
+    public function test_chat_json_add_returns_the_real_cart_result_and_replay_does_not_duplicate_quantity(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->listing($seller, ['available_quantity' => 25, 'minimum_order_quantity' => 5]);
+        $token = (string) Str::uuid();
+        $payload = [
+            'cartable_type' => 'market',
+            'cartable_id' => $listing->id,
+            'quantity' => 8.5,
+            'submission_token' => $token,
+        ];
+
+        $response = $this->actingAs($buyer)->postJson(route('checkout.items.store'), $payload);
+        $response->assertOk()
+            ->assertJsonPath('submitted_quantity', 8.5)
+            ->assertJsonPath('accepted_quantity', 8.5)
+            ->assertJsonPath('listing.id', $listing->id)
+            ->assertJsonPath('listing.reference', $listing->lot->lot_number)
+            ->assertJsonPath('listing.price', 4.8)
+            ->assertJsonPath('listing.currency', 'USD')
+            ->assertJsonPath('cart.url', route('checkout.index'))
+            ->assertJsonPath('idempotent_replay', false);
+
+        $this->actingAs($buyer)->postJson(route('checkout.items.store'), $payload)
+            ->assertOk()
+            ->assertJsonPath('accepted_quantity', 8.5)
+            ->assertJsonPath('idempotent_replay', true);
+        $this->assertSame(1, CartItem::query()->where('user_id', $buyer->id)->count());
+        $this->assertSame(1, CartAddRequestReceipt::query()->where('request_token', $token)->count());
+        $this->assertSame(8.5, (float) CartItem::query()->where('user_id', $buyer->id)->value('quantity'));
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(0.0, (float) $listing->fresh()->reserved_quantity);
+        $this->assertSame(25.0, (float) $listing->fresh()->available_quantity);
+    }
+
+    public function test_cart_add_token_rejects_different_user_listing_quantity_or_requirements(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $otherBuyer = User::factory()->create();
+        $firstListing = $this->listing($seller, ['available_quantity' => 50, 'minimum_order_quantity' => 5]);
+        $secondListing = $this->listing($seller, ['available_quantity' => 50, 'minimum_order_quantity' => 5]);
+        $token = (string) Str::uuid();
+        $payload = [
+            'cartable_type' => 'market',
+            'cartable_id' => $firstListing->id,
+            'quantity' => 5,
+            'requirements' => ['destination' => 'Dubai'],
+            'submission_token' => $token,
+        ];
+
+        $this->actingAs($buyer)->postJson(route('checkout.items.store'), $payload)->assertOk();
+        $this->actingAs($buyer)->postJson(route('checkout.items.store'), [...$payload, 'quantity' => 6])
+            ->assertUnprocessable()->assertJsonValidationErrors('submission_token');
+        $this->actingAs($buyer)->postJson(route('checkout.items.store'), [...$payload, 'cartable_id' => $secondListing->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('submission_token');
+        $this->actingAs($buyer)->postJson(route('checkout.items.store'), [...$payload, 'requirements' => ['destination' => 'Mombasa']])
+            ->assertUnprocessable()->assertJsonValidationErrors('submission_token');
+        $this->actingAs($otherBuyer)->postJson(route('checkout.items.store'), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('submission_token');
+
+        $this->assertSame(1, CartItem::query()->where('user_id', $buyer->id)->count());
+        $this->assertSame(5.0, (float) CartItem::query()->where('user_id', $buyer->id)->value('quantity'));
+        $this->assertSame(1, CartAddRequestReceipt::query()->count());
+    }
+
+    public function test_replay_after_cart_item_removal_returns_saved_result_without_readding_item(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->listing($seller, ['available_quantity' => 20, 'minimum_order_quantity' => 5]);
+        $payload = [
+            'cartable_type' => 'market',
+            'cartable_id' => $listing->id,
+            'quantity' => 5,
+            'submission_token' => (string) Str::uuid(),
+        ];
+
+        $first = $this->actingAs($buyer)->postJson(route('checkout.items.store'), $payload)->assertOk();
+        CartItem::query()->where('user_id', $buyer->id)->delete();
+
+        $replay = $this->actingAs($buyer)->postJson(route('checkout.items.store'), $payload)->assertOk()
+            ->assertJsonPath('idempotent_replay', true)
+            ->assertJsonPath('accepted_quantity', 5);
+
+        $this->assertSame($first->json('listing'), $replay->json('listing'));
+        $this->assertSame(0, CartItem::query()->where('user_id', $buyer->id)->count());
+    }
+
+    public function test_chat_json_add_returns_validation_errors_for_a_listing_that_is_no_longer_available(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->listing($seller, ['available_quantity' => 20, 'minimum_order_quantity' => 5]);
+
+        // The card can be a historical discovery snapshot; the cart action must recheck now.
+        $listing->update(['available_quantity' => 0]);
+
+        $this->actingAs($buyer)->postJson(route('checkout.items.store'), [
+            'cartable_type' => 'market',
+            'cartable_id' => $listing->id,
+            'quantity' => 5,
+            'submission_token' => (string) Str::uuid(),
+        ])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->assertSame(0, CartItem::query()->count());
+    }
+
+    public function test_cart_add_rejects_expired_and_mismatched_owner_listings(): void
+    {
+        $seller = User::factory()->create();
+        $otherSeller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $expired = $this->listing($seller, ['metadata' => ['type' => 'Arabica', 'offer_expires_at' => now()->subDay()->toDateString()]]);
+        $mismatched = $this->listing($seller);
+        $mismatched->update(['user_id' => $otherSeller->id]);
+        $draftLot = $this->listing($seller);
+        $draftLot->lot()->update(['status' => 'draft']);
+
+        foreach ([$expired, $mismatched, $draftLot] as $listing) {
+            $this->actingAs($buyer)->postJson(route('checkout.items.store'), [
+                'cartable_type' => 'market',
+                'cartable_id' => $listing->id,
+                'quantity' => 5,
+                'submission_token' => (string) Str::uuid(),
+            ])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        }
+        $this->assertSame(0, CartItem::query()->count());
     }
 
     public function test_cart_keeps_price_snapshot_and_checkout_uses_current_listing_price_after_change(): void
@@ -152,22 +289,15 @@ class CheckoutCartTest extends TestCase
         $this->assertSame(0, Order::query()->count());
     }
 
-    public function test_live_unlinked_listing_can_be_added_but_private_sold_and_own_listings_cannot(): void
+    public function test_only_currently_discoverable_listings_can_be_added_to_the_cart(): void
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
         $unlinked = $this->listing($seller, [
-            'available_quantity' => 0,
             'minimum_order_quantity' => 50,
             'metadata' => ['offer_expires_at' => now()->subDay()->toDateString()],
         ], false);
-        $this->actingAs($buyer)->post(route('checkout.items.store'), ['cartable_type' => 'market', 'cartable_id' => $unlinked->id, 'quantity' => 5])->assertRedirect(route('checkout.index'));
-        $this->actingAs($buyer)->post(route('checkout.requests.store'), ['confirm_terms' => true])->assertRedirect();
-        $this->assertDatabaseHas('lot_requests', [
-            'market_id' => $unlinked->id,
-            'created_by_user_id' => $buyer->id,
-            'quantity' => 5,
-        ]);
+        $this->actingAs($buyer)->post(route('checkout.items.store'), ['cartable_type' => 'market', 'cartable_id' => $unlinked->id, 'quantity' => 5])->assertSessionHasErrors('quantity');
 
         $private = $this->listing($seller, ['is_public' => false]);
         $this->actingAs($buyer)->post(route('checkout.items.store'), ['cartable_type' => 'market', 'cartable_id' => $private->id, 'quantity' => 5])->assertSessionHasErrors('quantity');
@@ -177,7 +307,7 @@ class CheckoutCartTest extends TestCase
 
         $own = $this->listing($buyer);
         $this->actingAs($buyer)->post(route('checkout.items.store'), ['cartable_type' => 'market', 'cartable_id' => $own->id, 'quantity' => 5])->assertSessionHasErrors('quantity');
-        $this->assertSame(1, CartItem::query()->count());
+        $this->assertSame(0, CartItem::query()->count());
     }
 
     public function test_cart_items_are_scoped_to_owner_and_can_be_removed_or_cleared(): void
@@ -277,12 +407,14 @@ class CheckoutCartTest extends TestCase
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
         $listing = $this->listing($seller, ['available_quantity' => 10, 'minimum_order_quantity' => 5]);
-        $item = app(CartService::class)->addItem($buyer->id, 'market', $listing->id, 4);
+        $item = app(CartService::class)->addItem($buyer->id, 'market', $listing->id, 5);
+        // Simulate a stale/legacy cart record to retain checkout's independent guard.
+        $item->update(['quantity' => 4]);
 
         $this->actingAs($buyer)->from(route('checkout.confirmation'))
             ->post(route('checkout.placeOrder'), ['confirm_terms' => true])
             ->assertRedirect(route('checkout.confirmation'))
-            ->assertSessionHasErrors('cart');
+            ->assertSessionHasErrors('quantity');
         $this->assertSame(0, Order::query()->count());
         $this->assertSame(0.0, (float) $listing->fresh()->reserved_quantity);
 
@@ -290,7 +422,7 @@ class CheckoutCartTest extends TestCase
         $this->actingAs($buyer)->from(route('checkout.confirmation'))
             ->post(route('checkout.placeOrder'), ['confirm_terms' => true])
             ->assertRedirect(route('checkout.confirmation'))
-            ->assertSessionHasErrors('cart');
+            ->assertSessionHasErrors('quantity');
         $this->assertSame(0, Order::query()->count());
         $this->assertSame(10.0, (float) $listing->fresh()->available_quantity);
         $this->assertSame(0.0, (float) $listing->fresh()->reserved_quantity);
@@ -347,7 +479,7 @@ class CheckoutCartTest extends TestCase
             'quantity_bags' => 50,
             'bag_weight_kg' => 60,
             'net_weight_kg' => 3000,
-            'status' => 'ready',
+            'status' => 'listing_ready',
             'origin' => 'Uganda',
             'region' => 'Central',
             'variety' => 'SL14',

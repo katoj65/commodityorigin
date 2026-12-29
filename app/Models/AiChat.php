@@ -17,6 +17,11 @@ class AiChat extends Model
         'request_id',
         'status',
         'message',
+        'discovery_data',
+    ];
+
+    protected $casts = [
+        'discovery_data' => 'array',
     ];
 
     public function user(): BelongsTo

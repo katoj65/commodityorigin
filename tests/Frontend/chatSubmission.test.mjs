@@ -6,10 +6,22 @@ import {
     addOptimisticMessage,
     applyChatExchange,
     draftAfterSuccessfulSubmission,
+    formatChatTimestamp,
     restoreChatDraft,
     retrySubmissionSnapshot,
     storeChatDraft,
 } from '../../resources/js/Pages/Chat/chatSubmission.js';
+
+test('chat timestamps show only time today and date plus time for earlier messages', () => {
+    const now = new Date(2026, 11, 29, 12, 0);
+    const todayMessage = new Date(2026, 11, 29, 9, 5);
+    const olderMessage = new Date(2026, 11, 28, 18, 40);
+    const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+    const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+    assert.equal(formatChatTimestamp(todayMessage, now), timeFormat.format(todayMessage));
+    assert.equal(formatChatTimestamp(olderMessage, now), `${dateFormat.format(olderMessage)}, ${timeFormat.format(olderMessage)}`);
+});
 
 function memoryStorage() {
     const values = new Map();

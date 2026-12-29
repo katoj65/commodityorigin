@@ -7,7 +7,11 @@ use App\Models\Lot;
 use App\Models\Offer;
 use App\Models\User;
 use App\Services\CoffeeDiscoveryService;
+use App\Services\CoffeeRequirementExtractor;
+use App\Tools\SearchCoffeeListings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\URL;
+use Laravel\Ai\Tools\Request;
 use Tests\TestCase;
 
 class CoffeeDiscoveryServiceTest extends TestCase
@@ -85,7 +89,7 @@ class CoffeeDiscoveryServiceTest extends TestCase
         $this->assertSame('CIF Dubai', $results[0]['offers'][0]['incoterm']);
     }
 
-    public function test_discovery_excludes_private_non_live_empty_expired_and_own_listings(): void
+    public function test_discovery_excludes_ineligible_rows_but_shows_owners_their_public_listing_without_buy_actions(): void
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
@@ -115,11 +119,259 @@ class CoffeeDiscoveryServiceTest extends TestCase
         Market::query()->create(array_replace($base, ['title' => 'Not live', 'status' => 'draft']));
         Market::query()->create(array_replace($base, ['title' => 'No stock', 'available_quantity' => 0]));
         Market::query()->create(array_replace($base, ['title' => 'Expired', 'metadata' => ['type' => 'Arabica', 'origin' => 'Uganda', 'offer_expires_at' => now()->subDay()->toDateString()]]));
-        Market::query()->create(array_replace($base, ['user_id' => $buyer->id, 'title' => 'Own listing']));
+        $ownLot = Lot::query()->create([
+            'user_id' => $buyer->id,
+            'lot_number' => 'DISCOVERY-'.strtoupper(str()->random(8)),
+            'process' => 'Washed',
+            'grade' => 'AA',
+            'quantity_bags' => 100,
+            'bag_weight_kg' => 50,
+            'net_weight_kg' => 5000,
+            'status' => 'listing_ready',
+        ]);
+        $ownListing = Market::query()->create(array_replace($base, [
+            'lot_id' => $ownLot->id,
+            'user_id' => $buyer->id,
+            'title' => 'My own listing',
+        ]));
 
-        $this->assertSame([], app(CoffeeDiscoveryService::class)->search([
+        $results = app(CoffeeDiscoveryService::class)->search([
             'coffee_type' => 'Arabica',
             'origin_country' => 'Uganda',
-        ], $buyer->id));
+        ], $buyer->id);
+
+        $this->assertCount(1, $results);
+        $this->assertSame($ownListing->id, $results[0]['listing_id']);
+        $this->assertTrue($results[0]['is_own_listing']);
+        $this->assertFalse($results[0]['can_buy']);
+        $this->assertFalse($results[0]['can_request_sample']);
     }
+
+    public function test_discovery_excludes_explicit_demo_rows_and_uses_configured_url_origin(): void
+    {
+        $seller = User::factory()->create(['first_name' => 'Uganda', 'last_name' => 'Seller']);
+        $buyer = User::factory()->create();
+        $demoListing = $this->createListing($seller, 'Robusta', ['metadata' => ['demo_data' => true]]);
+        $genuineListing = $this->createListing($seller, 'Robusta');
+
+        config(['app.url' => 'https://trade.beanorigin.example']);
+        URL::forceRootUrl('http://127.0.0.1:8000');
+
+        try {
+            $results = app(CoffeeDiscoveryService::class)->search(['coffee_type' => 'Robusta'], $buyer->id);
+        } finally {
+            URL::forceRootUrl(null);
+        }
+
+        $this->assertCount(1, $results);
+        $resultIds = array_column($results, 'listing_id');
+        $this->assertContains($genuineListing->id, $resultIds);
+        $this->assertNotContains($demoListing->id, $resultIds);
+        $this->assertSame('https://trade.beanorigin.example/market/'.$genuineListing->id, $results[0]['listing_url']);
+    }
+
+    public function test_tool_reports_no_verified_result_when_only_explicit_demo_rows_match(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->createListing($seller, 'Robusta', ['metadata' => ['demo_data' => true]]);
+        $tool = new SearchCoffeeListings(
+            app(CoffeeDiscoveryService::class),
+            app(CoffeeRequirementExtractor::class),
+            $buyer->id,
+        );
+
+        $result = json_decode($tool->handle(new Request(['coffee_type' => 'Robusta'])), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(0, $result['count']);
+        $this->assertSame([], $result['results']);
+        $this->assertStringContainsString('No eligible public listing record', $result['message']);
+    }
+
+    public function test_search_tool_handles_free_text_with_structured_requirements(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->createListing($seller, 'Robusta');
+        $tool = new SearchCoffeeListings(
+            app(CoffeeDiscoveryService::class),
+            app(CoffeeRequirementExtractor::class),
+            $buyer->id,
+        );
+
+        $result = json_decode($tool->handle(new Request([
+            'query' => 'Uganda Robusta lot',
+            'coffee_type' => 'Robusta',
+        ])), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(1, $result['count']);
+        $this->assertSame($listing->id, $result['results'][0]['listing_id']);
+        $this->assertSame('exact', $result['results'][0]['match']);
+        $this->assertSame([], $result['results'][0]['unmet_requirements']);
+    }
+
+    public function test_listing_price_is_separate_and_empty_offer_results_do_not_invent_offers(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->createListing($seller, 'Robusta', ['price_per_unit' => 8.25, 'minimum_order_quantity' => 25]);
+
+        $results = app(CoffeeDiscoveryService::class)->search(['coffee_type' => 'Robusta'], $buyer->id);
+
+        $this->assertCount(1, $results);
+        $this->assertSame($listing->id, $results[0]['listing_id']);
+        $this->assertSame('8.25', $results[0]['listing_price']);
+        $this->assertSame('25.00', $results[0]['minimum_order_quantity']);
+        $this->assertSame([], $results[0]['offers']);
+    }
+
+    public function test_every_requested_product_requirement_must_match_for_an_exact_buyable_result(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->createListing($seller, 'Robusta', ['metadata' => [
+            'type' => 'Robusta', 'origin' => 'Uganda', 'process' => 'Natural',
+        ]]);
+
+        $results = app(CoffeeDiscoveryService::class)->search([
+            'coffee_type' => 'Robusta',
+            'origin_country' => 'Colombia',
+            'processing_method' => 'Natural',
+        ], $buyer->id);
+
+        $this->assertCount(1, $results);
+        $this->assertSame('alternative', $results[0]['match']);
+        $this->assertFalse($results[0]['can_buy']);
+        $this->assertSame(['Origin: requested Colombia, recorded Uganda'], $results[0]['unmet_requirements']);
+    }
+
+    public function test_budget_match_never_uses_an_offer_price_as_the_listing_asking_price(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $listing = $this->createListing($seller, 'Robusta', ['price_per_unit' => 8.25, 'currency' => 'USD']);
+        Offer::query()->create([
+            'offer_number' => 'DISC-EUR-'.strtoupper(str()->random(5)),
+            'user_id' => null,
+            'market_id' => $listing->id,
+            'crop_type' => 'Robusta',
+            'quantity' => 100,
+            'unit_price' => 4.25,
+            'total_amount' => 425,
+            'currency' => 'EUR',
+            'status' => 'open',
+        ]);
+
+        $results = app(CoffeeDiscoveryService::class)->search([
+            'coffee_type' => 'Robusta',
+            'maximum_price' => 5,
+            'currency' => 'USD',
+        ], $buyer->id);
+
+        $this->assertCount(1, $results);
+        $this->assertSame('alternative', $results[0]['match']);
+        $this->assertFalse($results[0]['can_buy']);
+        $this->assertSame('8.25', $results[0]['listing_price']);
+        $this->assertSame('USD', $results[0]['listing_currency']);
+        $this->assertStringContainsString('Budget: requested USD 5', $results[0]['unmet_requirements'][0]);
+        $this->assertSame('EUR', $results[0]['offers'][0]['currency']);
+    }
+
+    public function test_discovery_keeps_missing_optional_fields_empty_and_links_only_real_offer_data(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $listing = $this->createListing($seller, 'Robusta');
+        $listing->update(['metadata' => ['type' => 'Robusta']]);
+        $offer = Offer::query()->create([
+            'offer_number' => 'DISC-OFFER-'.strtoupper(str()->random(5)),
+            'user_id' => null,
+            'market_id' => $listing->id,
+            'crop_type' => 'Robusta',
+            'quantity' => 100,
+            'unit_price' => 6.25,
+            'total_amount' => 625,
+            'currency' => 'USD',
+            'status' => 'open',
+        ]);
+
+        $results = app(CoffeeDiscoveryService::class)->search(['coffee_type' => 'Robusta'], $buyer->id);
+
+        $this->assertCount(1, $results);
+        $this->assertNull($results[0]['farm']);
+        $this->assertNull($results[0]['screen_size']);
+        $this->assertNull($results[0]['delivery_destination']);
+        $this->assertTrue($results[0]['can_buy']);
+        $this->assertTrue($results[0]['can_request_sample']);
+        $this->assertSame('7.50', $results[0]['listing_price']);
+        $this->assertSame(1, count($results[0]['offers']));
+        $this->assertSame($offer->id, $results[0]['offers'][0]['id']);
+        $this->assertSame(6.25, $results[0]['offers'][0]['unit_price']);
+        $this->assertTrue($results[0]['offers'][0]['can_express_interest']);
+    }
+
+    public function test_seller_search_results_do_not_expose_buyer_only_actions(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $otherSeller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $listing = $this->createListing($seller, 'Robusta');
+        Offer::query()->create([
+            'offer_number' => 'SELLER-DISC-'.strtoupper(str()->random(5)),
+            'user_id' => null,
+            'market_id' => $listing->id,
+            'crop_type' => 'Robusta',
+            'quantity' => 100,
+            'unit_price' => 6.25,
+            'total_amount' => 625,
+            'currency' => 'USD',
+            'status' => 'open',
+        ]);
+
+        $results = app(CoffeeDiscoveryService::class)->search(['coffee_type' => 'Robusta'], $otherSeller->id);
+
+        $this->assertCount(1, $results);
+        $this->assertFalse($results[0]['can_buy']);
+        $this->assertFalse($results[0]['can_request_sample']);
+        $this->assertFalse($results[0]['offers'][0]['can_express_interest']);
+    }
+
+    /** @param array<string, mixed> $marketOverrides */
+    private function createListing(User $seller, string $coffeeType, array $marketOverrides = []): Market
+    {
+        $lot = Lot::query()->create([
+            'user_id' => $seller->id,
+            'lot_number' => 'DISCOVERY-'.strtoupper(str()->random(8)),
+            'process' => 'Natural',
+            'grade' => 'AA',
+            'variety' => $coffeeType,
+            'origin' => 'Uganda',
+            'region' => 'Bugisu',
+            'quantity_bags' => 100,
+            'bag_weight_kg' => 50,
+            'net_weight_kg' => 5000,
+            'status' => 'listing_ready',
+        ]);
+        $metadata = array_replace([
+            'type' => $coffeeType,
+            'origin' => 'Uganda',
+            'region' => 'Bugisu',
+            'process' => 'Natural',
+        ], $marketOverrides['metadata'] ?? []);
+        unset($marketOverrides['metadata']);
+
+        return Market::query()->create(array_replace([
+            'lot_id' => $lot->id,
+            'user_id' => $seller->id,
+            'title' => 'Uganda '.$coffeeType.' lot',
+            'quantity' => 5000,
+            'available_quantity' => 5000,
+            'unit' => 'kg',
+            'currency' => 'USD',
+            'price_per_unit' => 7.5,
+            'status' => 'live',
+            'is_public' => true,
+            'metadata' => $metadata,
+        ], $marketOverrides));
+    }
+
 }

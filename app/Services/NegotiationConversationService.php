@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Chat;
+use App\Models\Market;
 use App\Models\NegotiationConversation;
 use App\Models\Offer;
 use App\Models\User;
@@ -30,21 +31,29 @@ class NegotiationConversationService
         abort_unless($buyer->canBuyCoffee(), 403);
 
         return DB::transaction(function () use ($offer, $buyer): array {
-            $lockedOffer = Offer::query()->with('market')->lockForUpdate()->findOrFail($offer->id);
-            $market = $lockedOffer->market;
+            $lockedOffer = Offer::query()->lockForUpdate()->findOrFail($offer->id);
+            $market = Market::query()
+                ->publiclyDiscoverable()
+                ->whereKey($lockedOffer->market_id)
+                ->lockForUpdate()
+                ->first();
 
-            if (! $market || $lockedOffer->status !== 'pending' || $market->status !== 'live') {
+            if (! $market || ! in_array($lockedOffer->status, ['open', 'pending'], true)) {
                 throw ValidationException::withMessages([
                     'offer' => 'This offer is not active on a live market listing.',
                 ]);
             }
 
-            $available = $market->available_quantity;
-            if ($available === null && $market->quantity !== null) {
-                $available = max((float) $market->quantity - (float) ($market->reserved_quantity ?? 0), 0);
+            if ((int) $lockedOffer->market_id !== (int) $market->id
+                || ($lockedOffer->user_id !== null && (int) $lockedOffer->user_id !== (int) $market->user_id)) {
+                throw ValidationException::withMessages([
+                    'offer' => 'This offer is not associated with the listing seller.',
+                ]);
             }
 
-            if ($available === null || (float) $available <= 0) {
+            $available = app(MarketService::class)->availableListingQuantity($market);
+
+            if ((float) $available <= 0 || (float) $lockedOffer->quantity > (float) $available) {
                 throw ValidationException::withMessages([
                     'offer' => 'This offer has no available quantity for a new enquiry.',
                 ]);
