@@ -16,6 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class CartService
 {
+    public function __construct(private readonly MarketService $markets)
+    {
+    }
+
     /**
      * Short type keys accepted from the frontend, mapped to the model
      * class each one points to. Keeping this whitelist here (rather than
@@ -191,6 +195,7 @@ class CartService
         $validPrecision = abs($quantity * 100 - round($quantity * 100)) < 0.000001;
 
         if ($market->status !== 'live' || ! $market->is_public
+            || ($market->lot_id !== null && $this->markets->availableListingQuantity($market) <= 0)
             || (int) $market->user_id === $buyerId || $quantity <= 0 || ! $validPrecision) {
             throw ValidationException::withMessages([
                 'quantity' => 'Choose a positive quantity for a public, live listing that is not your own.',

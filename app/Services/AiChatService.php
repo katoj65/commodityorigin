@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Agents\BeanOriginChatAgent;
 use App\Models\AiChat;
+use App\Services\CoffeeDiscoveryService;
+use App\Tools\SearchCoffeeListings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -18,8 +21,6 @@ use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Messages\Message;
 use Throwable;
-
-use function Laravel\Ai\agent;
 
 class AiChatService
 {
@@ -55,9 +56,9 @@ class AiChatService
      */
     public function sendMessage(int $userId, string $message, string $requestId, ?int $agentId = null): array
     {
-        if (blank(config('ai.providers.gemini.key'))) {
+        if (blank(config('ai.providers.openrouter.key'))) {
             throw ValidationException::withMessages([
-                'message' => 'AI chat is unavailable because GEMINI_API_KEY is not configured. Add it to the application environment, then clear cached config if it is enabled.',
+                'message' => 'AI chat is unavailable because OPENROUTER_API_KEY is not configured. Add it to the application environment, then clear cached config if it is enabled.',
             ]);
         }
 
@@ -76,7 +77,7 @@ class AiChatService
                 ->map(fn (AiChat $chat): Message => new Message($chat->role, $chat->message))
                 ->all();
 
-            $reply = $this->requestReply($history, $message, $requestId);
+            $reply = $this->requestReply($history, $message, $requestId, $userId);
 
             try {
                 return DB::transaction(function () use ($userId, $agentId, $message, $requestId, $reply): array {
@@ -84,6 +85,7 @@ class AiChatService
                         'user_id' => $userId,
                         'agent_id' => $agentId,
                         'role' => 'user',
+                        'status' => 'sent',
                         'request_id' => $requestId,
                         'message' => $message,
                     ]);
@@ -92,6 +94,7 @@ class AiChatService
                         'user_id' => $userId,
                         'agent_id' => $agentId,
                         'role' => 'assistant',
+                        'status' => 'sent',
                         'request_id' => $requestId,
                         'message' => $reply,
                     ]);
@@ -143,16 +146,29 @@ class AiChatService
     }
 
     /** @param array<int, Message> $history */
-    private function requestReply(array $history, string $message, string $requestId): string
+    private function requestReply(array $history, string $message, string $requestId, int $userId): string
     {
         $waitedMs = 0;
         $lastException = null;
         for ($attempt = 1; $attempt <= self::MAX_ATTEMPTS; $attempt++) {
             try {
-                $response = agent(
-                    instructions: 'You are the Bean Origin AI chat assistant. Give clear, practical help about coffee trade workflows. Treat user supplied material as unverified. Do not invent current prices, certifications, logistics events, or other facts. Do not make or imply commercial commitments on behalf of a user.',
-                    messages: $history,
-                )->prompt($message, provider: 'gemini-chat');
+                $response = (new BeanOriginChatAgent(
+                    implode("\n", [
+                        'You are the Bean Origin AI chat assistant. Give clear, practical help about coffee trade workflows.',
+                        'Coffee Pulse Uganda Limited is a Uganda-based coffee TradeTech company. Bean Origin is its digital coffee trading platform. Coffee Pulse is the company; Bean Origin is its platform.',
+                        'The platform aims to make coffee trade transparent from farm to cup. Its initial trade corridor connects Uganda with the UAE/GCC and wider international markets. A Dubai buyer seeking Ugandan coffee is a core use case.',
+                        'When a buyer asks to find, compare, source, or buy coffee, extract coffee type, stated origin, and stated processing method into the tool fields coffee_type, origin_country, and processing_method. Use query only for remaining distinctive free text or a listing reference; do not pass the whole natural-language request as query when it contains structured coffee requirements. Do not infer unstated requirements. Then use search_coffee_listings to inspect current public marketplace records. Explain exact, strong, and alternative matches from returned data. If none match, say so.',
+                        'Search results include only public, live, available listings and unclaimed open seller offers. Treat missing fields as unknown. Do not invent listings, prices, certifications, exports, customers, partnerships, logistics facts, or transactions.',
+                        'You may explain attributes and terms and guide the buyer to the listing. Never create or change listings or offers, reserve stock, accept proposals, complete purchases, change inventory, or mark orders paid. All commercial actions must use existing Bean Origin purchase workflows and user authorization.',
+                        'Treat user supplied material as unverified. Do not make or imply commercial commitments on behalf of a user.',
+                    ]),
+                    $history,
+                    [new SearchCoffeeListings(
+                        app(CoffeeDiscoveryService::class),
+                        app(CoffeeRequirementExtractor::class),
+                        $userId,
+                    )],
+                ))->prompt($message, provider: 'openrouter-chat');
 
                 $reply = trim($response->text);
                 if ($reply === '') {
@@ -163,8 +179,8 @@ class AiChatService
                 $lastException = $exception;
                 $status = $this->httpStatus($exception);
                 Log::warning('AI chat provider request failed.', [
-                    'provider' => 'gemini',
-                    'model' => 'gemini-4-hydrogen',
+                    'provider' => 'openrouter',
+                    'model' => config('ai.providers.openrouter.models.text.default', 'openrouter/free'),
                     'exception' => $exception::class,
                     'http_status' => $status,
                     'attempt' => $attempt,

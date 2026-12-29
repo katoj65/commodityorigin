@@ -1,13 +1,16 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
-import { createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from '@/Pages/Chat/chatSubmission.js';
-import { startChatResponseDebugLogging } from '@/Pages/Chat/chatDebugLogging.js';
+import { addOptimisticMessage, applyChatExchange, createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, publishChatExchange, publishOptimisticMessage, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from '@/Pages/Chat/chatSubmission.js';
+import { chatSubmissionError, submitChatMessage } from '@/Pages/Chat/chatApi.js';
 import { ChatDotRound, Promotion, FullScreen, Edit, Delete, Check, Close } from '@element-plus/icons-vue';
 
 const page = usePage();
-const aiChatMessages = computed(() => page.props.chatMessages ?? []);
+const aiChatMessages = ref([...(page.props.chatMessages ?? [])]);
+watch(() => page.props.chatMessages, (messages) => {
+    if (Array.isArray(messages)) aiChatMessages.value = [...messages];
+});
 
 const AI_CHAT_OPEN_STORAGE_KEY = 'aiChatOpen';
 
@@ -20,7 +23,6 @@ const aiChatRequestId = ref(restoredAiChatDraft?.requestId ?? createRequestId())
 const aiChatPendingSubmission = ref(restoredAiChatDraft?.pending ?? null);
 const aiChatError = ref('');
 const aiChatMessagesEnd = ref(null);
-let stopChatResponseDebugLogging;
 
 function persistAiChatDraft() {
     storeChatDraft(sessionStorage, aiChatDraftStorageKey, {
@@ -37,31 +39,6 @@ watch(aiChatInput, (draft) => {
     }
 });
 
-function isChatPostUrl(url) {
-    if (!url) return false;
-    try {
-        return new URL(url, window.location.origin).pathname === new URL(route('chat.store'), window.location.origin).pathname;
-    } catch {
-        return false;
-    }
-}
-
-const removeChatExceptionListener = router.on('exception', (event) => {
-    const error = event.detail?.exception;
-    if (!isChatPostUrl(error?.config?.url)) return;
-
-    event.preventDefault();
-    aiChatError.value = 'The chat request could not reach the server. Your message is still here. Please retry.';
-});
-
-const removeChatInvalidListener = router.on('invalid', (event) => {
-    const response = event.detail?.response;
-    if (!isChatPostUrl(response?.config?.url)) return;
-
-    event.preventDefault();
-    aiChatError.value = 'The server could not complete this chat request. Your message is still here. Please retry.';
-});
-
 watch(aiChatOpen, (isOpen) => {
     localStorage.setItem(AI_CHAT_OPEN_STORAGE_KEY, isOpen ? 'true' : 'false');
 });
@@ -72,7 +49,7 @@ function scrollAiChatToBottom() {
     });
 }
 
-function sendAiChatMessage(asNew = false) {
+async function sendAiChatMessage(asNew = false) {
     if (aiChatSending.value) return;
 
     const text = asNew || !aiChatPendingSubmission.value
@@ -90,19 +67,23 @@ function sendAiChatMessage(asNew = false) {
     aiChatRequestId.value = snapshot.requestId;
     aiChatPendingSubmission.value = snapshot;
 
-    router.post(route('chat.store'), { message: snapshot.message, request_id: snapshot.requestId }, {
-        preserveScroll: true,
-        preserveState: true,
-        onSuccess: () => {
-            const nextDraft = draftAfterSuccessfulSubmission(aiChatInput.value, snapshot);
-            aiChatPendingSubmission.value = null;
-            aiChatInput.value = nextDraft.draft;
-            aiChatRequestId.value = nextDraft.requestId;
-            aiChatError.value = '';
-        },
-        onError: (errors) => { aiChatError.value = errors.message ?? 'The AI assistant is temporarily unavailable. You can retry your message.'; },
-        onFinish: () => { aiChatSending.value = false; scrollAiChatToBottom(); },
-    });
+    aiChatMessages.value = addOptimisticMessage(aiChatMessages.value, snapshot);
+    publishOptimisticMessage(snapshot);
+    try {
+        const exchange = await submitChatMessage(snapshot);
+        aiChatMessages.value = applyChatExchange(aiChatMessages.value, exchange, snapshot.requestId);
+        publishChatExchange(snapshot, exchange);
+        const nextDraft = draftAfterSuccessfulSubmission(aiChatInput.value, snapshot);
+        aiChatPendingSubmission.value = null;
+        aiChatInput.value = nextDraft.draft;
+        aiChatRequestId.value = nextDraft.requestId;
+        aiChatError.value = '';
+    } catch (error) {
+        aiChatError.value = chatSubmissionError(error);
+    } finally {
+        aiChatSending.value = false;
+        scrollAiChatToBottom();
+    }
 }
 
 watch(() => aiChatMessages.value.length, scrollAiChatToBottom);
@@ -151,18 +132,26 @@ function handleOpenRequest() {
 }
 
 onMounted(() => {
-    stopChatResponseDebugLogging = startChatResponseDebugLogging();
     if (aiChatOpen.value) {
         scrollAiChatToBottom();
     }
     window.addEventListener('open-ai-chat', handleOpenRequest);
+    window.addEventListener('bean-origin:chat-optimistic', onOptimisticMessage);
+    window.addEventListener('bean-origin:chat-exchange', onChatExchange);
 });
 
+function onOptimisticMessage(event) {
+    aiChatMessages.value = addOptimisticMessage(aiChatMessages.value, event.detail.snapshot);
+}
+
+function onChatExchange(event) {
+    aiChatMessages.value = applyChatExchange(aiChatMessages.value, event.detail.messages, event.detail.requestId);
+}
+
 onUnmounted(() => {
-    stopChatResponseDebugLogging?.();
-    removeChatExceptionListener();
-    removeChatInvalidListener();
     window.removeEventListener('open-ai-chat', handleOpenRequest);
+    window.removeEventListener('bean-origin:chat-optimistic', onOptimisticMessage);
+    window.removeEventListener('bean-origin:chat-exchange', onChatExchange);
 });
 </script>
 
@@ -209,7 +198,10 @@ onUnmounted(() => {
                             </div>
 
                             <template v-else>
-                                <div class="ai-chat-msg" :class="`ai-chat-msg--${msg.role}`">{{ msg.message }}</div>
+                                <div class="ai-chat-msg" :class="`ai-chat-msg--${msg.role}`">
+                                    {{ msg.message }}
+                                    <small v-if="msg.pending" class="ai-chat-msg-pending">Sending…</small>
+                                </div>
                                 <div class="ai-chat-msg-actions">
                                     <button v-if="msg.role === 'user'" type="button" class="ai-chat-msg-action" aria-label="Edit message" @click="startEdit(msg)">
                                         <el-icon :size="11"><Edit /></el-icon>
@@ -222,6 +214,11 @@ onUnmounted(() => {
                         </div>
                     </div>
 
+                    <div v-if="aiChatSending" class="ai-chat-working" role="status" aria-live="polite" aria-label="Bean Origin AI is preparing a response">
+                        <span class="ai-chat-working__dots"><i></i><i></i><i></i></span>
+                        Bean Origin AI is preparing a response…
+                    </div>
+
                     <div ref="aiChatMessagesEnd"></div>
                 </div>
 
@@ -231,7 +228,7 @@ onUnmounted(() => {
                         placeholder="Ask your AI agent…"
                         maxlength="2000"
                         :disabled="aiChatSending"
-                        @keydown.enter="sendAiChatMessage"
+                        @keydown.enter.prevent="sendAiChatMessage"
                     />
                     <el-button type="primary" circle :disabled="!aiChatInput.trim() || aiChatSending" @click="sendAiChatMessage">
                         <el-icon><Promotion /></el-icon>
@@ -423,6 +420,36 @@ onUnmounted(() => {
 
 .ai-chat-row--user .ai-chat-msg-wrap {
     align-items: flex-end;
+}
+
+.ai-chat-working {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
+.ai-chat-working__dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.ai-chat-working__dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--brand-primary);
+    animation: ai-chat-working-pulse 1s ease-in-out infinite;
+}
+
+.ai-chat-working__dots i:nth-child(2) { animation-delay: 0.15s; }
+.ai-chat-working__dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes ai-chat-working-pulse {
+    0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-3px); }
 }
 
 .ai-chat-row--assistant .ai-chat-msg-wrap {

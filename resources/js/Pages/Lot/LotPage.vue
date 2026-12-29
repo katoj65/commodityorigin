@@ -1,940 +1,572 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
-import {
-    Box, Check, CollectionTag, DataLine, Download,
-    Location, Opportunity, Promotion, ShoppingCart,
-    Star, Tickets, TrendCharts, Van, Warning, ChatDotRound,
-} from '@element-plus/icons-vue';
+import { Link } from '@inertiajs/vue3';
+import ImportLotsModal from '@/Components/Modals/ImportLotsModal.vue';
+import AddLotModal from '@/Components/Modals/AddLotModal.vue';
 
-/* ── Props ──────────────────────────────────────────────────── */
 const props = defineProps({
-    lots:    { type: Object, default: () => ({ data: [], meta: { total: 0, current_page: 1, last_page: 1, from: 0, to: 0 } }) },
+    lots: { type: Object, default: () => ({ data: [], meta: { total: 0 } }) },
+    workspaceLinks: { type: Array, default: () => [] },
+    lotImportResult: { type: Object, default: null },
+    myListings: { type: Array, default: () => [] },
+    receivedOffers: { type: Array, default: () => [] },
+    processOptions: { type: Array, default: () => [] },
+    coffeeGradeOptions: { type: Array, default: () => [] },
+    packagingTypeOptions: { type: Array, default: () => [] },
+    varietyOptions: { type: Array, default: () => [] },
+    originOptions: { type: Array, default: () => [] },
+    currencyOptions: { type: Array, default: () => [] },
+    currencyCountries: { type: Object, default: () => ({}) },
+    flavorOptions: { type: Array, default: () => [] },
+    bodyOptions: { type: Array, default: () => [] },
+    acidityOptions: { type: Array, default: () => [] },
+    aftertasteOptions: { type: Array, default: () => [] },
+    aromaOptions: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
 });
 
-/* ── View toggle ────────────────────────────────────────────── */
-const viewMode = ref('table');
+const activeTab = ref('all');
+const currentPage = ref(1);
+const pageSize = 10;
+const addLotOpen = ref(false);
+const importLotsOpen = ref(false);
 
-/* ── Search / filter state ──────────────────────────────────── */
-const search       = ref('');
-const filterType   = ref('');
-const filterOrigin = ref('');
-const filterSeason = ref('');
-const filterStatus = ref('');
-
-/* ── Pagination helpers ─────────────────────────────────────── */
-const totalLots = computed(() => props.lots.meta?.total ?? mockLots.length);
-const visiblePages = computed(() => {
-    const cur  = props.lots.meta?.current_page ?? 1;
-    const last = props.lots.meta?.last_page    ?? 1;
-    const pages = [];
-    for (let p = Math.max(1, cur - 1); p <= Math.min(last, cur + 1); p++) pages.push(p);
-    return pages;
+const corridor = ref({
+    greeting: 'My Lots',
+    subtitle: 'Review coffee lots, recorded quantities, and marketplace listing status.',
 });
 
-/* ── Mock data ──────────────────────────────────────────────── */
-const mockLots = [
-    {
-        id: 1, lot_number: 'LOT-SIP-001', lot_name: 'Sipi Falls Natural',
-        type: 'Arabica', origin: 'Mt. Elgon, Uganda', season: '2024 / A',
-        quality_score: 89.4, moisture: 11.2, quantity: 2400,
-        price: 4.80, demand: 'High', buyer_interest: 18,
-        sustainability: 88,
-        verified: true, traceable: true, export_ready: true, tokenised: false,
-        status: 'available',
-        image: null,
-    },
-    {
-        id: 2, lot_number: 'LOT-ELG-007', lot_name: 'Elgon Highland Washed',
-        type: 'Arabica', origin: 'Kapchorwa, Uganda', season: '2024 / A',
-        quality_score: 87.2, moisture: 12.0, quantity: 1800,
-        price: 4.30, demand: 'Medium', buyer_interest: 11,
-        sustainability: 82,
-        verified: true, traceable: true, export_ready: false, tokenised: true,
-        status: 'available',
-        image: null,
-    },
-    {
-        id: 3, lot_number: 'LOT-RWZ-003', lot_name: 'Rwenzori Honey Select',
-        type: 'Arabica', origin: 'Kasese, Uganda', season: '2023 / B',
-        quality_score: 86.8, moisture: 11.6, quantity: 3200,
-        price: 4.10, demand: 'High', buyer_interest: 22,
-        sustainability: 91,
-        verified: true, traceable: false, export_ready: true, tokenised: false,
-        status: 'in_auction',
-        image: null,
-    },
-    {
-        id: 4, lot_number: 'LOT-WNL-012', lot_name: 'West Nile Natural Grade A',
-        type: 'Robusta', origin: 'Arua, Uganda', season: '2024 / A',
-        quality_score: 82.5, moisture: 13.1, quantity: 4800,
-        price: 2.90, demand: 'Medium', buyer_interest: 7,
-        sustainability: 74,
-        verified: false, traceable: true, export_ready: false, tokenised: false,
-        status: 'draft',
-        image: null,
-    },
-    {
-        id: 5, lot_number: 'LOT-BUG-019', lot_name: 'Bugisu AA Washed',
-        type: 'Arabica', origin: 'Mbale, Uganda', season: '2024 / A',
-        quality_score: 88.1, moisture: 11.8, quantity: 1600,
-        price: 4.60, demand: 'High', buyer_interest: 15,
-        sustainability: 85,
-        verified: true, traceable: true, export_ready: true, tokenised: true,
-        status: 'available',
-        image: null,
-    },
-    {
-        id: 6, lot_number: 'LOT-SIP-022', lot_name: 'Sipi Bourbon Natural',
-        type: 'Arabica', origin: 'Mt. Elgon, Uganda', season: '2023 / B',
-        quality_score: 90.2, moisture: 10.9, quantity: 960,
-        price: 5.20, demand: 'High', buyer_interest: 31,
-        sustainability: 94,
-        verified: true, traceable: true, export_ready: true, tokenised: false,
-        status: 'available',
-        image: null,
-    },
-];
+const normalizedLots = computed(() => props.lots.data.map((lot) => {
+    const market = lot.market ?? null;
+    const kilograms = Number(lot.net_weight_kg ?? 0);
+    const availableKg = market?.status === 'live' ? Number(market.available_quantity ?? 0) : kilograms;
+    const price = market?.price_per_unit ?? lot.price;
+    const priceValue = price === null || price === undefined ? null : Number(price);
+    const status = market?.status === 'live'
+        ? 'Listed'
+        : (market?.status?.replaceAll('_', ' ') || lot.status || '—');
+    const details = [lot.region, lot.altitude ? `${Number(lot.altitude).toLocaleString()} m` : null].filter(Boolean).join(' · ');
 
-const displayLots = computed(() =>
-    props.lots.data.length ? props.lots.data : mockLots,
-);
+    return {
+        id: lot.id,
+        isLive: market?.status === 'live',
+        code: lot.lot_number,
+        lotName: lot.lot_name || 'Unnamed lot',
+        coffeeDetails: [lot.variety, lot.grade, lot.process, lot.origin, details].filter(Boolean).join(' · ') || 'Coffee details not recorded',
+        recordedQuantity: `${kilograms.toLocaleString()} kg recorded`,
+        availableQuantity: market?.status === 'live' ? `${availableKg.toLocaleString()} kg available` : null,
+        pricePerKg: priceValue === null ? '—' : `${lot.market?.currency ?? lot.currency ?? 'USD'} ${priceValue.toFixed(2)}`,
+        qualityNote: [lot.moisture !== null ? `Moisture ${lot.moisture}%` : null, lot.screen ? `Screen ${lot.screen}` : null]
+            .filter(Boolean).join(' · ') || lot.grade || 'No quality details recorded',
+        status,
+    };
+}).sort((first, second) => Number(second.isLive) - Number(first.isLive)));
 
-const featuredLots = computed(() =>
-    displayLots.value.filter(l => l.quality_score >= 88).slice(0, 5),
-);
+const exportLots = normalizedLots;
+const visibleLots = computed(() => {
+    if (activeTab.value === 'listed') return exportLots.value.filter((lot) => lot.isLive);
+    if (activeTab.value === 'needs_attention') return exportLots.value.filter((lot) => lot.status.toLowerCase() === 'draft');
+    return exportLots.value;
+});
+const paginatedLots = computed(() => {
+    const start = (currentPage.value - 1) * pageSize;
+    return visibleLots.value.slice(start, start + pageSize);
+});
 
-const recentLots = computed(() =>
-    [...displayLots.value].slice(0, 4),
-);
+watch(activeTab, () => {
+    currentPage.value = 1;
+});
 
-/* ── Helpers ────────────────────────────────────────────────── */
-const statusLabel = (s) => ({
-    available:  'Available',
-    in_auction: 'In Auction',
-    sold:       'Sold',
-    draft:      'Draft',
-}[s] ?? s);
+const tabSummaryStats = computed(() => {
+    const lots = props.lots.data;
+    return [
+        { label: 'Total lots', value: props.lots.meta?.total ?? lots.length, detail: 'Your lot records', icon: 'bi-archive' },
+        { label: 'Recorded quantity', value: `${lots.reduce((sum, lot) => sum + Number(lot.net_weight_kg ?? 0), 0).toLocaleString()} kg`, detail: 'Net weight across lots', icon: 'bi-box-seam' },
+        { label: 'Live listings', value: lots.filter((lot) => lot.market?.status === 'live').length, detail: 'Published on the market', icon: 'bi-shop' },
+        { label: 'Draft lots', value: lots.filter((lot) => lot.status === 'draft').length, detail: 'Not yet market ready', icon: 'bi-pencil-square' },
+    ];
+});
 
-const statusCls = (s) => ({
-    available:  'lt-badge--green',
-    in_auction: 'lt-badge--blue',
-    sold:       'lt-badge--muted',
-    draft:      'lt-badge--yellow',
-}[s] ?? 'lt-badge--muted');
-
-const demandCls = (d) => ({
-    High:   'lt-badge--green',
-    Medium: 'lt-badge--yellow',
-    Low:    'lt-badge--muted',
-}[d] ?? 'lt-badge--muted');
-
-const qualityColour = (q) => q >= 88 ? '#166534' : q >= 85 ? '#1d4ed8' : '#92400e';
-
-/* ── Quick Buy ───────────────────────────────────────────────── */
-const quickBuyLotId  = ref(1);
-const quickBuyQty    = ref('');
-const quickBuyBidPx  = ref('');
-const quickBuyLot    = computed(() => displayLots.value.find(l => l.id === quickBuyLotId.value) ?? displayLots.value[0]);
-
-/* ── AI Insights ─────────────────────────────────────────────── */
-const insights = [
-    { text: 'Sipi Bourbon Natural scores 90.2 — premium specialty market candidate.', tone: 'success' },
-    { text: 'Export-ready lots up 18% this season — strong buyer demand ahead of Q3.', tone: 'primary' },
-    { text: 'Moisture on LOT-WNL-012 is slightly elevated. Consider pre-export drying.', tone: 'warning' },
-];
-
-/* ── Market intelligence ─────────────────────────────────────── */
-const marketDemand = [
-    { label: 'Arabica Demand', pct: 82, colour: '#166534' },
-    { label: 'Robusta Demand', pct: 54, colour: '#1d4ed8' },
-];
-const priceTrends = [
-    { label: 'Rising',  count: 3, icon: '↑', cls: 'lt-badge--green' },
-    { label: 'Stable',  count: 2, icon: '→', cls: 'lt-badge--blue' },
-    { label: 'Falling', count: 1, icon: '↓', cls: 'lt-badge--muted' },
-];
-const buyerActivity = [
-    { label: 'High',   pct: 67 },
-    { label: 'Medium', pct: 25 },
-    { label: 'Low',    pct: 8 },
-];
-
-/* ── Chatbot ────────────────────────────────────────────────── */
-const chatOpen  = ref(false);
-const chatInput = ref('');
-const chatMsgs  = ref([
-    { role: 'bot', text: "Hi! I'm your Lot Advisor. I can help you evaluate quality, find buyers, and manage your coffee lots. What would you like to know?" },
-]);
-const chatPrompts = [
-    'Which lots have the highest quality?',
-    'Which lots are export-ready?',
-    'Which origins show strongest demand?',
-    'What price should I list for?',
-];
-const sendChat = () => {
-    const t = chatInput.value.trim();
-    if (!t) return;
-    chatMsgs.value.push({ role: 'user', text: t });
-    chatInput.value = '';
-    setTimeout(() => chatMsgs.value.push({ role: 'bot', text: 'LOT-SIP-022 (Sipi Bourbon Natural) leads with 90.2 SCA — ideal for specialty roasters. You currently have 4 export-ready lots and 2 active auctions with strong buyer signals.' }), 700);
-};
-const usePrompt = (p) => { chatInput.value = p; sendChat(); };
 </script>
 
 <template>
     <MainLayout title="Lots">
-        <Head title="Lots" />
-
-        <div class="lt-page">
-
-            <!-- ── 1. Header ─────────────────────────────────────────────── -->
-            <div class="lt-header">
-                <div class="container-fluid px-3 px-lg-4">
-                    <div class="d-flex align-items-start justify-content-between gap-3 py-3 flex-wrap">
-                        <div>
-                            <div class="lt-kicker">Lot Management</div>
-                            <h1 class="lt-title mb-0">Lots</h1>
-                            <p class="lt-subtitle mb-0">Manage, monitor, and trade coffee lots across the marketplace.</p>
+        <div class="inv-page">
+            <header class="inv-hero">
+                <div class="inv-hero__top">
+                    <div class="inv-hero__text">
+                        <p class="inv-eyebrow">
+                            Bean Origin <span>/</span> Inventory <span>/</span> Lots
+                        </p>
+                        <div class="inv-title-row">
+                            <h1 class="dp-display-md inv-title">{{ corridor.greeting }}</h1>
                         </div>
-                        <div class="d-flex flex-wrap gap-2 align-items-center">
-                            <button class="btn lt-btn-outline btn-sm">
-                                <el-icon><Download /></el-icon> Export Lots
-                            </button>
-                            <Link :href="route('seller.sell-coffee')" class="btn lt-btn-outline btn-sm">
-                                <el-icon><Van /></el-icon> Sell Coffee
-                            </Link>
-                            <Link :href="route('batch.index')" class="btn lt-btn-primary btn-sm">
-                                <el-icon><Box /></el-icon> Create Lot
-                            </Link>
-                        </div>
+                        <p class="dp-body-md inv-subtitle">{{ corridor.subtitle }}</p>
                     </div>
+
                 </div>
-            </div>
+            </header>
 
-            <div class="container-fluid px-3 px-lg-4 py-3">
-
-                <!-- ── 2. KPI Strip ──────────────────────────────────────── -->
-                <div class="row g-2 mb-3">
-                    <div class="col-6 col-sm-4 col-lg-2">
-                        <div class="lt-kpi h-100">
-                            <span class="lt-kpi__label">Total Lots</span>
-                            <div class="lt-kpi__value">{{ totalLots || mockLots.length }}</div>
-                            <div class="lt-kpi__sub">All records</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg-2">
-                        <div class="lt-kpi h-100">
-                            <span class="lt-kpi__label">Available</span>
-                            <div class="lt-kpi__value lt-green">{{ displayLots.filter(l => l.status === 'available').length }}</div>
-                            <div class="lt-kpi__sub">Ready for sale</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg-2">
-                        <div class="lt-kpi h-100">
-                            <span class="lt-kpi__label">Active Auctions</span>
-                            <div class="lt-kpi__value lt-blue">{{ displayLots.filter(l => l.status === 'in_auction').length }}</div>
-                            <div class="lt-kpi__sub">Live bidding</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg-2">
-                        <div class="lt-kpi h-100">
-                            <span class="lt-kpi__label">Total Quantity</span>
-                            <div class="lt-kpi__value lt-green">{{ displayLots.reduce((a, l) => a + (l.quantity || 0), 0).toLocaleString() }}</div>
-                            <div class="lt-kpi__sub">kg across all lots</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg-2">
-                        <div class="lt-kpi h-100">
-                            <span class="lt-kpi__label">Avg Quality Score</span>
-                            <div class="lt-kpi__value lt-green">
-                                {{ displayLots.length ? (displayLots.reduce((a, l) => a + (l.quality_score || 0), 0) / displayLots.length).toFixed(1) : '—' }}
-                            </div>
-                            <div class="lt-kpi__sub">SCA average</div>
-                        </div>
-                    </div>
-                    <div class="col-6 col-sm-4 col-lg-2">
-                        <div class="lt-kpi h-100">
-                            <span class="lt-kpi__label">Export Ready</span>
-                            <div class="lt-kpi__value">{{ displayLots.filter(l => l.export_ready).length }}</div>
-                            <div class="lt-kpi__sub">Cleared for export</div>
-                        </div>
-                    </div>
+            <nav class="inv-category-nav" aria-label="Exchange sections and omni command">
+                <div class="inv-category-tabs" role="group">
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'all' }"
+                        @click="activeTab = 'all'"
+                    >
+                        <i class="bi bi-archive" aria-hidden="true"></i>
+                        <span>All Lots</span>
+                        <span class="inv-tab-count">{{ exportLots.length }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'listed' }"
+                        @click="activeTab = 'listed'"
+                    >
+                        <i class="bi bi-shop" aria-hidden="true"></i>
+                        <span>Listed</span>
+                        <span class="inv-tab-count">{{ exportLots.filter((lot) => lot.isLive).length }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inv-category-tab"
+                        :class="{ 'is-active': activeTab === 'needs_attention' }"
+                        @click="activeTab = 'needs_attention'"
+                    >
+                        <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                        <span>Drafts</span>
+                        <span class="inv-tab-count">{{ exportLots.filter((lot) => lot.status.toLowerCase() === 'draft').length }}</span>
+                    </button>
                 </div>
 
-                <!-- ── 3. Filters ────────────────────────────────────────── -->
-                <div class="lt-filters mb-3">
-                    <div class="lt-search-wrap">
-                        <el-icon class="lt-search-icon"><Star /></el-icon>
-                        <input v-model="search" class="lt-search-input" placeholder="Search lot ID, name…">
-                    </div>
-                    <select v-model="filterType" class="lt-select">
-                        <option value="">All Coffee Types</option>
-                        <option>Arabica</option>
-                        <option>Robusta</option>
-                    </select>
-                    <select v-model="filterOrigin" class="lt-select">
-                        <option value="">All Origins</option>
-                        <option>Mt. Elgon, Uganda</option>
-                        <option>Kapchorwa, Uganda</option>
-                        <option>Kasese, Uganda</option>
-                        <option>Mbale, Uganda</option>
-                        <option>Arua, Uganda</option>
-                    </select>
-                    <select v-model="filterSeason" class="lt-select">
-                        <option value="">All Seasons</option>
-                        <option>2024 / A</option>
-                        <option>2023 / B</option>
-                    </select>
-                    <select v-model="filterStatus" class="lt-select">
-                        <option value="">All Statuses</option>
-                        <option value="available">Available</option>
-                        <option value="in_auction">In Auction</option>
-                        <option value="sold">Sold</option>
-                        <option value="draft">Draft</option>
-                    </select>
-                    <select class="lt-select">
-                        <option value="">Export Ready</option>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                    </select>
-                    <select class="lt-select">
-                        <option value="">Tokenised</option>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                    </select>
-                    <div class="d-flex gap-2 ms-auto">
-                        <button class="btn lt-btn-primary btn-sm">Apply Filters</button>
-                        <button class="btn lt-btn-ghost btn-sm" @click="search=''; filterType=''; filterOrigin=''; filterSeason=''; filterStatus=''">Reset</button>
-                    </div>
+                <div class="inv-category-actions">
+                    <el-button class="inv-action-button inv-action-button--primary" @click="addLotOpen = true">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i><span>Create Lot</span>
+                    </el-button>
                 </div>
+            </nav>
 
-                <!-- ── 4. Main grid + sidebar ────────────────────────────── -->
-                <div class="row g-3">
+            <section class="inv-tab-summary" aria-label="Lot summary">
+                <article v-for="stat in tabSummaryStats" :key="stat.label" class="inv-tab-summary__item">
+                    <span class="inv-tab-summary__icon"><i class="bi" :class="stat.icon" aria-hidden="true"></i></span>
+                    <div class="inv-tab-summary__copy">
+                        <span class="inv-tab-summary__label">{{ stat.label }}</span>
+                        <strong>{{ stat.value }}</strong>
+                        <small>{{ stat.detail }}</small>
+                    </div>
+                </article>
+            </section>
 
-                    <!-- Left: lot list -->
-                    <div class="col-12 col-xxl-8">
-
-                        <!-- Count bar -->
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <div class="lt-count-label">
-                                <span class="lt-count-num">{{ displayLots.length }}</span> lots found
-                            </div>
+            <div class="inv-split-grid">
+                <section class="inv-card inv-arbitrage-panel inv-records" aria-label="My lots">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-record-heading">
+                            <h2>My Lots</h2>
                         </div>
-
-                        <!-- Lots table -->
-                        <div class="lt-section mb-4">
-                            <div class="table-responsive">
-                                <table class="table lt-table mb-0">
-                                    <thead>
-                                        <tr>
-                                            <th style="min-width:200px;">Lot</th>
-                                            <th>Type</th>
-                                            <th style="min-width:160px;">Origin</th>
-                                            <th>Season</th>
-                                            <th class="text-center">Quality</th>
-                                            <th class="text-center">Moisture</th>
-                                            <th class="text-end">Quantity</th>
-                                            <th class="text-end">Price / kg</th>
-                                            <th>Demand</th>
-                                            <th>Attributes</th>
-                                            <th>Status</th>
-                                            <th style="min-width:140px;">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="lot in displayLots" :key="lot.id" class="lt-table-row">
-                                            <!-- Lot identity -->
-                                            <td>
-                                                <div class="lt-tbl-lot">
-                                                    <div class="lt-tbl-lot__avatar">
-                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" width="14" height="14" style="opacity:.5"><path d="M17 8h1a4 4 0 010 8h-1"/><path d="M3 8h14v9a4 4 0 01-4 4H7a4 4 0 01-4-4V8z"/></svg>
-                                                    </div>
-                                                    <div>
-                                                        <div class="lt-item-name">{{ lot.lot_name || lot.lot_number }}</div>
-                                                        <div class="lt-tbl-lot__id">{{ lot.lot_number }}</div>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <!-- Type -->
-                                            <td>
-                                                <span class="lt-type-pill" :class="lot.type === 'Arabica' ? 'lt-type-pill--ara' : 'lt-type-pill--rob'">
-                                                    {{ lot.type }}
-                                                </span>
-                                            </td>
-                                            <!-- Origin -->
-                                            <td>
-                                                <div style="font-size:var(--dp-content-font-size);color:#374151;">{{ lot.origin }}</div>
-                                            </td>
-                                            <!-- Season -->
-                                            <td>
-                                                <span style="font-size:.75rem;color:#6b7280;white-space:nowrap;">{{ lot.season }}</span>
-                                            </td>
-                                            <!-- Quality score with mini bar -->
-                                            <td class="text-center">
-                                                <div class="lt-quality-cell">
-                                                    <span class="lt-quality-num" :style="{ color: qualityColour(lot.quality_score) }">{{ lot.quality_score }}</span>
-                                                    <div class="lt-quality-bar">
-                                                        <div class="lt-quality-fill" :style="{ width: lot.quality_score + '%', background: qualityColour(lot.quality_score) }"></div>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <!-- Moisture -->
-                                            <td class="text-center">
-                                                <span style="font-size:var(--dp-content-font-size);font-weight:600;" :style="{ color: lot.moisture > 13 ? '#b45309' : '#374151' }">
-                                                    {{ lot.moisture }}%
-                                                </span>
-                                            </td>
-                                            <!-- Quantity -->
-                                            <td class="text-end">
-                                                <span style="font-size:var(--dp-content-font-size);font-weight:700;color:#111827;">{{ lot.quantity?.toLocaleString() }}</span>
-                                                <span style="font-size:.6875rem;color:#6b7280;"> kg</span>
-                                            </td>
-                                            <!-- Price -->
-                                            <td class="text-end">
-                                                <span style="font-size:.875rem;font-weight:800;color:#004532;">${{ lot.price?.toFixed(2) }}</span>
-                                            </td>
-                                            <!-- Demand -->
-                                            <td>
-                                                <span class="lt-badge" :class="demandCls(lot.demand)">{{ lot.demand }}</span>
-                                                <div style="font-size:.6rem;color:#6b7280;margin-top:2px;">{{ lot.buyer_interest }} buyers</div>
-                                            </td>
-                                            <!-- Attribute badges -->
-                                            <td>
-                                                <div class="d-flex gap-1 flex-wrap" style="max-width:120px;">
-                                                    <span v-if="lot.verified"     class="lt-attr-dot lt-attr-dot--green" title="Verified">V</span>
-                                                    <span v-if="lot.traceable"    class="lt-attr-dot lt-attr-dot--blue"  title="Traceable">T</span>
-                                                    <span v-if="lot.export_ready" class="lt-attr-dot lt-attr-dot--green" title="Export Ready">E</span>
-                                                    <span v-if="lot.tokenised"    class="lt-attr-dot lt-attr-dot--purple" title="Tokenised">K</span>
-                                                    <span v-if="!lot.verified && !lot.traceable && !lot.export_ready && !lot.tokenised" style="font-size:.6875rem;color:#9ca3af;">—</span>
-                                                </div>
-                                            </td>
-                                            <!-- Status -->
-                                            <td>
-                                                <span class="lt-badge" :class="statusCls(lot.status)">{{ statusLabel(lot.status) }}</span>
-                                            </td>
-                                            <!-- Actions -->
-                                            <td>
-                                                <div class="d-flex gap-1">
-                                                    <Link :href="route('lot.show', lot.id)" class="btn lt-btn-outline lt-act-btn btn-sm">
-                                                        <el-icon><Tickets /></el-icon> View
-                                                    </Link>
-                                                    <Link :href="route('bid.place', lot.id)" class="btn lt-btn-primary lt-act-btn btn-sm">
-                                                        <el-icon><Opportunity /></el-icon> Bid
-                                                    </Link>
-                                                    <Link :href="route('seller.sell-coffee')" class="btn lt-btn-outline lt-act-btn btn-sm">
-                                                        <el-icon><Van /></el-icon>
-                                                    </Link>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                        <div class="inv-category-actions">
+                            <span class="inv-chip inv-chip--fixed">{{ visibleLots.length }} lots</span>
+                            <el-button class="inv-action-button" @click="importLotsOpen = true">
+                                <i class="bi bi-upload" aria-hidden="true"></i><span>Upload file</span>
+                            </el-button>
                         </div>
+                    </div>
 
-                        <!-- Pagination -->
-                        <div class="lt-pagination-bar lt-section">
-                            <span class="lt-muted" style="font-size:var(--dp-content-font-size);">
-                                Showing {{ displayLots.length }} of {{ totalLots || displayLots.length }} lots
+                    <div class="inv-table-frame inv-lots-table-frame">
+                        <table class="inv-lots-table" aria-label="My lots">
+                            <thead>
+                                <tr>
+                                    <th><i class="bi bi-upc-scan" aria-hidden="true"></i>Lot</th>
+                                    <th><i class="bi bi-cup-hot" aria-hidden="true"></i>Coffee and origin</th>
+                                    <th><i class="bi bi-box-seam" aria-hidden="true"></i>Quantity</th>
+                                    <th><i class="bi bi-shop" aria-hidden="true"></i>Listing</th>
+                                    <th class="inv-lots-table__action">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-if="!visibleLots.length">
+                                    <td colspan="5" class="inv-lots-table__empty">No lots in this view.</td>
+                                </tr>
+                                <tr v-for="lot in paginatedLots" :key="lot.id">
+                                    <td>
+                                        <strong class="inv-mono inv-tone-text">{{ lot.code || `LOT-${lot.id}` }}</strong>
+                                        <small>{{ lot.lotName }}</small>
+                                    </td>
+                                    <td>
+                                        <strong>{{ lot.coffeeDetails }}</strong>
+                                        <small>{{ lot.qualityNote }}</small>
+                                    </td>
+                                    <td>
+                                        <strong class="inv-mono">{{ lot.recordedQuantity.replace(' recorded', '') }}</strong>
+                                        <small v-if="lot.availableQuantity">{{ lot.availableQuantity }}</small>
+                                    </td>
+                                    <td>
+                                        <span class="inv-chip" :class="lot.isLive ? 'inv-chip--fixed' : 'inv-chip--tone'">{{ lot.status }}</span>
+                                        <small v-if="lot.pricePerKg !== '—'">{{ lot.pricePerKg }} per kg</small>
+                                    </td>
+                                    <td class="inv-lots-table__action"><Link :href="route('lot.show', lot.id)" class="inv-link">View</Link></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="inv-mobile-records">
+                        <article v-for="lot in paginatedLots" :key="`mobile-${lot.id}`" class="inv-mobile-record">
+                            <div class="inv-mobile-record__head">
+                                <div><strong>{{ lot.code || `LOT-${lot.id}` }}</strong><small>{{ lot.lotName }} · {{ [lot.variety, lot.grade, lot.process].filter(Boolean).join(' · ') }}</small></div>
+                                <span class="inv-chip" :class="lot.isLive ? 'inv-chip--fixed' : 'inv-chip--tone'">{{ lot.status }}</span>
+                            </div>
+                            <div class="inv-mobile-record__grid">
+                                <div><small>Coffee</small><strong>{{ lot.coffeeDetails }}</strong></div>
+                                <div><small>Quantity</small><strong>{{ lot.recordedQuantity }}</strong></div>
+                                <div><small>Available</small><strong>{{ lot.availableQuantity || '—' }}</strong></div>
+                                <div><small>Price</small><strong>{{ lot.pricePerKg }}</strong></div>
+                            </div>
+                            <Link :href="route('lot.show', lot.id)" class="inv-link">View lot</Link>
+                        </article>
+                        <div v-if="!visibleLots.length" class="inv-empty-state">
+                            <i class="bi bi-inbox" aria-hidden="true"></i>
+                            <strong>No lots in this view</strong>
+                            <span>Create a lot or choose another tab.</span>
+                        </div>
+                    </div>
+
+                    <div v-if="visibleLots.length > pageSize" class="inv-table-pagination">
+                        <span class="inv-table-result-count">
+                            Showing {{ (currentPage - 1) * pageSize + 1 }}–{{ Math.min(currentPage * pageSize, visibleLots.length) }} of {{ visibleLots.length }} lots
+                        </span>
+                        <el-pagination
+                            v-model:current-page="currentPage"
+                            :page-size="pageSize"
+                            :total="visibleLots.length"
+                            layout="prev, pager, next"
+                            background
+                            aria-label="My lots pages"
+                        />
+                    </div>
+                </section>
+
+                <section class="inv-card inv-port-panel" aria-label="Coffee workflow links">
+                    <div class="inv-card__head">
+                        <div class="inv-card__head-label">
+                            <i class="bi bi-diagram-3 inv-tone-text" aria-hidden="true"></i>
+                            <span>Coffee workflow</span>
+                        </div>
+                    </div>
+                    <div class="inv-workflow-links">
+                        <Link v-for="item in workspaceLinks" :key="item.label" :href="item.href" class="inv-workflow-link">
+                            <span class="inv-workflow-link__icon"><i class="bi" :class="item.icon" aria-hidden="true"></i></span>
+                            <span class="inv-workflow-link__copy">
+                                <strong>{{ item.label }}</strong>
+                                <small>{{ item.detail }}</small>
                             </span>
-                            <div class="d-flex gap-1">
-                                <a href="#" class="lt-page-btn lt-page-btn--disabled">← Prev</a>
-                                <a
-                                    v-for="p in visiblePages"
-                                    :key="p"
-                                    href="#"
-                                    class="lt-page-btn"
-                                    :class="{ 'lt-page-btn--active': p === (props.lots.meta?.current_page ?? 1) }"
-                                >{{ p }}</a>
-                                <a href="#" class="lt-page-btn">Next →</a>
-                            </div>
-                        </div>
-
-                        <!-- ── Featured Lots ────────────────────────────── -->
-                        <div class="lt-section mt-4">
-                            <div class="lt-section-head">
-                                <span class="lt-section-icon"><el-icon><Star /></el-icon></span>
-                                Featured Lots
-                                <span class="lt-section-count">{{ featuredLots.length }}</span>
-                            </div>
-                            <div class="lt-section-body p-0">
-                                <div class="lt-featured-scroll">
-                                    <div v-for="lot in featuredLots" :key="'f'+lot.id" class="lt-featured-card">
-                                        <div class="lt-featured-img">
-                                            <div class="lt-featured-img-ph">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" width="24" height="24" style="opacity:.3"><path d="M17 8h1a4 4 0 010 8h-1"/><path d="M3 8h14v9a4 4 0 01-4 4H7a4 4 0 01-4-4V8z"/></svg>
-                                            </div>
-                                            <span class="lt-featured-tag">Featured</span>
-                                        </div>
-                                        <div class="lt-featured-body">
-                                            <div class="lt-featured-name">{{ lot.lot_name }}</div>
-                                            <div class="lt-featured-meta">
-                                                <span :style="{ color: qualityColour(lot.quality_score), fontWeight: 700, fontSize: '.75rem' }">{{ lot.quality_score }} SCA</span>
-                                                <span class="lt-sep">·</span>
-                                                <span style="font-size:.75rem;color:#6b7280;">{{ lot.origin }}</span>
-                                            </div>
-                                            <div class="lt-featured-price">${{ lot.price?.toFixed(2) }}/kg</div>
-                                            <Link :href="route('lot.show', lot.id)" class="btn lt-btn-primary lt-act-btn btn-sm w-100 mt-2">View Lot</Link>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- ── Recently Added Lots ─────────────────────── -->
-                        <div class="lt-section mt-3">
-                            <div class="lt-section-head">
-                                <span class="lt-section-icon"><el-icon><CollectionTag /></el-icon></span>
-                                Recently Added Lots
-                            </div>
-                            <div class="lt-section-body p-0">
-                                <div
-                                    v-for="lot in recentLots"
-                                    :key="'r'+lot.id"
-                                    class="lt-recent-row"
-                                >
-                                    <div class="lt-recent-avatar">{{ lot.lot_number.slice(-2) }}</div>
-                                    <div class="flex-fill min-width-0">
-                                        <div class="lt-item-name">{{ lot.lot_name || lot.lot_number }}</div>
-                                        <div style="font-size:.6875rem;color:#6b7280;">{{ lot.season }} · {{ lot.quantity?.toLocaleString() }} kg</div>
-                                    </div>
-                                    <span class="lt-badge" :class="statusCls(lot.status)">{{ statusLabel(lot.status) }}</span>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div><!-- /col-xxl-8 -->
-
-                    <!-- Right sidebar -->
-                    <div class="col-12 col-xxl-4">
-                        <div class="lt-rail">
-
-                            <!-- Quick Buy -->
-                            <div class="lt-section">
-                                <div class="lt-section-head">
-                                    <span class="lt-section-icon"><el-icon><ShoppingCart /></el-icon></span>
-                                    Quick Buy
-                                </div>
-                                <div class="lt-section-body d-flex flex-column gap-3">
-
-                                    <!-- Lot selector -->
-                                    <div>
-                                        <label class="lt-field-label">Select Lot</label>
-                                        <el-select v-model="quickBuyLotId" placeholder="Choose a lot" size="small" style="width:100%;">
-                                            <el-option
-                                                v-for="lot in displayLots.filter(l => l.status === 'available' || l.status === 'in_auction')"
-                                                :key="lot.id"
-                                                :value="lot.id"
-                                                :label="`${lot.lot_number} — ${lot.lot_name}`"
-                                            />
-                                        </el-select>
-                                    </div>
-
-                                    <!-- Selected lot snapshot -->
-                                    <div v-if="quickBuyLot" class="lt-qb-snapshot">
-                                        <div class="lt-qb-snapshot__row">
-                                            <span class="lt-qb-snapshot__label">Origin</span>
-                                            <span class="lt-qb-snapshot__value">{{ quickBuyLot.origin }}</span>
-                                        </div>
-                                        <div class="lt-qb-snapshot__row">
-                                            <span class="lt-qb-snapshot__label">Type</span>
-                                            <span class="lt-qb-snapshot__value">{{ quickBuyLot.type }}</span>
-                                        </div>
-                                        <div class="lt-qb-snapshot__row">
-                                            <span class="lt-qb-snapshot__label">Quality</span>
-                                            <span class="lt-qb-snapshot__value" :style="{ color: qualityColour(quickBuyLot.quality_score), fontWeight: 700 }">
-                                                {{ quickBuyLot.quality_score }} SCA
-                                            </span>
-                                        </div>
-                                        <div class="lt-qb-snapshot__row">
-                                            <span class="lt-qb-snapshot__label">Available</span>
-                                            <span class="lt-qb-snapshot__value">{{ quickBuyLot.quantity?.toLocaleString() }} kg</span>
-                                        </div>
-                                        <div class="lt-qb-snapshot__row">
-                                            <span class="lt-qb-snapshot__label">Price</span>
-                                            <span class="lt-qb-snapshot__value lt-green">${{ quickBuyLot.price?.toFixed(2) }}/kg</span>
-                                        </div>
-                                        <div class="d-flex gap-1 mt-1 flex-wrap">
-                                            <span v-if="quickBuyLot.verified"     class="lt-badge lt-badge--green">Verified</span>
-                                            <span v-if="quickBuyLot.export_ready" class="lt-badge lt-badge--green">Export Ready</span>
-                                            <span v-if="quickBuyLot.tokenised"    class="lt-badge lt-badge--purple">Tokenised</span>
-                                        </div>
-                                    </div>
-
-                                    <!-- Quantity & total -->
-                                    <div>
-                                        <label class="lt-field-label">Quantity (kg)</label>
-                                        <el-input-number
-                                            v-model="quickBuyQty"
-                                            :min="1"
-                                            :max="quickBuyLot?.quantity ?? 99999"
-                                            :step="50"
-                                            placeholder="e.g. 500"
-                                            size="small"
-                                            style="width:100%;"
-                                            controls-position="right"
-                                        />
-                                        <div v-if="quickBuyQty && quickBuyLot" class="lt-qb-total">
-                                            Total: <strong>${{ (Number(quickBuyQty) * (quickBuyLot.price ?? 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong>
-                                        </div>
-                                    </div>
-
-                                    <!-- Buy now CTA -->
-                                    <Link :href="route('checkout.index')" class="btn lt-btn-primary w-100 lt-act-btn">
-                                        <el-icon><ShoppingCart /></el-icon> Buy Now
-                                    </Link>
-
-                                    <!-- Divider -->
-                                    <div class="lt-qb-divider">or place a bid</div>
-
-                                    <!-- Bid price -->
-                                    <div>
-                                        <label class="lt-field-label">Your Bid ($/kg)</label>
-                                        <el-input
-                                            v-model="quickBuyBidPx"
-                                            type="number"
-                                            :min="0"
-                                            :step="0.01"
-                                            :placeholder="`Min. $${quickBuyLot?.price?.toFixed(2) ?? '0.00'}`"
-                                            size="small"
-                                        >
-                                            <template #prepend>$</template>
-                                            <template #append>/kg</template>
-                                        </el-input>
-                                    </div>
-
-                                    <Link :href="quickBuyLot ? route('bid.place', quickBuyLot.id) : '#'" class="btn lt-btn-outline w-100 lt-act-btn">
-                                        <el-icon><Opportunity /></el-icon> Place Bid
-                                    </Link>
-
-                                    <!-- Top picks -->
-                                    <div class="lt-qb-picks">
-                                        <div class="lt-intel-heading mb-2">Top Picks</div>
-                                        <div
-                                            v-for="lot in displayLots.filter(l => l.quality_score >= 88).slice(0, 3)"
-                                            :key="'qb'+lot.id"
-                                            class="lt-qb-pick"
-                                            :class="{ 'lt-qb-pick--active': quickBuyLotId === lot.id }"
-                                            @click="quickBuyLotId = lot.id"
-                                        >
-                                            <div class="flex-fill min-width-0">
-                                                <div style="font-size:var(--dp-content-font-size);font-weight:700;color:#111827;">{{ lot.lot_name }}</div>
-                                                <div style="font-size:.6875rem;color:#6b7280;">{{ lot.origin }}</div>
-                                            </div>
-                                            <div class="text-end flex-shrink-0">
-                                                <div style="font-size:var(--dp-content-font-size);font-weight:800;color:#004532;">${{ lot.price?.toFixed(2) }}</div>
-                                                <div style="font-size:.6rem;" :style="{ color: qualityColour(lot.quality_score) }">{{ lot.quality_score }} SCA</div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                </div>
-                            </div>
-
-                            <!-- Market Intelligence -->
-                            <div class="lt-section">
-                                <div class="lt-section-head">
-                                    <span class="lt-section-icon"><el-icon><TrendCharts /></el-icon></span>
-                                    Market Intelligence
-                                </div>
-                                <div class="lt-section-body d-flex flex-column gap-3">
-                                    <div>
-                                        <div class="lt-intel-heading mb-2">Market Demand</div>
-                                        <div v-for="d in marketDemand" :key="d.label" class="mb-2">
-                                            <div class="d-flex justify-content-between mb-1">
-                                                <span style="font-size:var(--dp-content-font-size);color:#374151;">{{ d.label }}</span>
-                                                <span style="font-size:.75rem;font-weight:700;" :style="{ color: d.colour }">{{ d.pct }}%</span>
-                                            </div>
-                                            <div class="lt-bar-track">
-                                                <div class="lt-bar-fill" :style="{ width: d.pct + '%', background: d.colour }"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div class="lt-intel-heading mb-2">Price Trends</div>
-                                        <div class="d-flex gap-2">
-                                            <div v-for="t in priceTrends" :key="t.label" class="lt-trend-chip">
-                                                <span class="lt-trend-icon">{{ t.icon }}</span>
-                                                <span>{{ t.label }}</span>
-                                                <span class="lt-badge" :class="t.cls">{{ t.count }}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div class="lt-intel-heading mb-2">Buyer Activity</div>
-                                        <div v-for="b in buyerActivity" :key="b.label" class="d-flex align-items-center gap-2 mb-1">
-                                            <span style="font-size:var(--dp-content-font-size);color:#374151;width:56px;">{{ b.label }}</span>
-                                            <div class="lt-bar-track flex-fill">
-                                                <div class="lt-bar-fill" :style="{ width: b.pct + '%' }"></div>
-                                            </div>
-                                            <span style="font-size:.75rem;font-weight:700;color:#374151;width:28px;text-align:right;">{{ b.pct }}%</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- AI Insights -->
-                            <div class="lt-section">
-                                <div class="lt-section-head">
-                                    <span class="lt-section-icon"><el-icon><Star /></el-icon></span>
-                                    AI Insights
-                                </div>
-                                <div class="lt-section-body d-flex flex-column gap-2">
-                                    <div
-                                        v-for="ins in insights"
-                                        :key="ins.text"
-                                        class="lt-insight-card"
-                                        :class="`lt-insight-card--${ins.tone}`"
-                                    >
-                                        <el-icon class="lt-insight-icon"><Check v-if="ins.tone==='success'" /><TrendCharts v-else-if="ins.tone==='primary'" /><Warning v-else /></el-icon>
-                                        <p class="lt-insight-text">{{ ins.text }}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div><!-- /lt-rail -->
-                    </div><!-- /col -->
-
-                </div><!-- /row -->
-            </div><!-- /container -->
-
-            <!-- ── Floating actions ───────────────────────────────────────── -->
-            <div class="lt-fab-wrap">
-                <Transition name="lt-chat">
-                    <div v-if="chatOpen" class="lt-chatbot">
-                        <div class="lt-chatbot__head">
-                            <div class="lt-chatbot__identity">
-                                <div class="lt-chatbot__avatar"><el-icon><Star /></el-icon></div>
-                                <div>
-                                    <div class="lt-chatbot__name">Lot Advisor</div>
-                                    <div class="lt-chatbot__status"><i></i> Online</div>
-                                </div>
-                            </div>
-                            <button class="lt-chatbot__close" @click="chatOpen = false">×</button>
-                        </div>
-                        <div class="lt-chatbot__body">
-                            <div
-                                v-for="(msg, i) in chatMsgs"
-                                :key="i"
-                                class="lt-chat-msg"
-                                :class="msg.role === 'bot' ? 'lt-chat-msg--bot' : 'lt-chat-msg--user'"
-                            >{{ msg.text }}</div>
-                        </div>
-                        <div class="lt-chatbot__prompts">
-                            <button v-for="p in chatPrompts" :key="p" class="lt-prompt-chip" @click="usePrompt(p)">{{ p }}</button>
-                        </div>
-                        <div class="lt-chatbot__input">
-                            <input v-model="chatInput" placeholder="Ask your advisor…" @keydown.enter="sendChat">
-                            <button @click="sendChat"><el-icon><Promotion /></el-icon></button>
-                        </div>
+                            <span class="inv-workflow-link__count">{{ item.count }}</span>
+                            <i class="bi bi-chevron-right inv-workflow-link__arrow" aria-hidden="true"></i>
+                        </Link>
                     </div>
-                </Transition>
-                <Link :href="route('batch.index')" class="lt-fab lt-fab--outline" title="Create Lot">
-                    <el-icon><Box /></el-icon>
-                </Link>
-                <button class="lt-fab" title="Ask Advisor" @click="chatOpen = !chatOpen">
-                    <el-icon><ChatDotRound /></el-icon>
-                </button>
+                </section>
             </div>
 
-        </div><!-- /lt-page -->
+            <div class="inv-split-grid">
+                <section class="inv-card inv-split-grid__left inv-offers-received" aria-label="Offers received for my listings">
+                    <div class="inv-card__head">
+                        <div class="inv-card__head-label"><i class="bi bi-chat-left-text inv-tone-text" aria-hidden="true"></i><span>Offers received</span></div>
+                        <span class="inv-chip inv-chip--fixed"><i class="bi bi-inbox" aria-hidden="true"></i>{{ receivedOffers.length }} offers</span>
+                    </div>
+
+                    <div v-if="receivedOffers.length" class="inv-offer-list">
+                        <Link v-for="offer in receivedOffers" :key="offer.id" :href="route('offers.show', offer.id)" class="inv-offer-list__item">
+                            <span class="inv-offer-list__icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+                            <span class="inv-offer-list__main">
+                                <span class="inv-offer-list__top"><strong>{{ offer.reference }}</strong><span class="inv-offer-status" :class="`is-${offer.status.toLowerCase()}`"><i class="bi" :class="['Confirmed', 'Delivered'].includes(offer.status) ? 'bi-check-circle-fill' : offer.status === 'Cancelled' ? 'bi-x-circle-fill' : 'bi-clock-fill'" aria-hidden="true"></i>{{ offer.status }}</span></span>
+                                <small>{{ offer.buyer }} · {{ offer.listing }}</small>
+                                <span class="inv-offer-list__terms">{{ Number(offer.quantity).toLocaleString() }} kg · {{ offer.currency }} {{ Number(offer.unit_price).toLocaleString() }} / kg · Total {{ offer.currency }} {{ Number(offer.total_amount).toLocaleString() }}</span>
+                            </span>
+                            <i class="bi bi-chevron-right inv-offer-list__arrow" aria-hidden="true"></i>
+                        </Link>
+                    </div>
+                    <div v-else class="inv-empty-state inv-offer-list__empty">
+                        <i class="bi bi-inbox" aria-hidden="true"></i>
+                        <strong>No offers received yet</strong>
+                    </div>
+                </section>
+
+                <section class="inv-card inv-split-grid__right inv-records" aria-label="My market listings">
+                    <div class="inv-record-toolbar">
+                        <div class="inv-record-heading">
+                                <h2><i class="bi bi-shop" aria-hidden="true"></i>My Market Listings</h2>
+                        </div>
+                        <span class="inv-chip inv-chip--fixed">{{ myListings.length }} listings</span>
+                    </div>
+
+                    <div class="inv-table-frame inv-offers-table-frame">
+                        <table class="inv-offers-table" aria-label="My market listings and status">
+                            <thead><tr><th><i class="bi bi-card-list" aria-hidden="true"></i>Listing</th><th><i class="bi bi-box-seam" aria-hidden="true"></i>Quantity</th><th><i class="bi bi-chat-dots" aria-hidden="true"></i>Responses</th><th><i class="bi bi-activity" aria-hidden="true"></i>Status</th></tr></thead>
+                            <tbody>
+                                <tr v-if="!myListings.length"><td colspan="4" class="inv-lots-table__empty">You have no market listings yet.</td></tr>
+                                <tr v-for="offer in myListings" :key="offer.id">
+                                    <td><strong>{{ offer.reference }}</strong><small>{{ offer.title }} · {{ offer.coffee }}</small><Link :href="route('market-offers.show', offer.id)" class="inv-link">View listing</Link></td>
+                                    <td><strong class="inv-mono">{{ Number(offer.quantity).toLocaleString() }} {{ offer.unit }}</strong><small>{{ offer.price === null ? 'Price on request' : `${offer.currency} ${Number(offer.price).toLocaleString()} / ${offer.unit}` }}</small></td>
+                                    <td><strong class="inv-mono">{{ offer.offers_count }}</strong><small>buyer responses</small></td>
+                                    <td>
+                                        <span class="inv-offer-status" :class="`is-${offer.status.toLowerCase().replaceAll(' ', '-')}`">
+                                            <i class="bi" :class="offer.status === 'Published' ? 'bi-check-circle-fill' : offer.status === 'Unavailable' || offer.status === 'Expired' ? 'bi-exclamation-circle-fill' : 'bi-clock-fill'" aria-hidden="true"></i>
+                                            {{ offer.status }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="inv-mobile-records inv-offers-mobile">
+                        <article v-for="offer in myListings" :key="`listing-${offer.id}`" class="inv-mobile-record">
+                            <div class="inv-mobile-record__head">
+                                <div><strong>{{ offer.reference }}</strong><small>{{ offer.title }} · {{ offer.coffee }}</small></div>
+                                <span class="inv-offer-status" :class="`is-${offer.status.toLowerCase().replaceAll(' ', '-')}`"><i class="bi" :class="offer.status === 'Published' ? 'bi-check-circle-fill' : offer.status === 'Unavailable' || offer.status === 'Expired' ? 'bi-exclamation-circle-fill' : 'bi-clock-fill'" aria-hidden="true"></i>{{ offer.status }}</span>
+                            </div>
+                            <div class="inv-mobile-record__grid">
+                                <div><small>Quantity</small><strong>{{ Number(offer.quantity).toLocaleString() }} {{ offer.unit }}</strong></div>
+                                <div><small>Responses</small><strong>{{ offer.offers_count }}</strong></div>
+                                <div><small>Available</small><strong>{{ Number(offer.available_quantity).toLocaleString() }} {{ offer.unit }}</strong></div>
+                                <div><small>Price</small><strong>{{ offer.price === null ? 'On request' : `${offer.currency} ${offer.price} / ${offer.unit}` }}</strong></div>
+                            </div>
+                            <Link :href="route('market-offers.show', offer.id)" class="inv-link">View listing</Link>
+                        </article>
+                        <div v-if="!myListings.length" class="inv-empty-state">
+                            <i class="bi bi-tag" aria-hidden="true"></i>
+                            <strong>No market listings yet</strong>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <ImportLotsModal v-model="importLotsOpen" :lot-import-result="lotImportResult" />
+            <AddLotModal
+                v-model="addLotOpen"
+                return-to-index
+                :process-options="processOptions"
+                :coffee-grade-options="coffeeGradeOptions"
+                :packaging-type-options="packagingTypeOptions"
+                :variety-options="varietyOptions"
+                :origin-options="originOptions"
+                :currency-options="currencyOptions"
+                :currency-countries="currencyCountries"
+                :flavor-options="flavorOptions"
+                :body-options="bodyOptions"
+                :acidity-options="acidityOptions"
+                :aftertaste-options="aftertasteOptions"
+                :aroma-options="aromaOptions"
+            />
+
+
+
+        </div>
     </MainLayout>
 </template>
 
 <style scoped>
-/* ── Tokens ────────────────────────────────────────────────────────────────── */
-.lt-page {
-    --green:          #004532;
-    --blue:           #1d4ed8;
-    --border:         #eef2f0;
-    --on-surface:     #111827;
-    --on-surface-var: #6b7280;
-    --surface-low:    #f8fafc;
-    font-family: var(--dp-font-sans);
-    background: var(--surface, #f7f9fb);
-    color: var(--on-surface);
-    min-height: 100%;
+.bi { line-height: 1; }
+
+.inv-page { font-family: var(--dp-font-sans); display: flex; flex-direction: column; gap: 14px; color: var(--dp-on-surface); }
+.inv-mono { font-family: var(--dp-font-mono); }
+.inv-muted { color: var(--dp-on-surface-variant); }
+.inv-strong { font-weight: 700; color: var(--dp-on-surface); }
+.inv-small { font-size: 11px; }
+.inv-block { display: block; }
+.inv-tone-text { color: var(--dp-primary); }
+.inv-tone-text--secondary { color: var(--dp-on-secondary-container); }
+.inv-link { font-size: 12px; font-weight: 700; color: var(--dp-primary); text-decoration: none; }
+.inv-link:hover { text-decoration: underline; }
+
+.inv-hero { background: transparent; padding: 0; }
+.inv-hero__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.inv-hero__text { min-width: 0; }
+.inv-eyebrow { margin: 0; color: var(--dp-on-surface-variant); font-size: .75rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.inv-eyebrow span { padding: 0 5px; color: var(--dp-outline); }
+.inv-eyebrow-sm { color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.inv-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
+.inv-title { margin: 0; font-size: 1.75rem; line-height: 1.2; font-weight: 800; letter-spacing: -.025em; color: var(--dp-on-surface); }
+.inv-subtitle { font-size: .8125rem; line-height: 1.5; color: var(--dp-on-surface-variant); margin: 0; }
+
+.inv-tab-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.inv-tab-summary__item { display: flex; min-width: 0; min-height: 58px; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--card-border); border-radius: var(--radius-card); background: var(--dp-surface-container-lowest); }
+.inv-tab-summary__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border: 1px solid var(--card-border); border-radius: 6px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 13px; }
+.inv-tab-summary__copy { display: grid; min-width: 0; flex: 1; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; }
+.inv-tab-summary__label { overflow: hidden; color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 650; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.inv-tab-summary__copy strong { grid-column: 2; grid-row: 1; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 1rem; line-height: 1.1; font-weight: 800; white-space: nowrap; }
+.inv-tab-summary__copy small { grid-column: 1 / -1; color: var(--dp-on-surface-variant); font-size: .625rem; line-height: 1.2; }
+
+.inv-category-nav { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 4px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
+.inv-category-tabs { display: flex; flex: 0 1 auto; min-width: 0; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+.inv-category-tabs::-webkit-scrollbar { display: none; }
+.inv-category-tab { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--dp-on-surface-variant); font: 700 .78125rem/1.2 var(--dp-font-sans); cursor: pointer; white-space: nowrap; }
+.inv-category-tab:hover:not(.is-active) { background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); }
+.inv-category-tab.is-active { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
+.inv-tab-count { display: inline-flex; min-width: 20px; padding: 2px 6px; border-radius: 999px; background: var(--dp-surface-container-high); color: var(--dp-on-surface-variant); font: 700 .65625rem/1 var(--dp-font-mono); }
+.inv-category-tab.is-active .inv-tab-count { background: rgb(255 255 255 / 16%); color: var(--dp-on-primary); }
+
+.inv-category-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.inv-action-button.el-button { min-height: 34px; height: 34px; margin: 0; padding: 0 10px; border-color: var(--dp-outline-variant); border-radius: var(--radius-control); background: var(--dp-surface-container-lowest); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 700; }
+.inv-action-button.el-button:hover { border-color: var(--dp-primary); background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.inv-action-button.el-button i { margin-right: 4px; font-size: 13px; }
+.inv-action-button--primary.el-button, .inv-action-button--primary.el-button:hover { border-color: #000; background: #000; color: #fff; }
+.inv-btn--block { width: 100%; }
+
+.inv-dispatch-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.inv-dispatch-card { justify-content: space-between; }
+.inv-dispatch-card__title { margin: 8px 0 4px; font-size: .95rem; font-weight: 800; color: var(--dp-on-surface); }
+
+.inv-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--card-border); border-radius: var(--radius-card); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.inv-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.inv-card__head-label { display: flex; align-items: center; gap: 8px; font-size: .75rem; font-weight: 800; text-transform: uppercase; color: var(--dp-on-surface); }
+.inv-card__title-plain { font-size: .875rem; font-weight: 750; color: var(--dp-on-surface); }
+
+.inv-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.inv-stat { min-width: 0; padding: 10px 12px; gap: 0; }
+.inv-stat__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inv-stat__label { color: var(--dp-on-surface-variant); font-size: .8125rem; font-weight: 650; }
+.inv-stat__value { display: block; margin-top: 5px; color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: 1.5rem; line-height: 1.1; font-weight: 800; letter-spacing: -.03em; }
+.inv-stat__value small { color: var(--dp-on-surface-variant); font-family: var(--dp-font-sans); font-size: .75rem; font-weight: 600; }
+.inv-stat__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--dp-on-surface-variant); font-size: .75rem; }
+.inv-stat__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 14px; }
+.inv-bar { width: 100%; height: 6px; border-radius: 999px; background: var(--dp-surface-container-high); overflow: hidden; margin: 6px 0; }
+.inv-bar__fill { height: 100%; border-radius: 999px; background: var(--dp-primary); }
+.inv-bar__fill.is-secondary { background: var(--dp-secondary); }
+
+.inv-split-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; }
+.inv-split-grid__left { grid-column: span 5; }
+.inv-split-grid__right { grid-column: span 7; }
+.inv-arbitrage-panel { grid-column: span 8; }
+.inv-port-panel { grid-column: span 4; }
+
+.inv-dossier__panel { background: var(--dp-surface-container-low); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.inv-dwell-list { display: flex; flex-direction: column; gap: 8px; }
+.inv-kv { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .8125rem; }
+.inv-kv--sm { font-size: .75rem; }
+.inv-compliance-strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); font-size: .75rem; flex-wrap: wrap; }
+
+.inv-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 4px; font-size: .6875rem; font-family: var(--dp-font-mono); font-weight: 700; background: var(--dp-surface-container); color: var(--dp-on-surface); white-space: nowrap; }
+.inv-chip--fixed { background: var(--dp-primary-fixed); color: var(--dp-on-primary-fixed); }
+.inv-chip--tone { background: var(--dp-secondary-fixed); color: var(--dp-on-secondary-fixed); }
+.inv-chip--interactive { cursor: pointer; border: 1px solid var(--card-border); }
+.inv-chip--interactive:hover { border-color: var(--dp-primary); color: var(--dp-primary); }
+.inv-tag-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+.inv-records { padding: 0; gap: 0; overflow: hidden; }
+.inv-record-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border-bottom: 1px solid var(--dp-outline-variant); flex-wrap: wrap; }
+.inv-record-heading h2 { margin: 0; font-size: 1rem; font-weight: 750; color: var(--dp-on-surface); }
+.inv-record-heading p { margin: 3px 0 0; font-size: .8125rem; color: var(--dp-on-surface-variant); }
+.inv-record-heading-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--dp-on-surface); }
+.inv-inventory-filter-form { grid-template-columns: minmax(0, 1fr) max-content max-content; }
+
+.inv-workflow-links { display: flex; flex-direction: column; }
+.inv-workflow-link { display: flex; min-width: 0; align-items: center; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface); text-decoration: none; }
+.inv-workflow-link:last-child { border-bottom: 0; }
+.inv-workflow-link:hover .inv-workflow-link__copy strong { color: var(--dp-primary); }
+.inv-workflow-link__icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border: 1px solid var(--card-border); border-radius: 6px; background: var(--dp-surface-container-low); color: var(--dp-primary); font-size: 13px; }
+.inv-workflow-link__copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.inv-workflow-link__copy strong { font-size: .75rem; line-height: 1.2; }
+.inv-workflow-link__copy small { color: var(--dp-on-surface-variant); font-size: .625rem; }
+.inv-workflow-link__count { color: var(--dp-on-surface); font-family: var(--dp-font-mono); font-size: .8125rem; font-weight: 750; }
+.inv-workflow-link__arrow { color: var(--dp-on-surface-variant); font-size: .6875rem; }
+
+.inv-table-frame { width: 100%; overflow: hidden; background: var(--dp-surface-container-lowest); }
+.inv-lots-table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.inv-lots-table th { padding: 10px 8px; border-bottom: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: .6875rem; font-weight: 750; text-transform: uppercase; }
+.inv-lots-table th i { margin-right: 5px; color: var(--dp-primary); }
+.inv-lots-table th:first-child { width: 18%; }
+.inv-lots-table th:nth-child(2) { width: 31%; }
+.inv-lots-table th:nth-child(3) { width: 17%; }
+.inv-lots-table th:nth-child(4) { width: 22%; }
+.inv-lots-table th:last-child { width: 12%; }
+.inv-lots-table td { padding: 9px 8px; border-bottom: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface); font-size: .75rem; vertical-align: middle; overflow-wrap: anywhere; }
+.inv-lots-table td strong { display: block; line-height: 1.35; }
+.inv-lots-table td small { display: block; margin-top: 3px; color: var(--dp-on-surface-variant); font-size: .6875rem; line-height: 1.35; }
+.inv-lots-table tbody tr:hover { background: var(--dp-surface-container-low); }
+.inv-lots-table__action { text-align: right; white-space: nowrap; }
+.inv-lots-table__empty { padding: 28px !important; color: var(--dp-on-surface-variant) !important; text-align: center; }
+.inv-offers-table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.inv-offers-table th { padding: 9px 7px; border-bottom: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); font-size: .625rem; font-weight: 750; text-transform: uppercase; }
+.inv-offers-table th i { margin-right: 4px; color: var(--dp-primary); }
+.inv-offers-table th:first-child { width: 39%; }
+.inv-offers-table th:nth-child(2) { width: 25%; }
+.inv-offers-table th:nth-child(3) { width: 15%; }
+.inv-offers-table th:last-child { width: 21%; }
+.inv-offers-table td { padding: 8px 7px; border-bottom: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface); font-size: .6875rem; vertical-align: middle; overflow-wrap: anywhere; }
+.inv-offers-table td strong { display: block; line-height: 1.35; }
+.inv-offers-table td small { display: block; margin-top: 3px; color: var(--dp-on-surface-variant); font-size: .625rem; line-height: 1.3; }
+.inv-offers-table tbody tr:hover { background: var(--dp-surface-container-low); }
+.inv-offer-status { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid transparent; border-radius: 999px; font-size: .625rem; font-weight: 750; line-height: 1.2; white-space: nowrap; }
+.inv-offer-status.is-published { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
+.inv-offer-status.is-unavailable,.inv-offer-status.is-expired { border-color: var(--dp-error); background: var(--dp-error-container); color: var(--dp-on-error-container); }
+.inv-offer-status.is-draft,.inv-offer-status.is-pending { border-color: var(--dp-outline-variant); background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); }
+.inv-offer-list { display: flex; min-height: 0; flex-direction: column; }
+.inv-offer-list__item { display: flex; min-width: 0; align-items: center; gap: 9px; padding: 10px 12px; border-bottom: 1px solid var(--dp-outline-variant); color: var(--dp-on-surface); text-decoration: none; }
+.inv-offer-list__item:last-child { border-bottom: 0; }
+.inv-offer-list__item:hover { background: var(--dp-surface-container-low); }
+.inv-offer-list__icon { display: grid; width: 29px; height: 29px; flex: 0 0 29px; place-items: center; border: 1px solid var(--dp-outline-variant); border-radius: 7px; background: var(--dp-surface-container-low); color: var(--dp-primary); }
+.inv-offer-list__main { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.inv-offer-list__top { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 7px; }
+.inv-offer-list__top > strong { overflow: hidden; font-family: var(--dp-font-mono); font-size: .6875rem; text-overflow: ellipsis; white-space: nowrap; }
+.inv-offer-list__main > small { overflow: hidden; color: var(--dp-on-surface-variant); font-size: .625rem; text-overflow: ellipsis; white-space: nowrap; }
+.inv-offer-list__terms { color: var(--dp-on-surface); font-size: .625rem; line-height: 1.35; }
+.inv-offer-list__arrow { flex: 0 0 auto; color: var(--dp-on-surface-variant); font-size: .6875rem; }
+.inv-offer-status.is-open,.inv-offer-status.is-confirmed,.inv-offer-status.is-delivered { border-color: var(--dp-primary); background: var(--dp-primary); color: var(--dp-on-primary); }
+.inv-offer-status.is-pending,.inv-offer-status.is-processing,.inv-offer-status.is-shipped { border-color: var(--dp-outline-variant); background: var(--dp-surface-container-low); color: var(--dp-on-surface-variant); }
+.inv-offer-status.is-cancelled { border-color: var(--dp-error); background: var(--dp-error-container); color: var(--dp-on-error-container); }
+.inv-offer-list__empty { min-height: 150px; }
+.inv-row-primary { color: var(--dp-on-surface); font-weight: 700; }
+.inv-row-secondary { display: block; margin-top: 2px; color: var(--dp-on-surface-variant); font-size: .75rem; }
+:deep(.inv-el-table) { --el-table-border-color: var(--dp-outline-variant); --el-table-header-bg-color: var(--dp-surface-container-low); --el-table-row-hover-bg-color: var(--dp-surface-container-low); color: var(--dp-on-surface); font-family: var(--dp-font-sans); font-size: .875rem; }
+:deep(.inv-el-table td.el-table__cell) { height: 58px; }
+:deep(.inv-el-table .cell) { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+:deep(.inv-el-table .el-button.is-link) { color: var(--dp-primary); font-weight: 700; }
+
+.inv-audit-list { display: flex; flex-direction: column; gap: 8px; }
+.inv-audit-list--flat { padding: 0; }
+.inv-audit-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--dp-surface-container-low); flex-wrap: wrap; }
+.inv-audit-row__left { display: flex; align-items: flex-start; gap: 10px; }
+.inv-audit-row__right { display: flex; align-items: center; gap: 10px; }
+.inv-custody-node__badge { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 999px; background: var(--dp-primary); color: var(--dp-on-primary); font-size: 12px; font-weight: 800; flex: 0 0 30px; }
+.inv-calendar-date { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 44px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--card-border); background: var(--dp-surface-container-lowest); }
+.inv-calendar-date small { font-size: 10px; font-weight: 800; color: var(--dp-primary); }
+.inv-calendar-date strong { font-family: var(--dp-font-mono); font-size: 15px; }
+
+.inv-table-pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 9px 12px; border-top: 1px solid var(--dp-outline-variant); background: var(--dp-surface-container-lowest); }
+.inv-table-result-count { color: var(--dp-on-surface-variant); font-size: 12px; font-weight: 550; }
+.inv-empty-state { display: flex; min-height: 150px; align-items: center; justify-content: center; flex-direction: column; gap: 6px; color: var(--dp-on-surface-variant); text-align: center; }
+.inv-empty-state i { color: var(--dp-primary); font-size: 22px; }
+.inv-empty-state strong { color: var(--dp-on-surface); font-size: .875rem; }
+.inv-empty-state span { font-size: .75rem; }
+
+.inv-mobile-records { display: none; }
+.inv-mobile-record { display: flex; flex-direction: column; gap: 9px; padding: 11px; border: 1px solid var(--card-border); border-radius: 7px; background: var(--dp-surface-container-lowest); }
+.inv-mobile-record__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.inv-mobile-record__head strong { display: block; color: var(--dp-primary); font-family: var(--dp-font-mono); font-size: 12px; }
+.inv-mobile-record__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.inv-mobile-record__grid > div { display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--card-border); border-radius: 6px; }
+.inv-mobile-record__grid small { color: var(--dp-on-surface-variant); font-size: .6875rem; text-transform: uppercase; }
+
+.inv-ai-bar { display: flex; gap: 8px; align-items: center; }
+.inv-ai-response { padding: 12px; border: 1px solid var(--dp-primary); border-radius: 8px; background: var(--dp-surface-container-low); display: flex; flex-direction: column; gap: 6px; }
+.inv-ai-list { margin: 0; padding-left: 18px; font-size: .8125rem; color: var(--dp-on-surface); display: flex; flex-direction: column; gap: 4px; }
+
+@media (max-width: 1100px) {
+    .inv-dispatch-grid, .inv-stats, .inv-tab-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.lt-green { color: #166534; font-weight: 700; }
-.lt-blue  { color: var(--blue); font-weight: 700; }
-.lt-muted { color: var(--on-surface-var); }
-.lt-sep   { margin: 0 4px; color: var(--on-surface-var); }
-.lt-item-name { font-size: var(--dp-content-font-size); font-weight: 600; color: var(--on-surface); }
-
-/* ── Header ────────────────────────────────────────────────────────────────── */
-.lt-header   { background: #fff; border-bottom: 1px solid var(--border); }
-.lt-kicker   { font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--green); margin-bottom: 2px; }
-.lt-title    { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
-.lt-subtitle { font-size: var(--dp-content-font-size); color: var(--on-surface-var); }
-
-/* ── Buttons ───────────────────────────────────────────────────────────────── */
-.lt-btn-primary { background: var(--green); border-color: var(--green); color: #fff; border-radius: 6px; font-size: var(--dp-content-font-size); font-weight: 600; padding: 6px 14px; display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
-.lt-btn-primary:hover { background: #065f46; color: #fff; }
-.lt-btn-outline { background: #fff; border: 1px solid var(--border); color: var(--on-surface); border-radius: 6px; font-size: var(--dp-content-font-size); font-weight: 600; padding: 6px 14px; display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
-.lt-btn-outline:hover { background: var(--surface-low); }
-.lt-btn-ghost { background: var(--surface-low); border: 1px solid var(--border); color: var(--on-surface); border-radius: 6px; font-size: var(--dp-content-font-size); font-weight: 600; padding: 6px 14px; display: inline-flex; align-items: center; gap: 5px; }
-.lt-act-btn { font-size: .75rem !important; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-
-/* ── KPI ───────────────────────────────────────────────────────────────────── */
-.lt-kpi { border: 1px solid var(--border); border-radius: 8px; padding: .875rem; background: #fff; }
-.lt-kpi__label { font-size: .625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--on-surface-var); display: block; }
-.lt-kpi__value { font-size: 1.25rem; font-weight: 800; color: var(--on-surface); line-height: 1; margin: 4px 0 2px; }
-.lt-kpi__sub   { font-size: .625rem; color: var(--on-surface-var); }
-
-/* ── Filters ───────────────────────────────────────────────────────────────── */
-.lt-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.lt-search-wrap  { position: relative; display: flex; align-items: center; }
-.lt-search-icon  { position: absolute; left: 8px; font-size: 12px; color: var(--on-surface-var); pointer-events: none; }
-.lt-search-input { height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 10px 0 26px; font-size: var(--dp-content-font-size); outline: none; width: 180px; color: var(--on-surface); }
-.lt-search-input:focus { border-color: var(--green); }
-.lt-select { height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 10px; font-size: var(--dp-content-font-size); color: var(--on-surface); background: #fff; outline: none; cursor: pointer; }
-.lt-select:focus { border-color: var(--green); }
-
-/* ── Sections ──────────────────────────────────────────────────────────────── */
-.lt-section { background: #fff; border: 1px solid var(--border); border-radius: 8px; }
-.lt-section-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--surface-low); border-bottom: 1px solid var(--border); border-radius: 7px 7px 0 0; font-size: .8125rem; font-weight: 700; color: var(--on-surface); }
-.lt-section-icon { width: 20px; height: 20px; border-radius: 4px; background: rgba(0,69,50,.08); color: var(--green); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; }
-.lt-section-count { font-size: .6875rem; font-weight: 700; background: var(--border); color: var(--on-surface-var); border-radius: 999px; padding: 2px 8px; }
-.lt-section-body { padding: 1rem; }
-
-/* ── Count label ───────────────────────────────────────────────────────────── */
-.lt-count-label { font-size: var(--dp-content-font-size); color: var(--on-surface-var); }
-.lt-count-num   { font-weight: 700; color: var(--on-surface); }
-
-/* ── Table lot cell ────────────────────────────────────────────────────────── */
-.lt-tbl-lot { display: flex; align-items: center; gap: 10px; }
-.lt-tbl-lot__avatar { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-low); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.lt-tbl-lot__id { font-size: .6rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--on-surface-var); margin-top: 1px; }
-
-/* ── Type pill ─────────────────────────────────────────────────────────────── */
-.lt-type-pill { display: inline-flex; border-radius: 4px; font-size: .6875rem; font-weight: 700; padding: 2px 8px; }
-.lt-type-pill--ara { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
-.lt-type-pill--rob { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
-
-/* ── Quality cell ──────────────────────────────────────────────────────────── */
-.lt-quality-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.lt-quality-num  { font-size: .875rem; font-weight: 800; line-height: 1; }
-.lt-quality-bar  { width: 48px; height: 3px; background: var(--border); border-radius: 999px; overflow: hidden; }
-.lt-quality-fill { height: 100%; border-radius: 999px; }
-
-/* ── Attribute dots ────────────────────────────────────────────────────────── */
-.lt-attr-dot { width: 18px; height: 18px; border-radius: 4px; font-size: .5rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; cursor: default; }
-.lt-attr-dot--green  { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-.lt-attr-dot--blue   { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
-.lt-attr-dot--purple { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
-
-/* ── Badges ────────────────────────────────────────────────────────────────── */
-.lt-badge          { display: inline-flex; border-radius: 999px; font-size: .6rem; font-weight: 700; padding: 2px 7px; }
-.lt-badge--green   { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-.lt-badge--blue    { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
-.lt-badge--yellow  { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
-.lt-badge--purple  { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
-.lt-badge--muted   { background: #f3f4f6; color: #6b7280; border: 1px solid #d1d5db; }
-
-/* ── Bar ───────────────────────────────────────────────────────────────────── */
-.lt-bar-track { height: 5px; background: var(--border); border-radius: 999px; overflow: hidden; }
-.lt-bar-fill  { height: 100%; background: var(--green); border-radius: 999px; transition: width .4s ease; }
-
-/* ── Quick Buy ─────────────────────────────────────────────────────────────── */
-.lt-field-label { display: block; font-size: .6875rem; font-weight: 700; color: var(--on-surface-var); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .05em; }
-.lt-qb-snapshot { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; background: var(--surface-low); display: flex; flex-direction: column; gap: 5px; }
-.lt-qb-snapshot__row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.lt-qb-snapshot__label { font-size: .6875rem; color: var(--on-surface-var); white-space: nowrap; }
-.lt-qb-snapshot__value { font-size: var(--dp-content-font-size); font-weight: 600; color: var(--on-surface); text-align: right; }
-.lt-qb-total { font-size: var(--dp-content-font-size); color: var(--on-surface-var); margin-top: 4px; }
-.lt-qb-total strong { color: var(--green); }
-.lt-qb-divider { text-align: center; font-size: .6875rem; color: var(--on-surface-var); position: relative; }
-.lt-qb-divider::before,
-.lt-qb-divider::after { content: ''; position: absolute; top: 50%; width: 38%; height: 1px; background: var(--border); }
-.lt-qb-divider::before { left: 0; }
-.lt-qb-divider::after  { right: 0; }
-.lt-qb-picks { display: flex; flex-direction: column; gap: 2px; }
-.lt-qb-pick { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; transition: background .12s; }
-.lt-qb-pick:hover { background: #f0fdf4; border-color: #bbf7d0; }
-.lt-qb-pick--active { background: #f0fdf4; border-color: #004532; }
-
-/* ── Table ─────────────────────────────────────────────────────────────────── */
-.lt-table thead th { background: var(--surface-low); font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--on-surface-var); padding: 8px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.lt-table tbody td { padding: 9px 12px; font-size: var(--dp-content-font-size); border-bottom: 1px solid var(--border); vertical-align: middle; }
-.lt-table-row:last-child td { border-bottom: none; }
-.lt-table-row:hover { background: var(--surface-low); }
-
-/* ── Pagination ────────────────────────────────────────────────────────────── */
-.lt-pagination-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; flex-wrap: wrap; gap: .5rem; }
-.lt-page-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 28px; border-radius: 5px; border: 1px solid var(--border); background: #fff; color: var(--on-surface); font-size: .8125rem; font-weight: 600; text-decoration: none; padding: 0 8px; }
-.lt-page-btn:hover { background: var(--surface-low); }
-.lt-page-btn--active   { background: var(--green); border-color: var(--green); color: #fff; }
-.lt-page-btn--disabled { opacity: .4; pointer-events: none; }
-
-/* ── Featured lots ─────────────────────────────────────────────────────────── */
-.lt-featured-scroll { display: flex; gap: 12px; overflow-x: auto; padding: 12px 16px; scrollbar-width: none; }
-.lt-featured-scroll::-webkit-scrollbar { display: none; }
-.lt-featured-card { flex: 0 0 160px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.lt-featured-img  { height: 90px; background: #f1f5f9; position: relative; }
-.lt-featured-img-ph { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-.lt-featured-tag  { position: absolute; top: 6px; left: 6px; background: #c8862a; color: #fff; font-size: .5rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; border-radius: 999px; padding: 2px 7px; }
-.lt-featured-body { padding: 8px 10px; }
-.lt-featured-name { font-size: .75rem; font-weight: 700; color: var(--on-surface); line-height: 1.3; margin-bottom: 2px; }
-.lt-featured-meta { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
-.lt-featured-price { font-size: .875rem; font-weight: 800; color: var(--green); }
-
-/* ── Recently added rows ───────────────────────────────────────────────────── */
-.lt-recent-row    { display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-bottom: 1px solid var(--border); }
-.lt-recent-row:last-child { border-bottom: none; }
-.lt-recent-avatar { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-low); font-size: .75rem; font-weight: 800; color: var(--on-surface-var); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-
-/* ── Sidebar ───────────────────────────────────────────────────────────────── */
-.lt-rail { display: flex; flex-direction: column; gap: 1rem; position: sticky; top: 60px; }
-.lt-intel-heading { font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--on-surface-var); }
-.lt-trend-chip { display: flex; align-items: center; gap: 4px; background: var(--surface-low); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: .75rem; font-weight: 600; color: var(--on-surface); }
-.lt-trend-icon { font-size: .875rem; }
-
-/* ── AI Insights ───────────────────────────────────────────────────────────── */
-.lt-insight-card { display: flex; align-items: flex-start; gap: 9px; padding: .875rem; border-radius: 6px; border: 1px solid; }
-.lt-insight-card--success { background: #f0fdf4; border-color: #bbf7d0; }
-.lt-insight-card--primary { background: #eff6ff; border-color: #bfdbfe; }
-.lt-insight-card--warning { background: #fffbeb; border-color: #fde68a; }
-.lt-insight-icon { font-size: 13px; color: var(--green); flex-shrink: 0; margin-top: 1px; }
-.lt-insight-text { font-size: .8125rem; font-weight: 600; color: var(--on-surface); line-height: 1.5; margin: 0; }
-
-/* ── Floating actions ──────────────────────────────────────────────────────── */
-.lt-fab-wrap { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 300; display: flex; flex-direction: column; align-items: flex-end; gap: .75rem; }
-.lt-fab { width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid var(--green); background: var(--green); color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none; }
-.lt-fab:hover { background: #065f46; }
-.lt-fab--outline { background: #fff; color: var(--green); }
-.lt-fab--outline:hover { background: var(--surface-low); color: var(--green); }
-
-/* ── Chatbot ───────────────────────────────────────────────────────────────── */
-.lt-chatbot { width: 310px; border-radius: 10px; overflow: hidden; background: #fff; border: 1px solid var(--border); display: flex; flex-direction: column; }
-.lt-chatbot__head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--green); color: #fff; }
-.lt-chatbot__identity { display: flex; align-items: center; gap: 10px; }
-.lt-chatbot__avatar { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.15); display: flex; align-items: center; justify-content: center; font-size: 13px; }
-.lt-chatbot__name { font-size: .875rem; font-weight: 700; }
-.lt-chatbot__status { display: flex; align-items: center; gap: 5px; font-size: .625rem; opacity: .8; }
-.lt-chatbot__status i { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; display: inline-block; }
-.lt-chatbot__close { border: none; background: none; color: rgba(255,255,255,.8); font-size: 20px; line-height: 1; cursor: pointer; }
-.lt-chatbot__body { padding: 10px; background: var(--surface-low); max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.lt-chat-msg { font-size: var(--dp-content-font-size); padding: 8px 10px; border-radius: 8px; line-height: 1.5; max-width: 90%; }
-.lt-chat-msg--bot  { background: #fff; color: var(--on-surface); border: 1px solid var(--border); border-radius: 8px 8px 8px 2px; }
-.lt-chat-msg--user { background: var(--green); color: #fff; align-self: flex-end; border-radius: 8px 8px 2px 8px; }
-.lt-chatbot__prompts { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 10px; border-top: 1px solid var(--border); }
-.lt-prompt-chip { font-size: .6rem; padding: 3px 8px; border-radius: 999px; background: var(--surface-low); border: 1px solid var(--border); color: var(--on-surface); cursor: pointer; white-space: nowrap; }
-.lt-prompt-chip:hover { background: #dcfce7; }
-.lt-chatbot__input { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
-.lt-chatbot__input input { flex: 1; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: var(--dp-content-font-size); outline: none; }
-.lt-chatbot__input input:focus { border-color: var(--green); }
-.lt-chatbot__input button { border: none; background: var(--green); color: #fff; border-radius: 6px; width: 30px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px; }
-.lt-chat-enter-active, .lt-chat-leave-active { transition: opacity .2s ease, transform .2s ease; }
-.lt-chat-enter-from, .lt-chat-leave-to { opacity: 0; transform: translateY(8px); }
-
-/* ── Responsive ────────────────────────────────────────────────────────────── */
-@media (max-width: 1399.98px) { .lt-rail { position: static; } }
-@media (max-width: 767.98px) {
-    .lt-chatbot  { width: calc(100vw - 3rem); max-width: 310px; }
-    .lt-search-input { width: 140px; }
-    .lt-filters { gap: 6px; }
+@media (max-width: 960px) {
+    .inv-split-grid__left, .inv-split-grid__right { grid-column: span 12; }
+    .inv-arbitrage-panel, .inv-port-panel { grid-column: span 12; }
+}
+@media (max-width: 900px) {
+    .inv-table-frame { display: none; }
+    .inv-mobile-records { display: grid; gap: 8px; padding: 10px; background: var(--dp-surface-container-low); }
+}
+@media (max-width: 640px) {
+    .inv-dispatch-grid, .inv-stats, .inv-tab-summary { grid-template-columns: 1fr; }
+    .inv-ai-bar { flex-direction: column; align-items: stretch; }
 }
 </style>

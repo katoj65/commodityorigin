@@ -53,3 +53,36 @@ export function storeChatDraft(storage, key, { draft, requestId, pending }) {
         // Keep the in-memory draft if browser session storage is unavailable.
     }
 }
+
+export function addOptimisticMessage(messages, snapshot) {
+    if (messages.some((message) => message.request_id === snapshot.requestId && message.role === 'user')) return messages;
+
+    return [...messages, {
+        id: `pending:${snapshot.requestId}`,
+        request_id: snapshot.requestId,
+        role: 'user',
+        message: snapshot.message,
+        pending: true,
+    }];
+}
+
+export function applyChatExchange(messages, exchange, requestId) {
+    const ids = new Set(messages.filter((message) => !message.pending).map((message) => message.id));
+    const retained = messages.filter((message) => !(message.pending && message.request_id === requestId));
+
+    for (const message of exchange) {
+        if (!ids.has(message.id)) retained.push(message);
+    }
+
+    return retained;
+}
+
+export function publishOptimisticMessage(snapshot) {
+    window.dispatchEvent(new CustomEvent('bean-origin:chat-optimistic', { detail: { snapshot } }));
+}
+
+export function publishChatExchange(snapshot, messages) {
+    window.dispatchEvent(new CustomEvent('bean-origin:chat-exchange', {
+        detail: { requestId: snapshot.requestId, messages },
+    }));
+}

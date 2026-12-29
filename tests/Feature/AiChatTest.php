@@ -6,13 +6,14 @@ use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Models\AiChat;
 use App\Models\User;
 use App\Services\AiChatService;
+use App\Tools\SearchCoffeeListings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
-use Laravel\Ai\AnonymousAgent;
+use App\Agents\BeanOriginChatAgent;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\InvalidApiKeyException;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
@@ -28,14 +29,14 @@ class AiChatTest extends TestCase
     {
         parent::setUp();
         $this->withoutMiddleware(EnsureProfileIsComplete::class);
-        config(['ai.providers.gemini.key' => 'test-key']);
+        config(['ai.providers.openrouter.key' => 'test-key']);
         Sleep::fake();
     }
 
-    public function test_chat_saves_the_exchange_only_after_a_successful_gemini_response(): void
+    public function test_chat_saves_the_exchange_only_after_a_successful_openrouter_response(): void
     {
         $user = User::factory()->create();
-        $this->fakeGeminiReplies(['Check the market listing details before proceeding.']);
+        $this->fakeOpenRouterReplies(['Check the market listing details before proceeding.']);
 
         $this->send($user, 'Find Arabica listings')
             ->assertRedirect()
@@ -46,18 +47,79 @@ class AiChatTest extends TestCase
         $this->assertDatabaseCount('ai_chats', 2);
     }
 
+    public function test_authenticated_json_submission_returns_and_persists_the_exchange_without_inertia_navigation(): void
+    {
+        $user = User::factory()->create();
+        $requestId = (string) str()->uuid();
+        $this->fakeOpenRouterReplies(['Real listings will be checked before you choose.']);
+
+        $response = $this->actingAs($user)->postJson(route('chat.messages.store'), [
+            'message' => 'Find Ugandan Arabica for Dubai',
+            'request_id' => $requestId,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonCount(2, 'messages')
+            ->assertJsonPath('messages.0.role', 'user')
+            ->assertJsonPath('messages.1.role', 'assistant');
+
+        BeanOriginChatAgent::assertPrompted(fn ($prompt) => str_contains($prompt->agent->instructions, 'Coffee Pulse Uganda Limited')
+            && collect($prompt->agent->tools)->contains(fn ($tool) => $tool instanceof SearchCoffeeListings));
+
+        $this->assertDatabaseCount('ai_chats', 2);
+    }
+
+    public function test_json_submission_replay_returns_the_original_exchange_without_duplicate_records(): void
+    {
+        $user = User::factory()->create();
+        $requestId = (string) str()->uuid();
+        $this->fakeOpenRouterReplies(['A single saved reply.']);
+        $payload = ['message' => 'Search Uganda coffee', 'request_id' => $requestId];
+
+        $first = $this->actingAs($user)->postJson(route('chat.messages.store'), $payload)->assertOk();
+        $replay = $this->actingAs($user)->postJson(route('chat.messages.store'), $payload)->assertOk();
+
+        $this->assertSame($first->json('messages'), $replay->json('messages'));
+        $this->assertDatabaseCount('ai_chats', 2);
+    }
+
+    public function test_json_chat_route_requires_session_authentication(): void
+    {
+        $this->postJson(route('chat.messages.store'), [
+            'message' => 'Find Ugandan coffee',
+            'request_id' => (string) str()->uuid(),
+        ])->assertUnauthorized();
+
+        $this->assertDatabaseCount('ai_chats', 0);
+    }
+
+    public function test_chat_context_is_scoped_to_the_authenticated_user(): void
+    {
+        $firstUser = User::factory()->create();
+        $secondUser = User::factory()->create();
+        BeanOriginChatAgent::fake(['First private exchange.', 'Second private exchange.']);
+
+        $this->send($firstUser, 'First private message')->assertRedirect();
+        $this->send($secondUser, 'Second private message')->assertRedirect();
+
+        BeanOriginChatAgent::assertPrompted(fn ($prompt) => $prompt->prompt === 'Second private message'
+            && $prompt->agent->messages() === []);
+        $this->assertCount(2, app(AiChatService::class)->messagesForUser($firstUser->id));
+        $this->assertCount(2, app(AiChatService::class)->messagesForUser($secondUser->id));
+    }
+
     public function test_temporary_503_is_retried_and_chat_only_gateway_does_not_add_sdk_retries(): void
     {
         $user = User::factory()->create();
         Http::fakeSequence()->push(['error' => ['message' => 'busy']], 503, ['Retry-After' => '1'])
-            ->push(['steps' => [['type' => 'model_output', 'content' => [['text' => 'Recovered reply.']]]]], 200);
+            ->push(['choices' => [['message' => ['content' => 'Recovered reply.']]]], 200);
 
         $this->send($user, 'Find Arabica listings')
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 
         Http::assertSentCount(2);
-        Http::assertSent(fn ($request) => $request['model'] === 'gemini-4-hydrogen');
+        Http::assertSent(fn ($request) => $request['model'] === 'openrouter/free');
         $this->assertDatabaseCount('ai_chats', 2);
         Sleep::assertSleptTimes(1);
     }
@@ -81,7 +143,7 @@ class AiChatTest extends TestCase
         $user = User::factory()->create();
         $retryAfter = gmdate('D, d M Y H:i:s', time() + 4).' GMT';
         Http::fakeSequence()->push(['error' => ['message' => 'busy']], 503, ['Retry-After' => $retryAfter])
-            ->push(['steps' => [['type' => 'model_output', 'content' => [['text' => 'Recovered.']]]]], 200);
+            ->push(['choices' => [['message' => ['content' => 'Recovered.']]]], 200);
 
         $this->send($user, 'Hello')->assertRedirect()->assertSessionHasNoErrors();
 
@@ -113,7 +175,7 @@ class AiChatTest extends TestCase
     {
         $user = User::factory()->create();
         Http::fakeSequence()->push(['error' => ['message' => 'rate limited']], 429)
-            ->push(['steps' => [['type' => 'model_output', 'content' => [['text' => 'Reply after rate limit.']]]]], 200);
+            ->push(['choices' => [['message' => ['content' => 'Reply after rate limit.']]]], 200);
 
         $this->send($user, 'Hello')->assertRedirect()->assertSessionHasNoErrors();
         Http::assertSentCount(2);
@@ -124,10 +186,10 @@ class AiChatTest extends TestCase
     {
         $user = User::factory()->create();
         $attempts = 0;
-        AnonymousAgent::fake(function () use (&$attempts) {
+        BeanOriginChatAgent::fake(function () use (&$attempts) {
             $attempts++;
             if ($attempts === 1) {
-                throw ProviderConnectionException::forProvider('gemini');
+                throw ProviderConnectionException::forProvider('openrouter');
             }
             return 'Connection recovered.';
         });
@@ -140,9 +202,9 @@ class AiChatTest extends TestCase
     {
         $user = User::factory()->create();
         $attempts = 0;
-        AnonymousAgent::fake(function () use (&$attempts) {
+        BeanOriginChatAgent::fake(function () use (&$attempts) {
             $attempts++;
-            throw new InvalidApiKeyException('gemini', Http::response(['error' => ['message' => 'bad key']], 401));
+            throw new InvalidApiKeyException('openrouter', Http::response(['error' => ['message' => 'bad key']], 401));
         });
 
         $this->send($user, 'Hello')->assertSessionHasErrors('message');
@@ -155,9 +217,9 @@ class AiChatTest extends TestCase
     {
         $user = User::factory()->create();
         $attempts = 0;
-        AnonymousAgent::fake(function () use (&$attempts) {
+        BeanOriginChatAgent::fake(function () use (&$attempts) {
             $attempts++;
-            throw InsufficientCreditsException::forProvider('gemini');
+            throw InsufficientCreditsException::forProvider('openrouter');
         });
 
         $this->send($user, 'Hello')->assertSessionHasErrors('message');
@@ -166,15 +228,14 @@ class AiChatTest extends TestCase
         Sleep::assertNeverSlept();
     }
 
-    public function test_gemini_quota_payload_on_429_is_not_retried(): void
+    public function test_openrouter_quota_payload_on_429_is_not_retried(): void
     {
         $user = User::factory()->create();
         Http::fake(fn () => Http::response([
             'error' => [
-                'code' => 429,
-                'status' => 'RESOURCE_EXHAUSTED',
+                'type' => 'insufficient_quota',
+                'code' => 'insufficient_quota',
                 'message' => 'Quota exceeded for this project.',
-                'details' => [['reason' => 'QUOTA_EXCEEDED']],
             ],
         ], 429, ['Retry-After' => '1']));
 
@@ -185,12 +246,12 @@ class AiChatTest extends TestCase
         Sleep::assertNeverSlept();
     }
 
-    public function test_gemini_structured_rate_limit_payload_on_429_is_retried(): void
+    public function test_openrouter_structured_rate_limit_payload_on_429_is_retried(): void
     {
         $user = User::factory()->create();
         Http::fakeSequence()
-            ->push(['error' => ['code' => 429, 'status' => 'RESOURCE_EXHAUSTED', 'details' => [['reason' => 'RATE_LIMIT_EXCEEDED']]]], 429)
-            ->push(['steps' => [['type' => 'model_output', 'content' => [['text' => 'Recovered.']]]]], 200);
+            ->push(['error' => ['code' => 'rate_limit_exceeded', 'type' => 'rate_limit_exceeded', 'message' => 'Too many requests.']], 429)
+            ->push(['choices' => [['message' => ['content' => 'Recovered.']]]], 200);
 
         $this->send($user, 'Hello')->assertRedirect()->assertSessionHasNoErrors();
 
@@ -198,7 +259,7 @@ class AiChatTest extends TestCase
         $this->assertDatabaseCount('ai_chats', 2);
     }
 
-    public function test_gemini_billing_payload_is_not_retried(): void
+    public function test_openrouter_billing_payload_is_not_retried(): void
     {
         $user = User::factory()->create();
         Http::fake(fn () => Http::response([
@@ -220,7 +281,7 @@ class AiChatTest extends TestCase
     public function test_failed_request_keeps_the_message_and_request_identifier_in_old_input_for_retry(): void
     {
         $user = User::factory()->create();
-        AnonymousAgent::fake(fn () => throw ProviderOverloadedException::forProvider('gemini'));
+        BeanOriginChatAgent::fake(fn () => throw ProviderOverloadedException::forProvider('openrouter'));
         $requestId = (string) str()->uuid();
 
         $this->actingAs($user)->from(route('chat.index'))->post(route('chat.store'), [
@@ -238,7 +299,7 @@ class AiChatTest extends TestCase
     {
         $user = User::factory()->create();
         $requestId = (string) str()->uuid();
-        $this->fakeGeminiReplies(['One saved reply.']);
+        $this->fakeOpenRouterReplies(['One saved reply.']);
 
         $this->send($user, 'Only once', $requestId)->assertRedirect();
         $this->send($user, 'Only once', $requestId)->assertRedirect();
@@ -250,7 +311,7 @@ class AiChatTest extends TestCase
     {
         $user = User::factory()->create();
         $requestId = (string) str()->uuid();
-        $this->fakeGeminiReplies(['Original reply.']);
+        $this->fakeOpenRouterReplies(['Original reply.']);
 
         $this->send($user, 'Original message', $requestId)->assertRedirect();
         $this->send($user, 'Different message', $requestId)
@@ -265,7 +326,7 @@ class AiChatTest extends TestCase
     {
         $user = User::factory()->create();
         $requestId = (string) str()->uuid();
-        AnonymousAgent::fake(function () use ($user, $requestId) {
+        BeanOriginChatAgent::fake(function () use ($user, $requestId) {
             AiChat::query()->create(['user_id' => $user->id, 'role' => 'user', 'request_id' => $requestId, 'message' => 'Same payload']);
             AiChat::query()->create(['user_id' => $user->id, 'role' => 'assistant', 'request_id' => $requestId, 'message' => 'First committed reply']);
 
@@ -282,7 +343,7 @@ class AiChatTest extends TestCase
     {
         $user = User::factory()->create();
         $requestId = (string) str()->uuid();
-        $this->fakeGeminiReplies(['Original reply.']);
+        $this->fakeOpenRouterReplies(['Original reply.']);
 
         $this->send($user, 'Original message', $requestId)->assertRedirect();
         Cache::flush();
@@ -305,7 +366,7 @@ class AiChatTest extends TestCase
     public function test_failed_database_exchange_recording_is_not_reported_as_success(): void
     {
         $user = User::factory()->create();
-        $this->fakeGeminiReplies(['Provider response is available.']);
+        $this->fakeOpenRouterReplies(['Provider response is available.']);
         AiChat::creating(function (): void {
             throw new \RuntimeException('idempotent write failed');
         });
@@ -321,10 +382,10 @@ class AiChatTest extends TestCase
         $this->assertDatabaseCount('ai_chats', 0);
     }
 
-    public function test_missing_gemini_configuration_does_not_call_provider_or_write_messages(): void
+    public function test_missing_openrouter_configuration_does_not_call_provider_or_write_messages(): void
     {
         $user = User::factory()->create();
-        config(['ai.providers.gemini.key' => null]);
+        config(['ai.providers.openrouter.key' => null]);
 
         $this->send($user, 'Find Arabica listings')->assertSessionHasErrors('message');
         $this->assertDatabaseCount('ai_chats', 0);
@@ -357,8 +418,8 @@ class AiChatTest extends TestCase
         ]);
     }
 
-    private function fakeGeminiReplies(array $replies): void
+    private function fakeOpenRouterReplies(array $replies): void
     {
-        AnonymousAgent::fake($replies);
+        BeanOriginChatAgent::fake($replies);
     }
 }

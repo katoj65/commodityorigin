@@ -100,15 +100,8 @@ class InventoryController extends Controller
             ->where('user_id', $user->id)
             ->whereIn('lot_id', $ownedLotIds);
         $ownedMarketIds = (clone $ownedMarketListings)->select('id');
-        $availableQuantitySql = 'COALESCE(markets.available_quantity, markets.quantity - COALESCE(markets.reserved_quantity, 0))';
         $publishedLotCount = (clone $ownedMarketListings)
-            ->where('markets.status', 'live')
-            ->where('markets.is_public', true)
-            ->whereNotNull('markets.lot_id')
-            ->whereHas('lot', fn ($query) => $query
-                ->whereColumn('lots.user_id', 'markets.user_id')
-                ->where('lots.status', 'listing_ready'))
-            ->whereRaw($availableQuantitySql.' > 0')
+            ->publiclyDiscoverable()
             ->where(fn ($query) => $query
                 ->whereNull('markets.metadata->offer_expires_at')
                 ->orWhereDate('markets.metadata->offer_expires_at', '>=', now()->toDateString()))

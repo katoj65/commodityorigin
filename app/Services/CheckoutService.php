@@ -130,7 +130,8 @@ class CheckoutService
         $market = Market::query()->with('lot')->lockForUpdate()->find($item->cartable_id);
         if (! $market || ! $market->lot || (int) $market->lot_id !== (int) $item->physical_lot_id
             || (int) ($item->listing_snapshot['seller_id'] ?? 0) !== (int) $market->user_id
-            || ! $market->lot->isMarketEligible()) {
+            || ! $market->lot->isMarketEligible()
+            || (int) $market->user_id !== (int) $market->lot->user_id) {
             throw ValidationException::withMessages(['cart' => 'A coffee listing or its linked physical lot is no longer eligible. Review your cart.']);
         }
 

@@ -87,10 +87,13 @@ class MarketRestructureTest extends TestCase
             'grade' => 'A1',
             'quantity_bags' => 10,
             'bag_weight_kg' => 60,
+            'net_weight_kg' => 600,
+            'status' => 'listing_ready',
             'image' => 'lot-images/cover.jpg',
         ]);
         $marketWithCover = Market::query()->create([
             'lot_id' => $lotWithCover->id,
+            'user_id' => $user->id,
             'title' => 'Real Photo Listing',
             'quantity' => 100,
             'price_per_unit' => 5,
@@ -107,10 +110,13 @@ class MarketRestructureTest extends TestCase
             'grade' => 'A1',
             'quantity_bags' => 10,
             'bag_weight_kg' => 60,
+            'net_weight_kg' => 600,
+            'status' => 'listing_ready',
         ]);
         $lotWithGallery->images()->create(['image' => 'lot-images/gallery-1.jpg', 'position' => 0]);
         $marketWithGallery = Market::query()->create([
             'lot_id' => $lotWithGallery->id,
+            'user_id' => $user->id,
             'title' => 'Gallery Photo Listing',
             'quantity' => 100,
             'price_per_unit' => 5,
@@ -127,9 +133,12 @@ class MarketRestructureTest extends TestCase
             'grade' => 'A1',
             'quantity_bags' => 10,
             'bag_weight_kg' => 60,
+            'net_weight_kg' => 600,
+            'status' => 'listing_ready',
         ]);
         $marketWithNoPhoto = Market::query()->create([
             'lot_id' => $lotWithNoPhoto->id,
+            'user_id' => $user->id,
             'title' => 'Placeholder Listing',
             'quantity' => 100,
             'price_per_unit' => 5,
@@ -191,7 +200,9 @@ class MarketRestructureTest extends TestCase
     {
         $owner = User::factory()->create();
         $owner->profile()->create(['country' => 'Uganda']);
+        $lot = $this->physicalCoffeeLot($owner);
         $market = Market::query()->create([
+            'lot_id' => $lot->id,
             'user_id' => $owner->id,
             'title' => 'Original Title',
             'quantity' => 200,
@@ -225,7 +236,11 @@ class MarketRestructureTest extends TestCase
 
     public function test_market_page_listing_shapes_output_with_backward_compatible_keys(): void
     {
+        $seller = User::factory()->create();
+        $lot = $this->physicalCoffeeLot($seller);
         Market::query()->create([
+            'lot_id' => $lot->id,
+            'user_id' => $seller->id,
             'title' => 'Featured Lot',
             'quantity' => 300,
             'price_per_unit' => 8,
@@ -517,15 +532,18 @@ class MarketRestructureTest extends TestCase
             'quantity_bags' => 50,
             'bag_weight_kg' => 60,
             'net_weight_kg' => 3000,
-            'status' => 'ready',
+            'status' => 'listing_ready',
             'origin' => 'Uganda',
         ]);
     }
 
     public function test_filtered_listing_filters_by_metadata_backed_type_and_price(): void
     {
-        Market::query()->create(['title' => 'A', 'quantity' => 100, 'price_per_unit' => 3, 'status' => 'live', 'metadata' => ['type' => 'arabica']]);
-        Market::query()->create(['title' => 'B', 'quantity' => 100, 'price_per_unit' => 9, 'status' => 'live', 'metadata' => ['type' => 'robusta']]);
+        $seller = User::factory()->create();
+        $firstLot = $this->physicalCoffeeLot($seller);
+        $secondLot = $this->physicalCoffeeLot($seller);
+        Market::query()->create(['lot_id' => $firstLot->id, 'user_id' => $seller->id, 'title' => 'A', 'quantity' => 100, 'available_quantity' => 100, 'price_per_unit' => 3, 'status' => 'live', 'is_public' => true, 'metadata' => ['type' => 'arabica']]);
+        Market::query()->create(['lot_id' => $secondLot->id, 'user_id' => $seller->id, 'title' => 'B', 'quantity' => 100, 'available_quantity' => 100, 'price_per_unit' => 9, 'status' => 'live', 'is_public' => true, 'metadata' => ['type' => 'robusta']]);
 
         $service = app(MarketService::class);
 

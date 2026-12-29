@@ -513,22 +513,7 @@ class OffersController extends Controller
 
     private function availableOffersQuery(): Builder
     {
-        $availableQuantitySql = 'COALESCE(markets.available_quantity, markets.quantity - COALESCE(markets.reserved_quantity, 0))';
-
-        return Market::query()
-            ->where('markets.status', 'live')
-            ->where('markets.is_public', true)
-            ->whereNotNull('markets.lot_id')
-            ->whereHas('lot', fn (Builder $lot): Builder => $lot
-                ->whereColumn('lots.user_id', 'markets.user_id')
-                ->marketEligible())
-            ->whereRaw($availableQuantitySql.' > 0')
-            ->where(fn (Builder $query): Builder => $query
-                ->whereNull('markets.minimum_order_quantity')
-                ->orWhereRaw('markets.minimum_order_quantity <= '.$availableQuantitySql))
-            ->where(fn (Builder $query): Builder => $query
-                ->whereNull('markets.metadata->offer_expires_at')
-                ->orWhereDate('markets.metadata->offer_expires_at', '>=', now()->toDateString()));
+        return Market::query()->publiclyDiscoverable();
     }
 
     private function isAvailableOffer(Market $market): bool

@@ -26,6 +26,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -159,6 +160,9 @@ class MarketController extends Controller
      */
     public function show(Market $market): Response
     {
+        $market = $this->market->inspectionListing($market->id);
+        abort_unless($market, 404);
+
         return Inertia::render('Market/ProductProfile', [
             'item' => $this->market->show($market),
             'similar' => $market->type
@@ -179,7 +183,7 @@ class MarketController extends Controller
      */
     public function buy(Request $request, Market $market): RedirectResponse
     {
-        abort_unless($market->status === 'live', 404);
+        abort_unless(Market::query()->publiclyDiscoverable()->whereKey($market->id)->exists(), 404);
 
         $validated = $request->validate([
             'quantity' => ['required', 'integer', 'min:1', 'max:1000'],
@@ -221,6 +225,19 @@ class MarketController extends Controller
                 }],
                 'notes' => ['nullable', 'string', 'max:5000'],
             ]);
+
+            $lot = $lockedMarket->lot_id !== null
+                ? $lockedMarket->lot()->lockForUpdate()->first()
+                : null;
+            $coffeeType = strtolower(trim((string) ($validated['type'] ?? $lockedMarket->type)));
+            if (($lockedMarket->lot_id !== null && (! $lot
+                    || (int) $lot->user_id !== (int) $lockedMarket->user_id
+                    || ! $lot->isMarketEligible()))
+                || ($lockedMarket->lot_id === null && in_array($coffeeType, ['arabica', 'robusta'], true))) {
+                throw ValidationException::withMessages([
+                    'lot' => 'This listing does not have a valid physical lot owned by its seller and ready for market. Resolve the lot relationship before editing it.',
+                ]);
+            }
 
             // origin/type/process live in `metadata` now, not dedicated columns
             // — merge them in rather than overwrite, so other metadata keys

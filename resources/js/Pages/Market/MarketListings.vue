@@ -106,6 +106,7 @@ function shareWidth(share) {
 function originVolumeWidth(value) {
     return shareWidth(largestOriginVolume.value > 0 ? (Number(value || 0) / largestOriginVolume.value) * 100 : 0);
 }
+
 </script>
 
 <template>

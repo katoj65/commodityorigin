@@ -28,7 +28,7 @@ class SearchService
         $keyword = trim($keyword);
 
         return Market::query()
-            ->where('status', 'live')
+            ->publiclyDiscoverable()
             // title/description are real columns; origin/type/process/
             // target_market/demand/lot_code live in `metadata` (or, for
             // lot_code, on the linked lot itself) since the markets table
@@ -79,9 +79,7 @@ class SearchService
         $term = '%'.$keyword.'%';
 
         return Market::query()
-            ->where('status', 'live')
-            ->where('is_public', true)
-            ->where('available_quantity', '>', 0)
+            ->publiclyDiscoverable()
             ->where(fn (Builder $query) => $query
                 ->where('title', 'like', $term)
                 ->orWhere('metadata->type', 'like', $term))

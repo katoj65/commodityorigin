@@ -1,9 +1,9 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { router, useForm, usePage } from '@inertiajs/vue3';
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { useForm, usePage } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
-import { createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from './chatSubmission.js';
-import { startChatResponseDebugLogging } from './chatDebugLogging.js';
+import { addOptimisticMessage, applyChatExchange, createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, publishChatExchange, publishOptimisticMessage, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from './chatSubmission.js';
+import { chatSubmissionError, submitChatMessage } from './chatApi.js';
 import {
     MagicStick, Search, Download, Service, ShoppingCart, Sell,
     Document, Clock, TrendCharts, Paperclip, Memo, Microphone, Promotion,
@@ -24,15 +24,12 @@ function selectPill(pill) {
     QUICK_PILLS.forEach((p) => { p.active = p.key === pill.key; });
 }
 
-let stopChatResponseDebugLogging;
-onMounted(() => {
-    stopChatResponseDebugLogging = startChatResponseDebugLogging();
-});
-
-
-
 const page = usePage();
-const chatMessages = computed(() => page.props.chatMessages ?? []);
+const chatMessages = ref([...(page.props.chatMessages ?? [])]);
+const chatSending = ref(false);
+watch(() => page.props.chatMessages, (messages) => {
+    if (Array.isArray(messages)) chatMessages.value = [...messages];
+});
 const chatDraftStorageKey = `bean-origin:ai-chat-draft:${page.props.auth?.user?.id ?? 'guest'}`;
 
 const restoredDraft = restoreChatDraft(sessionStorage, chatDraftStorageKey);
@@ -58,48 +55,27 @@ watch(() => chatForm.message, (draft) => {
     }
 });
 
-function isChatPostUrl(url) {
-    if (!url) return false;
-    try {
-        return new URL(url, window.location.origin).pathname === new URL(route('chat.store'), window.location.origin).pathname;
-    } catch {
-        return false;
-    }
-}
-
-const removeChatExceptionListener = router.on('exception', (event) => {
-    const error = event.detail?.exception;
-    if (!isChatPostUrl(error?.config?.url)) return;
-
-    event.preventDefault();
-    chatForm.setError('message', 'The chat request could not reach the server. Your message is still here. Please retry.');
-});
-
-const removeChatInvalidListener = router.on('invalid', (event) => {
-    const response = event.detail?.response;
-    if (!isChatPostUrl(response?.config?.url)) return;
-
-    event.preventDefault();
-    chatForm.setError('message', 'The server could not complete this chat request. Your message is still here. Please retry.');
-});
-
-function sendSnapshot(snapshot) {
-    if (chatForm.processing) return;
+async function sendSnapshot(snapshot) {
+    if (chatSending.value) return;
     chatForm.clearErrors();
     pendingSubmission.value = snapshot;
-
-    chatForm.transform(() => ({ message: snapshot.message, request_id: snapshot.requestId }));
-    chatForm.post(route('chat.store'), {
-        preserveScroll: true,
-        preserveState: true,
-        onSuccess: () => {
-            const nextDraft = draftAfterSuccessfulSubmission(chatForm.message, snapshot);
-            pendingSubmission.value = null;
-            chatForm.message = nextDraft.draft;
-            chatForm.request_id = nextDraft.requestId;
-            chatForm.clearErrors();
-        },
-    });
+    chatSending.value = true;
+    chatMessages.value = addOptimisticMessage(chatMessages.value, snapshot);
+    publishOptimisticMessage(snapshot);
+    try {
+        const exchange = await submitChatMessage(snapshot);
+        chatMessages.value = applyChatExchange(chatMessages.value, exchange, snapshot.requestId);
+        publishChatExchange(snapshot, exchange);
+        const nextDraft = draftAfterSuccessfulSubmission(chatForm.message, snapshot);
+        pendingSubmission.value = null;
+        chatForm.message = nextDraft.draft;
+        chatForm.request_id = nextDraft.requestId;
+        chatForm.clearErrors();
+    } catch (error) {
+        chatForm.setError('message', chatSubmissionError(error));
+    } finally {
+        chatSending.value = false;
+    }
 }
 
 function submitMessage() {
@@ -140,6 +116,14 @@ watch(() => chatMessages.value.length, () => {
     });
 });
 
+function onOptimisticMessage(event) {
+    chatMessages.value = addOptimisticMessage(chatMessages.value, event.detail.snapshot);
+}
+
+function onChatExchange(event) {
+    chatMessages.value = applyChatExchange(chatMessages.value, event.detail.messages, event.detail.requestId);
+}
+
 const marketSearchQuery = ref('');
 const marketSearchResults = ref([]);
 const marketSearchLoading = ref(false);
@@ -179,11 +163,15 @@ watch(marketSearchQuery, (value) => {
 });
 
 onBeforeUnmount(() => {
-    stopChatResponseDebugLogging?.();
-    removeChatExceptionListener();
-    removeChatInvalidListener();
+    window.removeEventListener('bean-origin:chat-optimistic', onOptimisticMessage);
+    window.removeEventListener('bean-origin:chat-exchange', onChatExchange);
     if (marketSearchTimer) window.clearTimeout(marketSearchTimer);
     marketSearchRequest?.abort();
+});
+
+onMounted(() => {
+    window.addEventListener('bean-origin:chat-optimistic', onOptimisticMessage);
+    window.addEventListener('bean-origin:chat-exchange', onChatExchange);
 });
 </script>
 
@@ -227,6 +215,7 @@ onBeforeUnmount(() => {
                             <template v-if="message.role === 'user'">
                                 <div class="chat-bubble chat-bubble--user">
                                     <p>{{ message.message }}</p>
+                                    <small v-if="message.pending" class="chat-message-pending">Sending…</small>
                                 </div>
                                 <div class="chat-avatar chat-avatar--user"><el-icon :size="15"><User /></el-icon></div>
                             </template>
@@ -236,6 +225,10 @@ onBeforeUnmount(() => {
                                     <p class="chat-narrative">{{ message.message }}</p>
                                 </div>
                             </template>
+                        </div>
+                        <div v-if="chatSending" class="chat-row chat-row--ai" role="status" aria-live="polite" aria-label="Bean Origin AI is preparing a response">
+                            <div class="chat-avatar chat-avatar--ai"><el-icon :size="17"><MagicStick /></el-icon></div>
+                            <div class="chat-working"><span class="chat-working__dots"><i></i><i></i><i></i></span> Bean Origin AI is preparing a response…</div>
                         </div>
                     </div>
 
@@ -318,7 +311,7 @@ onBeforeUnmount(() => {
                                 placeholder="Ask about coffee, orders, or trade workflows..."
                                 aria-label="Message the Bean Origin AI assistant"
                                 :aria-invalid="Boolean(chatForm.errors.message)"
-                                :disabled="chatForm.processing"
+                                :disabled="chatSending"
                                 @input="chatForm.clearErrors('message')"
                             />
                             <div class="chat-input-wrap__right">
@@ -327,21 +320,21 @@ onBeforeUnmount(() => {
                                     type="submit"
                                     class="chat-send-btn"
                                     aria-label="Send message"
-                                    :disabled="chatForm.processing || !chatForm.message.trim()"
-                                    :title="chatForm.processing ? 'Sending message' : 'Send message'"
+                                    :disabled="chatSending || !chatForm.message.trim()"
+                                    :title="chatSending ? 'Sending message' : 'Send message'"
                                 >
                                     <el-icon :size="15"><Promotion /></el-icon>
                                 </button>
                             </div>
                         </form>
                         <div v-if="chatForm.errors.message || pendingSubmission" class="chat-input-error-row" role="status">
-                            <p class="chat-input-error">{{ chatForm.processing ? 'Sending message…' : (chatForm.errors.message || 'A previous submission may have completed. Retry the original message or send changes as a new message.') }}</p>
-                            <button v-if="pendingSubmission" type="button" class="chat-retry-btn" :disabled="chatForm.processing" @click="retryOriginalSubmission">Retry original</button>
-                            <button v-if="pendingSubmission && chatForm.message.trim() && chatForm.message.trim() !== pendingSubmission.message" type="button" class="chat-retry-btn" :disabled="chatForm.processing" @click="sendEditedDraftAsNew">Send edited as new</button>
+                            <p class="chat-input-error">{{ chatSending ? 'Sending message…' : (chatForm.errors.message || 'A previous submission may have completed. Retry the original message or send changes as a new message.') }}</p>
+                            <button v-if="pendingSubmission" type="button" class="chat-retry-btn" :disabled="chatSending" @click="retryOriginalSubmission">Retry original</button>
+                            <button v-if="pendingSubmission && chatForm.message.trim() && chatForm.message.trim() !== pendingSubmission.message" type="button" class="chat-retry-btn" :disabled="chatSending" @click="sendEditedDraftAsNew">Send edited as new</button>
                         </div>
                         <div class="chat-composer__footer">
                             <span>Powered by Bean Origin Sovereign Multi-Agent Protocol · ICE Futures linked</span>
-                            <span v-if="chatForm.processing">Sending…</span>
+                            <span v-if="chatSending">Sending…</span>
                             <span v-else>Press <kbd>Return ↵</kbd> to send</span>
                         </div>
                     </div>
@@ -405,6 +398,12 @@ onBeforeUnmount(() => {
 .chat-reasoning-pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: var(--dp-surface-container-low); font-size: 11px; font-weight: 500; color: var(--dp-on-surface-variant); width: fit-content; }
 .chat-narrative { margin: 0; font-size: var(--dp-content-font-size); line-height: 1.6; color: var(--dp-on-surface); }
 .chat-narrative strong { color: var(--dp-primary); }
+.chat-working { display: flex; align-items: center; gap: 9px; color: var(--dp-on-surface-variant); font-size: var(--dp-content-font-size); }
+.chat-working__dots, .ai-chat-working__dots { display: inline-flex; align-items: center; gap: 4px; }
+.chat-working__dots i, .ai-chat-working__dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--dp-primary); animation: chat-working-pulse 1s ease-in-out infinite; }
+.chat-working__dots i:nth-child(2), .ai-chat-working__dots i:nth-child(2) { animation-delay: 0.15s; }
+.chat-working__dots i:nth-child(3), .ai-chat-working__dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes chat-working-pulse { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 
 .chat-lot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .chat-lot-card { background: var(--dp-surface-container-lowest); border: 1px solid var(--dp-outline-variant); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }

@@ -218,15 +218,8 @@ class Dashboard extends Controller
                     'offers' => Offer::query()->where('user_id', $user->id)->count(),
                     'inventory_kg' => (float) Lot::query()->where('user_id', $user->id)->sum('net_weight_kg'),
                     'active_offers' => Market::query()
+                        ->publiclyDiscoverable()
                         ->where('user_id', $user->id)
-                        ->where('status', 'live')
-                        ->where('is_public', true)
-                        ->whereNotNull('lot_id')
-                        ->where('available_quantity', '>', 0)
-                        ->whereHas('lot', fn ($query) => $query->whereColumn('lots.user_id', 'markets.user_id'))
-                        ->where(fn ($query) => $query
-                            ->whereNull('markets.metadata->offer_expires_at')
-                            ->orWhereDate('markets.metadata->offer_expires_at', '>=', now()->toDateString()))
                         ->distinct('lot_id')
                         ->count('lot_id'),
                     'pending_sales' => Order::query()->where('seller_id', $user->id)->where('status', 'pending')->count(),
@@ -328,17 +321,11 @@ class Dashboard extends Controller
 
         $dashboardStats = [
             'liveOffers' => Market::query()
-                ->where('status', 'live')
-                ->where('is_public', true)
-                ->whereNotNull('lot_id')
-                ->where('available_quantity', '>', 0)
+                ->publiclyDiscoverable()
                 ->count(),
             'myLiveOffers' => Market::query()
                 ->where('user_id', $user->id)
-                ->where('status', 'live')
-                ->where('is_public', true)
-                ->whereNotNull('lot_id')
-                ->where('available_quantity', '>', 0)
+                ->publiclyDiscoverable()
                 ->count(),
             'myBuyerRequests' => LotRequest::query()
                 ->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('created_by_user_id', $user->id))

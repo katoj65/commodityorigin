@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Lot;
 
 use App\Helpers\ImageUploadHelper;
 use App\Helpers\QrCodeHelper;
+use App\Helpers\ExcelImportHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\LotActivityResource;
 use App\Http\Resources\LotResource;
@@ -23,6 +24,9 @@ use App\Models\LotActivityMetadata;
 use App\Models\LotImage;
 use App\Models\LotRequest;
 use App\Models\LotSustainabilityVerification;
+use App\Models\FarmCollection;
+use App\Models\Market;
+use App\Models\Offer;
 use App\Models\PaymentMetadata;
 use App\Models\SustainabilityVerificationMetadata;
 use App\Services\CoffeeGradeService;
@@ -36,7 +40,10 @@ use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -76,7 +83,99 @@ class LotController extends Controller
     {
         Gate::authorize('create', Lot::class);
 
-        $validated = $request->validate([
+        $validated = $request->validate($this->lotCreationRules());
+
+        $inventory = $request->user()->inventory;
+        $isInventoryEntry = $request->routeIs('inventory.lots.store');
+
+        abort_if($isInventoryEntry && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a lot.');
+
+        $lot = $this->lots->create($validated, $request->file('image'), $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
+
+        if ($isInventoryEntry) {
+            return redirect()
+                ->route('inventory.index', ['tab' => 'lots'])
+                ->with('success', 'Lot added to your inventory.');
+        }
+
+        if ($request->boolean('return_to_index')) {
+            return redirect()
+                ->route('lot.index')
+                ->with('success', 'Lot added successfully.');
+        }
+
+        return redirect()
+            ->route('lot.show', $lot)
+            ->with('success', 'Lot added successfully.');
+    }
+
+    /** Import validated lot rows from a CSV or Excel spreadsheet. */
+    public function import(Request $request): RedirectResponse
+    {
+        Gate::authorize('create', Lot::class);
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls', 'max:5120'],
+        ]);
+
+        try {
+            $rows = ExcelImportHelper::readRows($request->file('file'));
+        } catch (\PhpOffice\PhpSpreadsheet\Exception) {
+            throw ValidationException::withMessages(['file' => 'The spreadsheet could not be read. Save it as CSV, XLS, or XLSX and try again.']);
+        }
+        if (count($rows) > 200) {
+            throw ValidationException::withMessages(['file' => 'Import up to 200 lot rows per file.']);
+        }
+
+        $user = $request->user();
+        $inventory = $user->inventory;
+        $importRules = $this->lotCreationRules();
+        unset($importRules['image'], $importRules['flavor_ids'], $importRules['flavor_ids.*'], $importRules['batch_ids'], $importRules['batch_ids.*']);
+        $allowedColumns = array_keys($importRules);
+        $result = ['imported' => 0, 'errors' => []];
+
+        DB::transaction(function () use ($rows, $allowedColumns, $importRules, $user, $inventory, &$result): void {
+            foreach ($rows as $index => $row) {
+                $row = array_intersect_key($row, array_flip($allowedColumns));
+                $validator = Validator::make($row, $importRules);
+
+                if ($validator->fails()) {
+                    $result['errors'][] = [
+                        'row' => $index + 2,
+                        'errors' => $validator->errors()->all(),
+                    ];
+
+                    continue;
+                }
+
+                $data = $validator->validated();
+                $this->lots->create(
+                    $data,
+                    null,
+                    $user->id,
+                    $inventory?->isActive() ? $inventory->id : null,
+                );
+                $result['imported']++;
+            }
+        }, 3);
+
+        if ($rows === []) {
+            $result['errors'][] = ['row' => 1, 'errors' => ['The file has no data rows.']];
+        }
+
+        $request->session()->flash('lot_import_result', $result);
+        $message = $result['imported'] > 0
+            ? $result['imported'].' lot'.($result['imported'] === 1 ? '' : 's').' imported'.($result['errors'] ? '; '.count($result['errors']).' row(s) skipped.' : '.')
+            : 'No lots were imported. Check the row details and try again.';
+
+        return redirect()->route('lot.index')
+            ->with($result['imported'] > 0 ? 'success' : 'error', $message);
+    }
+
+    /** Validation shared by the create form and spreadsheet import. */
+    private function lotCreationRules(): array
+    {
+        return [
             'lot_name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:4000'],
             'image' => ImageUploadHelper::rules(),
@@ -127,24 +226,7 @@ class LotController extends Controller
             'batch_ids' => ['nullable', 'array', 'max:100'],
             'batch_ids.*' => ['integer', 'distinct', 'exists:batches,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        $inventory = $request->user()->inventory;
-        $isInventoryEntry = $request->routeIs('inventory.lots.store');
-
-        abort_if($isInventoryEntry && ! $inventory?->isActive(), 403, 'Activate your inventory before adding a lot.');
-
-        $lot = $this->lots->create($validated, $request->file('image'), $request->user()->id, $inventory?->isActive() ? $inventory->id : null);
-
-        if ($isInventoryEntry) {
-            return redirect()
-                ->route('inventory.index', ['tab' => 'lots'])
-                ->with('success', 'Lot added to your inventory.');
-        }
-
-        return redirect()
-            ->route('lot.show', $lot)
-            ->with('success', 'Lot added successfully.');
+        ];
     }
 
     /**
@@ -515,15 +597,21 @@ class LotController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'quantity' => ['required', 'numeric', 'min:0.01'],
-            'available_quantity' => ['nullable', 'numeric', 'min:0', 'lte:quantity'],
+            'available_quantity' => ['nullable', 'numeric', 'gt:0', 'lte:quantity'],
             'reserved_quantity' => [
                 'nullable',
                 'numeric',
                 'min:0',
                 'lte:quantity',
-                function (string $attribute, mixed $value, Closure $fail) use ($lot): void {
+                function (string $attribute, mixed $value, Closure $fail) use ($lot, $request): void {
                     if ($lot->net_weight_kg !== null && (float) $value > (float) $lot->net_weight_kg) {
                         $fail("The reserved quantity cannot exceed the lot's recorded weight ({$lot->net_weight_kg} kg).");
+                    }
+                    $available = $request->input('available_quantity', $request->input('quantity'));
+                    $quantity = $request->input('quantity');
+                    if (is_numeric($available) && is_numeric($value) && is_numeric($quantity)
+                        && (float) $available + (float) $value > (float) $quantity) {
+                        $fail('Available and reserved quantity cannot exceed the listed quantity.');
                     }
                 },
             ],
@@ -681,12 +769,144 @@ class LotController extends Controller
     /**
      * Show the lot index page.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Lot::class);
 
+        $user = $request->user();
+        $lots = Lot::query()
+            ->with(['market', 'user'])
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('user_id', $user->id))
+            ->latest()
+            ->get();
+        $ownedLotIds = $lots->modelKeys();
+        $discoverableMarkets = Market::query()
+            ->whereIn('lot_id', $ownedLotIds)
+            ->publiclyDiscoverable();
+        $discoverableMarketIds = (clone $discoverableMarkets)->select('markets.id');
+        $farmCollectionsCount = FarmCollection::query()
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('user_id', $user->id))
+            ->count();
+        $batchesCount = Batch::query()
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('user_id', $user->id))
+            ->count();
+        $workspaceLinks = [
+            ['label' => 'Farm collections', 'count' => $farmCollectionsCount, 'detail' => 'records', 'icon' => 'bi-basket2', 'href' => route('farm-collection.index')],
+            ['label' => 'Batches', 'count' => $batchesCount, 'detail' => 'batches', 'icon' => 'bi-boxes', 'href' => route('batch.index')],
+            ['label' => 'Lots', 'count' => $lots->count(), 'detail' => 'lots', 'icon' => 'bi-archive', 'href' => route('lot.index')],
+            ['label' => 'Market listings', 'count' => (clone $discoverableMarkets)->count(), 'detail' => 'public & available', 'icon' => 'bi-shop', 'href' => route('market.index')],
+            ['label' => 'Offers', 'count' => Offer::query()->whereIn('market_id', $discoverableMarketIds)->count(), 'detail' => 'linked offers', 'icon' => 'bi-tag', 'href' => route('offers.mine')],
+        ];
+        $myListings = Market::query()
+            ->where('user_id', $user->id)
+            ->with('lot')
+            ->withCount('offers')
+            ->latest('markets.created_at')
+            ->get()
+            ->map(function (Market $market) use ($user): array {
+                $lot = $market->lot?->user_id === $user->id ? $market->lot : null;
+                $expiry = data_get($market->metadata, 'offer_expires_at');
+                $available = $market->available_quantity !== null
+                    ? (float) $market->available_quantity
+                    : max((float) $market->quantity - (float) ($market->reserved_quantity ?? 0), 0);
+                $isPublished = $market->status === 'live'
+                    && $market->is_public
+                    && $available > 0
+                    && (! $expiry || $expiry >= now()->toDateString());
+                $status = $expiry && $expiry < now()->toDateString()
+                    ? 'Expired'
+                    : ($market->status === 'live'
+                        ? ($isPublished ? 'Published' : 'Unavailable')
+                        : ucfirst(str_replace('_', ' ', (string) $market->status)));
+
+                return [
+                    'id' => $market->id,
+                    'lot_id' => $lot?->id,
+                    'reference' => $lot?->lot_number ?: 'Offer #'.$market->id,
+                    'title' => $market->title ?: $lot?->lot_name ?: $lot?->variety ?: 'Coffee lot',
+                    'coffee' => trim(implode(' · ', array_filter([$lot?->variety, $lot?->grade, $lot?->process]))) ?: 'Coffee details not recorded',
+                    'quantity' => (float) $market->quantity,
+                    'available_quantity' => $available,
+                    'unit' => $market->unit ?: 'kg',
+                    'price' => $market->price_per_unit !== null ? (float) $market->price_per_unit : null,
+                    'currency' => $market->currency ?: 'USD',
+                    'status' => $status,
+                    'offers_count' => (int) $market->offers_count,
+                ];
+            })
+            ->values();
+        $receivedOffers = Offer::query()
+            ->with(['user', 'market'])
+            ->whereHas('market', fn ($market) => $market->where('user_id', $user->id))
+            ->latest('offers.created_at')
+            ->limit(20)
+            ->get()
+            ->map(fn (Offer $offer): array => [
+                'id' => $offer->id,
+                'reference' => $offer->offer_number,
+                'listing' => $offer->market?->title ?: ($offer->market_id ? 'Listing #'.$offer->market_id : 'Listing not linked'),
+                'buyer' => $offer->user?->name ?: 'Buyer not recorded',
+                'quantity' => (float) $offer->quantity,
+                'unit_price' => (float) $offer->unit_price,
+                'total_amount' => (float) $offer->total_amount,
+                'currency' => $offer->currency ?: 'USD',
+                'status' => ucfirst((string) $offer->status),
+                'created_at' => $offer->created_at?->toDateString(),
+            ])
+            ->values();
+
         return Inertia::render('Lot/LotPage', [
-            'lots' => ['data' => [], 'meta' => ['total' => 0, 'current_page' => 1, 'last_page' => 1, 'from' => 0, 'to' => 0]],
+            'processOptions' => $this->lots->processingMethodOptions()->pluck('name')->all(),
+            'coffeeGradeOptions' => $this->coffeeGrades->activeOptions()->pluck('name')->all(),
+            'packagingTypeOptions' => ['GrainPro', 'Jute Only', 'Vacuum'],
+            'varietyOptions' => $this->lots->varietyOptions()->pluck('name')->all(),
+            'originOptions' => $this->countries->coffeeProducers()->pluck('name')->all(),
+            'currencyOptions' => Currency::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('code')
+                ->pluck('code')
+                ->all(),
+            'currencyCountries' => Currency::query()->pluck('country', 'code'),
+            'flavorOptions' => $this->lots->activeFlavorOptions()->map(fn ($item): array => [
+                'id' => $item->id,
+                'slug' => $item->slug,
+                'name' => $item->name,
+            ])->all(),
+            'bodyOptions' => $this->lots->activeBodyOptions()->map(fn ($item): array => [
+                'id' => $item->id,
+                'slug' => $item->slug,
+                'name' => $item->name,
+            ])->all(),
+            'acidityOptions' => $this->lots->activeAcidityOptions()->map(fn ($item): array => [
+                'id' => $item->id,
+                'slug' => $item->slug,
+                'name' => $item->name,
+            ])->all(),
+            'aftertasteOptions' => $this->lots->activeAftertasteOptions()->map(fn ($item): array => [
+                'id' => $item->id,
+                'slug' => $item->slug,
+                'name' => $item->name,
+            ])->all(),
+            'aromaOptions' => $this->lots->activeAromaOptions()->map(fn ($item): array => [
+                'id' => $item->id,
+                'slug' => $item->slug,
+                'name' => $item->name,
+            ])->all(),
+            'lots' => [
+                'data' => LotResource::collection($lots)->resolve(),
+                'meta' => [
+                    'total' => $lots->count(),
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'from' => $lots->isEmpty() ? 0 : 1,
+                    'to' => $lots->count(),
+                ],
+            ],
+            'workspaceLinks' => $workspaceLinks,
+            'myListings' => $myListings,
+            'receivedOffers' => $receivedOffers,
+            'lotImportResult' => $request->session()->get('lot_import_result'),
             'filters' => [],
         ]);
     }

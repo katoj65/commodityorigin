@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -61,6 +62,36 @@ class Market extends Model
     }
 
     /**
+     * Restrict a query to public listings that buyers can currently discover.
+     * Reservations do not change listing status: a listing disappears while
+     * free stock is zero and becomes discoverable again when stock is released.
+     */
+    public function scopePubliclyDiscoverable(Builder $query): Builder
+    {
+        $availableQuantitySql = '(CASE
+            WHEN markets.available_quantity IS NOT NULL THEN markets.available_quantity
+            WHEN markets.quantity > COALESCE(markets.reserved_quantity, 0) THEN markets.quantity - COALESCE(markets.reserved_quantity, 0)
+            ELSE 0
+        END)';
+
+        return $query
+            ->where('markets.status', 'live')
+            ->where('markets.is_public', true)
+            ->whereNotNull('markets.user_id')
+            ->whereNotNull('markets.lot_id')
+            ->whereHas('lot', fn (Builder $lot): Builder => $lot
+                ->whereColumn('lots.user_id', 'markets.user_id')
+                ->where('lots.status', 'listing_ready'))
+            ->whereRaw($availableQuantitySql.' > 0')
+            ->where(fn (Builder $listing): Builder => $listing
+                ->whereNull('markets.metadata->offer_expires_at')
+                ->orWhereDate('markets.metadata->offer_expires_at', '>=', now()->toDateString()))
+            ->where(fn (Builder $listing): Builder => $listing
+                ->whereNull('markets.minimum_order_quantity')
+                ->orWhereRaw('markets.minimum_order_quantity <= '.$availableQuantitySql));
+    }
+
+    /**
      * Extra gallery photos for this listing (up to 3, enforced in
      * MarketImageService) — separate from the cover image kept in
      * metadata['image'].
@@ -78,6 +109,12 @@ class Market extends Model
     public function lotRequests(): HasMany
     {
         return $this->hasMany(LotRequest::class);
+    }
+
+    /** Seller-authored public offers and buyer proposals linked to this listing. */
+    public function offers(): HasMany
+    {
+        return $this->hasMany(Offer::class);
     }
 
     /*

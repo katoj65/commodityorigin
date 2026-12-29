@@ -38,7 +38,7 @@ class MarketService
     public function liveMarkets(): Collection
     {
         return Market::query()
-            ->where('status', 'live')
+            ->publiclyDiscoverable()
             // Market::getImageAttribute() reads through to the lot's own
             // cover/gallery photo — eager-load both so that doesn't N+1.
             ->with('lot.images')
@@ -67,7 +67,7 @@ class MarketService
     public function featuredListing(int $limit = 3): array
     {
         return Market::query()
-            ->where('status', 'live')
+            ->publiclyDiscoverable()
             ->where('is_featured', true)
             ->with('lot.images')
             ->orderByDesc('created_at')
@@ -172,7 +172,7 @@ class MarketService
     public function filteredListing(array $filters): Collection
     {
         return $this->query()
-            ->where('status', 'live')
+            ->publiclyDiscoverable()
             ->with('lot.images')
             ->when($filters['type'] ?? null, fn (Builder $q, string $type) => $q->where('metadata->type', $type))
             ->when($filters['origin'] ?? null, fn (Builder $q, string $origin) => $q->where('metadata->origin', $origin))
@@ -208,7 +208,7 @@ class MarketService
      */
     public function liveCount(): int
     {
-        return Market::where('status', 'live')->count();
+        return Market::query()->publiclyDiscoverable()->count();
     }
 
     /**
@@ -250,8 +250,7 @@ class MarketService
     public function buyerDiscoveryListings(int $buyerId, int $perPage = 10): LengthAwarePaginator
     {
         $paginator = Market::query()
-            ->where('status', 'live')
-            ->where('is_public', true)
+            ->publiclyDiscoverable()
             ->with([
                 'lot.sensoryProfile',
                 'lot.lotBatches.batch.batchFarmCollections.farmCollection',
@@ -292,8 +291,7 @@ class MarketService
     {
         return Market::query()
             ->whereKey($marketId)
-            ->where('status', 'live')
-            ->where('is_public', true)
+            ->publiclyDiscoverable()
             ->with([
                 'user:id,first_name,last_name',
                 'lot.sensoryProfile',
@@ -675,16 +673,7 @@ class MarketService
         END)';
 
         return Market::query()
-            ->where('status', 'live')
-            ->where('is_public', true)
-            ->whereNotNull('lot_id')
-            ->whereHas('lot', fn (Builder $lot): Builder => $lot
-                ->whereColumn('lots.user_id', 'markets.user_id')
-                ->where('lots.status', 'listing_ready'))
-            ->where(fn (Builder $query): Builder => $query
-                ->whereNull('metadata->offer_expires_at')
-                ->orWhereDate('metadata->offer_expires_at', '>=', now()->toDateString()))
-            ->whereRaw($availableQuantitySql.' > 0')
+            ->publiclyDiscoverable()
             // The normal lot publication flow permits one market listing per
             // lot. If legacy data contains duplicates, show only the newest
             // eligible listing for that physical lot.
@@ -707,6 +696,9 @@ class MarketService
                             ->orWhereDate('newer_market.metadata->offer_expires_at', '>=', now()->toDateString());
                     })
                     ->whereRaw(str_replace('markets.', 'newer_market.', $availableQuantitySql).' > 0')
+                    ->where(fn ($quantity) => $quantity
+                        ->whereNull('newer_market.minimum_order_quantity')
+                        ->orWhereRaw('newer_market.minimum_order_quantity <= '.str_replace('markets.', 'newer_market.', $availableQuantitySql)))
                     ->where(function ($newer): void {
                         $newer->whereColumn('newer_market.created_at', '>', 'markets.created_at')
                             ->orWhere(function ($sameTime): void {
@@ -886,7 +878,7 @@ class MarketService
         ], fn ($value) => $value !== null && $value !== '');
 
         $marketAvgPrice = Market::query()
-            ->where('status', 'live')
+            ->publiclyDiscoverable()
             ->where('metadata->type', $market->type)
             ->where('id', '!=', $market->id)
             ->avg('price_per_unit');
@@ -896,7 +888,7 @@ class MarketService
             : null;
 
         $sellerActiveListings = $market->user_id
-            ? Market::where('user_id', $market->user_id)->where('status', 'live')->count()
+            ? Market::query()->publiclyDiscoverable()->where('user_id', $market->user_id)->count()
             : null;
 
         $sellerCompletedTrades = $market->user_id
@@ -1195,8 +1187,7 @@ class MarketService
     public function competitorLandscape(): array
     {
         $listings = Market::query()
-            ->where('status', 'live')
-            ->whereNotNull('user_id')
+            ->publiclyDiscoverable()
             ->with('user')
             ->get();
 
@@ -1234,7 +1225,7 @@ class MarketService
     public function ugandaSnapshot(): array
     {
         $uganda = Market::query()
-            ->where('status', 'live')
+            ->publiclyDiscoverable()
             ->where('metadata->origin', 'like', '%ganda%')
             ->with('lot.images')
             ->orderByDesc('created_at')

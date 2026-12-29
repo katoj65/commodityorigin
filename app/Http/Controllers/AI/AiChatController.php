@@ -4,6 +4,7 @@ namespace App\Http\Controllers\AI;
 
 use App\Http\Controllers\Controller;
 use App\Models\AiChat;
+use App\Http\Resources\AiChatResource;
 use App\Services\AiChatService;
 use App\Services\SearchService;
 use Illuminate\Http\JsonResponse;
@@ -79,8 +80,8 @@ class AiChatController extends Controller
             throw $exception;
         } catch (Throwable $exception) {
             Log::error('AI chat submission could not be completed.', [
-                'provider' => 'gemini',
-                'model' => 'gemini-4-hydrogen',
+                'provider' => 'openrouter',
+                'model' => config('ai.providers.openrouter.models.text.default', 'openrouter/free'),
                 'exception' => $exception::class,
                 'request_id' => $validated['request_id'],
             ]);
@@ -91,6 +92,42 @@ class AiChatController extends Controller
         }
 
         return back();
+    }
+
+    /** Send a chat message through the authenticated JSON API. */
+    public function storeMessage(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'message' => ['required', 'string', 'max:2000'],
+            'request_id' => ['required', 'uuid'],
+            'agent_id' => ['nullable', 'integer', 'exists:agents,id'],
+        ]);
+
+        try {
+            $exchange = $this->chats->sendMessage(
+                $request->user()->id,
+                $validated['message'],
+                $validated['request_id'],
+                $validated['agent_id'] ?? null,
+            );
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::error('AI chat JSON submission could not be completed.', [
+                'provider' => 'openrouter',
+                'model' => config('ai.providers.openrouter.models.text.default', 'openrouter/free'),
+                'exception' => $exception::class,
+                'request_id' => $validated['request_id'],
+            ]);
+
+            return response()->json([
+                'message' => 'The message could not be completed. Your draft is still here. Please retry.',
+            ], 503);
+        }
+
+        return response()->json([
+            'messages' => AiChatResource::collection(collect($exchange))->resolve($request),
+        ]);
     }
 
     /**

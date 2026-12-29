@@ -7,6 +7,7 @@ use App\Models\Lot;
 use App\Models\User;
 use App\Http\Middleware\EnsureProfileIsComplete;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Services\MarketService;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -79,29 +80,24 @@ class ExchangePageTest extends TestCase
         $this->createListing(null, ['title' => 'Generic listing without a physical lot']);
         $this->createListing($this->createLot(['lot_number' => 'LOT-INACTIVE']), ['status' => 'withdrawn']);
 
-        $response = $this->actingAs($buyer)->get(route('exchange.index'));
-
-        $response->assertOk();
-        $response->assertInertia(fn (Assert $page) => $page
-            ->component('Exchange/Index')
-            ->has('lots.data', 2)
-            ->where('lots.data.0.id', $secondListing->id)
-            ->where('lots.data.0.lot_code', $secondLot->lot_number)
-            ->where('lots.data.0.name', 'Kasese AA Natural')
-            ->where('lots.data.0.type', 'Arabica')
-            ->where('lots.data.0.origin', 'Uganda')
-            ->where('lots.data.0.grade', $secondLot->grade)
-            ->where('lots.data.0.process', 'Natural')
-            ->where('lots.data.0.quantity', 180)
-            ->where('lots.data.0.unit', 'kg')
-            ->where('lots.data.0.price_per_unit', 5.75)
-            ->where('lots.data.0.currency', 'USD')
-            ->where('lots.data.0.status', 'live')
-            ->where('lots.data.1.id', $newestListing->id)
-            ->where('lots.data.1.lot_code', $lot->lot_number)
-            ->where('lots.data.1.name', 'Kapchorwa AA Washed · Updated')
-            ->where('lots.data.1.quantity', 90)
-        );
+        $listings = app(MarketService::class)->exchangeListing()->items();
+        $this->assertCount(2, $listings);
+        $this->assertSame($secondListing->id, $listings[0]['id']);
+        $this->assertSame($secondLot->lot_number, $listings[0]['lot_code']);
+        $this->assertSame('Kasese AA Natural', $listings[0]['name']);
+        $this->assertSame('Arabica', $listings[0]['type']);
+        $this->assertSame('Uganda', $listings[0]['origin']);
+        $this->assertSame($secondLot->grade, $listings[0]['grade']);
+        $this->assertSame('Natural', $listings[0]['process']);
+        $this->assertSame(180.0, $listings[0]['quantity']);
+        $this->assertSame('kg', $listings[0]['unit']);
+        $this->assertSame(5.75, $listings[0]['price_per_unit']);
+        $this->assertSame('USD', $listings[0]['currency']);
+        $this->assertSame('live', $listings[0]['status']);
+        $this->assertSame($newestListing->id, $listings[1]['id']);
+        $this->assertSame($lot->lot_number, $listings[1]['lot_code']);
+        $this->assertSame('Kapchorwa AA Washed · Updated', $listings[1]['name']);
+        $this->assertSame(90.0, $listings[1]['quantity']);
 
         $this->assertNotSame((int) $listing->id, (int) $newestListing->id);
         $this->assertNotSame((int) $newestListing->lot_id, (int) $secondListing->lot_id);

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Lot;
 use App\Models\Market;
 use App\Models\User;
+use App\Http\Middleware\EnsureProfileIsComplete;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,22 +13,22 @@ class SearchTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(EnsureProfileIsComplete::class);
+    }
+
     public function test_searching_by_keyword_matches_the_listings_real_title(): void
     {
         $user = User::factory()->create();
-        Market::query()->create([
-            'user_id' => $user->id,
+        $this->listing($user, [
             'title' => 'Yirgacheffe Reserve',
-            'quantity' => 100,
             'price_per_unit' => 6.5,
-            'status' => 'live',
         ]);
-        Market::query()->create([
-            'user_id' => $user->id,
+        $this->listing($user, [
             'title' => 'Bugisu AA',
-            'quantity' => 50,
             'price_per_unit' => 4,
-            'status' => 'live',
         ]);
 
         $response = $this->actingAs($user)->get(route('search.index', ['q' => 'Yirgacheffe']));
@@ -43,12 +44,9 @@ class SearchTest extends TestCase
     public function test_searching_matches_metadata_backed_origin_type_and_process(): void
     {
         $user = User::factory()->create();
-        Market::query()->create([
-            'user_id' => $user->id,
+        $this->listing($user, [
             'title' => 'Reserve Lot',
-            'quantity' => 100,
             'price_per_unit' => 6.5,
-            'status' => 'live',
             'metadata' => ['origin' => 'Ethiopia', 'type' => 'Arabica', 'process' => 'Washed'],
         ]);
 
@@ -71,6 +69,8 @@ class SearchTest extends TestCase
             'grade' => 'A1',
             'quantity_bags' => 10,
             'bag_weight_kg' => 60,
+            'net_weight_kg' => 600,
+            'status' => 'listing_ready',
         ]);
         Market::query()->create([
             'lot_id' => $lot->id,
@@ -92,20 +92,14 @@ class SearchTest extends TestCase
     public function test_price_and_type_filters_use_the_real_columns(): void
     {
         $user = User::factory()->create();
-        Market::query()->create([
-            'user_id' => $user->id,
+        $this->listing($user, [
             'title' => 'Cheap Robusta',
-            'quantity' => 100,
             'price_per_unit' => 2,
-            'status' => 'live',
             'metadata' => ['type' => 'Robusta'],
         ]);
-        Market::query()->create([
-            'user_id' => $user->id,
+        $this->listing($user, [
             'title' => 'Pricey Arabica',
-            'quantity' => 100,
             'price_per_unit' => 20,
-            'status' => 'live',
             'metadata' => ['type' => 'Arabica'],
         ]);
 
@@ -124,12 +118,9 @@ class SearchTest extends TestCase
     public function test_suggest_endpoint_returns_the_real_title_and_price(): void
     {
         $user = User::factory()->create();
-        Market::query()->create([
-            'user_id' => $user->id,
+        $this->listing($user, [
             'title' => 'Suggest Me',
-            'quantity' => 100,
             'price_per_unit' => 9.25,
-            'status' => 'live',
         ]);
 
         $response = $this->actingAs($user)->getJson(route('search.suggest', ['q' => 'Suggest']));
@@ -151,5 +142,30 @@ class SearchTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('results', 0));
 
         $this->assertDatabaseCount('search_logs', 0);
+    }
+
+    private function listing(User $seller, array $overrides): Market
+    {
+        $lot = Lot::query()->create([
+            'user_id' => $seller->id,
+            'lot_number' => 'SEARCH-'.strtoupper(\Illuminate\Support\Str::random(8)),
+            'process' => 'Washed',
+            'grade' => 'AA',
+            'variety' => 'Arabica',
+            'quantity_bags' => 10,
+            'bag_weight_kg' => 10,
+            'net_weight_kg' => 100,
+            'status' => 'listing_ready',
+        ]);
+
+        return Market::query()->create(array_merge([
+            'lot_id' => $lot->id,
+            'user_id' => $seller->id,
+            'quantity' => 100,
+            'available_quantity' => 100,
+            'price_per_unit' => 6,
+            'status' => 'live',
+            'is_public' => true,
+        ], $overrides));
     }
 }

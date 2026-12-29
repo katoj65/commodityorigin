@@ -30,6 +30,7 @@ Route::prefix('inventory/farm-collections')->name('farm-collection.')->group(fun
 Route::prefix('lot')->name('lot.')->middleware('role:admin,seller,buyer_seller')->group(function () {
     Route::get('/', [LotController::class, 'index'])->name('index');
     Route::get('/create', [LotController::class, 'create'])->name('create');
+    Route::post('/import', [LotController::class, 'import'])->name('import');
     Route::post('/request', [LotController::class, 'storeLotRequest'])->name('request.store')->middleware('role:admin');
     Route::get('/requests', [LotController::class, 'lotRequestIndex'])->name('requests.index')->middleware('role:admin');
     Route::get('/request/{lotRequest}', [LotController::class, 'showLotRequest'])->name('request.show')->middleware('role:admin');

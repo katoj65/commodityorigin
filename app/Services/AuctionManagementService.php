@@ -189,6 +189,9 @@ class AuctionManagementService
             if (Market::query()->where('lot_id', $lot->id)->count() > 1) {
                 throw ValidationException::withMessages(['lot_id' => 'This physical lot has multiple market listings. Resolve the listing relationship before auctioning it.']);
             }
+            if ($currentMarket && (int) $currentMarket->user_id !== (int) $lot->user_id) {
+                throw ValidationException::withMessages(['lot_id' => 'The linked market listing seller does not own this physical lot. Resolve the ownership relationship before auctioning it.']);
+            }
             if ($currentMarket && strtolower((string) $currentMarket->unit) !== 'kg') {
                 throw ValidationException::withMessages(['lot_id' => 'Normalize this listing quantity to kilograms before auctioning it.']);
             }
@@ -330,6 +333,9 @@ class AuctionManagementService
             }
             if ($market && $market->status !== 'live') {
                 throw ValidationException::withMessages(['lot' => 'The linked Coffee Exchange listing is not live.']);
+            }
+            if ($market && (int) $market->user_id !== (int) $lot->user_id) {
+                throw ValidationException::withMessages(['lot' => 'The linked market listing seller does not own this physical lot.']);
             }
             if (! $market) {
                 $weight = (float) $lot->net_weight_kg;

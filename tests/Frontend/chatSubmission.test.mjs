@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
     createNewSubmissionSnapshot,
     createSubmissionSnapshot,
+    addOptimisticMessage,
+    applyChatExchange,
     draftAfterSuccessfulSubmission,
     restoreChatDraft,
     retrySubmissionSnapshot,
@@ -24,6 +26,22 @@ test('retry keeps the original text and request ID when the editable draft chang
 
     assert.deepEqual(retrySubmissionSnapshot(original), { message: 'Original text', requestId: 'request-1' });
     assert.equal(editedDraft, 'Edited text');
+});
+
+test('optimistic message appears once and is replaced by the persisted REST exchange', () => {
+    const snapshot = createSubmissionSnapshot('Find Ugandan Arabica', 'request-rest-1');
+    const optimistic = addOptimisticMessage([], snapshot);
+    const stillSingle = addOptimisticMessage(optimistic, snapshot);
+    const persisted = applyChatExchange(stillSingle, [
+        { id: 11, role: 'user', message: snapshot.message },
+        { id: 12, role: 'assistant', message: 'I found current marketplace listings.' },
+    ], snapshot.requestId);
+
+    assert.equal(stillSingle.length, 1);
+    assert.deepEqual(persisted.map(({ role, message }) => ({ role, message })), [
+        { role: 'user', message: snapshot.message },
+        { role: 'assistant', message: 'I found current marketplace listings.' },
+    ]);
 });
 
 test('a new message receives a new request ID', () => {

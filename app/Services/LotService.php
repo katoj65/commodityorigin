@@ -762,11 +762,19 @@ class LotService
             $this->ensureQrCode($lot);
 
             $quantityHundredths = WeightMath::toHundredths($data['quantity']);
+            $availableHundredths = WeightMath::toHundredths($data['available_quantity'] ?? $data['quantity']);
+            $reservedHundredths = WeightMath::toHundredths($data['reserved_quantity'] ?? 0);
             $lotWeightHundredths = $lot->net_weight_kg === null
                 ? null
                 : WeightMath::toHundredths($lot->net_weight_kg);
             if ($quantityHundredths <= 0 || ($lotWeightHundredths !== null && $quantityHundredths > $lotWeightHundredths)) {
                 throw ValidationException::withMessages(['offered_quantity' => "Offered quantity must be greater than zero and cannot exceed the lot's recorded weight."]);
+            }
+            if ($availableHundredths <= 0) {
+                throw ValidationException::withMessages(['available_quantity' => 'A live listing must have positive available quantity.']);
+            }
+            if ($availableHundredths + $reservedHundredths > $quantityHundredths) {
+                throw ValidationException::withMessages(['reserved_quantity' => 'Available and reserved quantity cannot exceed the listed quantity.']);
             }
             if (isset($data['minimum_order_quantity'])
                 && WeightMath::toHundredths($data['minimum_order_quantity']) > $quantityHundredths) {
@@ -812,7 +820,7 @@ class LotService
                 ], fn ($value) => $value !== null),
             ]);
 
-            if ($isExistingDraft) {
+            if (strtolower((string) $lot->status) !== 'listing_ready') {
                 $lot->update(['status' => 'listing_ready']);
             }
 

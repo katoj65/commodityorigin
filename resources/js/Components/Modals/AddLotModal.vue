@@ -7,6 +7,7 @@ import { Close, Tickets } from '@element-plus/icons-vue';
 const props = defineProps({
     modelValue: { type: Boolean, default: false },
     inventoryContext: { type: Boolean, default: false },
+    returnToIndex: { type: Boolean, default: false },
     processOptions: { type: Array, default: () => [] },
     coffeeGradeOptions: { type: Array, default: () => [] },
     packagingTypeOptions: { type: Array, default: () => [] },
@@ -113,7 +114,11 @@ function onImageChange(event) {
 }
 
 function submit() {
-    form.post(props.inventoryContext ? route('inventory.lots.store') : route('lot.store'), {
+    const destination = props.inventoryContext
+        ? route('inventory.lots.store')
+        : route('lot.store', props.returnToIndex ? { return_to_index: 1 } : {});
+
+    form.post(destination, {
         preserveScroll: !props.inventoryContext,
         forceFormData: true,
         onSuccess: () => {

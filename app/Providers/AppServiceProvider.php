@@ -13,6 +13,8 @@ use App\Models\PurchaseAgreement;
 use App\Models\PurchaseDueDiligenceReview;
 use App\Models\Season;
 use App\Models\SampleRequest;
+use App\Gateway\ChatGeminiGateway;
+use App\Gateway\ChatOpenRouterGateway;
 use App\Policies\AgriculturalInputPolicy;
 use App\Policies\BatchPolicy;
 use App\Policies\FarmCollectionPolicy;
@@ -24,11 +26,11 @@ use App\Policies\PurchaseAgreementPolicy;
 use App\Policies\PurchaseDueDiligencePolicy;
 use App\Policies\SeasonPolicy;
 use App\Policies\SampleRequestPolicy;
-use App\Gateway\ChatGeminiGateway;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Ai\Ai;
 use Laravel\Ai\Providers\GeminiProvider;
+use Laravel\Ai\Providers\OpenRouterProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -52,6 +54,16 @@ class AppServiceProvider extends ServiceProvider
                 [...$config, 'name' => 'gemini'],
                 $app['events'],
             ));
+        }
+
+        if (config('ai.providers.openrouter')) {
+            config(['ai.providers.openrouter-chat' => [...config('ai.providers.openrouter'), 'driver' => 'openrouter-chat']]);
+            Ai::extend('openrouter-chat', function ($app, array $config) {
+                $provider = new OpenRouterProvider([...$config, 'name' => 'openrouter'], $app['events']);
+                $provider->useTextGateway(new ChatOpenRouterGateway($app['events']));
+
+                return $provider;
+            });
         }
 
         Gate::policy(AgriculturalInput::class, AgriculturalInputPolicy::class);

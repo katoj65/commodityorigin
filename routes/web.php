@@ -260,6 +260,7 @@ Route::middleware([
     Route::prefix('chat')->name('chat.')->group(function () {
         Route::get('/', [AiChatController::class, 'index'])->name('index');
         Route::post('/', [AiChatController::class, 'store'])->name('store');
+        Route::post('/messages', [AiChatController::class, 'storeMessage'])->name('messages.store');
         Route::get('/search', [AiChatController::class, 'search'])->name('search');
         Route::patch('/{chat}', [AiChatController::class, 'update'])->name('update');
         Route::delete('/{chat}', [AiChatController::class, 'destroy'])->name('destroy');
