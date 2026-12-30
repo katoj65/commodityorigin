@@ -18,6 +18,22 @@ class CoffeeDiscoveryServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_discovery_returns_fifteen_ranked_results_for_the_marketplace_more_results_link(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $listings = [];
+        for ($index = 0; $index < 15; $index++) {
+            $listings[] = $this->createListing($seller, 'Robusta');
+        }
+
+        $results = app(CoffeeDiscoveryService::class)->search(['coffee_type' => 'Robusta'], $buyer->id);
+
+        $this->assertCount(15, $results);
+        $this->assertSame(100, $results[0]['match_score']);
+        $this->assertSame(array_reverse(array_map(static fn (Market $market): int => $market->id, $listings)), array_column($results, 'listing_id'));
+    }
+
     public function test_discovery_joins_public_eligible_market_listing_to_unclaimed_open_seller_offer(): void
     {
         $seller = User::factory()->create(['first_name' => 'Uganda', 'last_name' => 'Seller']);
@@ -210,6 +226,88 @@ class CoffeeDiscoveryServiceTest extends TestCase
         $this->assertSame([], $result['results'][0]['unmet_requirements']);
     }
 
+    public function test_robusta_grade_search_ranks_exact_match_then_closest_grade_alternatives(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $robustaAa = $this->createListing($seller, 'Robusta', ['metadata' => ['grade' => 'AA']]);
+        $robustaAb = $this->createListing($seller, 'Robusta', ['metadata' => ['grade' => 'AB']]);
+        $robustaFaq = $this->createListing($seller, 'Robusta', ['metadata' => ['grade' => 'FAQ']]);
+        $arabicaAa = $this->createListing($seller, 'Arabica', ['metadata' => ['grade' => 'AA']]);
+
+        $criteria = app(CoffeeRequirementExtractor::class)->normalize([
+            'query' => 'Find me Robusta AA grade',
+        ]);
+        $results = app(CoffeeDiscoveryService::class)->search($criteria, $buyer->id);
+
+        $this->assertSame(
+            [$robustaAa->id, $robustaAb->id, $robustaFaq->id, $arabicaAa->id],
+            array_column($results, 'listing_id'),
+        );
+        $this->assertSame(['exact', 'alternative', 'alternative', 'alternative'], array_column($results, 'match'));
+        $this->assertSame(100, $results[0]['match_score']);
+        $this->assertGreaterThan($results[2]['match_score'], $results[1]['match_score']);
+        $this->assertTrue($results[0]['can_buy']);
+        $this->assertFalse($results[1]['can_buy']);
+        $this->assertContains(['label' => 'Coffee type', 'actual' => 'Robusta'], $results[1]['matched_requirements']);
+        $this->assertStringContainsString('Grade: requested AA, recorded AB', $results[1]['unmet_requirements'][0]);
+    }
+
+    public function test_missing_grade_is_reported_and_alternatives_stay_unbuyable(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $listing = $this->createListing($seller, 'Robusta', ['metadata' => ['grade' => '']]);
+
+        $results = app(CoffeeDiscoveryService::class)->search([
+            'coffee_type' => 'Robusta',
+            'grade' => 'AA',
+        ], $buyer->id);
+
+        $this->assertCount(1, $results);
+        $this->assertSame($listing->id, $results[0]['listing_id']);
+        $this->assertSame('alternative', $results[0]['match']);
+        $this->assertFalse($results[0]['can_buy']);
+        $this->assertStringContainsString('recorded not specified', $results[0]['unmet_requirements'][0]);
+    }
+
+    public function test_origin_processing_price_and_quantity_contribute_to_relevance_score(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $exact = $this->createListing($seller, 'Robusta', [
+            'metadata' => ['grade' => 'AA', 'origin' => 'Uganda', 'process' => 'Natural'],
+        ]);
+        $nearby = $this->createListing($seller, 'Robusta', [
+            'available_quantity' => 1000,
+            'price_per_unit' => 7.5,
+            'metadata' => ['grade' => 'AA', 'origin' => 'Uganda', 'process' => 'Natural'],
+        ]);
+        $lessRelevant = $this->createListing($seller, 'Robusta', [
+            'price_per_unit' => 9,
+            'metadata' => ['grade' => 'AA', 'origin' => 'Kenya', 'process' => 'Washed'],
+        ]);
+
+        $results = app(CoffeeDiscoveryService::class)->search([
+            'coffee_type' => 'Robusta',
+            'grade' => 'AA',
+            'origin_country' => 'Uganda',
+            'processing_method' => 'Natural',
+            'minimum_quantity' => 2000,
+            'quantity_unit' => 'kg',
+            'maximum_price' => 8,
+            'currency' => 'USD',
+            'price_unit' => 'kg',
+        ], $buyer->id);
+
+        $this->assertSame([$exact->id, $nearby->id, $lessRelevant->id], array_column($results, 'listing_id'));
+        $this->assertSame('exact', $results[0]['match']);
+        $this->assertSame('alternative', $results[1]['match']);
+        $this->assertGreaterThan($results[2]['match_score'], $results[1]['match_score']);
+        $this->assertFalse($results[1]['can_buy']);
+        $this->assertSame(50, collect($results[1]['requirements'])->firstWhere('key', 'minimum_quantity')['relevance_score']);
+    }
+
     public function test_listing_price_is_separate_and_empty_offer_results_do_not_invent_offers(): void
     {
         $seller = User::factory()->create();
@@ -308,6 +406,46 @@ class CoffeeDiscoveryServiceTest extends TestCase
         $this->assertSame($offer->id, $results[0]['offers'][0]['id']);
         $this->assertSame(6.25, $results[0]['offers'][0]['unit_price']);
         $this->assertTrue($results[0]['offers'][0]['can_express_interest']);
+    }
+
+    public function test_selected_comparison_listings_are_rechecked_and_ineligible_rows_are_removed(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $eligible = $this->createListing($seller, 'Robusta');
+        $becameUnavailable = $this->createListing($seller, 'Robusta');
+        $becameUnavailable->update(['status' => 'sold']);
+
+        $results = app(CoffeeDiscoveryService::class)->searchByListingIds(
+            [$eligible->id, $becameUnavailable->id],
+            $buyer->id,
+            ['coffee_type' => 'Robusta', 'origin_country' => 'Uganda'],
+        );
+
+        $this->assertCount(1, $results);
+        $this->assertSame($eligible->id, $results[0]['listing_id']);
+        $this->assertSame('exact', $results[0]['match']);
+        $this->assertTrue($results[0]['can_buy']);
+    }
+
+    public function test_comparison_can_resolve_public_listing_references_without_a_saved_snapshot(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $first = $this->createListing($seller, 'Robusta');
+        $second = $this->createListing($seller, 'Robusta');
+
+        $results = app(CoffeeDiscoveryService::class)->searchByListingReferences([
+            $first->lot->lot_number,
+            $second->lot->lot_number,
+        ], $buyer->id, ['coffee_type' => 'Robusta']);
+
+        $this->assertCount(2, $results);
+        $this->assertEqualsCanonicalizing(
+            [$first->id, $second->id],
+            array_column($results, 'listing_id'),
+        );
+        $this->assertSame(['exact'], array_values(array_unique(array_column($results, 'match'))));
     }
 
     public function test_seller_search_results_do_not_expose_buyer_only_actions(): void

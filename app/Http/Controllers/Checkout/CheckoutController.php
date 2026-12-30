@@ -7,6 +7,7 @@ use App\Http\Resources\CartItemResource;
 use App\Http\Resources\OrderResource;
 use App\Models\CartItem;
 use App\Models\Market;
+use App\Models\Payment;
 use App\Models\LotRequest;
 use App\Services\BuyerRequestWorkflowService;
 use App\Services\CartService;
@@ -110,6 +111,9 @@ class CheckoutController extends Controller
             );
         }
 
+        $request->session()->forget('demo_checkout_idempotency_key');
+        $request->session()->forget('demo_checkout_completed_payment');
+
         if ($request->expectsJson()) {
             if ($receiptResult !== null) {
                 return response()->json([
@@ -176,6 +180,8 @@ class CheckoutController extends Controller
             : ['required', 'integer', 'min:1', 'max:1000']]);
 
         $this->cart->updateQuantity($request->user()->id, $cartItem, $validated['quantity']);
+        $request->session()->forget('demo_checkout_idempotency_key');
+        $request->session()->forget('demo_checkout_completed_payment');
 
         return back()->with('success', 'Cart updated.');
     }
@@ -186,6 +192,8 @@ class CheckoutController extends Controller
     public function destroy(Request $request, CartItem $cartItem): RedirectResponse
     {
         $this->cart->removeItem($request->user()->id, $cartItem);
+        $request->session()->forget('demo_checkout_idempotency_key');
+        $request->session()->forget('demo_checkout_completed_payment');
 
         return back()->with('success', 'Removed from cart.');
     }
@@ -193,6 +201,8 @@ class CheckoutController extends Controller
     public function clear(Request $request): RedirectResponse
     {
         $this->cart->clearForUser((int) $request->user()->id);
+        $request->session()->forget('demo_checkout_idempotency_key');
+        $request->session()->forget('demo_checkout_completed_payment');
 
         return back()->with('success', 'Your active cart items were cleared.');
     }
@@ -208,6 +218,20 @@ class CheckoutController extends Controller
         $items = $this->cart->forUser($userId);
 
         if ($items->isEmpty()) {
+            $completedReference = $request->session()->pull('demo_checkout_completed_payment');
+            if ($completedReference) {
+                $payment = Payment::query()
+                    ->where('buyer_id', $userId)
+                    ->where('reference', $completedReference)
+                    ->where('is_demo', true)
+                    ->first();
+                if ($payment) {
+                    return redirect()->route('orders.index')->with('demo_payment_success', [
+                        'reference' => $payment->reference,
+                        'message' => 'Demo transaction successful. No real money was charged.',
+                    ]);
+                }
+            }
             return redirect()->route('checkout.index')->with('error', 'Your cart is empty.');
         }
 
@@ -230,10 +254,13 @@ class CheckoutController extends Controller
             if ($coffeeItems->count() !== $items->count()) {
                 return redirect()->route('checkout.index')->with('error', 'Complete coffee purchase requests separately from store items.');
             }
+            if ($coffeeItems->map(fn (CartItem $item) => strtoupper((string) ($item->cartable?->currency ?? $item->currency)))->filter()->unique()->count() !== 1) {
+                return redirect()->route('checkout.index')->with('error', 'A demo checkout must use one currency. Remove listings in another currency before continuing.');
+            }
             return Inertia::render('Checkout/CoffeePreparation', [
                 'items' => CartItemResource::collection($items)->resolve(),
-                'paymentStatus' => 'pending',
-                'paymentAvailable' => false,
+                'idempotencyKey' => $request->session()->get('demo_checkout_idempotency_key')
+                    ?: tap((string) Str::uuid(), fn (string $key) => $request->session()->put('demo_checkout_idempotency_key', $key)),
             ]);
         }
 
@@ -262,32 +289,28 @@ class CheckoutController extends Controller
     public function placeOrder(Request $request): RedirectResponse
     {
         $items = $this->cart->forUser($request->user()->id);
-        if ($items->isEmpty()) {
-            $orderReferences = CartItem::query()
-                ->where('user_id', $request->user()->id)
-                ->where('status', CartItem::STATUS_ORDERED)
-                ->latest('updated_at')
-                ->limit(10)
-                ->pluck('id')
-                ->map(fn ($id) => 'COF-'.strtoupper(substr(hash('sha256', $request->user()->id.':'.$id), 0, 18)))
-                ->all();
-            $existingOrderIds = $orderReferences === [] ? [] : $this->orders->query()
-                ->where('buyer_id', $request->user()->id)
-                ->whereIn('order_reference', $orderReferences)
-                ->orderByDesc('id')
-                ->pluck('id')
-                ->all();
 
-            if ($existingOrderIds !== []) {
-                return redirect()->route('checkout.orderConfirmed', ['orders' => $existingOrderIds])
-                    ->with('info', 'Your cart purchase was already completed.');
+        if ($items->isEmpty() && $request->filled('idempotency_key')) {
+            $validated = $request->validate(['idempotency_key' => ['required', 'uuid']]);
+            $payment = Payment::query()
+                ->where('buyer_id', $request->user()->id)
+                ->where('idempotency_key', $validated['idempotency_key'])
+                ->first();
+            if ($payment) {
+                return redirect()->route('orders.index')->with('demo_payment_success', [
+                    'reference' => $payment->reference,
+                    'message' => 'Demo transaction successful. No real money was charged.',
+                ]);
             }
         }
+
         if ($items->contains(fn (CartItem $item) => $item->cartable_type === Market::class)) {
-            $request->validate(['confirm_terms' => ['required', 'accepted']]);
-            $orders = $this->checkout->placeCoffeeOrders($request->user());
-            $ids = collect($orders)->pluck('id')->all();
-            foreach ($orders as $order) {
+            $validated = $request->validate([
+                'confirm_terms' => ['required', 'accepted'],
+                'idempotency_key' => ['required', 'uuid'],
+            ]);
+            $payment = $this->checkout->placeDemoCoffeePayment($request->user(), $validated['idempotency_key']);
+            foreach ($payment->orders as $order) {
                 $this->notifications->notifyOnce(
                     userId: (int) $order->seller_id,
                     type: 'order.created',
@@ -302,8 +325,13 @@ class CheckoutController extends Controller
                 );
             }
 
-            return redirect()->route('checkout.orderConfirmed', ['orders' => $ids])
-                ->with('success', count($orders).' coffee '.(count($orders) === 1 ? 'order was' : 'orders were').' created. Payment is pending and no payment has been taken.');
+            $request->session()->forget('demo_checkout_idempotency_key');
+            $request->session()->put('demo_checkout_completed_payment', $payment->reference);
+
+            return redirect()->route('orders.index')->with('demo_payment_success', [
+                'reference' => $payment->reference,
+                'message' => 'Demo transaction successful. No real money was charged. Seller settlement is scheduled 24 hours after this confirmation.',
+            ]);
         }
 
         $validated = $request->validate([

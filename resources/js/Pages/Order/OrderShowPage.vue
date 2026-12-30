@@ -501,6 +501,11 @@ const noActionsMessage = computed(() => {
                     <div class="od-info-card__head"><el-icon class="od-primary"><Coin /></el-icon><h2 class="od-section__title">Payment information</h2></div>
                     <dl class="od-dl">
                         <div><dt>Payment status</dt><dd>{{ paymentStatusLabel(order.payment_status) }}</dd></div>
+                        <div v-if="order.payment_reference"><dt>Payment reference</dt><dd>{{ order.payment_reference }} · DEMO</dd></div>
+                        <div v-if="order.payment_confirmed_at"><dt>Payment confirmed</dt><dd>{{ formatDate(order.payment_confirmed_at) }}</dd></div>
+                        <div v-if="order.settlement"><dt>Seller settlement</dt><dd>{{ order.settlement.status }} · {{ order.settlement.reference }}</dd></div>
+                        <div v-if="order.settlement?.scheduled_at"><dt>Settlement scheduled</dt><dd>{{ formatDate(order.settlement.scheduled_at) }}</dd></div>
+                        <div v-if="order.settlement?.settled_at"><dt>Simulated settlement processed</dt><dd>{{ formatDate(order.settlement.settled_at) }} · no money transferred</dd></div>
                         <div><dt>Payment terms</dt><dd>{{ order.payment_terms || 'Not recorded' }}</dd></div>
                         <div><dt>Currency</dt><dd>{{ order.currency || 'Not recorded' }}</dd></div>
                     </dl>

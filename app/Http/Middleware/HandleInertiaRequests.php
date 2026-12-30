@@ -98,7 +98,7 @@ class HandleInertiaRequests extends Middleware
                 ->get(['slug', 'name', 'description']),
             'currencies' => fn () => CurrencyResource::collection($this->currencies->active())->resolve(),
             'chatMessages' => fn () => $authenticatedUser
-                ? AiChatResource::collection($this->chats->messagesForUser($authenticatedUser->id))->resolve()
+                ? AiChatResource::collection($this->chats->messagesForUser($authenticatedUser->id, rebuildLegacyDiscovery: false))->resolve()
                 : [],
             'dueCalendarEvents' => fn () => $authenticatedUser
                 ? CalendarResource::collection($this->calendar->dueTodayForUser($authenticatedUser->id))->resolve()

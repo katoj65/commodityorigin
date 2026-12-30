@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { ElNotification } from 'element-plus';
 import MainLayout from '@/Layouts/MainLayout.vue';
@@ -10,6 +10,7 @@ const props = defineProps({
     openOrders: { type: Array, default: () => [] },
     authUserId: { type: Number, default: null },
     isAdmin: { type: Boolean, default: false },
+    demoPaymentSuccess: { type: Object, default: null },
 });
 
 const activeTab = ref('all');
@@ -27,12 +28,29 @@ const activeTrades = computed(() => [...props.orders, ...props.openOrders].map((
     isPurchase: order.buyer_id === props.authUserId,
     isSale: order.seller_id === props.authUserId,
     code: order.order_reference || order.order_number || `ORD-${order.id}`,
-    grade: [order.crop_type, order.variety, order.grade].filter(Boolean).join(' · ') || 'Coffee order',
+    grade: order.items?.map((item) => [item.coffee_description, item.market_reference].filter(Boolean).join(' · ')).filter(Boolean).join(' / ') || [order.crop_type, order.variety, order.grade].filter(Boolean).join(' · ') || 'Coffee order',
     counterparty: order.buyer_id === props.authUserId ? (order.seller_name || 'Seller pending') : order.seller_id === props.authUserId ? (order.buyer_name || 'Buyer pending') : (order.buyer_name || order.seller_name || 'Marketplace order'),
-    volume: order.quantity != null ? `${Number(order.quantity).toLocaleString()} ${order.unit || 'kg'}` : '—',
+    volume: order.items?.length
+        ? [...order.items.reduce((groups, item) => groups.set(item.unit || 'kg', (groups.get(item.unit || 'kg') || 0) + Number(item.quantity || 0)), new Map())].map(([unit, quantity]) => `${quantity.toLocaleString()} ${unit}`).join(' · ')
+        : (order.quantity != null ? `${Number(order.quantity).toLocaleString()} ${order.unit || 'kg'}` : '—'),
     grossValue: order.total_amount != null ? `${order.currency || 'USD'} ${Number(order.total_amount).toLocaleString()}` : '—',
     milestone: order.status || 'Unknown',
+    paymentStatus: order.payment_status ? `${order.payment_status}${order.is_demo_payment ? ' (DEMO)' : ''}` : 'Not recorded',
+    paymentReference: order.payment_reference || null,
+    settlementStatus: order.settlement ? `${order.settlement.status}${order.settlement.is_demo ? ' (DEMO)' : ''}` : 'Not scheduled',
+    settlementScheduledAt: order.settlement?.scheduled_at || null,
 })));
+
+onMounted(() => {
+    if (props.demoPaymentSuccess?.reference) {
+        ElNotification({
+            title: 'Demo transaction successful',
+            message: `${props.demoPaymentSuccess.message} Payment ${props.demoPaymentSuccess.reference}.`,
+            type: 'success',
+            duration: 6500,
+        });
+    }
+});
 
 const visibleOrders = computed(() => {
     if (activeTab.value === 'purchases') return activeTrades.value.filter((order) => order.isPurchase);
@@ -104,6 +122,7 @@ function cancelOrder() {
                         </div>
                         <p class="dp-body-md inv-subtitle">{{ corridor.subtitle }}</p>
                     </div>
+                    <el-button v-if="isAdmin" class="inv-action-button" @click="router.visit(route('admin.demo-settlements.index'))">Demo settlements</el-button>
 
                 </div>
             </header>
@@ -181,6 +200,8 @@ function cancelOrder() {
                                     <strong class="inv-mono inv-tone-text">{{ row.code }}</strong>
                                     <small class="inv-row-secondary">{{ row.grade }}</small>
                                     <small class="inv-row-secondary">{{ row.milestone }} · {{ isAdmin ? 'Admin' : row.isPurchase ? 'Buyer' : row.isSale ? 'Seller' : 'Marketplace' }}</small>
+                                    <small v-if="row.paymentReference" class="inv-row-secondary">Payment {{ row.paymentReference }} · {{ row.paymentStatus }}</small>
+                                    <small v-if="row.settlementScheduledAt" class="inv-row-secondary">Seller settlement {{ row.settlementStatus }} · due {{ row.settlementScheduledAt }}</small>
                                 </template>
                             </el-table-column>
                             <el-table-column min-width="145">
@@ -251,6 +272,8 @@ function cancelOrder() {
                                 <template #header><span class="orders-table-heading"><i class="bi bi-check2-circle" aria-hidden="true"></i> Status</span></template>
                                 <template #default="{ row }">
                                     <el-tag :type="statusTagType(row.milestone)" effect="plain" round>{{ row.milestone }}</el-tag>
+                                    <small class="inv-row-secondary">Payment {{ row.paymentStatus }}<template v-if="row.paymentReference"> · {{ row.paymentReference }}</template></small>
+                                    <small v-if="row.settlementScheduledAt" class="inv-row-secondary">Settlement {{ row.settlementStatus }} · due {{ row.settlementScheduledAt }}</small>
                                 </template>
                             </el-table-column>
                         </el-table>
@@ -266,6 +289,9 @@ function cancelOrder() {
                                 <div><small>Counterparty</small><strong>{{ row.counterparty }}</strong></div>
                                 <div><small>Quantity</small><strong>{{ row.volume }}</strong></div>
                                 <div><small>Amount</small><strong>{{ row.grossValue }}</strong></div>
+                                <div><small>Payment status</small><strong>{{ row.paymentStatus }}</strong></div>
+                                <div><small>Payment reference</small><strong>{{ row.paymentReference || '—' }}</strong></div>
+                                <div v-if="row.settlementScheduledAt"><small>Settlement · scheduled</small><strong>{{ row.settlementStatus }} · {{ row.settlementScheduledAt }}</strong></div>
                             </div>
                         </article>
                         <p v-if="visibleOrders.length === 0" class="inv-subtitle">No orders match this view.</p>

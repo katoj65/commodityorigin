@@ -5,6 +5,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import CoffeeDiscoveryResults from '@/Components/Chat/CoffeeDiscoveryResults.vue';
 import { addOptimisticMessage, applyChatExchange, createNewSubmissionSnapshot, createRequestId, createSubmissionSnapshot, draftAfterSuccessfulSubmission, formatChatTimestamp, publishChatExchange, publishOptimisticMessage, restoreChatDraft, retrySubmissionSnapshot, storeChatDraft } from '@/Pages/Chat/chatSubmission.js';
 import { chatSubmissionError, submitChatMessage } from '@/Pages/Chat/chatApi.js';
+import { isChatNearBottom, scrollChatElementToBottom } from '@/Pages/Chat/chatScroll.js';
 import { ChatDotRound, Promotion, FullScreen, Edit, Delete, Check, Close } from '@element-plus/icons-vue';
 
 const page = usePage();
@@ -20,11 +21,16 @@ const aiChatDraftStorageKey = `bean-origin:ai-chat-widget-draft:${page.props.aut
 const restoredAiChatDraft = restoreChatDraft(sessionStorage, aiChatDraftStorageKey);
 const aiChatInput = ref(restoredAiChatDraft?.draft ?? '');
 const aiChatSending = ref(false);
+const streamedAssistantText = ref('');
 const aiChatRequestId = ref(restoredAiChatDraft?.requestId ?? createRequestId());
 const aiChatPendingSubmission = ref(restoredAiChatDraft?.pending ?? null);
 const aiChatError = ref('');
-const aiChatMessagesEnd = ref(null);
 const aiChatMessagesContainer = ref(null);
+const aiChatMessageContent = ref(null);
+const aiChatPositioned = ref(false);
+let aiChatResizeObserver = null;
+let followAiChatContentResize = true;
+let forceFollowNextAiChatUpdate = false;
 
 function persistAiChatDraft() {
     storeChatDraft(sessionStorage, aiChatDraftStorageKey, {
@@ -45,17 +51,37 @@ watch(aiChatOpen, (isOpen) => {
     localStorage.setItem(AI_CHAT_OPEN_STORAGE_KEY, isOpen ? 'true' : 'false');
 });
 
-function scrollAiChatToBottom() {
+function positionAiChatBeforeReveal() {
+    aiChatPositioned.value = false;
     nextTick(() => {
-        const messages = aiChatMessagesContainer.value;
-        if (messages) {
-            messages.scrollTo({ top: messages.scrollHeight, behavior: 'smooth' });
-            return;
-        }
-
-        aiChatMessagesEnd.value?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        scrollChatElementToBottom(aiChatMessagesContainer.value);
+        window.requestAnimationFrame(() => {
+            scrollChatElementToBottom(aiChatMessagesContainer.value);
+            followAiChatContentResize = true;
+            aiChatPositioned.value = true;
+        });
     });
 }
+
+function openAiChat() {
+    aiChatOpen.value = true;
+    positionAiChatBeforeReveal();
+}
+
+function onAiChatScroll() {
+    followAiChatContentResize = isChatNearBottom(aiChatMessagesContainer.value);
+}
+
+function onAiChatContentResize() {
+    if (aiChatPositioned.value && followAiChatContentResize) {
+        scrollChatElementToBottom(aiChatMessagesContainer.value);
+    }
+}
+
+watch(aiChatMessageContent, (content, previousContent) => {
+    if (previousContent) aiChatResizeObserver?.unobserve(previousContent);
+    if (content) aiChatResizeObserver?.observe(content);
+});
 
 async function sendAiChatMessage(asNew = false) {
     if (aiChatSending.value) return;
@@ -67,6 +93,7 @@ async function sendAiChatMessage(asNew = false) {
 
     aiChatError.value = '';
     aiChatSending.value = true;
+    streamedAssistantText.value = '';
     const snapshot = asNew
         ? createNewSubmissionSnapshot(text)
         : (!aiChatPendingSubmission.value
@@ -74,13 +101,22 @@ async function sendAiChatMessage(asNew = false) {
             : retrySubmissionSnapshot(aiChatPendingSubmission.value));
     aiChatRequestId.value = snapshot.requestId;
     aiChatPendingSubmission.value = snapshot;
+    aiChatInput.value = '';
 
-    aiChatMessages.value = addOptimisticMessage(aiChatMessages.value, snapshot);
+    const nextMessages = addOptimisticMessage(aiChatMessages.value, snapshot);
+    if (nextMessages === aiChatMessages.value) {
+        nextTick(() => scrollChatElementToBottom(aiChatMessagesContainer.value));
+    } else {
+        forceFollowNextAiChatUpdate = true;
+        aiChatMessages.value = nextMessages;
+    }
     publishOptimisticMessage(snapshot);
-    scrollAiChatToBottom();
     try {
-        const exchange = await submitChatMessage(snapshot);
+        const exchange = await submitChatMessage(snapshot, (event, textChunk) => {
+            streamedAssistantText.value = event === 'reset' ? '' : streamedAssistantText.value + textChunk;
+        });
         aiChatMessages.value = applyChatExchange(aiChatMessages.value, exchange, snapshot.requestId);
+        streamedAssistantText.value = '';
         publishChatExchange(snapshot, exchange);
         const nextDraft = draftAfterSuccessfulSubmission(aiChatInput.value, snapshot);
         aiChatPendingSubmission.value = null;
@@ -88,14 +124,28 @@ async function sendAiChatMessage(asNew = false) {
         aiChatRequestId.value = nextDraft.requestId;
         aiChatError.value = '';
     } catch (error) {
+        streamedAssistantText.value = '';
         aiChatError.value = chatSubmissionError(error);
     } finally {
         aiChatSending.value = false;
-        scrollAiChatToBottom();
     }
 }
 
-watch(() => aiChatMessages.value.length, scrollAiChatToBottom);
+watch(aiChatMessages, () => {
+    const forceFollow = forceFollowNextAiChatUpdate;
+    const shouldFollow = forceFollow || isChatNearBottom(aiChatMessagesContainer.value);
+    forceFollowNextAiChatUpdate = false;
+    followAiChatContentResize = shouldFollow;
+    if (!shouldFollow) return;
+
+    nextTick(() => {
+        if (forceFollow && followAiChatContentResize) {
+            scrollChatElementToBottom(aiChatMessagesContainer.value);
+        } else if (followAiChatContentResize && isChatNearBottom(aiChatMessagesContainer.value)) {
+            scrollChatElementToBottom(aiChatMessagesContainer.value, 'smooth');
+        }
+    });
+}, { flush: 'pre' });
 
 const editingId = ref(null);
 const editText = ref('');
@@ -136,20 +186,26 @@ function confirmDeleteMessage() {
 }
 
 function handleOpenRequest() {
-    aiChatOpen.value = true;
-    scrollAiChatToBottom();
+    openAiChat();
 }
 
 function askAboutListing(question) {
     aiChatInput.value = question;
     aiChatError.value = '';
-    aiChatOpen.value = true;
+    openAiChat();
     nextTick(() => document.querySelector('.ai-chat-panel__input input')?.focus());
 }
 
 onMounted(() => {
+    if (typeof ResizeObserver !== 'undefined') {
+        aiChatResizeObserver = new ResizeObserver(onAiChatContentResize);
+        if (aiChatMessageContent.value) aiChatResizeObserver.observe(aiChatMessageContent.value);
+    }
+
     if (aiChatOpen.value) {
-        scrollAiChatToBottom();
+        positionAiChatBeforeReveal();
+    } else {
+        aiChatPositioned.value = true;
     }
     window.addEventListener('open-ai-chat', handleOpenRequest);
     window.addEventListener('bean-origin:chat-optimistic', onOptimisticMessage);
@@ -165,6 +221,7 @@ function onChatExchange(event) {
 }
 
 onUnmounted(() => {
+    aiChatResizeObserver?.disconnect();
     window.removeEventListener('open-ai-chat', handleOpenRequest);
     window.removeEventListener('bean-origin:chat-optimistic', onOptimisticMessage);
     window.removeEventListener('bean-origin:chat-exchange', onChatExchange);
@@ -174,7 +231,7 @@ onUnmounted(() => {
 <template>
     <div class="ai-chat-wrap">
         <Transition name="ai-chat-pop">
-            <div v-if="aiChatOpen" class="ai-chat-window">
+            <div v-if="aiChatOpen" class="ai-chat-window" :class="{ 'ai-chat-window--positioning': !aiChatPositioned }">
                 <div class="ai-chat-window__head">
                     <div class="ai-chat-window__identity">
                         <div class="ai-chat-window__avatar"><el-icon><ChatDotRound /></el-icon></div>
@@ -191,7 +248,8 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <div ref="aiChatMessagesContainer" class="ai-chat-panel__messages">
+                <div ref="aiChatMessagesContainer" class="ai-chat-panel__messages" @scroll.passive="onAiChatScroll">
+                    <div ref="aiChatMessageContent" class="ai-chat-panel__message-content">
                     <p v-if="!aiChatMessages.length" class="ai-chat-panel__intro">Chat with your subscribed AI agents.</p>
 
                     <div
@@ -222,6 +280,7 @@ onUnmounted(() => {
                                 <CoffeeDiscoveryResults
                                     v-if="msg.role === 'assistant' && msg.discovery_data"
                                     :snapshot="msg.discovery_data"
+                                    :assessment="msg.message"
                                     @ask-question="askAboutListing"
                                 />
                                 <div class="ai-chat-msg-actions">
@@ -237,11 +296,11 @@ onUnmounted(() => {
                     </div>
 
                     <div v-if="aiChatSending" class="ai-chat-working" role="status" aria-live="polite" aria-label="Bean Origin AI is preparing a response">
-                        <span class="ai-chat-working__dots"><i></i><i></i><i></i></span>
-                        Bean Origin AI is preparing a response…
+                        <template v-if="streamedAssistantText">{{ streamedAssistantText }}</template>
+                        <template v-else><span class="ai-chat-working__dots"><i></i><i></i><i></i></span> Bean Origin AI is preparing a response…</template>
                     </div>
 
-                    <div ref="aiChatMessagesEnd"></div>
+                    </div>
                 </div>
 
                 <div class="ai-chat-panel__input">
@@ -271,7 +330,7 @@ onUnmounted(() => {
                 circle
                 class="ai-chat-fab"
                 aria-label="Open AI chat"
-                @click="aiChatOpen = true"
+                @click="openAiChat"
             >
                 <el-icon :size="22"><ChatDotRound /></el-icon>
             </el-button>
@@ -331,6 +390,10 @@ onUnmounted(() => {
     background-origin: border-box;
     background-clip: padding-box, border-box;
     box-shadow: 0 20px 50px rgba(15, 23, 42, 0.14);
+}
+
+.ai-chat-window--positioning {
+    visibility: hidden;
 }
 
 .ai-chat-window__head {
@@ -419,6 +482,13 @@ onUnmounted(() => {
     flex-direction: column;
     gap: 10px;
     padding: 10px 14px;
+}
+
+.ai-chat-panel__message-content {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
 }
 
 .ai-chat-row {

@@ -65,7 +65,8 @@ class CheckoutCartTest extends TestCase
         $this->assertSame(1, CartItem::query()->where('user_id', $buyer->id)->count());
         $this->assertSame(8.5, (float) $item->fresh()->quantity);
 
-        $this->actingAs($buyer)->get(route('checkout.index'))->assertOk()->assertInertia(fn ($page) => $page
+        $this->assertSame('/cart', parse_url(route('checkout.index'), PHP_URL_PATH));
+        $this->actingAs($buyer)->get('/cart')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Checkout/CartPage')
             ->where('items.0.cartable_id', $listing->id)
             ->where('items.0.physical_lot_id', $listing->lot_id)
@@ -73,10 +74,10 @@ class CheckoutCartTest extends TestCase
             ->where('items.0.quantity', 8.5)
             ->where('items.0.currency', 'USD'));
 
-        $this->actingAs($buyer)->get(route('checkout.confirmation'))->assertOk()->assertInertia(fn ($page) => $page
+        $this->assertSame('/checkout', parse_url(route('checkout.confirmation'), PHP_URL_PATH));
+        $this->actingAs($buyer)->get('/checkout')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Checkout/CoffeePreparation')
-            ->where('paymentStatus', 'pending')
-            ->where('paymentAvailable', false)
+            ->has('idempotencyKey')
             ->where('items.0.delivery_destination', 'Mombasa'));
 
         $this->actingAs($buyer)->post(route('checkout.requests.store'), ['confirm_terms' => true])->assertRedirect();
@@ -352,14 +353,19 @@ class CheckoutCartTest extends TestCase
             'packaging' => 'GrainPro',
             'notes' => 'Contact buyer before dispatch.',
         ]);
+        $token = (string) Str::uuid();
 
-        $this->actingAs($buyer)->post(route('checkout.placeOrder'), ['confirm_terms' => true])
-            ->assertRedirect();
+        $this->actingAs($buyer)->post(route('checkout.placeOrder'), ['confirm_terms' => true, 'idempotency_key' => $token])
+            ->assertRedirect(route('orders.index'));
 
         $order = Order::query()->where('buyer_id', $buyer->id)->firstOrFail();
         $this->assertSame((int) $seller->id, (int) $order->seller_id);
         $this->assertSame('pending', $order->status);
-        $this->assertSame('pending', $order->payment_status);
+        $this->assertSame('confirmed', $order->payment_status);
+        $this->assertNotNull($order->payment_id);
+        $this->assertSame('confirmed', $order->payment->status);
+        $this->assertTrue($order->payment->is_demo);
+        $this->assertSame('scheduled', $order->sellerSettlement->status);
         $this->assertSame('USD', $order->currency);
         $this->assertSame('40.8000', number_format((float) $order->total_amount, 4, '.', ''));
         $this->assertDatabaseHas('order_items', [
@@ -395,8 +401,8 @@ class CheckoutCartTest extends TestCase
 
         // Replaying the completed cart cannot create another order or reserve stock twice.
         $this->actingAs($buyer)->from(route('checkout.confirmation'))
-            ->post(route('checkout.placeOrder'), ['confirm_terms' => true])
-            ->assertRedirect(route('checkout.orderConfirmed', ['orders' => [$order->id]]));
+            ->post(route('checkout.placeOrder'), ['confirm_terms' => true, 'idempotency_key' => $token])
+            ->assertRedirect(route('orders.index'));
         $this->assertSame(1, Order::query()->where('buyer_id', $buyer->id)->count());
         $this->assertSame(33.5, (float) $listing->fresh()->available_quantity);
         $this->assertSame(8.5, (float) $listing->fresh()->reserved_quantity);
@@ -412,7 +418,7 @@ class CheckoutCartTest extends TestCase
         $item->update(['quantity' => 4]);
 
         $this->actingAs($buyer)->from(route('checkout.confirmation'))
-            ->post(route('checkout.placeOrder'), ['confirm_terms' => true])
+            ->post(route('checkout.placeOrder'), ['confirm_terms' => true, 'idempotency_key' => (string) Str::uuid()])
             ->assertRedirect(route('checkout.confirmation'))
             ->assertSessionHasErrors('quantity');
         $this->assertSame(0, Order::query()->count());
@@ -420,7 +426,7 @@ class CheckoutCartTest extends TestCase
 
         $item->update(['quantity' => 11]);
         $this->actingAs($buyer)->from(route('checkout.confirmation'))
-            ->post(route('checkout.placeOrder'), ['confirm_terms' => true])
+            ->post(route('checkout.placeOrder'), ['confirm_terms' => true, 'idempotency_key' => (string) Str::uuid()])
             ->assertRedirect(route('checkout.confirmation'))
             ->assertSessionHasErrors('quantity');
         $this->assertSame(0, Order::query()->count());
@@ -435,13 +441,14 @@ class CheckoutCartTest extends TestCase
         $listing = $this->listing($seller, ['available_quantity' => 20, 'minimum_order_quantity' => 5]);
         app(CartService::class)->addItem($buyer->id, 'market', $listing->id, 7.25);
 
-        $this->actingAs($buyer)->post(route('checkout.placeOrder'), ['confirm_terms' => true])->assertRedirect();
+        $this->actingAs($buyer)->post(route('checkout.placeOrder'), ['confirm_terms' => true, 'idempotency_key' => (string) Str::uuid()])->assertRedirect(route('orders.index'));
         $order = Order::query()->where('buyer_id', $buyer->id)->firstOrFail();
         $this->assertSame(12.75, (float) $listing->fresh()->available_quantity);
         $this->assertSame(7.25, (float) $listing->fresh()->reserved_quantity);
 
         $this->actingAs($seller)->patch(route('orders.update', $order), ['status' => 'cancelled'])->assertRedirect();
         $this->assertSame('cancelled', $order->fresh()->status);
+        $this->assertSame('failed', $order->sellerSettlement->fresh()->status);
         $this->assertNotNull($order->fresh()->cancelled_at);
         $this->assertSame(20.0, (float) $listing->fresh()->available_quantity);
         $this->assertSame(0.0, (float) $listing->fresh()->reserved_quantity);

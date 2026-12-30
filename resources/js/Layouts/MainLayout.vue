@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     Bell, Document, Grid, MagicStick, Menu, Message, Odometer, Setting, ShoppingCart, SwitchButton, Tools, User,
@@ -21,7 +21,18 @@ const mobileNavOpen = ref(false);
 const page = usePage();
 const unreadNotificationsCount = computed(() => page.props.unreadNotificationsCount ?? 0);
 const recentNotifications = computed(() => page.props.recentNotifications ?? []);
-const cartActiveCount = computed(() => page.props.cartActiveCount ?? 0);
+const cartActiveCount = ref(Number(page.props.cartActiveCount ?? 0));
+watch(() => page.props.cartActiveCount, (count) => {
+    cartActiveCount.value = Number(count ?? 0);
+});
+
+function syncCartCount(event) {
+    const count = Number(event.detail?.itemCount);
+    if (Number.isFinite(count) && count >= 0) cartActiveCount.value = count;
+}
+
+onMounted(() => window.addEventListener('bean-origin:cart-updated', syncCartCount));
+onBeforeUnmount(() => window.removeEventListener('bean-origin:cart-updated', syncCartCount));
 
 const user = computed(() => page.props.auth?.user ?? null);
 
@@ -446,7 +457,7 @@ function markAllNotificationsRead() {
 }
 .dp-notif-menu__footer:hover { text-decoration: underline; }
 
-.dp-main { width: 100%; min-width: 0; padding: 16px 12px; display: flex; flex-direction: column; gap: var(--dp-page-section-gap); }
+.dp-main { width: 100%; min-width: 0; padding: 12px 12px 16px; display: flex; flex-direction: column; gap: var(--dp-page-section-gap); }
 
 .dp-scrim {
     position: fixed;
@@ -478,7 +489,7 @@ function markAllNotificationsRead() {
     .dp-header__actions { gap: 12px; padding-left: 12px; }
     .dp-ask-ai-btn.el-button { width: auto; padding: 0 16px; }
     .dp-ask-ai-btn.el-button .dp-ask-ai-btn__label { display: inline; }
-    .dp-main { padding: 32px 24px; }
+    .dp-main { padding: 20px 24px 32px; }
     .dp-shell .dp-display-md { font-size: 1.375rem; }
 }
 
@@ -487,6 +498,6 @@ function markAllNotificationsRead() {
     .dp-menu-btn.el-button { display: none; }
     .dp-header { height: 80px; padding: 0 24px; }
     .dp-header__actions { gap: 20px; padding-left: 24px; }
-    .dp-main { padding: 48px 64px; }
+    .dp-main { padding: 24px 64px 48px; }
 }
 </style>

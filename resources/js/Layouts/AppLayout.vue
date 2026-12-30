@@ -48,7 +48,7 @@ const avatarUrl = computed(() => ((user.value?.profile_type === 'business' || us
     : user.value?.profile?.profile_photo_url));
 const unreadNotificationsCount = computed(() => page.props.unreadNotificationsCount ?? 0);
 const recentNotifications = computed(() => page.props.recentNotifications ?? []);
-const cartActiveCount = computed(() => page.props.cartActiveCount ?? 0);
+const cartActiveCount = ref(Number(page.props.cartActiveCount ?? 0));
 const userInitials = computed(() => {
     const name = user.value?.name ?? '';
 
@@ -73,6 +73,14 @@ const purchaseRequestsActive = computed(() => {
     page.url;
     return route().current('buyer-requests.*');
 });
+watch(() => page.props.cartActiveCount, (count) => {
+    cartActiveCount.value = Number(count ?? 0);
+});
+
+function syncCartCount(event) {
+    const count = Number(event.detail?.itemCount);
+    if (Number.isFinite(count) && count >= 0) cartActiveCount.value = count;
+}
 const sampleRequestsActive = computed(() => {
     page.url;
     return route().current('sample-requests.*');
@@ -406,6 +414,7 @@ onMounted(() => {
     document.documentElement.classList.add('app-layout-scrollless');
     document.body.classList.add('app-layout-scrollless');
     window.addEventListener('resize', syncMobileNavState);
+    window.addEventListener('bean-origin:cart-updated', syncCartCount);
     notifyDueCalendarEvents();
     notifyDueTasks();
 });
@@ -414,6 +423,7 @@ onBeforeUnmount(() => {
     document.documentElement.classList.remove('app-layout-scrollless');
     document.body.classList.remove('app-layout-scrollless');
     window.removeEventListener('resize', syncMobileNavState);
+    window.removeEventListener('bean-origin:cart-updated', syncCartCount);
 });
 </script>
 

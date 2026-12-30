@@ -98,7 +98,8 @@ class MarketplaceIntegrityTest extends TestCase
         $listing = $this->listing($this->lot($seller, 'listing_ready'), $seller);
         $this->cartItem($buyer, $listing, 100);
 
-        $order = app(CheckoutService::class)->placeCoffeeOrders($buyer)[0];
+        $payment = app(CheckoutService::class)->placeDemoCoffeePayment($buyer, (string) \Illuminate\Support\Str::uuid());
+        $order = $payment->orders->first();
 
         $this->assertSame('0.00', $listing->fresh()->available_quantity);
         $this->assertNotContains($listing->id, app(MarketService::class)->liveMarkets()->modelKeys());
@@ -122,10 +123,10 @@ class MarketplaceIntegrityTest extends TestCase
         $this->cartItem($secondBuyer, $listing, 60);
         $checkout = app(CheckoutService::class);
 
-        $checkout->placeCoffeeOrders($firstBuyer);
+        $checkout->placeDemoCoffeePayment($firstBuyer, (string) \Illuminate\Support\Str::uuid());
 
         try {
-            $checkout->placeCoffeeOrders($secondBuyer);
+            $checkout->placeDemoCoffeePayment($secondBuyer, (string) \Illuminate\Support\Str::uuid());
             $this->fail('A second buyer must not reserve stock already committed by the first buyer.');
         } catch (ValidationException) {
             $this->assertSame('40.00', $listing->fresh()->available_quantity);

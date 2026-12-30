@@ -4,6 +4,8 @@ namespace App\Tools;
 
 use App\Services\CoffeeDiscoveryService;
 use App\Services\CoffeeRequirementExtractor;
+use App\Services\AiChatDiscoveryCache;
+use App\Services\AiChatPerformanceMetrics;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -15,12 +17,13 @@ class SearchCoffeeListings implements Tool
         private readonly CoffeeDiscoveryService $discovery,
         private readonly CoffeeRequirementExtractor $requirements,
         private readonly int $buyerId,
+        private readonly ?AiChatDiscoveryCache $searchCache = null,
     ) {
     }
 
     public function description(): Stringable|string
     {
-        return 'Search actual public, live, non-demo coffee listings from the Bean Origin markets table and their linked unclaimed seller offers. Extract Arabica/Robusta (including the common typo obusta), origin, processing, quantity, budget, currency, and destination into dedicated structured fields when stated. Keep query only for remaining distinctive free text. The match field is exact only when every stated requirement is met; alternatives include unmet_requirements and cannot be treated as satisfying the full request. Evaluate market asking prices and each linked offer price in its own currency. Describe an offer only when it appears in the results offers array. If no eligible public listings match, report that Bean Origin has no matching listings for these criteria; do not claim coffee is unavailable elsewhere. Do not claim a full-record lookup. This tool is read-only and never reserves or buys inventory.';
+        return 'Search actual public, live, non-demo coffee listings from the Bean Origin markets table and their linked unclaimed seller offers. Extract Arabica/Robusta (including the common typo obusta), grade, origin, processing, quantity, budget, currency, and destination into dedicated structured fields when stated. Keep query only for remaining distinctive free text. Rank all returned records by weighted relevance, with exact matches first. Use match_score, matched_requirements, and unmet_requirements to explain which recorded specifications match and differ; do not treat an alternative as satisfying a missed requirement. Only exact matches can be buyable. Evaluate market asking prices and each linked offer price in its own currency. Describe an offer only when it appears in the results offers array. If no eligible public listings match, report that Bean Origin has no matching listings for these criteria; do not claim coffee is unavailable elsewhere. Do not claim a full-record lookup. This tool is read-only and never reserves or buys inventory.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -46,8 +49,20 @@ class SearchCoffeeListings implements Tool
             'delivery_destination' => ['nullable', 'string', 'max:120'],
         ]);
 
-        $criteria = $this->requirements->normalize($criteria);
-        $results = $this->discovery->search($criteria, $this->buyerId);
+        $criteria = app(AiChatPerformanceMetrics::class)->measure(
+            'coffee_requirement_normalization',
+            fn () => $this->requirements->normalize($criteria),
+        );
+        $searchCache = $this->searchCache ?? new AiChatDiscoveryCache;
+        $results = $searchCache->remember(
+            $this->buyerId,
+            $criteria,
+            15,
+            fn () => app(AiChatPerformanceMetrics::class)->measure(
+                'coffee_discovery',
+                fn () => $this->discovery->search($criteria, $this->buyerId),
+            ),
+        );
 
         return json_encode([
             'criteria' => array_filter($criteria, fn ($value): bool => $value !== null && $value !== ''),
@@ -67,7 +82,7 @@ class SearchCoffeeListings implements Tool
             'origin_country' => $schema->string()->description('Country of origin.'),
             'region' => $schema->string()->description('Origin region.'),
             'variety' => $schema->string()->description('Coffee variety.'),
-            'grade' => $schema->string()->description('Coffee grade.'),
+            'grade' => $schema->string()->description('Recorded coffee grade, such as AA, AB, or FAQ. Preserve the requested grade exactly; do not infer a grade from coffee type or screen size.'),
             'screen_size' => $schema->string()->description('Screen size.'),
             'processing_method' => $schema->string()->description('Coffee processing method.'),
             'farm_name' => $schema->string()->description('Farm name, if the listing has a recorded farm name.'),

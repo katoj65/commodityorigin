@@ -52,12 +52,15 @@ class OrderController extends Controller
     public function index(Request $request): Response
     {
         $userId = $request->user()->id;
+        $demoPaymentSuccess = $request->session()->get('demo_payment_success');
+        $request->session()->forget('demo_checkout_completed_payment');
 
         return Inertia::render('Order/OrderPage', [
             'orders' => OrderResource::collection($this->orders->ordersForUser($userId))->resolve(),
             'openOrders' => OrderResource::collection($this->orders->openOrdersExcluding($userId))->resolve(),
             'authUserId' => $userId,
             'isAdmin' => $request->user()->isAdmin(),
+            'demoPaymentSuccess' => $demoPaymentSuccess,
             'marketCount' => $this->market->liveCount(),
             'auctionCount' => Auction::query()->count(),
             'requestCount' => LotRequest::query()->count(),
@@ -116,7 +119,7 @@ class OrderController extends Controller
         abort_unless($isParty || $request->user()->isAdmin() || $order->status === 'open', 403);
         $creatorId = $order->type === 'offer' ? $order->seller_id : $order->buyer_id;
 
-        $order->load(['buyer', 'seller.profile', 'items.market.lot', 'items.lot', 'inspection.requestedBy', 'inspection.completedBy']);
+        $order->load(['buyer', 'seller.profile', 'items.market.lot', 'items.lot', 'payment', 'sellerSettlement', 'inspection.requestedBy', 'inspection.completedBy']);
         $payload = OrderResource::make($order)->resolve();
 
         if (! $isParty) {

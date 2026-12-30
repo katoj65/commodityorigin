@@ -95,6 +95,16 @@ class CoffeeRequirementExtractor
             $removals[] = $processingFromText['pattern'];
         }
 
+        $gradeFromText = $this->gradeIn($query);
+        if (filled($criteria['grade'] ?? null)) {
+            $criteria['grade'] = trim((string) $criteria['grade']);
+        } elseif ($gradeFromText !== null) {
+            $criteria['grade'] = $gradeFromText['value'];
+        }
+        if ($gradeFromText !== null) {
+            $removals[] = $gradeFromText['pattern'];
+        }
+
         $quantity = $this->quantityIn($query);
         if ($quantity !== null) {
             if (! is_numeric($criteria['minimum_quantity'] ?? null)) {
@@ -194,6 +204,19 @@ class CoffeeRequirementExtractor
         }
 
         return null;
+    }
+
+    /** @return array{value: string, pattern: string}|null */
+    private function gradeIn(string $value): ?array
+    {
+        if (preg_match('/\b(?:grade\s*(?:of\s*)?)?(AA|AB|FAQ|PB)(?:\s+grade)?\b/i', $value, $match) !== 1) {
+            return null;
+        }
+
+        return [
+            'value' => strtoupper($match[1]),
+            'pattern' => '/'.preg_quote($match[0], '/').'/i',
+        ];
     }
 
     /** @return array{value: float, unit: string, pattern: string}|null */

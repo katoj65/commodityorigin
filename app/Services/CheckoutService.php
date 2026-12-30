@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use App\Models\AgriculturalInput;
 use App\Models\CartItem;
 use App\Models\Market;
 use App\Models\OrderItem;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Models\SellerSettlement;
 use App\Models\User;
 use App\Models\UserOrder;
 use Illuminate\Support\Facades\DB;
@@ -58,21 +62,33 @@ class CheckoutService
     }
 
     /**
-     * Complete a coffee cart purchase by creating one pending order per
-     * listing. The listing row is locked and its free quantity is moved to
-     * reserved quantity in the same transaction as the order and item.
-     * Payment is not captured here.
-     *
-     * @return array<int, Order>
+     * Record a successful simulated card payment and create one order and
+     * one scheduled demo settlement per seller. Card fields never enter this
+     * method; the browser submits only the idempotency key and confirmation.
      */
-    public function placeCoffeeOrders(User $buyer): array
+    public function placeDemoCoffeePayment(User $buyer, string $idempotencyKey): Payment
     {
-        return DB::transaction(function () use ($buyer): array {
+        return DB::transaction(function () use ($buyer, $idempotencyKey): Payment {
+            // Serialise checkouts for the same buyer so a retry with the same
+            // token can never create a second payment or a second set of orders.
+            User::query()->whereKey($buyer->id)->lockForUpdate()->firstOrFail();
+
+            $existing = Payment::query()
+                ->where('buyer_id', $buyer->id)
+                ->where('idempotency_key', $idempotencyKey)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                return $existing->load(['orders.seller', 'orders.items.market.lot', 'settlements']);
+            }
+
             $items = CartItem::query()
                 ->where('user_id', $buyer->id)
                 ->where('status', CartItem::STATUS_ACTIVE)
-                ->lockForUpdate()
+                ->orderBy('cartable_id')
                 ->orderBy('id')
+                ->lockForUpdate()
                 ->get();
 
             if ($items->isEmpty()) {
@@ -83,14 +99,152 @@ class CheckoutService
                 throw ValidationException::withMessages(['cart' => 'Complete coffee purchases separately from store items.']);
             }
 
-            $orders = [];
+            $prepared = [];
             foreach ($items as $item) {
-                $order = $this->placeCoffeeItemOrder($buyer, $item);
-                $item->update(['status' => CartItem::STATUS_ORDERED]);
+                $market = Market::query()->with('lot')->lockForUpdate()->find($item->cartable_id);
+                if (! $market || ! $market->lot || (int) $market->lot_id !== (int) $item->physical_lot_id
+                    || ! $market->user_id
+                    || (int) ($item->listing_snapshot['seller_id'] ?? 0) !== (int) $market->user_id
+                    || ! $market->lot->isMarketEligible()
+                    || (int) $market->user_id !== (int) $market->lot->user_id) {
+                    throw ValidationException::withMessages(['cart' => 'A coffee listing or its linked physical lot is no longer eligible. Review your cart.']);
+                }
+
+                $this->cart->validateCoffeeListing($market, (int) $buyer->id, (float) $item->quantity);
+                $quantity = WeightMath::toHundredths($item->quantity);
+                $minimum = WeightMath::toHundredths($market->minimum_order_quantity ?? 0);
+                $available = $market->available_quantity !== null
+                    ? WeightMath::toHundredths($market->available_quantity)
+                    : max(WeightMath::toHundredths($market->quantity) - WeightMath::toHundredths($market->reserved_quantity), 0);
+                $reserved = WeightMath::toHundredths($market->reserved_quantity ?? 0);
+                $listed = WeightMath::toHundredths($market->quantity ?? 0);
+
+                if ($quantity < $minimum) {
+                    throw ValidationException::withMessages(['cart' => "The quantity for {$market->lot_code} is below its minimum order of {$market->minimum_order_quantity} {$market->unit}."]);
+                }
+                if ($quantity <= 0 || $quantity > $available || $available + $reserved > $listed) {
+                    throw ValidationException::withMessages(['cart' => "The available quantity for {$market->lot_code} changed. Update the cart and try again."]);
+                }
+                if (! is_numeric($market->price_per_unit) || (float) $market->price_per_unit <= 0 || ! $market->currency) {
+                    throw ValidationException::withMessages(['cart' => "The listing {$market->lot_code} does not have valid current price terms."]);
+                }
+
+                $lineSubtotal = BigDecimal::of((string) $market->price_per_unit)
+                    ->multipliedBy((string) $item->getRawOriginal('quantity'))
+                    ->toScale(2, RoundingMode::HalfUp)
+                    ->__toString();
+
+                $prepared[] = [
+                    'cart_item' => $item,
+                    'market' => $market,
+                    'seller_id' => (int) $market->user_id,
+                    'quantity' => $item->quantity,
+                    'unit_price' => $market->price_per_unit,
+                    'currency' => strtoupper((string) $market->currency),
+                    'subtotal' => $lineSubtotal,
+                    'available' => $available,
+                    'reserved' => $reserved,
+                ];
+            }
+
+            $currencies = collect($prepared)->pluck('currency')->unique();
+            if ($currencies->count() !== 1) {
+                throw ValidationException::withMessages(['cart' => 'All listings in one demo checkout must use the same currency. Remove listings in another currency before continuing.']);
+            }
+
+            $confirmedAt = now();
+            $currency = (string) $currencies->first();
+            $total = array_reduce(
+                $prepared,
+                fn (BigDecimal $sum, array $line): BigDecimal => $sum->plus($line['subtotal']),
+                BigDecimal::zero(),
+            )->toScale(4, RoundingMode::HalfUp)->__toString();
+            $payment = Payment::query()->create([
+                'reference' => 'DPM-'.strtoupper((string) Str::ulid()),
+                'buyer_id' => $buyer->id,
+                'amount' => $total,
+                'currency' => $currency,
+                'payment_method' => 'simulated_credit_debit_card',
+                'status' => 'confirmed',
+                'confirmed_at' => $confirmedAt,
+                'is_demo' => true,
+                'idempotency_key' => $idempotencyKey,
+            ]);
+
+            $orders = [];
+            foreach (collect($prepared)->groupBy('seller_id') as $sellerId => $sellerLines) {
+                $sellerSubtotal = $sellerLines
+                    ->reduce(fn (BigDecimal $sum, array $line): BigDecimal => $sum->plus($line['subtotal']), BigDecimal::zero())
+                    ->toScale(4, RoundingMode::HalfUp)
+                    ->__toString();
+                $destinations = $sellerLines->map(fn (array $line) => data_get($line['cart_item']->requirements, 'destination'))->filter()->unique()->values();
+                $commercialNotes = $sellerLines->map(function (array $line): ?string {
+                    $requirements = $line['cart_item']->requirements ?? [];
+                    $parts = collect([
+                        'Listing '.($line['market']->lot_code ?: '#'.$line['market']->id),
+                        filled($requirements['destination'] ?? null) ? 'Delivery destination: '.$requirements['destination'] : null,
+                        filled($requirements['preferred_delivery_date'] ?? null) ? 'Preferred delivery: '.$requirements['preferred_delivery_date'] : null,
+                        filled($requirements['packaging'] ?? null) ? 'Packaging: '.$requirements['packaging'] : null,
+                        $requirements['notes'] ?? null,
+                    ])->filter();
+
+                    return $parts->count() > 1 ? $parts->implode("\n") : null;
+                })->filter()->implode("\n\n");
+                $order = Order::query()->create([
+                    'order_reference' => 'COF-'.strtoupper((string) Str::ulid()),
+                    'payment_id' => $payment->id,
+                    'buyer_id' => $buyer->id,
+                    'seller_id' => (int) $sellerId,
+                    'status' => 'pending',
+                    'currency' => $currency,
+                    'subtotal' => $sellerSubtotal,
+                    'delivery_cost' => null,
+                    'other_charges' => null,
+                    'total_amount' => $sellerSubtotal,
+                    'payment_status' => 'confirmed',
+                    'payment_terms' => 'Simulated card payment confirmed; seller settlement is scheduled 24 hours after payment confirmation.',
+                    'delivery_address' => $destinations->count() === 1 ? $destinations->first() : null,
+                    'buyer_notes' => $commercialNotes ?: null,
+                ]);
+
+                foreach ($sellerLines as $line) {
+                    /** @var Market $market */
+                    $market = $line['market'];
+                    OrderItem::query()->create([
+                        'order_id' => $order->id,
+                        'market_id' => $market->id,
+                        'lot_id' => $market->lot_id,
+                        'quantity' => $line['quantity'],
+                        'unit' => $market->unit ?: 'kg',
+                        'unit_price' => $line['unit_price'],
+                        'price_basis' => data_get($market->metadata, 'pricing_basis') ?: $market->pricing_type,
+                        'subtotal' => $line['subtotal'],
+                    ]);
+
+                    $market->forceFill([
+                        'available_quantity' => WeightMath::fromHundredths($line['available'] - WeightMath::toHundredths($line['quantity'])),
+                        'reserved_quantity' => WeightMath::fromHundredths($line['reserved'] + WeightMath::toHundredths($line['quantity'])),
+                    ])->save();
+                    $line['cart_item']->update(['status' => CartItem::STATUS_ORDERED]);
+                }
+
+                SellerSettlement::query()->create([
+                    'reference' => 'DST-'.strtoupper((string) Str::ulid()),
+                    'order_id' => $order->id,
+                    'payment_id' => $payment->id,
+                    'seller_id' => (int) $sellerId,
+                    'amount' => $sellerSubtotal,
+                    'currency' => $currency,
+                    'payment_confirmed_at' => $confirmedAt,
+                    'scheduled_at' => $confirmedAt->copy()->addHours(24),
+                    'status' => 'scheduled',
+                    'is_demo' => true,
+                ]);
+
                 $orders[] = $order;
             }
 
-            return $orders;
+            return $payment->load(['orders.seller', 'orders.items.market.lot', 'settlements']);
         }, 3);
     }
 
@@ -98,9 +252,22 @@ class CheckoutService
     public function cancelCoffeeOrder(Order $order): Order
     {
         return DB::transaction(function () use ($order): Order {
+            // Settlement processing uses the same lock order: settlement,
+            // then order, followed by order items and listings.
+            $settlement = SellerSettlement::query()
+                ->where('order_id', $order->id)
+                ->lockForUpdate()
+                ->first();
+
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
             if ($lockedOrder->status !== 'pending') {
                 throw ValidationException::withMessages(['status' => 'Only a pending coffee order can be cancelled.']);
+            }
+            if ($settlement?->status === 'completed') {
+                throw ValidationException::withMessages(['status' => 'This order cannot be cancelled because its seller settlement has already completed.']);
+            }
+            if ($settlement?->status === 'processing') {
+                throw ValidationException::withMessages(['status' => 'This order cannot be cancelled while its seller settlement is processing.']);
             }
 
             $items = $lockedOrder->items()->lockForUpdate()->get();
@@ -121,92 +288,15 @@ class CheckoutService
 
             $lockedOrder->update(['status' => 'cancelled', 'cancelled_at' => now()]);
 
+            if ($settlement?->status === 'scheduled') {
+                $settlement->forceFill([
+                    'status' => 'failed',
+                    'failure_reason' => 'The seller order was cancelled before simulated settlement.',
+                ])->save();
+            }
+
             return $lockedOrder->refresh();
         }, 3);
-    }
-
-    private function placeCoffeeItemOrder(User $buyer, CartItem $item): Order
-    {
-        $market = Market::query()->with('lot')->lockForUpdate()->find($item->cartable_id);
-        if (! $market || ! $market->lot || (int) $market->lot_id !== (int) $item->physical_lot_id
-            || (int) ($item->listing_snapshot['seller_id'] ?? 0) !== (int) $market->user_id
-            || ! $market->lot->isMarketEligible()
-            || (int) $market->user_id !== (int) $market->lot->user_id) {
-            throw ValidationException::withMessages(['cart' => 'A coffee listing or its linked physical lot is no longer eligible. Review your cart.']);
-        }
-
-        $this->cart->validateCoffeeListing($market, (int) $buyer->id, (float) $item->quantity);
-        $quantity = WeightMath::toHundredths($item->quantity);
-        $minimum = WeightMath::toHundredths($market->minimum_order_quantity ?? 0);
-        $available = $market->available_quantity !== null
-            ? WeightMath::toHundredths($market->available_quantity)
-            : max(WeightMath::toHundredths($market->quantity) - WeightMath::toHundredths($market->reserved_quantity), 0);
-        $reserved = WeightMath::toHundredths($market->reserved_quantity ?? 0);
-        $listed = WeightMath::toHundredths($market->quantity ?? 0);
-
-        if ($quantity < $minimum) {
-            throw ValidationException::withMessages(['cart' => "The quantity for {$market->lot_code} is below its minimum order of {$market->minimum_order_quantity} {$market->unit}."]);
-        }
-        if ($quantity <= 0 || $quantity > $available || $available + $reserved > $listed) {
-            throw ValidationException::withMessages(['cart' => "The available quantity for {$market->lot_code} changed. Update the cart and try again."]);
-        }
-
-        $unitPrice = (float) $market->price_per_unit;
-        if ($unitPrice <= 0 || ! $market->currency) {
-            throw ValidationException::withMessages(['cart' => "The listing {$market->lot_code} does not have valid current price terms."]);
-        }
-
-        $subtotal = round((float) $item->quantity * $unitPrice, 4);
-        $reference = 'COF-'.strtoupper(substr(hash('sha256', $buyer->id.':'.$item->id), 0, 18));
-        $existing = Order::query()->where('order_reference', $reference)->first();
-        if ($existing) {
-            return $existing;
-        }
-
-        $requirements = $item->requirements ?? [];
-        $notes = collect([
-            ! empty($requirements['packaging']) ? 'Packaging: '.$requirements['packaging'] : null,
-            $requirements['notes'] ?? null,
-        ])->filter()->implode("\n\n");
-
-        $order = Order::query()->create([
-            'order_reference' => $reference,
-            'buyer_id' => $buyer->id,
-            'seller_id' => $market->user_id,
-            'status' => 'pending',
-            'currency' => strtoupper((string) $market->currency),
-            'subtotal' => $subtotal,
-            'delivery_cost' => null,
-            'other_charges' => null,
-            'total_amount' => $subtotal,
-            'payment_status' => 'pending',
-            'payment_terms' => $market->payment_terms,
-            'delivery_method' => $market->delivery_method,
-            'delivery_address' => $requirements['destination'] ?? $market->delivery_location,
-            'delivery_country' => null,
-            'delivery_contact' => $buyer->telephone,
-            'incoterm' => $requirements['incoterm'] ?? $market->incoterm,
-            'expected_delivery_date' => $requirements['preferred_delivery_date'] ?? null,
-            'buyer_notes' => $notes ?: null,
-        ]);
-
-        OrderItem::query()->create([
-            'order_id' => $order->id,
-            'market_id' => $market->id,
-            'lot_id' => $market->lot_id,
-            'quantity' => $item->quantity,
-            'unit' => $market->unit ?: $item->unit ?: 'kg',
-            'unit_price' => $unitPrice,
-            'price_basis' => data_get($market->metadata, 'pricing_basis') ?: $market->pricing_type,
-            'subtotal' => $subtotal,
-        ]);
-
-        $market->forceFill([
-            'available_quantity' => WeightMath::fromHundredths($available - $quantity),
-            'reserved_quantity' => WeightMath::fromHundredths($reserved + $quantity),
-        ])->save();
-
-        return $order->load(['buyer', 'seller', 'items.market.lot', 'items.lot']);
     }
 
     private function placeItemOrder(User $buyer, CartItem $item, string $paymentMethod, array $delivery, ?array $card): Order

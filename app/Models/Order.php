@@ -19,6 +19,7 @@ class Order extends Model
      */
     protected $fillable = [
         'order_reference',
+        'payment_id',
         'buyer_id',
         'seller_id',
         'status',
@@ -81,6 +82,16 @@ class Order extends Model
     public function buyer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'buyer_id');
+    }
+
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class);
+    }
+
+    public function sellerSettlement(): HasOne
+    {
+        return $this->hasOne(SellerSettlement::class);
     }
 
     /**

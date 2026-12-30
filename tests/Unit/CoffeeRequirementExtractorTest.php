@@ -35,6 +35,18 @@ class CoffeeRequirementExtractorTest extends TestCase
         }
     }
 
+    public function test_coffee_grade_is_extracted_from_query_so_near_grade_listings_can_be_ranked(): void
+    {
+        $actual = (new CoffeeRequirementExtractor)->normalize([
+            'query' => 'Find me Robusta AA grade',
+        ]);
+
+        $this->assertSame([
+            'coffee_type' => 'Robusta',
+            'grade' => 'AA',
+        ], $actual);
+    }
+
     public function test_structured_values_are_canonicalized_and_repeated_terms_are_removed_from_query(): void
     {
         $actual = (new CoffeeRequirementExtractor)->normalize([

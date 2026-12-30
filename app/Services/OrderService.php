@@ -26,7 +26,7 @@ class OrderService
     public function ordersForUser(int $userId): Collection
     {
         return Order::query()
-            ->with(['buyer', 'seller', 'items.market.lot', 'items.lot'])
+            ->with(['buyer', 'seller', 'items.market.lot', 'items.lot', 'payment', 'sellerSettlement'])
             ->where(fn (Builder $query) => $query->where('buyer_id', $userId)->orWhere('seller_id', $userId))
             ->latest()
             ->get();

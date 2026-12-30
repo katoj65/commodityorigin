@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\About\AboutController;
 use App\Http\Controllers\Admin\LotBatchReconciliationController;
+use App\Http\Controllers\Admin\DemoSettlementController;
 use App\Http\Controllers\Agent\AgentController;
 use App\Http\Controllers\AI\AiChatController;
 use App\Http\Controllers\Analysis\AnalysisController;
@@ -447,17 +448,25 @@ Route::middleware([
     });
 
     // Checkout workspace routes. Any authenticated user may buy.
+    Route::get('/cart', [CheckoutController::class, 'index'])->name('checkout.index');
+    Route::get('/checkout', [CheckoutController::class, 'confirmation'])->name('checkout.confirmation');
     Route::prefix('checkout')->name('checkout.')->group(function () {
-        Route::get('/', [CheckoutController::class, 'index'])->name('index');
         Route::post('/items', [CheckoutController::class, 'store'])->name('items.store');
         Route::patch('/items/{cartItem}', [CheckoutController::class, 'update'])->name('items.update');
         Route::delete('/items/{cartItem}', [CheckoutController::class, 'destroy'])->name('items.destroy');
         Route::delete('/items', [CheckoutController::class, 'clear'])->name('clear');
-        Route::get('/confirmation', [CheckoutController::class, 'confirmation'])->name('confirmation');
         Route::post('/purchase-requests', [CheckoutController::class, 'submitCoffeeRequests'])->name('requests.store');
         Route::post('/confirmation', [CheckoutController::class, 'placeOrder'])->name('placeOrder');
         Route::get('/order-confirmed', [CheckoutController::class, 'orderConfirmed'])->name('orderConfirmed');
     });
+
+    Route::prefix('admin/demo-settlements')->name('admin.demo-settlements.')
+        ->middleware('role:admin')
+        ->controller(DemoSettlementController::class)
+        ->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::post('/simulate', 'simulate')->name('simulate');
+        });
 
     // Orders — buyers post requests and sellers post offers open; the
     // other side expresses intent to fulfill them, and the creator

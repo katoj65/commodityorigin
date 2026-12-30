@@ -31,6 +31,20 @@ const quantityGroups = computed(() => {
     props.items.forEach((item) => groups.set(item.unit, (groups.get(item.unit) || 0) + Number(item.quantity || 0)));
     return [...groups.entries()].map(([unit, quantity]) => ({ unit, quantity }));
 });
+const sellerGroups = computed(() => {
+    const groups = new Map();
+    props.items.forEach((item) => {
+        const key = item.seller_reference ?? item.seller_name ?? 'seller-unavailable';
+        if (!groups.has(key)) groups.set(key, { key, seller: item.seller_name || 'Seller not recorded', items: [], totals: new Map() });
+        const group = groups.get(key);
+        group.items.push(item);
+        if (item.currency && item.current_line_total !== null && item.current_line_total !== undefined) {
+            group.totals.set(item.currency, (group.totals.get(item.currency) || 0) + Number(item.current_line_total));
+        }
+    });
+    return [...groups.values()].map((group) => ({ ...group, totals: [...group.totals.entries()].map(([currency, total]) => ({ currency, total })) }));
+});
+const hasMixedCurrencies = computed(() => totalsByCurrency.value.length > 1);
 const hasUnavailableItems = computed(() => props.items.some((item) => item.availability_status !== 'available' || item.quantity > item.available_quantity || item.quantity < item.minimum_order_quantity));
 const hasMixedCart = computed(() => props.items.some((item) => item.cartable_type === 'market') && props.items.some((item) => item.cartable_type !== 'market'));
 
@@ -129,8 +143,13 @@ function confirmClear() {
             <!-- ── Cart ───────────────────────────────────────────────────── -->
             <div v-else class="cart-grid">
                 <section class="cart-items">
+                    <section v-for="group in sellerGroups" :key="group.key" class="cart-seller-group">
+                        <header class="cart-seller-group__header">
+                            <div><span>Seller</span><h2>{{ group.seller }}</h2></div>
+                            <strong v-for="total in group.totals" :key="total.currency">Seller subtotal · {{ formatCurrency(total.total, total.currency) }}</strong>
+                        </header>
                     <article
-                        v-for="item in items"
+                        v-for="item in group.items"
                         :key="item.id"
                         class="cart-item"
                         :class="{ 'cart-item--pending': pendingId === item.id, 'cart-item--unavailable': item.availability_status !== 'available' }"
@@ -193,6 +212,7 @@ function confirmClear() {
                             </div>
                         </div>
                     </article>
+                    </section>
                 </section>
 
                 <aside class="cart-summary">
@@ -208,9 +228,10 @@ function confirmClear() {
                         <p v-if="!totalsByCurrency.length" class="cart-summary__note">Some items do not have a recorded currency, so no combined estimate is shown.</p>
                         <p class="cart-summary__note"><el-icon><Lock /></el-icon><span>Adding to cart does not reserve stock. Seller quotation and agreement are required before an order.</span></p>
                         <p v-if="hasMixedCart" class="cart-summary__note">Review coffee listings and store products in separate checkout sessions.</p>
+                        <p v-if="hasMixedCurrencies" class="cart-summary__note">A demo checkout requires one currency. Remove listings in another currency before continuing.</p>
 
-                        <Link :href="hasUnavailableItems || hasMixedCart ? route('checkout.index') : route('checkout.confirmation')" class="cart-btn cart-btn--solid cart-summary__checkout" :class="{ 'cart-btn--disabled': hasUnavailableItems || hasMixedCart }" :aria-disabled="hasUnavailableItems || hasMixedCart">
-                            {{ hasUnavailableItems ? 'Correct Availability' : (hasMixedCart ? 'Separate Cart Items' : 'Review Purchase') }} <el-icon><ArrowRight /></el-icon>
+                        <Link :href="hasUnavailableItems || hasMixedCart || hasMixedCurrencies ? route('checkout.index') : route('checkout.confirmation')" class="cart-btn cart-btn--solid cart-summary__checkout" :class="{ 'cart-btn--disabled': hasUnavailableItems || hasMixedCart || hasMixedCurrencies }" :aria-disabled="hasUnavailableItems || hasMixedCart || hasMixedCurrencies">
+                            {{ hasUnavailableItems ? 'Correct Availability' : (hasMixedCart ? 'Separate Cart Items' : (hasMixedCurrencies ? 'Use one currency' : 'Proceed to checkout')) }} <el-icon><ArrowRight /></el-icon>
                         </Link>
 
                         <p class="cart-summary__foot">Shipping and other charges are confirmed with the seller.</p>
@@ -254,7 +275,14 @@ function confirmClear() {
 
 .cart-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(290px, .85fr); align-items: start; gap: 16px; }
 .cart-items { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
+.cart-seller-group { min-width: 0; overflow: hidden; border: 1px solid var(--cart-border); border-radius: 7px; background: var(--dp-surface-container-lowest); }
+.cart-seller-group__header { display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 13px; border-bottom: 1px solid var(--cart-border); background: var(--dp-surface-container-low); }
+.cart-seller-group__header span { color: var(--dp-on-surface-variant); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.cart-seller-group__header h2 { margin: 2px 0 0; color: var(--dp-on-surface); font-size: 14px; font-weight: 700; }
+.cart-seller-group__header > strong { color: var(--dp-on-surface); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
 .cart-item { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 14px; padding: 14px; border: 1px solid var(--cart-border); border-radius: 7px; background: var(--dp-surface-container-lowest); transition: border-color 140ms ease, opacity 140ms ease, background 140ms ease; }
+.cart-seller-group .cart-item { border: 0; border-radius: 0; border-bottom: 1px solid var(--cart-border); }
+.cart-seller-group .cart-item:last-child { border-bottom: 0; }
 .cart-item:hover { border-color: var(--dp-outline); }
 .cart-item--pending { opacity: .6; pointer-events: none; }
 .cart-item--unavailable { background: var(--dp-surface-container-low); }
@@ -323,6 +351,7 @@ function confirmClear() {
     .cart-header__actions { width: 100%; }
     .cart-grid { gap: 12px; }
     .cart-item { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; padding: 11px; }
+    .cart-seller-group__header { align-items: flex-start; flex-direction: column; }
     .cart-item__media { width: 56px; height: 56px; }
     .cart-item__top { padding-right: 0; }
     .cart-item__actions { flex-direction: column-reverse; align-items: flex-end; }

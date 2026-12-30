@@ -12,6 +12,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use App\Agents\BeanOriginChatAgent;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
@@ -46,6 +47,165 @@ class AiChatTest extends TestCase
         $this->assertDatabaseHas('ai_chats', ['user_id' => $user->id, 'role' => 'user', 'message' => 'Find Arabica listings']);
         $this->assertDatabaseHas('ai_chats', ['user_id' => $user->id, 'role' => 'assistant', 'message' => 'No eligible public listings matched those requirements on Bean Origin. You can adjust your search and try again.']);
         $this->assertDatabaseCount('ai_chats', 2);
+    }
+
+    public function test_streamed_chat_sends_text_deltas_and_saves_the_complete_exchange(): void
+    {
+        $user = User::factory()->create();
+        BeanOriginChatAgent::fake(['A streamed reply.']);
+
+        $response = $this->actingAs($user)
+            ->withHeader('Accept', 'text/event-stream')
+            ->post(route('chat.messages.store'), [
+                'message' => 'Hello',
+                'request_id' => (string) str()->uuid(),
+            ])
+            ->assertOk();
+
+        $this->assertStringContainsString('text/event-stream', (string) $response->headers->get('Content-Type'));
+        $stream = $response->streamedContent();
+        $this->assertStringContainsString('event: delta', $stream);
+        $this->assertStringContainsString('A streamed reply.', $stream);
+        $this->assertStringContainsString('event: complete', $stream);
+        $this->assertDatabaseCount('ai_chats', 2);
+    }
+
+    public function test_streamed_provider_retry_resets_partial_text_before_retrying(): void
+    {
+        $user = User::factory()->create();
+        $attempt = 0;
+        BeanOriginChatAgent::fake(function () use (&$attempt): string {
+            $attempt++;
+            if ($attempt === 1) {
+                throw ProviderOverloadedException::forProvider('openrouter', 503, new \RuntimeException('Busy'));
+            }
+
+            return 'Recovered streamed reply.';
+        });
+
+        $response = $this->actingAs($user)
+            ->withHeader('Accept', 'text/event-stream')
+            ->post(route('chat.messages.store'), [
+                'message' => 'Hello',
+                'request_id' => (string) str()->uuid(),
+            ])
+            ->assertOk();
+
+        $stream = $response->streamedContent();
+        $this->assertStringContainsString('event: reset', $stream);
+        $this->assertStringContainsString('Recovered streamed reply.', $stream);
+        $this->assertDatabaseCount('ai_chats', 2);
+        $this->assertSame(2, $attempt);
+    }
+
+    public function test_stream_request_keeps_validation_failures_as_json(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->withHeader('Accept', 'application/json, text/event-stream')
+            ->post(route('chat.messages.store'), [
+                'message' => '',
+                'request_id' => (string) str()->uuid(),
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('message');
+    }
+
+    public function test_chat_performance_log_contains_timings_without_message_content(): void
+    {
+        $user = User::factory()->create();
+        $requestId = (string) str()->uuid();
+        BeanOriginChatAgent::fake(['A measurable reply.']);
+        Log::shouldReceive('info')->once()->with('AI chat performance.', \Mockery::on(function (array $context) use ($requestId): bool {
+            return ($context['request_id'] ?? null) === $requestId
+                && isset($context['total_ms'], $context['database_query_count'], $context['database_ms'], $context['provider_steps'])
+                && ! array_key_exists('message', $context)
+                && ! array_key_exists('prompt', $context)
+                && ! array_key_exists('api_key', $context);
+        }));
+
+        $this->actingAs($user)->postJson(route('chat.messages.store'), [
+            'message' => 'This private prompt should not appear in logs.',
+            'request_id' => $requestId,
+        ])->assertOk();
+    }
+
+    public function test_streamed_discovery_preserves_tool_results_and_saved_cards(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->createDiscoveryListing($seller);
+        BeanOriginChatAgent::fake([
+            new ToolCall('stream-discovery-call', 'SearchCoffeeListings', ['coffee_type' => 'Robusta']),
+            'I found one eligible listing.',
+        ]);
+
+        $response = $this->actingAs($buyer)
+            ->withHeader('Accept', 'text/event-stream')
+            ->post(route('chat.messages.store'), [
+                'message' => 'Find Robusta coffee',
+                'request_id' => (string) str()->uuid(),
+            ])
+            ->assertOk();
+
+        $stream = $response->streamedContent();
+        $this->assertStringContainsString('event: complete', $stream);
+        $this->assertStringContainsString('CHAT-ROBUSTA-1', $stream);
+        $this->assertDatabaseHas('ai_chats', [
+            'user_id' => $buyer->id,
+            'role' => 'assistant',
+            'message' => 'I found 1 coffee listing on Bean Origin. Review the product cards below to check the recorded details. If one meets your needs, choose a quantity and add it to your cart.',
+        ]);
+    }
+
+    public function test_identical_search_tool_calls_in_one_request_reuse_discovery_results(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->createDiscoveryListing($seller);
+        BeanOriginChatAgent::fake([
+            new ToolCall('duplicate-search-one', 'SearchCoffeeListings', ['coffee_type' => 'Robusta']),
+            new ToolCall('duplicate-search-two', 'SearchCoffeeListings', ['coffee_type' => 'Robusta']),
+            'I found one eligible listing.',
+        ]);
+        $marketSelects = 0;
+        Event::listen(\Illuminate\Database\Events\QueryExecuted::class, function ($query) use (&$marketSelects): void {
+            if (str_contains(strtolower($query->sql), 'from "markets"') || str_contains(strtolower($query->sql), 'from `markets`')) {
+                $marketSelects++;
+            }
+        });
+
+        $this->send($buyer, 'Find Robusta coffee')->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(1, $marketSelects);
+    }
+
+    public function test_shared_chat_history_does_not_rebuild_legacy_discovery_snapshots(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $this->createDiscoveryListing($seller);
+        $requestId = (string) str()->uuid();
+        AiChat::query()->create([
+            'user_id' => $buyer->id,
+            'role' => 'user',
+            'status' => 'sent',
+            'request_id' => $requestId,
+            'message' => 'Find Robusta coffee from Uganda.',
+        ]);
+        $assistant = AiChat::query()->create([
+            'user_id' => $buyer->id,
+            'role' => 'assistant',
+            'status' => 'sent',
+            'request_id' => $requestId,
+            'message' => 'Older reply without cards.',
+        ]);
+
+        $sharedMessages = app(AiChatService::class)->messagesForUser($buyer->id, rebuildLegacyDiscovery: false);
+
+        $this->assertNull($sharedMessages->firstWhere('id', $assistant->id)->discovery_data);
+        $this->assertSame('Older reply without cards.', $sharedMessages->firstWhere('id', $assistant->id)->message);
     }
 
     public function test_authenticated_json_submission_returns_and_persists_the_exchange_without_inertia_navigation(): void
@@ -148,7 +308,7 @@ class AiChatTest extends TestCase
             'discovery_data' => ['criteria' => ['coffee_type' => 'Robusta'], 'count' => 0, 'results' => []],
         ]);
 
-        $messages = app(AiChatService::class)->messagesForUser($buyer->id);
+        $messages = app(AiChatService::class)->messagesForUser($buyer->id, rebuildLegacyDiscovery: true);
         $renderedAssistant = $messages->firstWhere('id', $assistant->id);
 
         $this->assertSame(1, $renderedAssistant->discovery_data['count']);
@@ -180,7 +340,7 @@ class AiChatTest extends TestCase
             'message' => 'No results found.',
         ]);
 
-        $renderedAssistant = app(AiChatService::class)->messagesForUser($buyer->id)->firstWhere('id', $assistant->id);
+        $renderedAssistant = app(AiChatService::class)->messagesForUser($buyer->id, rebuildLegacyDiscovery: true)->firstWhere('id', $assistant->id);
 
         $this->assertSame('Robusta', $renderedAssistant->discovery_data['criteria']['coffee_type']);
         $this->assertSame('CHAT-ROBUSTA-1', $renderedAssistant->discovery_data['results'][0]['listing_reference']);
@@ -229,6 +389,122 @@ class AiChatTest extends TestCase
             && str_contains($prompt->agent->instructions, 'historical snapshot')
             && str_contains($prompt->agent->instructions, 'CHAT-ROBUSTA-1')
             && str_contains($prompt->agent->instructions, 're-run search_coffee_listings'));
+    }
+
+    public function test_ai_comparison_revalidates_two_selected_listings_and_highlights_its_recommendation(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $first = $this->createDiscoveryListing($seller, 'CHAT-R-101', 'Natural', 7.5);
+        $second = $this->createDiscoveryListing($seller, 'CHAT-R-102', 'Washed', 8.25);
+        $results = app(\App\Services\CoffeeDiscoveryService::class)->search([
+            'coffee_type' => 'Robusta',
+            'origin_country' => 'Uganda',
+        ], $buyer->id);
+        $this->saveComparisonContext($buyer, $results);
+        BeanOriginChatAgent::fake([
+            'I would prioritize CHAT-R-102 because its recorded details best suit the stated requirements.',
+        ]);
+
+        $response = $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'Compare CHAT-R-101 and CHAT-R-102 for my Robusta Uganda requirements.',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk()
+            ->assertJsonPath('messages.1.discovery_data.is_comparison', true)
+            ->assertJsonPath('messages.1.discovery_data.count', 2)
+            ->assertJsonPath('messages.1.discovery_data.recommended_listing_id', $second->id)
+            ->assertJsonPath('messages.1.discovery_data.results.0.can_buy', true);
+
+        $this->assertEqualsCanonicalizing(
+            [$first->id, $second->id],
+            array_column($response->json('messages.1.discovery_data.results'), 'listing_id'),
+        );
+        BeanOriginChatAgent::assertPrompted(fn ($prompt) => str_contains($prompt->agent->instructions, 'Current listing data JSON:')
+            && str_contains($prompt->agent->instructions, 'Do not recommend by lowest price alone')
+            && str_contains($prompt->agent->instructions, 'strengths and weaknesses')
+            && str_contains($prompt->agent->instructions, 'trade-off'));
+    }
+
+    public function test_ai_comparison_revalidates_three_selected_listings_and_recommends_only_an_exact_match(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $first = $this->createDiscoveryListing($seller, 'CHAT-R-201', 'Natural', 7.5);
+        $second = $this->createDiscoveryListing($seller, 'CHAT-R-202', 'Washed', 8.25);
+        $third = $this->createDiscoveryListing($seller, 'CHAT-R-203', 'Honey', 9.0);
+        $results = app(\App\Services\CoffeeDiscoveryService::class)->search([
+            'coffee_type' => 'Robusta',
+            'origin_country' => 'Uganda',
+        ], $buyer->id);
+        $this->saveComparisonContext($buyer, $results);
+        BeanOriginChatAgent::fake([
+            'All three meet your stated origin and coffee type. Their processing methods and asking prices differ. Recommendation: CHAT-R-203',
+        ]);
+
+        $response = $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'Compare CHAT-R-201, CHAT-R-202, and CHAT-R-203.',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk()
+            ->assertJsonPath('messages.1.discovery_data.is_comparison', true)
+            ->assertJsonPath('messages.1.discovery_data.count', 3)
+            ->assertJsonPath('messages.1.discovery_data.recommended_listing_id', $third->id);
+
+        $this->assertEqualsCanonicalizing(
+            [$first->id, $second->id, $third->id],
+            array_column($response->json('messages.1.discovery_data.results'), 'listing_id'),
+        );
+    }
+
+    public function test_ai_comparison_never_highlights_an_alternative_as_the_recommendation(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $exact = $this->createDiscoveryListing($seller, 'CHAT-R-301');
+        $alternative = $this->createDiscoveryListing($seller, 'CHAT-R-302');
+        $alternative->update(['metadata' => ['type' => 'Robusta', 'origin' => 'Kenya']]);
+        $results = app(\App\Services\CoffeeDiscoveryService::class)->search([
+            'coffee_type' => 'Robusta',
+            'origin_country' => 'Uganda',
+        ], $buyer->id);
+        $this->saveComparisonContext($buyer, $results);
+        BeanOriginChatAgent::fake([
+            'The Kenya listing does not meet your Uganda origin requirement. Recommendation: CHAT-R-302',
+        ]);
+
+        $response = $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'Compare CHAT-R-301 and CHAT-R-302 for Robusta from Uganda.',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk()
+            ->assertJsonPath('messages.1.discovery_data.recommended_listing_id', $exact->id);
+
+        $this->assertSame('alternative', collect($response->json('messages.1.discovery_data.results'))
+            ->firstWhere('listing_id', $alternative->id)['match']);
+        $this->assertStringNotContainsString('CHAT-R-302', $response->json('messages.1.message'));
+    }
+
+    public function test_ai_comparison_fallback_uses_price_only_when_recorded_specifications_are_equal(): void
+    {
+        $seller = User::factory()->create(['role' => 'seller', 'trade_role' => 'seller']);
+        $buyer = User::factory()->create(['role' => 'buyer', 'trade_role' => 'buyer']);
+        $first = $this->createDiscoveryListing($seller, 'CHAT-R-401', 'Natural', 8.0);
+        $second = $this->createDiscoveryListing($seller, 'CHAT-R-402', 'Natural', 6.5);
+        $results = app(\App\Services\CoffeeDiscoveryService::class)->search([
+            'coffee_type' => 'Robusta',
+            'origin_country' => 'Uganda',
+        ], $buyer->id);
+        $this->saveComparisonContext($buyer, $results);
+        BeanOriginChatAgent::fake([
+            'Both exact matches have the same recorded origin, processing, grade, and delivery information.',
+        ]);
+
+        $response = $this->actingAs($buyer)->postJson(route('chat.messages.store'), [
+            'message' => 'Compare CHAT-R-401 and CHAT-R-402 for Robusta from Uganda.',
+            'request_id' => (string) str()->uuid(),
+        ])->assertOk()
+            ->assertJsonPath('messages.1.discovery_data.recommended_listing_id', $second->id);
+
+        $this->assertStringContainsString('lower asking price', $response->json('messages.1.message'));
+        $this->assertNotSame($first->id, $response->json('messages.1.discovery_data.recommended_listing_id'));
     }
 
     public function test_json_submission_replay_returns_the_original_exchange_without_duplicate_records(): void
@@ -286,7 +562,7 @@ class AiChatTest extends TestCase
         Sleep::assertSleptTimes(1);
     }
 
-    public function test_repeated_503_responses_exhaust_four_total_attempts_without_saving_messages(): void
+    public function test_repeated_503_responses_exhaust_three_total_attempts_without_saving_messages(): void
     {
         $user = User::factory()->create();
         Http::fake(fn () => Http::response(['error' => ['message' => 'busy']], 503, ['Retry-After' => '1']));
@@ -295,41 +571,42 @@ class AiChatTest extends TestCase
             ->assertRedirect(route('chat.index'))
             ->assertSessionHasErrors('message');
 
-        Http::assertSentCount(4);
+        Http::assertSentCount(3);
         $this->assertDatabaseCount('ai_chats', 0);
-        Sleep::assertSleptTimes(3);
+        Sleep::assertSleptTimes(2);
     }
 
     public function test_retry_after_date_header_is_respected(): void
     {
         $user = User::factory()->create();
-        $retryAfter = gmdate('D, d M Y H:i:s', time() + 4).' GMT';
+        $retryAfter = gmdate('D, d M Y H:i:s', time() + 1).' GMT';
         Http::fakeSequence()->push(['error' => ['message' => 'busy']], 503, ['Retry-After' => $retryAfter])
             ->push(['choices' => [['message' => ['content' => 'Recovered.']]]], 200);
 
         $this->send($user, 'Hello')->assertRedirect()->assertSessionHasNoErrors();
 
         Http::assertSentCount(2);
-        Sleep::assertSlept(fn ($duration) => $duration->totalMicroseconds >= 3_000_000, 1);
+        Sleep::assertSlept(fn ($duration) => $duration->totalMicroseconds >= 500_000, 1);
     }
 
-    public function test_retry_sleep_never_exceeds_eight_second_budget_when_next_backoff_does_not_fit(): void
+    public function test_retry_sleep_never_exceeds_two_and_a_half_second_budget_when_next_backoff_does_not_fit(): void
     {
         $user = User::factory()->create();
         Http::fakeSequence()
-            ->push(['error' => ['message' => 'busy']], 503, ['Retry-After' => '7'])
+            ->push(['error' => ['message' => 'busy']], 503, ['Retry-After' => '2'])
             ->push(['error' => ['message' => 'busy']], 503)
             ->push(['error' => ['message' => 'busy']], 503);
 
         $this->send($user, 'Hello')->assertSessionHasErrors('message');
 
-        Http::assertSentCount(3);
+        $this->assertGreaterThanOrEqual(2, Http::recorded()->count());
+        $this->assertLessThanOrEqual(3, Http::recorded()->count());
         $totalWaitMs = 0;
         Sleep::assertSlept(function ($duration) use (&$totalWaitMs): bool {
             $totalWaitMs += $duration->totalMicroseconds / 1000;
             return true;
-        }, 2);
-        $this->assertLessThanOrEqual(8000, $totalWaitMs);
+        });
+        $this->assertLessThanOrEqual(2500, $totalWaitMs);
         $this->assertDatabaseCount('ai_chats', 0);
     }
 
@@ -585,12 +862,12 @@ class AiChatTest extends TestCase
         BeanOriginChatAgent::fake($replies);
     }
 
-    private function createDiscoveryListing(User $seller): void
+    private function createDiscoveryListing(User $seller, string $reference = 'CHAT-ROBUSTA-1', string $process = 'Natural', float $price = 7.5): \App\Models\Market
     {
         $lot = \App\Models\Lot::query()->create([
             'user_id' => $seller->id,
-            'lot_number' => 'CHAT-ROBUSTA-1',
-            'process' => 'Natural',
+            'lot_number' => $reference,
+            'process' => $process,
             'grade' => 'AA',
             'variety' => 'Robusta',
             'origin' => 'Uganda',
@@ -599,19 +876,45 @@ class AiChatTest extends TestCase
             'net_weight_kg' => 1200,
             'status' => 'listing_ready',
         ]);
-        \App\Models\Market::query()->create([
+        return \App\Models\Market::query()->create([
             'lot_id' => $lot->id,
             'user_id' => $seller->id,
-            'title' => 'Uganda Robusta Natural',
+            'title' => "Uganda Robusta {$process}",
             'quantity' => 1200,
             'available_quantity' => 1200,
             'unit' => 'kg',
             'currency' => 'USD',
-            'price_per_unit' => 7.5,
+            'price_per_unit' => $price,
             'minimum_order_quantity' => 50,
             'status' => 'live',
             'is_public' => true,
             'metadata' => ['type' => 'Robusta', 'origin' => 'Uganda'],
+        ]);
+    }
+
+    /** @param array<int, array<string, mixed>> $results */
+    private function saveComparisonContext(User $buyer, array $results): void
+    {
+        $requestId = (string) str()->uuid();
+        AiChat::query()->create([
+            'user_id' => $buyer->id,
+            'role' => 'user',
+            'status' => 'sent',
+            'request_id' => $requestId,
+            'message' => 'Find Robusta coffee from Uganda',
+        ]);
+        AiChat::query()->create([
+            'user_id' => $buyer->id,
+            'role' => 'assistant',
+            'status' => 'sent',
+            'request_id' => $requestId,
+            'message' => 'I found current listings.',
+            'discovery_data' => [
+                'criteria' => ['coffee_type' => 'Robusta', 'origin_country' => 'Uganda'],
+                'count' => count($results),
+                'results' => $results,
+                'captured_at' => now()->toIso8601String(),
+            ],
         ]);
     }
 }

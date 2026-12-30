@@ -1,10 +1,14 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { DataAnalysis, Location, Search, ShoppingCart, Shop, Sell, TrendCharts, Trophy, Files, List, Medal } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import FilterForm from '@/Components/Marketplace/FilterForm.vue';
 import BuyerRequestDialog from '@/Components/Modals/BuyerRequestDialog.vue';
+import {
+    clearMarketplaceDiscoveryContext,
+    loadMarketplaceDiscoveryContext,
+} from '@/Components/Chat/discoveryResults.js';
 
 const props = defineProps({
     markets: { type: Array, default: () => [] },
@@ -15,6 +19,12 @@ const props = defineProps({
 });
 
 const requestDialogOpen = ref(false);
+const page = usePage();
+const userId = page.props.auth?.user?.id;
+const sessionStorageForDiscovery = (() => {
+    try { return globalThis.sessionStorage; } catch { return null; }
+})();
+const discoveryContext = ref(loadMarketplaceDiscoveryContext(sessionStorageForDiscovery, userId));
 const searchDraft = ref('');
 const typeDraft = ref('');
 const originDraft = ref('');
@@ -23,6 +33,24 @@ const selectedType = ref('');
 const selectedOrigin = ref('');
 const currentPage = ref(1);
 const pageSize = 10;
+
+const discoveryCriteriaSummary = computed(() => {
+    const criteria = discoveryContext.value?.criteria || {};
+    const labels = [
+        ['coffee_type', 'Coffee'], ['grade', 'Grade'], ['origin_country', 'Origin'],
+        ['region', 'Region'], ['processing_method', 'Processing'], ['variety', 'Variety'],
+        ['farm_name', 'Farm'], ['seller_name', 'Seller'], ['incoterm', 'Incoterm'],
+        ['delivery_destination', 'Delivery'], ['pricing_basis', 'Price basis'], ['query', 'Search'],
+    ];
+    const parts = labels.filter(([key]) => criteria[key]).map(([key, label]) => `${label}: ${criteria[key]}`);
+    if (criteria.minimum_quantity !== undefined) {
+        parts.push(`Quantity: ${criteria.minimum_quantity} ${criteria.quantity_unit || 'unit'}`);
+    }
+    if (criteria.maximum_price !== undefined) {
+        parts.push(`Budget: ${criteria.currency || 'currency not specified'} ${criteria.maximum_price}${criteria.price_unit ? `/${criteria.price_unit}` : ''}`);
+    }
+    return parts.join(' · ');
+});
 
 const typeOptions = computed(() => [...new Set(props.markets.map((item) => item.type).filter(Boolean))].sort());
 const originOptions = computed(() => [...new Set(props.markets.map((item) => item.origin).filter(Boolean))].sort());
@@ -47,7 +75,11 @@ const stats = computed(() => {
 
 const filteredMarkets = computed(() => {
     const query = search.value.trim().toLowerCase();
+    const discoveryIds = discoveryContext.value?.listingIds?.length
+        ? new Set(discoveryContext.value.listingIds)
+        : null;
     return props.markets.filter((item) => {
+        if (discoveryIds && !discoveryIds.has(Number(item.id))) return false;
         if (selectedType.value && item.type !== selectedType.value) return false;
         if (selectedOrigin.value && item.origin !== selectedOrigin.value) return false;
         if (!query) return true;
@@ -73,6 +105,8 @@ function applyFilters() {
 }
 
 function clearFilters() {
+    clearMarketplaceDiscoveryContext(sessionStorageForDiscovery, userId);
+    discoveryContext.value = null;
     searchDraft.value = '';
     typeDraft.value = '';
     originDraft.value = '';
@@ -138,6 +172,12 @@ function originVolumeWidth(value) {
                 </div>
                 <span class="market-tabs__note"><el-icon><Files /></el-icon>Physical coffee market</span>
             </nav>
+
+            <div v-if="discoveryContext" class="market-ai-search-context">
+                <strong>Listings from your AI search</strong>
+                <span v-if="discoveryCriteriaSummary">{{ discoveryCriteriaSummary }}</span>
+                <span v-else>Showing the eligible listings returned in your chat search.</span>
+            </div>
 
             <section class="market-stats" aria-label="Market summary">
                 <article v-for="stat in stats" :key="stat.label" class="market-stat">
@@ -281,6 +321,9 @@ function originVolumeWidth(value) {
 
 <style scoped>
 .market-workspace { display: flex; flex-direction: column; gap: var(--dp-page-section-gap, 16px); color: var(--dp-on-surface); }
+.market-ai-search-context { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--dp-outline-variant); border-radius: 8px; background: var(--dp-surface-container-lowest); }
+.market-ai-search-context strong { color: var(--dp-on-surface); font-size: 12px; }
+.market-ai-search-context span { color: var(--dp-on-surface-variant); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
 .market-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
 .market-header h1 { margin: 0; font-family: var(--dp-font-sans); font-size: clamp(1.7rem, 2vw, 2.1rem); font-weight: 750; line-height: 1.2; }
 .market-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

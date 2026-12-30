@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Builder;
 
 class CoffeeDiscoveryService
 {
-    public function __construct(private readonly MarketService $markets)
-    {
+    public function __construct(
+        private readonly MarketService $markets,
+        private readonly AiChatPerformanceMetrics $performance,
+    ) {
     }
 
     /**
@@ -18,13 +20,28 @@ class CoffeeDiscoveryService
      * @param  array<string, mixed>  $criteria
      * @return array<int, array<string, mixed>>
      */
-    public function search(array $criteria, int $buyerId, int $limit = 10): array
+    public function search(array $criteria, int $buyerId, int $limit = 15): array
     {
         $query = trim((string) ($criteria['query'] ?? ''));
+        $listingIds = collect($criteria['listing_ids'] ?? [])
+            ->filter(fn ($id): bool => filter_var($id, FILTER_VALIDATE_INT) !== false && (int) $id > 0)
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->take(12)
+            ->values()
+            ->all();
         $buyerCanBuy = User::query()->whereKey($buyerId)->first()?->canBuyCoffee() ?? false;
 
+        $candidateFetchStartedAt = hrtime(true);
         $candidates = Market::query()
+            ->select([
+                'id', 'user_id', 'lot_id', 'title', 'metadata', 'unit',
+                'quantity', 'reserved_quantity', 'available_quantity', 'price_per_unit',
+                'minimum_order_quantity', 'currency', 'pricing_type', 'incoterm',
+                'delivery_location', 'delivery_terms', 'status', 'is_public',
+            ])
             ->publiclyDiscoverable()
+            ->when($listingIds !== [], fn (Builder $markets): Builder => $markets->whereIn('markets.id', $listingIds))
             ->where(fn (Builder $listings): Builder => $listings
                 ->whereNull('metadata->demo_data')
                 ->orWhere('metadata->demo_data', false))
@@ -34,7 +51,8 @@ class CoffeeDiscoveryService
                 'lot:id,user_id,lot_number,lot_name,origin,region,variety,grade,screen,process,status',
                 'offers' => fn ($offers) => $offers
                     ->where('status', 'open')
-                    ->whereNull('user_id'),
+                    ->whereNull('user_id')
+                    ->select(['id', 'market_id', 'offer_number', 'quantity', 'unit_price', 'currency', 'incoterm', 'status', 'user_id']),
             ])
             ->when($query !== '', fn (Builder $markets) => $markets->where(function (Builder $matches) use ($query): void {
                 $term = '%'.$query.'%';
@@ -67,19 +85,82 @@ class CoffeeDiscoveryService
             ->limit(100)
             ->get();
 
-        return $candidates
-            ->filter(fn (Market $market): bool => $this->markets->availableListingQuantity($market) > 0)
+        $this->performance->recordStage('discovery_candidate_fetch', (hrtime(true) - $candidateFetchStartedAt) / 1e6);
+        $this->performance->recordCount('discovery_candidates', $candidates->count());
+
+        $rankingStartedAt = hrtime(true);
+        $results = $candidates
             ->map(fn (Market $market): ?array => $this->match($market, $criteria, $buyerId, $buyerCanBuy))
             ->filter()
             ->sortByDesc('match_score')
-            ->take(max(1, min($limit, 12)))
+            ->take(max(1, min($limit, 25)))
             ->values()
-            ->map(function (array $result): array {
-                unset($result['match_score']);
-
-                return $result;
-            })
             ->all();
+
+        $this->performance->recordStage('discovery_filter_rank', (hrtime(true) - $rankingStartedAt) / 1e6);
+        $this->performance->recordCount('discovery_returned', count($results));
+
+        return $results;
+    }
+
+    /**
+     * Revalidate a bounded set of selected listing IDs through the same public
+     * eligibility and matching rules used for normal coffee discovery.
+     *
+     * @param  array<int, int|string>  $listingIds
+     * @param  array<string, mixed>  $criteria
+     * @return array<int, array<string, mixed>>
+     */
+    public function searchByListingIds(array $listingIds, int $buyerId, array $criteria = []): array
+    {
+        $ids = collect($listingIds)
+            ->filter(fn ($id): bool => filter_var($id, FILTER_VALIDATE_INT) !== false && (int) $id > 0)
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->take(12)
+            ->values()
+            ->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $criteria['listing_ids'] = $ids;
+
+        return $this->search($criteria, $buyerId, count($ids));
+    }
+
+    /**
+     * Resolve public listing references and then revalidate them with the same
+     * eligibility rules used by normal discovery.
+     *
+     * @param  array<int, string>  $references
+     * @param  array<string, mixed>  $criteria
+     * @return array<int, array<string, mixed>>
+     */
+    public function searchByListingReferences(array $references, int $buyerId, array $criteria = []): array
+    {
+        $references = collect($references)
+            ->filter(fn ($reference): bool => is_string($reference) && trim($reference) !== '')
+            ->map(fn (string $reference): string => trim($reference))
+            ->unique(fn (string $reference): string => mb_strtolower($reference))
+            ->take(3)
+            ->values()
+            ->all();
+
+        if ($references === []) {
+            return [];
+        }
+
+        $listingIds = Market::query()
+            ->publiclyDiscoverable()
+            ->whereHas('lot', fn (Builder $lots): Builder => $lots->whereIn('lot_number', $references))
+            ->limit(3)
+            ->pluck('markets.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        return $this->searchByListingIds($listingIds, $buyerId, $criteria);
     }
 
     /** @param array<string, mixed> $criteria
@@ -151,6 +232,8 @@ class CoffeeDiscoveryService
         $requested = collect($criteriaMap)->filter(fn (string $field, string $key): bool => filled($criteria[$key] ?? null));
         $matches = 0;
         $evaluated = 0;
+        $weightedScore = 0.0;
+        $totalWeight = 0.0;
         $requirements = [];
 
         foreach ($requested as $key => $field) {
@@ -168,6 +251,9 @@ class CoffeeDiscoveryService
             if ($matched) {
                 $matches++;
             }
+            $weight = $this->relevanceWeight($key);
+            $weightedScore += $weight * ($matched ? 1 : $this->specificationSimilarity($key, $wanted, $value));
+            $totalWeight += $weight;
             $requirements[] = [
                 'key' => $key,
                 'label' => $this->requirementLabel($key),
@@ -176,6 +262,7 @@ class CoffeeDiscoveryService
                     ? 'Linked offer term'
                     : $value,
                 'matched' => $matched,
+                'relevance_score' => (int) round(($matched ? 1 : $this->specificationSimilarity($key, $wanted, $value)) * 100),
             ];
         }
 
@@ -188,12 +275,19 @@ class CoffeeDiscoveryService
             if ($quantityMatched) {
                 $matches++;
             }
+            $quantitySimilarity = $requestedKg !== null && $requestedKg > 0 && $availableKg !== null
+                ? min(1, $availableKg / $requestedKg)
+                : ($requestedKg === 0 && $availableKg !== null ? 1 : 0);
+            $quantityWeight = $this->relevanceWeight('minimum_quantity');
+            $weightedScore += $quantityWeight * ($quantityMatched ? 1 : $quantitySimilarity);
+            $totalWeight += $quantityWeight;
             $requirements[] = [
                 'key' => 'minimum_quantity',
                 'label' => 'Available quantity',
                 'requested' => $quantityRequested.' '.($criteria['quantity_unit'] ?? $market->unit),
                 'actual' => $available.' '.$market->unit,
                 'matched' => $quantityMatched,
+                'relevance_score' => (int) round(($quantityMatched ? 1 : $quantitySimilarity) * 100),
             ];
         }
 
@@ -212,6 +306,21 @@ class CoffeeDiscoveryService
             if ($priceMatched) {
                 $matches++;
             }
+            $priceComparable = $requestedCurrency !== ''
+                && ($requestedPriceUnit === null || $this->sameQuantityUnit($requestedPriceUnit, (string) $market->unit))
+                && $market->price_per_unit !== null
+                && strtoupper((string) $market->currency) === $requestedCurrency;
+            $listingPriceSimilarity = $priceComparable
+                ? ((float) $market->price_per_unit <= $maximumPrice
+                    ? 1.0
+                    : ($maximumPrice > 0 && (float) $market->price_per_unit > 0
+                        ? min(1, $maximumPrice / (float) $market->price_per_unit)
+                        : 0.0))
+                : 0.0;
+            $priceSimilarity = $priceMatched ? 1.0 : $listingPriceSimilarity;
+            $priceWeight = $this->relevanceWeight('maximum_price');
+            $weightedScore += $priceWeight * $priceSimilarity;
+            $totalWeight += $priceWeight;
             $requirements[] = [
                 'key' => 'maximum_price',
                 'label' => 'Budget',
@@ -224,6 +333,7 @@ class CoffeeDiscoveryService
                         ? 'Offer '.$matchingOffer->offer_number.': '.$matchingOffer->currency.' '.$matchingOffer->unit_price.' per '.$market->unit
                         : 'Listing asking price: '.($market->currency ?: 'currency not specified').' '.($market->price_per_unit ?? 'not specified').' per '.$market->unit),
                 'matched' => $priceMatched,
+                'relevance_score' => (int) round($priceSimilarity * 100),
             ];
         }
 
@@ -236,14 +346,33 @@ class CoffeeDiscoveryService
                 'requested' => $query,
                 'actual' => 'Matched marketplace record',
                 'matched' => true,
+                'relevance_score' => 100,
             ];
+            $queryWeight = $this->relevanceWeight('query');
+            $weightedScore += $queryWeight;
+            $totalWeight += $queryWeight;
+        }
+
+        if ($evaluated === 0 && ! empty($criteria['listing_ids'])) {
+            $evaluated = 1;
+            $matches = 1;
+            $requirements[] = [
+                'key' => 'selected_listing',
+                'label' => 'Selected listing',
+                'requested' => 'Current eligibility',
+                'actual' => 'Currently eligible',
+                'matched' => true,
+                'relevance_score' => 100,
+            ];
+            $weightedScore = 100;
+            $totalWeight = 100;
         }
 
         if ($evaluated === 0 || $matches === 0) {
             return null;
         }
 
-        $score = (int) round(($matches / $evaluated) * 100);
+        $score = $totalWeight > 0 ? (int) round(($weightedScore / $totalWeight) * 100) : 0;
         $exact = $matches === $evaluated;
         $label = $exact ? 'exact' : 'alternative';
         $unmetRequirements = collect($requirements)
@@ -259,6 +388,14 @@ class CoffeeDiscoveryService
             'match' => $label,
             'match_score' => $score,
             'requirements' => $requirements,
+            'matched_requirements' => collect($requirements)
+                ->filter(fn (array $requirement): bool => $requirement['matched'])
+                ->map(fn (array $requirement): array => [
+                    'label' => $requirement['label'],
+                    'actual' => $requirement['actual'],
+                ])
+                ->values()
+                ->all(),
             'unmet_requirements' => $unmetRequirements,
             'listing_reference' => $market->lot_code ?? ('MARKET-'.$market->id),
             'listing_id' => $market->id,
@@ -298,6 +435,41 @@ class CoffeeDiscoveryService
                     && ($offer->user_id === null || (int) $offer->user_id === (int) $market->user_id),
             ])->values()->all(),
         ];
+    }
+
+    private function relevanceWeight(string $key): int
+    {
+        return match ($key) {
+            'coffee_type' => 50,
+            'grade' => 20,
+            'origin_country' => 15,
+            'processing_method' => 12,
+            'minimum_quantity', 'maximum_price' => 15,
+            'screen_size', 'region', 'variety' => 8,
+            'delivery_destination', 'incoterm' => 10,
+            'seller_name', 'farm_name', 'pricing_basis', 'currency' => 5,
+            'query' => 8,
+            default => 5,
+        };
+    }
+
+    private function specificationSimilarity(string $key, string $requested, mixed $actual): float
+    {
+        if (! is_string($actual) || trim($actual) === '') {
+            return 0;
+        }
+
+        // These values are categorical; fuzzy text similarity would make an
+        // unrelated currency or trade term look commercially close.
+        if (in_array($key, ['currency', 'incoterm', 'pricing_basis'], true)) {
+            return 0;
+        }
+
+        $requested = mb_strtolower(trim($requested));
+        $actual = mb_strtolower(trim($actual));
+        similar_text($requested, $actual, $similarity);
+
+        return max(0, min(1, $similarity / 100));
     }
 
     private function requirementLabel(string $key): string

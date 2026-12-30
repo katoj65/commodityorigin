@@ -26,9 +26,14 @@ use App\Policies\PurchaseAgreementPolicy;
 use App\Policies\PurchaseDueDiligencePolicy;
 use App\Policies\SeasonPolicy;
 use App\Policies\SampleRequestPolicy;
+use App\Services\AiChatPerformanceMetrics;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Ai\Ai;
+use Laravel\Ai\Events\StepCompleted;
+use Laravel\Ai\Events\ToolInvoked;
 use Laravel\Ai\Providers\GeminiProvider;
 use Laravel\Ai\Providers\OpenRouterProvider;
 
@@ -39,7 +44,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(AiChatPerformanceMetrics::class);
     }
 
     /**
@@ -47,6 +52,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\DB::listen(function (QueryExecuted $query): void {
+            app(AiChatPerformanceMetrics::class)->recordDatabaseQuery((float) $query->time);
+        });
+
+        Event::listen(StepCompleted::class, function (StepCompleted $event): void {
+            app(AiChatPerformanceMetrics::class)->recordProviderStep($event->time);
+        });
+        Event::listen(ToolInvoked::class, function (ToolInvoked $event): void {
+            app(AiChatPerformanceMetrics::class)->recordToolCall($event->time);
+        });
+
         if (config('ai.providers.gemini')) {
             config(['ai.providers.gemini-chat' => [...config('ai.providers.gemini'), 'driver' => 'gemini-chat']]);
             Ai::extend('gemini-chat', fn ($app, array $config) => new GeminiProvider(
