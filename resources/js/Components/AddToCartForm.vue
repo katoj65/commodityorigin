@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { ShoppingBag, Minus, Plus } from '@element-plus/icons-vue';
 
 /* ── A self-contained "add N of this to the cart" widget — the same

@@ -19,7 +19,7 @@
    second copy of that lookup. */
 import { computed, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { Close, UploadFilled, WarningFilled } from '@element-plus/icons-vue';
 import FarmCodeLookupField from '@/Components/FarmCodeLookupField.vue';
 

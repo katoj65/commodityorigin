@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router, Link as InertiaLink } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import {
     Box, Calendar, Check, CircleCheck, Clock, CoffeeCup, Delete, Document,
     Download, EditPen, Files, InfoFilled, Link, Location, Plus, PriceTag, Shop,

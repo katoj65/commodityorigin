@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import ManagerDialog from '@/Components/Templates/ManagerDialog.vue';
 

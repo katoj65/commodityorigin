@@ -666,3 +666,12 @@ Supply feature-specific tables, fields, validation, and save actions through
 its `list` and `form` slots. Keep business rules and authorization in the
 owning feature; the template only standardizes the dialog shell and view
 switching. See `resources/js/Components/Templates/README.md` for usage.
+
+------------------------------------------------------------------------
+
+## 23. System notification placement
+
+Use the shared `@/utils/notification` `ElNotification` wrapper for
+application-wide Element Plus notifications. System notifications should
+appear at the bottom-right of the viewport. Preserve each notification's
+existing title, message, type, duration, and actions when using the wrapper.

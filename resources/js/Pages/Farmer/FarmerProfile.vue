@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import {
     User, Plus, Location, Edit,
     Phone, Postcard, Message, OfficeBuilding,

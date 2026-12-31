@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { Close, Loading, User } from '@element-plus/icons-vue';
 import { useFarmerDuplicateCheck } from '@/Composables/useFarmerDuplicateCheck';
 

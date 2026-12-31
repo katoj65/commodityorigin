@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import {
     ArrowDown, Box, ChatDotRound, Check, CircleCheckFilled,
     Clock, CollectionTag, Delete, Download,

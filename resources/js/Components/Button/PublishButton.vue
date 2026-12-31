@@ -1,7 +1,7 @@
 <script setup>
 import { watch } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { Promotion } from '@element-plus/icons-vue';
 
 const props = defineProps({

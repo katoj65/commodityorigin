@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ElMessageBox, ElNotification } from 'element-plus';
+import { ElMessageBox } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import {
     ArrowRight, Box, Calendar, CircleCheck, CircleClose, Clock, Coin, Close, WarningFilled,
     ChatLineRound, CoffeeCup, CollectionTag, EditPen, Files, Grid,

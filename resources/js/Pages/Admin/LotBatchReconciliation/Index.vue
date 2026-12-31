@@ -1,7 +1,8 @@
 <script setup>
 import { reactive, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { CircleCheck, Clock, Files, Search, Warning } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 

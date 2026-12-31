@@ -11,7 +11,7 @@ import FarmCropDistributionModal from '@/Components/Modals/FarmCropDistributionM
 import FarmCertificationModal from '@/Components/Modals/FarmCertificationModal.vue';
 import AgroEcologicalMetricsModal from '@/Components/Modals/AgroEcologicalMetricsModal.vue';
 import { isGoogleMapsConfigured, renderMap } from '@/services/googleMaps';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { Line } from 'vue-chartjs';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend } from 'chart.js';
 import {

@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import MainLayout from '@/Layouts/MainLayout.vue';
 import { Box, Check, Clock, Coin, Files, Trophy, User } from '@element-plus/icons-vue';
-import { ElMessage, ElNotification } from 'element-plus';
+import { ElMessage } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 
 const props = defineProps({
     lots: { type: Array, default: () => [] },

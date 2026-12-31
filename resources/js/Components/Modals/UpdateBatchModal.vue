@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { Close, Document, Files, Loading, Operation, WarningFilled } from '@element-plus/icons-vue';
 import { useForm } from '@inertiajs/vue3';
 

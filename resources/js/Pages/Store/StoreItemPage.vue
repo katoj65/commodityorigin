@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import StoreLayout from '@/Layouts/StoreLayout.vue';
 import AddEditStoreItemDialog from '@/Components/Modals/AddEditStoreItemDialog.vue';
 import StoreItemStatusDialog from '@/Components/Modals/StoreItemStatusDialog.vue';

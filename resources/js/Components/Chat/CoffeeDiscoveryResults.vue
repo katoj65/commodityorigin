@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import axios from 'axios';
 import { Link, usePage } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { CircleCheck } from '@element-plus/icons-vue';
 import {
     chatCartRetryStorageKey,
@@ -190,7 +190,7 @@ async function addListingToCart(listing) {
         state.pendingPayload = null;
         state.quantity = '';
         state.submissionToken = newSubmissionToken();
-        ElNotification({ title: 'Added to cart', message: state.success, type: 'success' });
+        ElNotification({ title: 'Added to cart', message: state.success, type: 'success', position: 'bottom-right' });
     } catch (error) {
         const errors = error.response?.data?.errors;
         state.error = errors

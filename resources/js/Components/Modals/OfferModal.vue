@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import {
     Close, Promotion, Loading, LocationFilled,
     OfficeBuilding, Box, Coin, Clock, ChatDotRound, EditPen,

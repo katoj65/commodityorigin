@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, onBeforeUnmount } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { User, OfficeBuilding, Check, Loading, Picture, ShoppingCart, Shop } from '@element-plus/icons-vue';
 
 const props = defineProps({

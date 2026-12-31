@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { CircleClose, Promotion } from '@element-plus/icons-vue';
 import PublishLotModal from '@/Components/Modals/PublishLotModal.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';

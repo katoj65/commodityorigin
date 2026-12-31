@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ElMessage, ElMessageBox, ElNotification } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { ArrowLeft, Box, Calendar, CircleCheck, DocumentChecked, Van } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { Close, Coffee } from '@element-plus/icons-vue';
 import FarmCodeLookupField from '@/Components/FarmCodeLookupField.vue';
 

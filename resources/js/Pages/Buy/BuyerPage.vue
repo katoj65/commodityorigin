@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { Box, Calendar, Check, CoffeeCup, Document, Location, PriceTag, ShoppingCart, Van, Warning } from '@element-plus/icons-vue';
 import MainLayout from '@/Layouts/MainLayout.vue';
 

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import {
     CircleCheck, Sunny, Pouring, Coin, Aim, Star, DataAnalysis, LocationFilled,
     TopRight, Document, Notebook, Setting, Stamp, Download, Lightning, Box,

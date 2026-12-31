@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { useForm } from '@inertiajs/vue3';
 import SubmitButton from '@/Components/Button/SubmitButton.vue';
 import InputError from '@/Components/InputError.vue';

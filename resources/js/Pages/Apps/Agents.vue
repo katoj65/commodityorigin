@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import {
     CircleCheck, Close, Connection, Download, Grid, Plus, Setting, StarFilled,
 } from '@element-plus/icons-vue';

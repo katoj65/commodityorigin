@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import {
     Plus, Search, Box, FirstAidKit, Goods, Coin, Edit, Delete,
     WarningFilled, CircleCheck, User, ShoppingCart,

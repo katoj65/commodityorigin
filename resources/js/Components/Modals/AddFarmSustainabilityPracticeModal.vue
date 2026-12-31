@@ -1,7 +1,7 @@
 <script setup>
 import { computed, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import { CircleCheckFilled, Close } from '@element-plus/icons-vue';
 
 const props = defineProps({

@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
-import { ElNotification } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 import StoreLayout from '@/Layouts/StoreLayout.vue';
 import {
     Check, Clock, Close, EditPen, Plus, Shop, UploadFilled, WarningFilled,

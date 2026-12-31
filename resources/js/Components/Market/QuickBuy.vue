@@ -8,7 +8,8 @@
    both resolve to the same selection and hide the lookup field. */
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { ElMessage, ElNotification } from 'element-plus';
+import { ElMessage } from 'element-plus';
+import { ElNotification } from '@/utils/notification';
 
 const props = defineProps({
     modelValue: { type: Object, default: null },
